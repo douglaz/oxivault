@@ -421,6 +421,7 @@ impl Default for MultisigBuilder {
 mod tests {
     use super::*;
     use bitcoin::bip32::Xpriv;
+    use core::str::FromStr;
 
     #[test]
     fn test_multisig_config() -> Result<()> {
