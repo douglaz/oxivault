@@ -451,8 +451,8 @@ impl MuSig2Coordinator {
 
         #[cfg(feature = "musig2")]
         {
-            use k256::elliptic_curve::scalar::ScalarPrimitive;
-            use k256::{Scalar as K256Scalar, Secp256k1};
+            use k256::elliptic_curve::ff::PrimeField;
+            use k256::Scalar as K256Scalar;
 
             // Initialize with zero
             let mut aggregate_s = K256Scalar::ZERO;
@@ -464,9 +464,7 @@ impl MuSig2Coordinator {
 
                 // Convert to k256 scalar and add
                 let s_array: [u8; 32] = s_bytes.try_into().unwrap();
-                let s_primitive = ScalarPrimitive::<Secp256k1>::from_bytes(&s_array.into());
-                let s: K256Scalar = Option::from(s_primitive)
-                    .and_then(|p| Option::from(K256Scalar::from(&p)))
+                let s: K256Scalar = Option::from(K256Scalar::from_repr(s_array.into()))
                     .ok_or_else(|| Error::Taproot("Invalid signature scalar".into()))?;
 
                 aggregate_s += s;
