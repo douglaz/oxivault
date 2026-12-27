@@ -161,15 +161,10 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
     }
 
     fn choose(&mut self, volume: &Volume) -> Result<File, End> {
-        let mut count = 0;
-        while firmware(volume, self.ui.device, count)?.is_some() {
-            count += 1;
-        }
         let mut i = 0;
         loop {
-            let Some((name, file)) = firmware(volume, self.ui.device, i)? else {
-                return Err(End::NoFile);
-            };
+            let (count, found) = firmware(volume, self.ui.device, i)?;
+            let (name, file) = found.ok_or(End::NoFile)?;
             self.ui.show(&pages::file(&name, &file, i, count).screen());
             match self.ui.key()? {
                 Press::Up => i = i.saturating_sub(1),

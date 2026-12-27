@@ -285,8 +285,11 @@ fn installs_from_every_kind_of_card() {
     let other = vec![7; 100_000];
     let long = "2026-12-25T0000-v3.0.0-a-name-as-long-as-the-vendor-makes-them.dfu";
     let name = &long[long.len() - 63..];
+    // Cut off where the screen ends, this one would look like firmware.
+    let longer = format!("{name}.txt");
     for kind in [FatType::Fat12, FatType::Fat16, FatType::Fat32] {
-        let mut bench = Bench::new(card(kind, &[("notes.txt", &other), (name, &file)]));
+        let files: [(&str, &[u8]); 3] = [("notes.txt", &other), (&longer, b""), (name, &file)];
+        let mut bench = Bench::new(card(kind, &files));
         bench.run(&all_the_way());
         assert!(bench.said("File 1 of 1"), "{:?}", bench.pages());
         assert!(bench.said("Developer firmware|Version 3.0.0"));
