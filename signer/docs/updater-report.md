@@ -20,14 +20,24 @@ The report on the proven signing core, unchanged by this step, is [docs/core-rep
 |---|---|
 | U1 | Unwrapping a DfuSe file gives exactly the image inside or a refusal. No call crashes or runs for ever |
 | U2 | The stores to the outer memory are whole aligned words, each once, rising, without a gap, inside the area, and hold exactly the image, however the file was cut into pieces |
-| U3 | The headline. If the updater asks for an installation, then the whole image was stored and read back, its digest has a signature by a known key, its header allows this device, its length is right, a developer image does not lock older ones out, the PIN was accepted, the user confirmed after the page that names this image, and the start is a distance and not an address |
-| U4 | No login without a PIN typed since the last failure, and none with fewer than 8 attempts left without a consent of its own |
+| U3 | The headline. If the updater asks for an installation, then the whole image was stored and read back, its digest has a signature by a known key, its header allows this device, its length is right, a developer image does not lock older ones out, the PIN was accepted, the core received confirmation for the checked image, and the start is a distance and not an address |
+| U4 | Each login requires a fresh call with both PIN parts after agreement or a wrong answer. With fewer than eight attempts reported, that entry must immediately follow a separate `use_one` call |
 
 One thing is assumed about signatures, as a hypothesis: the verifier accepts exactly what the equation of
 ECDSA accepts. Tests compare the one used, `libsecp256k1`, with HACL\* and `k256`. The theorems do not
 cover the pages, the reading of the card's file system, the hardware crate, the boot program and the chip.
 
+U4 proves the order of calls. It cannot establish who made them or whether anyone saw a page.
+The device pages ask before each of the last seven attempts. The trial USB session has no
+command for that consent. When seven or fewer remain, agreement and PIN reports direct the
+user to the device, including the wrong PIN that takes the count from eight to seven.
+
 ## Evidence
+
+The [session tests](../updater/tests/flow.rs) use a fake machine. They check the device prompt
+after wrong PINs and send a complete image over the cable with attempts starting at 13, 7 and 1.
+The sender stops at 7, 7 and 1 respectively. Sending every command byte followed by a PIN report
+does not lower those counts. This exercises the USB protocol outside the proof.
 
 The unit comes from the soldering line through the official firmware's own tests and menus, with a PIN.
 
@@ -53,7 +63,7 @@ Where the emulator and the data sheets differ, the firmware follows the data she
 every rule of the outer memory and does not wait for it. It writes 256 KB of flash in 0.3 seconds, and a real
 chip will need longer, so there the time in which a power cut needs the card is longer too.
 
-## Size
+## Size of the original updater build
 
 | | Code and constants | Largest frame | Deepest stack | Variables |
 |---|---|---|---|---|

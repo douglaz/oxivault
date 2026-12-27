@@ -8,6 +8,7 @@ exactly these files (`journeys.sh hands-on`), and the pictures are from there.
 device must have the official firmware 1.5.3Q and a PIN that **you have already logged in with on this very device**, and have
 written down. **If you are not sure of the PIN, or somebody may have mistyped it before, do not try one: take another
 device.** Later, if a PIN is refused or a page says *Few attempts left*, press Cancel and stop.
+The trial image stops PIN attempts over the cable when seven remain, leaving those attempts to the device's own pages.
 
 **Get ready.** `sh signer/scripts/twice.sh` leaves `trial.dfu` and `signer.dfu` in `signer/.work/images`. Put them on
 card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only the official file,

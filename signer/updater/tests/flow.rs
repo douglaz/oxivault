@@ -503,11 +503,6 @@ mod usb {
             let (wire, _, end) = try_it(&file, 13, times, &[PIN]);
             assert_eq!((wire.bench.installed, end.as_str()), (None, "stopped"));
         }
-        // Wrong ones first: with 7 left, there is a question before each.
-        let (wire, user, _) = try_it(&file, 9, 9, &[PIN, "11-11", "11-11"]);
-        assert!(wire.bench.installed.is_some());
-        assert_eq!(user.heard.len(), 3);
-        assert!(user.heard[1].starts_with("Only 7 attempts"));
         // Any request out of its turn.
         let whole = {
             let mut wire = Wire::new();
@@ -527,6 +522,36 @@ mod usb {
             assert_ne!(wire.receive().unwrap()[1], 0);
         }
         assert_eq!(wire.bench.installed, None);
+    }
+
+    #[test]
+    fn cable_stops_at_seven() {
+        let file = image::wrap(&an_image());
+        for left in [13, 7, 1] {
+            let (mut wire, user, end) = try_it(&file, left, 99, &["11-11"; 7]);
+            let floor = left.min(7);
+            assert_eq!(wire.bench.left, floor);
+            assert_eq!(user.pins.len(), 7 - (left - floor) as usize);
+            assert!(end.contains("pages on the device"), "{end}");
+            // Ignore the sender and try every letter followed by a validly formed PIN.
+            let mut pin = [0; 64];
+            pin[..15].copy_from_slice(b"P\x0211\0\0\0\0\x0211\0\0\0\0");
+            for letter in b"FAP".iter().copied().chain(0..=255) {
+                let mut report = [0; 64];
+                report[0] = letter;
+                wire.send(&report).unwrap();
+                if matches!(letter, b'A' | b'P' | b'F') {
+                    assert_eq!(wire.receive().unwrap()[1], 1);
+                } else {
+                    let _ = wire.receive();
+                }
+                wire.send(&pin).unwrap();
+                let answer = wire.receive().unwrap();
+                assert_eq!(answer[1], 1);
+                assert!(answer[2..].starts_with(end.as_bytes()));
+                assert_eq!(wire.bench.left, floor);
+            }
+        }
     }
 
     #[test]

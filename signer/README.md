@@ -51,7 +51,8 @@ The signer cannot install firmware or overwrite a file. *Forget the words*, five
 
 `trial.dfu` is for a first try on a device, and has no signer. It tests the hardware, and has a second way
 back over USB: `oxivault-signer-image send /dev/hidrawN FILE`. There you type the PIN on the computer, which then knows it: use a PIN
-that you use nowhere else. The other image never has that; the gate looks.
+that you use nowhere else. The cable stops with seven attempts left. Only the device's own pages can
+use those attempts. The signer image has no USB update path.
 **Before you try it on a device**, follow [docs/first-device.md](docs/first-device.md), and read the table in
 [REPORT.md](REPORT.md).
 
@@ -83,7 +84,8 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
 | T7, D1, G2 | Only approval gives a signing request. Each digest is BIP-143 ALL or BIP-341 DEFAULT for the approved transaction. |
-| U1 to U4 | The updater asks for an installation only if the whole image is in the memory, its digest has a signature by a known key, it is for this device, the PIN was right, and the user agreed after the page that names it. A PIN is tried only after it was typed again, and each of the last 7 attempts needs a yes of its own. |
+| U1 to U3 | Installation requires a complete, verified image for this device signed by a known key, a successful PIN result and confirmation for that image. |
+| U4 | The core requires a fresh PIN entry per login and a consent call for each of the last seven attempts. Fake-device tests check the prompts and that trial USB stops at seven. |
 | B1 | Joining what the splitter wrote gives the same file. The joiner gives a file only when every part is there, and never mixes parts with different headers. |
 
 Read the specification first: [`Spec/Review.lean`](proofs/OxivaultSigner/Spec/Review.lean) says when
