@@ -97,8 +97,8 @@ a camera and the window loaded the decoded file.
 
 Each device journey compares seven card and QR payments with the
 CLI before mining and checks 21 refusals including trees, wrong keys,
-unsafe hash types and missing transactions. Only account export changes
-the stored screens. Payment pages already render version 1 addresses.
+unsafe hash types and missing transactions. The Taproot change added account export pictures.
+Payment pages already rendered version 1 addresses.
 A mixed payment shows the wallet's output with its path.
 
 A memory check on Discovery initially found a tweaked key after signing.
@@ -124,6 +124,6 @@ path. The check follows relocations including Xtensa literal pools, counts
 tail calls as nested calls and charges the page callback to the signing
 entry. It excludes external curve calls, compiler helpers and display code.
 
-This adds 44 deliberate faults to the 196 existing ones, plus the C parity
+The Taproot work added 44 deliberate faults to the 196 existing ones, plus the C parity
 check above. The [checks](checks.md) distinguish a failed proof from a
 failure to compile or translate.

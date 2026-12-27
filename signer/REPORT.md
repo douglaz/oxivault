@@ -13,18 +13,20 @@ after a crash or a hang. **Nothing has run on a device yet.** The limits:
 - One frame is above the limit of 4 KB: 5,688 bytes in HACL\*'s verifier, whose files are unchanged. The most
   that was ever used of the stack is 33,064 of its 65,536 bytes.
 
-The reports before this one: [the way back](docs/updater-report.md) and [the signing core](docs/core-report.md). All
-theorems stand as they were.
+The reports before this one: [the way back](docs/updater-report.md) and [the signing core](docs/core-report.md). The core now also checks lock times.
 
 ## Evidence
 
-| | On the emulated device, with the images of this commit |
+The table records the original P2WPKH journeys and fault counts. The [Taproot report](docs/taproot-report.md)
+adds all-Taproot and mixed payments. The [core report](docs/core-report.md#lock-checks) covers lock times.
+
+| | On the emulated device, with the original images |
 |---|---|
 | S1 | The official firmware installs the trial image, that one the signer, the signer signs from the card, and its page *Update* brings the official firmware back, byte for byte as published |
 | S2 | Bitcoin Core makes four payments, with 1 to 3 inputs. The device signs them, from card and codes to card and codes, and Core mines them |
 | S3 | A series of codes, last part first and one part twice. The codes that the device shows were read from pictures of its display by ZBar and joined by BBQr's reference program. The scanner was at five speeds, late, silent, garbled, broken off, and slow |
 | S4 | 19 scripts run in the simulator and on the device. Whenever the simulator waits, the device must show the same picture, point by point: every kind of page |
-| S5 | A false amount, a file without the previous transaction, another wallet's file, one that is too large, two broken ones. Each has its message, and no file appears |
+| S5 | A false amount, a P2WPKH file without the previous transaction, another wallet's file, one that is too large, two broken ones. Each has its message, and no file appears |
 | S6 | See below |
 | S7 | The card pulled out, and the power cut, before the first block, in the middle of one, between any of the last eight, and after them: 15 points each. The other files stay, and the new one is there as a whole or not at all. A card that keeps one byte wrong never gives *Saved*. On the host, 13,640 torn writes, with and without old bytes behind the end of the folder, each once as the last one and once on a card that works on |
 | S8 | From typing the words, reviewing, scanning, signing and the middle of writing, by switching off and holding Cancel, by a crash in each, and by a hang: the updater comes, nothing secret is left, and it installs the official firmware. The updater itself, stopped by a fault with its stack used up, starts again |

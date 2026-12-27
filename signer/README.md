@@ -1,8 +1,8 @@
 # Proven signing core
 
 What a Bitcoin signer does from seed words and a PSBT file to a signed file, written in plain Rust and
-proven in Lean 4. It derives the keys, checks the file, leads the user through pages that tell what the
-transaction does, and signs once the user approves the last page. The proofs are about the Rust itself:
+proven in Lean 4. It derives the keys, checks the file, leads the user through the outputs, totals, fee
+and any effective lock height, and signs once the user approves the last page. The proofs are about the Rust itself:
 [Charon and Aeneas](https://github.com/AeneasVerif/aeneas) translate it to Lean, and the theorems speak
 about the translation. The same code compiles for five kinds of device.
 
@@ -70,7 +70,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | | |
 |---|---|
 | X3 | The headline. If a session gives a signing request, every page of this file's review was the current one at least once since the file was loaded, and the last key was the approval. Joined with E2: a signed file means that pages with exactly these texts were put up and approved. |
-| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee and the warnings. Nothing is cut off, and two reviews with the same pages tell the same. |
+| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee, the warnings and any effective lock height. Nothing is cut off. Identical pages imply identical reviewed values, including the effective lock. |
 | E2 | If one run from words and a file gives a signed file, then everything in E1 holds, each key is the BIP-32 key of these words at its path, and S1 and W1 hold. |
 | E1 | All of the below but B1 together, for one run from words and a file to the digests. |
 | S1, G4 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
@@ -116,7 +116,7 @@ explains the assumptions. The file alone cannot establish that a coin exists.
   a signature around the session is checked by the compiler, in [`only_way.rs`](core/src/only_way.rs).
 - **QR codes beyond their text**: the picture, the scanning, and the compression that BBQr allows. Two
   parts of different files with equal headers and sizes can be joined. The result must then still be a
-  valid PSBT, and its review tells what it does.
+  valid PSBT, and its own review must be approved.
 - **The curve library.** The theorems on keys and signatures assume the laws in
   [`Meaning/Curve.lean`](proofs/OxivaultSigner/Meaning/Curve.lean). Tests exercise those hypotheses.
   `libsecp256k1` signs. HACL\* checks ECDSA. A separate BIP-340 verifier uses HACL\* point
@@ -140,6 +140,10 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.
+- The signer refuses nonzero relative delays, even for version 1 transactions. It also refuses
+  a time lock of 500,000,000 or more unless every input sequence is final. With any nonfinal
+  sequence it shows every nonzero lock height before approval. It cannot know the current height.
+  The payment can be mined only after the block shown. Do not pay again if it has yet to arrive.
 - English words. The passphrase is printable ASCII.
 - An output must have an address or start with `OP_RETURN`.
 

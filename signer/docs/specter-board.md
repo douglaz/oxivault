@@ -11,13 +11,16 @@ NT35510 glass. The journeys touch what they find in the pixels of the panel.
 
 ## What was shown
 
+This table records the original P2WPKH journeys. See also the [Taproot and mixed payments](taproot-report.md)
+and [lock checks](core-report.md#lock-checks).
+
 | | |
 |---|---|
 | Words to signed file | By card and by QR codes, on both kinds of glass. Files and page texts equal those of the command line. |
 | Bitcoin Core | Four payments on a private chain, one for each way there and back, mined. |
 | Pages | Each kind of page, a file with 64 outputs, 64 files in the list: read back from the pixels, and looked at. |
 | QR codes | Mixed order and repeats, up to 156,100 bytes in 83 codes. ZBar and BBQr's reference program read what the board shows. The scanner was absent, at another speed, slow, garbled, new from the factory, and as Specter leaves it. |
-| Refusals | Dishonest amount, no previous transaction, another wallet, broken, too large; no card, no file, no FAT format. Nothing is signed. |
+| Refusals | Dishonest amount, missing previous transaction for P2WPKH, another wallet, broken, too large; no card, no file, no FAT format. Nothing is signed. |
 | Card | Pulled at 15 points of writing, and the power cut at 15. The new file is whole or not there, and the others stay. |
 | Touch | Two fingers, sliding on and off, a light finger, 1 to 12 ms, one that stays over a new page, touches during the work. None signs, skips a page or types twice. |
 | 100 payments | Without a restart. The stack that was used stays at 31,144 bytes. |

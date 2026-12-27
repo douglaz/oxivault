@@ -1,12 +1,12 @@
 # Report on the signing core: from seed words to a signed file that was read, proven
 
 **Verdict: Pass with limits.** The texts, the pages, the session, the warnings and the QR codes are in
-the proven core, no theorem is weakened, and the screens for a Coldcard Q run on the desktop. All 166
-deliberate faults are caught. Sparrow 2.5.7 and the simulator made two payments together, one with files
-and one with QR codes, and Bitcoin Core mined them. The limits:
+the proven core. The screens for a Coldcard Q run on the desktop. The evidence and measurements
+below describe the original P2WPKH run. The [Taproot report](taproot-report.md) covers both
+account types and mixed payments. The limits:
 
 - Sparrow's button *Show QR*, and all its files for an account that was imported *as a Coldcard*, leave
-  out the previous transactions. The signer needs them to know the fee, and refuses. An account imported
+  out the previous transactions. That works only when all inputs are Taproot. An account imported
   as an *Output Descriptor* works, with files and with *File > Show PSBT as QR*.
 - Sparrow's window got no camera. Two steps were not done in it: scanning the account's code, and scanning
   the signed codes. ZBar read both from the simulator's pictures, Sparrow's own decoder joined the signed
@@ -16,15 +16,22 @@ and one with QR codes, and Bitcoin Core mined them. The limits:
 ## What was proven
 
 Take any words, any passphrase and any file. If a session on this file gives a signing request and
-signing gives a file, then:
+signing gives a file, then the following hold.
 
-- every page of the review was the current one at least once since the file was loaded, and the last key
+- Every page of the review was the current one at least once since the file was loaded, and the last key
   was the approval. The pages hold each output with its exact amount and its full address or path, the
-  totals, the fee and the warnings;
-- the file is one valid PSBT for one transaction, and the pages tell what this transaction does;
-- each input spends an output of a previous transaction that hashes to the ID in the input, and belongs
-  to a key that BIP-32 derives from these words at the path in the file;
-- the verifier has accepted one signature for each input, and the signed file is the same file with one
+  totals, the fee computed from the reviewed amounts, the warnings and any effective lock height.
+  Equal pages imply equal values for all of these. The pages do not list raw input sequences.
+- The file is one valid PSBT for one transaction. No input requests a nonzero relative delay.
+  A zero lock time or a final sequence on every input gives no lock page. Otherwise the signer
+  refuses a timestamp and shows any block height, even if that block has already been mined.
+  The payment can be mined only after that block.
+- Each reviewed spent output belongs to a key derived from these words at the stated path.
+  If any input is P2WPKH, every input must supply its previous transaction. The signer checks
+  its ID, output index and any repeated spent output. In an all-Taproot file the spent outputs
+  alone suffice. Each DEFAULT signature commits to all their amounts and scripts. The file
+  cannot establish whether the coins exist or remain unspent.
+- The verifier has accepted one signature for each input, and the signed file is the same file with one
   signature more for each input.
 
 A file that was split into QR codes is the same after joining, and parts with different headers are never
@@ -34,7 +41,14 @@ user looked. For the QR codes: the picture, the scanning and the compression.
 The curve library is still assumed to keep the laws in `Meaning/Curve.lean`. Outside the core a session
 is the only way to a signing request. The compiler checks that, because Lean does not see Rust's privacy.
 
-## Evidence
+## Lock checks
+
+The [regtest script](../scripts/regtest.py) checks a payment three blocks ahead with Bitcoin Core.
+It checks refusal before that height and mining in the next block. It also checks both kinds of
+relative delay, an effective time lock and two cases with no effective lock. Four deliberate
+faults remove either refusal, omit the page or change the height.
+
+## Original evidence
 
 | | |
 |---|---|
@@ -61,7 +75,7 @@ copies in registers and in the frame of the calling function. The gate therefore
 the command line while it waits for the yes: it finds no copy of the words or the seed, and the master key
 once, where it is needed. That says something about this one build, and nothing about the simulator, whose
 window belongs to the desktop. In the hashes for keys, no branch and no memory index depends on a secret
-(x86-64 build). The curve library's extra blinding is not used, because the core has no random numbers.
+(x86-64 build). These measurements concern the command line. The firmware can also blind curve operations.
 
 ## What is trusted
 
@@ -71,7 +85,7 @@ C compiler and the curve laws. A person must read the specification, `Meaning/` 
 session gives them, and to pass on the keys. Two small crates are used there: `miniz_oxide` unpacks, and
 `qrcodegen-no-heap` draws. A wrong result of the first is a file like any other, and is reviewed.
 
-## Size and time
+## Original size and time
 
 | Lines | |
 |---|---|
@@ -102,11 +116,6 @@ constants. On its deepest path it needs 11.7 KB of stack, and 8.2 KB outside the
 there is above 2.1 KB. Beside the stack it borrows 19 KB for the frame, 262 KB to join QR codes, 10 KB to
 unpack, and room for two files.
 
-## What to do next
-
-1. Decide about previous transactions. The rule that every input needs one is what makes the fee exact.
-   Without it, Sparrow's usual way for a Coldcard would work, but a dishonest file that is signed twice
-   could turn an amount into a fee.
-2. Put the same code into firmware for the emulator, and measure the speed. Make the 10 KB `Unpacker`
-   once at the start: making it takes that much stack.
-3. Let somebody else read the specification of the pages and the session.
+The [fee argument](taproot-report.md#digests-and-fee) explains why mixed payments need every
+previous transaction. The [Q](../REPORT.md) and [Specter board](specter-board.md) reports give
+the firmware measurements.
