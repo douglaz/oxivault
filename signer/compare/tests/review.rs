@@ -202,6 +202,18 @@ fn owner(
     kind: u8,
     script: &ScriptBuf,
 ) -> Option<Option<core::WalletKey>> {
+    // The random extra field can also be a BIP-371 field. This suite generates
+    // BIP-84 wallet claims, so any internal key on one of them is inconsistent.
+    let input = kind == INPUT_KEY;
+    let (tap, internal) = if input { (0x16, 0x17) } else { (7, 5) };
+    for (key, value) in map {
+        if matches!((input, key[0]), (true, 0x14 | 0x15 | 0x18) | (false, 6))
+            || (key[0] == tap
+                && (value.first() != Some(&0) || value[1..].starts_with(&wallet.fingerprint)))
+        {
+            return None;
+        }
+    }
     let mine = |(key, value): &&(Vec<u8>, Vec<u8>)| {
         key[0] == kind && value.starts_with(&wallet.fingerprint)
     };
@@ -211,6 +223,9 @@ fn owner(
         [one] => one,
         _ => return None,
     };
+    if plain(map, internal)?.is_some() {
+        return None;
+    }
     let key = wallet.key(path(value)?);
     let good = claimed[1..] == key.public_key && *script == own_script(&key.public_key);
     good.then_some(Some(key))
@@ -591,7 +606,7 @@ impl Random {
         })
     }
 
-    /// A field that the core does not know, or keeps unread.
+    /// An extra field, sometimes a BIP-371 field.
     fn unknown(&mut self) -> (Vec<u8>, Vec<u8>) {
         let key = [
             &[0x10 + self.below(100) as u8][..],
