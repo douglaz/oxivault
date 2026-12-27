@@ -101,6 +101,9 @@ fn ecdsa(input: &mut Input) {
         }
     }
     change(input, &mut [&mut digest, &mut key, &mut signature]);
+    if input.flag() {
+        key[0] ^= input.byte();
+    }
     let ours = Curve::verify(&Secp256k1, &key, &digest, &signature);
 
     let low = signature[32..] <= HALF[..];

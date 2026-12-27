@@ -226,14 +226,26 @@ fn play(input: &mut Input, room: &mut Room) {
             4 => {
                 let mut code = codes[first].clone();
                 let place = input.below(code.len());
-                code[place] = input.byte();
+                // Mostly a letter that may be there.
+                let other = input.byte();
+                code[place] = if other < 128 {
+                    code[other as usize % code.len()]
+                } else {
+                    other & 127
+                };
                 Some(code)
             }
-            // Another length.
+            // Another length, or the data of a part of any file.
             5 => {
                 let mut code = codes[first].clone();
-                code.truncate(input.below(code.len() + 1));
-                code.extend(input.bytes(3));
+                if input.flag() {
+                    let others = &all[input.below(2)].codes;
+                    let other = &others[input.below(others.len())];
+                    code.splice(8.., other[8..].iter().copied());
+                } else {
+                    code.truncate(input.below(code.len() + 1));
+                    code.extend(input.bytes(3));
+                }
                 Some(code)
             }
             6 => {

@@ -113,7 +113,7 @@ fn a_script(input: &mut Input) -> ScriptBuf {
     }
 }
 
-fn an_output(value: u64, script_pubkey: ScriptBuf) -> TxOut {
+pub fn an_output(value: u64, script_pubkey: ScriptBuf) -> TxOut {
     TxOut {
         value: Amount::from_sat(value),
         script_pubkey,
@@ -152,7 +152,7 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         many(shape >> 4, 65 - shape as usize % 3),
     );
     let mut good = ins <= 64 && outs <= 64;
-    let (mut coins, mut ins_maps, mut total) = (vec![], vec![], 0u64);
+    let (mut coins, mut ins_maps, mut total) = (vec![], Vec::<Map>::new(), 0u64);
     let same = input.flag();
     let mut last = a_path(input);
     let (mut all_whole, mut all_taproot) = (true, true);
@@ -165,6 +165,13 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
             ..last
         });
         let how = input.byte();
+        if how == 0xfe && i > 0 {
+            // The same coin twice.
+            coins.push(coins[0]);
+            ins_maps.push(ins_maps[0].clone());
+            good = false;
+            continue;
+        }
         let amount = if i < 8 { an_amount(input) } else { 1000 };
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
@@ -232,6 +239,8 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         let amount = match how >> 5 {
             0 => an_amount(input),
             1 => rest,
+            // At the border of the warning about the fee.
+            2 => (rest as u128 * 20 / 21) as u64 + input.below(3) as u64,
             part => (rest as u128 * part as u128 / 8) as u64,
         };
         good &= amount <= rest;
@@ -357,10 +366,10 @@ pub enum To {
 }
 
 pub struct Expected {
-    maps: Vec<Map>,
-    tx: Transaction,
-    spent: Vec<(TxOut, Key)>,
-    to: Vec<To>,
+    pub maps: Vec<Map>,
+    pub tx: Transaction,
+    pub spent: Vec<(TxOut, Key)>,
+    pub to: Vec<To>,
 }
 
 /// The value of a type without key data. The outer `None` means that the file must be refused.
@@ -630,53 +639,125 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
     pages
 }
 
-/// The signatures that were added, each checked by the `bitcoin` crate over what it says must be signed. Nothing
-/// else may be new.
+/// Whether this is a signature for one input of this transaction, by the `bitcoin` crate.
+pub fn verifies(value: &[u8], file: &Expected, i: usize) -> bool {
+    let (coin, key) = &file.spent[i];
+    let coins: Vec<_> = file.spent.iter().map(|(coin, _)| coin).collect();
+    let mut cache = SighashCache::new(&file.tx);
+    let library = &WALLET.library;
+    if key.path.taproot {
+        let kind = TapSighashType::Default;
+        let digest = cache.taproot_key_spend_signature_hash(i, &Prevouts::All(&coins), kind);
+        let message = Message::from_digest(digest.unwrap().to_byte_array());
+        let public = XOnlyPublicKey::from_slice(&coin.script_pubkey.as_bytes()[2..]).unwrap();
+        let signature = schnorr::Signature::from_slice(value);
+        return signature.is_ok_and(|s| library.verify_schnorr(&s, &message, &public).is_ok());
+    }
+    let Some((1, der)) = value.split_last() else {
+        return false;
+    };
+    let all = EcdsaSighashType::All;
+    let digest = cache.p2wpkh_signature_hash(i, &coin.script_pubkey, coin.value, all);
+    let message = Message::from_digest(digest.unwrap().to_byte_array());
+    let public = PublicKey::from_slice(&key.public).unwrap();
+    // The library refuses a large s.
+    ecdsa::Signature::from_der(der)
+        .is_ok_and(|s| library.verify_ecdsa(&message, &s, &public).is_ok())
+}
+
+/// Each input has one more field with a good signature, and nothing else is new.
 pub fn check_signed(signed: &[u8], expected: &Expected) {
     let mut maps = split(signed).expect("the signed file cannot be read");
-    let mut cache = SighashCache::new(&expected.tx);
-    let coins: Vec<_> = expected.spent.iter().map(|(coin, _)| coin).collect();
-    let library = &WALLET.library;
-    for (i, (coin, key)) in expected.spent.iter().enumerate() {
+    for (i, (_, key)) in expected.spent.iter().enumerate() {
         let (name, value) = maps[1 + i].pop().unwrap();
-        if key.path.taproot {
-            let digest = cache
-                .taproot_key_spend_signature_hash(
-                    i,
-                    &Prevouts::All(&coins),
-                    TapSighashType::Default,
-                )
-                .unwrap();
-            let public = XOnlyPublicKey::from_slice(&coin.script_pubkey.as_bytes()[2..]).unwrap();
-            let signature = schnorr::Signature::from_slice(&value).unwrap();
-            let message = Message::from_digest(digest.to_byte_array());
-            library
-                .verify_schnorr(&signature, &message, &public)
-                .expect("a wrong signature");
-            assert_eq!(name, [0x13]);
-        } else {
-            let all = EcdsaSighashType::All;
-            let digest = cache
-                .p2wpkh_signature_hash(i, &coin.script_pubkey, coin.value, all)
-                .unwrap();
-            let public = PublicKey::from_slice(&key.public).unwrap();
-            let (kind, der) = value.split_last().unwrap();
-            let signature = ecdsa::Signature::from_der(der).unwrap();
-            let message = Message::from_digest(digest.to_byte_array());
-            // The library refuses a large s.
-            library
-                .verify_ecdsa(&message, &signature, &public)
-                .expect("a wrong signature");
-            assert_eq!(
-                (*kind, &name[..]),
-                (1, &[&[2], &key.public[..]].concat()[..])
-            );
-        }
+        assert!(verifies(&value, expected, i), "a wrong signature");
+        let right = match key.path.taproot {
+            true => vec![0x13],
+            false => [&[2], &key.public[..]].concat(),
+        };
+        assert_eq!(name, right);
     }
     assert!(
         maps == expected.maps,
         "more has changed than the signatures"
     );
+}
+
+/// The outputs, from nothing but what the pages say. If they are those of the transaction, no two different
+/// ones look the same.
+fn outputs(pages: &[Page]) -> Vec<TxOut> {
+    let mut texts: Vec<(&str, Vec<&str>)> = vec![];
+    for (title, rows) in pages
+        .iter()
+        .filter(|(title, _)| title.starts_with("Output "))
+    {
+        if texts.last().is_none_or(|(last, _)| last != title) {
+            texts.push((title, vec![]));
+        }
+        texts
+            .last_mut()
+            .unwrap()
+            .1
+            .extend(rows.iter().map(String::as_str));
+    }
+    let path = |rows: &[&str]| {
+        let text = rows.concat();
+        let numbers: Vec<u32> = text
+            .split(['/', 'h'])
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        let &[purpose, 1, account, change, index] = &numbers[..] else {
+            panic!("{text} is no path")
+        };
+        let (taproot, change) = (purpose == 86, change == 1);
+        WALLET
+            .key(KeyPath {
+                taproot,
+                account,
+                change,
+                index,
+            })
+            .script
+    };
+    let one = |(title, rows): &(&str, Vec<&str>)| {
+        let amount = rows[0].strip_suffix(" BTC").unwrap();
+        let start = rows
+            .iter()
+            .position(|row| row.starts_with("m/"))
+            .unwrap_or(rows.len());
+        let letters = |rows: &[&str]| rows.concat().replace(' ', "");
+        let script = match title.rsplit(' ').next().unwrap() {
+            "change" => path(&rows[start..]),
+            "data" => {
+                let hex = letters(&rows[2..]);
+                let byte = |i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap();
+                ScriptBuf::from_bytes(
+                    [0x6a]
+                        .into_iter()
+                        .chain((0..hex.len() / 2).map(byte))
+                        .collect(),
+                )
+            }
+            kind => {
+                let address: Address<_> = letters(&rows[1..start]).parse().unwrap();
+                let script = address
+                    .require_network(Network::Testnet)
+                    .unwrap()
+                    .script_pubkey();
+                assert!(
+                    kind == "payment" || script == path(&rows[start..]),
+                    "two places for one output"
+                );
+                script
+            }
+        };
+        let value = Amount::from_str_in(amount, Denomination::Bitcoin).unwrap();
+        TxOut {
+            value,
+            script_pubkey: script,
+        }
+    };
+    texts.iter().map(one).collect()
 }
 
 // ---- The signer ----
@@ -777,6 +858,7 @@ pub fn check(file: &[u8], good: bool) {
         "two answers for one file"
     );
     assert_eq!(ours.pages, pages(&expected));
+    assert_eq!(outputs(&ours.pages), expected.tx.output);
     match ours.signed {
         Ok(signed) => check_signed(&signed, &expected),
         Err(refusal) => {

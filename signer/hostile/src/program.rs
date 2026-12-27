@@ -83,7 +83,7 @@ enum Step {
     /// Fingers that are not a tap.
     Feel(Vec<Fingers>),
     /// The next pages of a review until the last one.
-    ReadAll,
+    ReadAll(usize),
     /// So many quarters of a second.
     Ticks(u32),
     Scan(Vec<u8>),
@@ -98,6 +98,9 @@ struct Script<'a> {
     /// The codes of each payment file.
     series: Vec<Vec<Vec<u8>>>,
 }
+
+/// More than the review of any file here has.
+const MOST_PAGES: usize = 3000;
 
 const GAP: usize = 8;
 const HIGH: usize = 84;
@@ -150,7 +153,7 @@ impl Script<'_> {
         } else {
             Step::Key(Press::Letter(b'y'))
         };
-        vec![Step::ReadAll, last]
+        vec![Step::ReadAll(MOST_PAGES), last]
     }
 
     fn unlock(&self) -> Vec<Step> {
@@ -239,7 +242,7 @@ impl Script<'_> {
                 let file = small(&mut self.input);
                 self.file(file)
             }
-            4 => vec![Step::ReadAll],
+            4 => vec![Step::ReadAll(MOST_PAGES)],
             5 => vec![if self.touch {
                 beside(2, 3, LAST, HIGH)
             } else {
@@ -496,10 +499,10 @@ impl World<'_> {
                 continue;
             };
             match step {
-                Step::ReadAll => {
+                Step::ReadAll(most) => {
                     let (number, count) = self.log.at;
-                    if number < count {
-                        self.script.next.push_front(Step::ReadAll);
+                    if number < count && most > 0 {
+                        self.script.next.push_front(Step::ReadAll(most - 1));
                         let next = if self.script.touch {
                             beside(2, 3, LAST, HIGH)
                         } else {
