@@ -26,14 +26,15 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     {w : core_rs.keys.Wallet} {bytes : List UInt8} {m : Spec.Bip32.PrivateKey} {p : Spec.Psbt}
     {t : Spec.Transaction} {spent : List (Spec.Output × Spec.Key)} {ds : List Spec.Destination}
     (h : IsFile file p t) (r : Spec.Reviewable bytes (Meaning.wallet w) p t spent ds)
+    {hashes : core_rs.digest.SpentHashes} (hc : Committed hashes (spent.map (·.1)))
     (same : Claims.SameOwner (Meaning.wallet w) (Spec.walletOf m) p)
     (is : Derive.IsMaster w.master m) (i : Usize) (lt : i.val < t.inputs.length) :
-    core_rs.signing.sign_one inst c file w i ⦃ answer =>
+    core_rs.signing.sign_one inst c file w hashes i ⦃ answer =>
       match answer with
       | Ok s => Good inst c t spent i.val s
       | Err _ => LibraryFails inst c ⦄ := by
   unfold core_rs.signing.sign_one
-  step with to_sign_spec h r i as ⟨ r1, h1 ⟩
+  step with to_sign_spec h hc r i as ⟨ r1, h1 ⟩
   rcases r1 with ⟨ key, digest ⟩ | e
   swap
   · exact absurd lt (Nat.not_lt.mpr h1)
@@ -42,6 +43,7 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   have own := Claims.spendsOwn_same same (List.mem_of_getElem? hm) own
   obtain ⟨ ⟨ k, P, at_path, is_public, origin, - ⟩, valid, - ⟩ := own.owner
   have legacy : key.path.taproot = false := own.legacy
+  simp only [legacy, Bool.false_eq_true, ite_false] at hd
   have pk : (Meaning.key key).publicKey = Meaning.bytes key.public_key.val := by
     simp [Meaning.key, Spec.originKey, legacy]
   rw [pk, own.legacy] at origin
@@ -88,6 +90,7 @@ theorem sign_all_loop_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     {w : core_rs.keys.Wallet} {bytes : List UInt8} {m : Spec.Bip32.PrivateKey} {p : Spec.Psbt}
     {t : Spec.Transaction} {spent : List (Spec.Output × Spec.Key)} {ds : List Spec.Destination}
     (h : IsFile file p t) (r : Spec.Reviewable bytes (Meaning.wallet w) p t spent ds)
+    {hashes : core_rs.digest.SpentHashes} (hc : Committed hashes (spent.map (·.1)))
     (same : Claims.SameOwner (Meaning.wallet w) (Spec.walletOf m) p)
     (is : Derive.IsMaster w.master m) (iter : core.ops.range.Range Usize)
     (hn : iter.end.val = t.inputs.length) (space : Slice Signature)
@@ -95,7 +98,7 @@ theorem sign_all_loop_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     core_rs.signing.sign_all_loop inst iter c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
       file.transaction.outputs file.transaction.lock_time file.inputs file.outputs w.master
-      w.fingerprint w.keys space ⦃ answer space' => space'.val.length = space.val.length ∧
+      w.fingerprint w.keys hashes space ⦃ answer space' => space'.val.length = space.val.length ∧
       match answer with
       | Ok _ => GoodUpTo inst c t spent t.inputs.length space'
       | Err _ => space.val.length < t.inputs.length ∨ LibraryFails inst c ⦄ := by
@@ -111,7 +114,7 @@ theorem sign_all_loop_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
       omega
     rename_i room
     have room : iter.start.val < space.val.length := by simpa using room
-    step with sign_one_spec laws h r same is iter.start (by omega) as ⟨ r1, h2 ⟩
+    step with sign_one_spec laws h r hc same is iter.start (by omega) as ⟨ r1, h2 ⟩
     rcases r1 with s | e
     swap
     · question_mark
@@ -120,7 +123,7 @@ theorem sign_all_loop_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     step as ⟨ space1, h3 ⟩
     have h3 : space1.val = space.val.set iter.start.val s := by rw [h3]; simp
     have length : space1.val.length = space.val.length := by rw [h3, List.length_set]
-    apply WP.spec_mono (sign_all_loop_spec laws h r same is iter1 (by rw [he, hn]) space1 ?_)
+    apply WP.spec_mono (sign_all_loop_spec laws h r hc same is iter1 (by rw [he, hn]) space1 ?_)
     · rintro ⟨ answer, space' ⟩ h4
       rw [length] at h4
       exact h4
@@ -157,6 +160,7 @@ theorem sign_spec (laws : CurveLaws inst c) {request : core_rs.review.SigningReq
     {t : Spec.Transaction} {spent : List (Spec.Output × Spec.Key)} {ds : List Spec.Destination}
     (h : IsFile request.file p t)
     (r : Spec.Reviewable bytes (Meaning.wallet request.wallet) p t spent ds)
+    (hc : Committed request.hashes (spent.map (·.1)))
     (same : Claims.SameOwner (Meaning.wallet request.wallet) (Spec.walletOf m) p)
     (is : Derive.IsMaster request.wallet.master m) (space : Slice Signature) (out : Slice U8) :
     let publicKeys := spent.map (·.2.publicKey)
@@ -176,7 +180,7 @@ theorem sign_spec (laws : CurveLaws inst c) {request : core_rs.review.SigningReq
   unfold core_rs.review.SigningRequest.sign core_rs.signing.sign_all
   simp only [core_rs.psbt.Psbt.impl.transaction, Std.bind_ok,
     core_rs.unsigned.UnsignedTransaction.impl.input_count, core_rs.review.SigningRequest.input_count]
-  step with sign_all_loop_spec laws h r same is
+  step with sign_all_loop_spec laws h r hc same is
     { start := 0#usize, «end» := request.file.transaction.input_count } count space
     (fun i lt => absurd lt (by simp)) as ⟨ answer, space', length, h1 ⟩
   rcases answer with u | e

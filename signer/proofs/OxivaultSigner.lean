@@ -90,3 +90,4 @@ import OxivaultSigner.Vectors
 import OxivaultSigner.Generated.Taproot
 import OxivaultSigner.Spec.Taproot
 import OxivaultSigner.Proofs.Taproot
+import OxivaultSigner.Proofs.TapDigest

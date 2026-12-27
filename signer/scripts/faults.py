@@ -116,14 +116,14 @@ FAULTS = [
     ("signing", "checks-another-digest", "signing", "curve.verify(&key.public_key, &digest,",
      "curve.verify(&key.public_key, &[0; 32],"),
     ("signing", "writes-before-the-check", "review",
-     "        sign_all(curve, self.file, self.wallet, space)?;\n"
+     "        sign_all(curve, self.file, self.wallet, &self.hashes, space)?;\n"
      "        signed::write(self.file, self.wallet, &space[..self.input_count()], out)",
      "        let length = signed::write(self.file, self.wallet, &space[..self.input_count()], out)?;\n"
-     "        sign_all(curve, self.file, self.wallet, space)?;\n        Ok(length)"),
+     "        sign_all(curve, self.file, self.wallet, &self.hashes, space)?;\n        Ok(length)"),
     ("signing", "marks-the-memory-first", "review",
-     "        sign_all(curve, self.file, self.wallet, space)?;",
+     "        sign_all(curve, self.file, self.wallet, &self.hashes, space)?;",
      "        if !out.is_empty() {\n            out[0] = 0x70;\n        }\n"
-     "        sign_all(curve, self.file, self.wallet, space)?;"),
+     "        sign_all(curve, self.file, self.wallet, &self.hashes, space)?;"),
     ("signing", "leaves-out-the-last-signature", "signing",
      "for i in 0..file.transaction().input_count() {",
      "for i in 1..file.transaction().input_count() {"),
@@ -228,8 +228,8 @@ FAULTS = [
     ("input amounts", "accepts-understated-amount", "review",
      "if output.amount != spent.amount || output.script != spent.script {",
      "if output.amount > spent.amount || output.script != spent.script {"),
-    ("input amounts", "accepts-unusual-sighash", "review", "if sighash_type != SIGHASH_ALL {",
-     "if sighash_type & 0x7f != SIGHASH_ALL {"),
+    ("input amounts", "accepts-unusual-sighash", "review", "if sighash_type != expected {",
+     "if sighash_type & 0x7f != expected {"),
     # PSBT files
     ("psbt", "ignores-duplicate-key", "psbt", "if has_key(reader.rest(), pair.key)? {",
      "if has_key(reader.rest(), pair.key)? && pair.kind == 0 {"),
@@ -266,6 +266,16 @@ FAULTS = [
      "for i in 1..transaction.input_count() {\n        hasher"),
     ("digests", "digest-of-first-input", "review", "digest(file.transaction(), i,",
      "digest(file.transaction(), 0,"),
+    ("G2", "wrong-digest-kind", "review", "if spent.key.path.taproot {", "if !spent.key.path.taproot {"),
+    ("G2", "wrong-key-path-type", "review", "if taproot {\n        0", "if taproot {\n        1"),
+    ("G2", "omits-all-amounts", "digest", "    msg.update(&spent.amounts);", ""),
+    ("G2", "omits-all-scripts", "digest", "    msg.update(&spent.scripts);", ""),
+    ("G2", "omits-legacy-program", "digest", "self.scripts.update(&hash160(&key.public_key));", ""),
+    ("G2", "omits-output-key", "digest", "self.scripts.update(&key.tap_script);", ""),
+    ("G2", "wrong-epoch", "digest", "msg.update(&[0, 0]);", "msg.update(&[1, 0]);"),
+    ("G2", "wrong-tap-index", "digest", "msg.update(&index.to_le_bytes());", "msg.update(&0u32.to_le_bytes());"),
+    ("G2", "wrong-tap-tag", "digest", 'b"TapSighash"', 'b"TapSigHash"'),
+    ("G2", "wrong-script-length", "digest", "self.scripts.update(&[34]);", "self.scripts.update(&[32]);"),
     # Ownership and change
     ("O1", "compares-script-lengths", "keys", "script == pay_to(&key.public_key).as_slice()",
      "script.len() == pay_to(&key.public_key).len()"),
@@ -344,7 +354,7 @@ FAULTS = [
      "Decision::Reject => Ok(SigningRequest {\n                file: self.file,\n"
      "                wallet: self.wallet,\n            }),"),
     ("approval", "request-has-public-field", "review",
-     "pub struct SigningRequest<'a> {\n    file:", "pub struct SigningRequest<'a> {\n    pub file:"),
+     "pub struct SigningRequest<'a> {\n    hashes: SpentHashes,\n    file:", "pub struct SigningRequest<'a> {\n    hashes: SpentHashes,\n    pub file:"),
     ("approval", "review-can-be-copied", "review", "pub struct Review<'a> {",
      "#[derive(Clone)]\npub struct Review<'a> {"),
     # The signed file

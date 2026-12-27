@@ -318,7 +318,7 @@ theorem input_count_is (request : SigningRequest) :
 
 theorem approved {review : Review} {request : SigningRequest} {decision : Decision}
     (h : Review.decide review decision = ok (Ok request)) :
-    decision = .Approve ∧ request = { file := review.file, wallet := review.wallet } := by
+    decision = .Approve ∧ request = { file := review.file, wallet := review.wallet, hashes := review.hashes } := by
   cases decision <;> simp_all [Review.decide]
 
 /-! ## T3. Nothing valid is refused -/
@@ -371,11 +371,12 @@ structure Tells (w : Spec.Wallet) (used : List Spec.KeyPath) (m : Spec.Map) (o :
       Meaning.bytes bytes.val = Meaning.text text
 
 /-- `toSign` says what to sign for `input`, whose map in the file is `m` and which spends `o`: the
-digest of BIP-143, with the amount from the previous transaction, for the key that owns `o`. -/
+digest of BIP-143 for P2WPKH or BIP-341 for the key path, including all spent outputs. -/
 structure Commits (w : Spec.Wallet) (t : Spec.Transaction) (m : Spec.Map) (input : Spec.Input)
-    (o : Spec.Output) (toSign : ToSign) : Prop where
+    (coins : List Spec.Output) (index : Nat) (o : Spec.Output) (toSign : ToSign) : Prop where
   own : Spec.SpendsOwn w m input o (Meaning.key toSign.key)
   digest : Meaning.bytes toSign.digest.val =
+    if toSign.key.path.taproot then t.tapDigest coins index else
     t.digest input (Spec.hash160 (Meaning.bytes toSign.key.public_key.val)) o.amount
 
 section
@@ -407,13 +408,14 @@ theorem shows
 theorem commits
     (h : Proofs.Claims.Ours review (Meaning.bytes file.val) master p t spent destinations)
     (i : Usize) :
-    ∃ answer, SigningRequest.to_sign { file := review.file, wallet := review.wallet } i =
+    ∃ answer, SigningRequest.to_sign { file := review.file, wallet := review.wallet, hashes := review.hashes } i =
         ok answer ∧
       match answer with
       | Ok toSign => ∃ m input o, p.inputs[i.val]? = some m ∧ t.inputs[i.val]? = some input ∧
-          spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input o toSign
+          spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input
+            (spent.map (·.1)) i.val o toSign
       | Err _ => t.inputs.length ≤ i.val := by
-  obtain ⟨ answer, e, h' ⟩ := Proofs.comes_back (Proofs.to_sign_spec h.is.file h.held i)
+  obtain ⟨ answer, e, h' ⟩ := Proofs.comes_back (Proofs.to_sign_spec h.is.file h.is.committed h.held i)
   refine ⟨ answer, e, ?_ ⟩
   rcases answer with toSign | refusal
   · obtain ⟨ m, input, o, hm, hi, hs, own, d ⟩ := h'
@@ -739,8 +741,18 @@ theorem x3_can_approve (laws : Meaning.CurveLaws inst curve) (review : Review)
 
 /-! ## D1. The digests -/
 
-/-- What a request says to sign is the BIP-143 digest of the approved transaction, for each input,
-with the amount from the previous transaction. -/
+/-- G2. For any list of spent outputs and any input index, the two cached hashes
+give the BIP-341 digest, including every amount and every serialized script. -/
+theorem g2_tap_digest (tx : UnsignedTransaction) (index : U32)
+    (hashes : core_rs.digest.SpentHashes) (t : Spec.Transaction) (st : Proofs.Stands tx t)
+    (coins : List Spec.Output) (hc : Proofs.Committed hashes coins) :
+    ∃ d, core_rs.digest.tap_digest tx index hashes = ok (Ok d) ∧
+      Meaning.bytes d.val = t.tapDigest coins index.val := by
+  obtain ⟨ _, e, d, rfl, hd ⟩ := Proofs.comes_back (Proofs.tap_digest_spec tx index hashes t st coins hc)
+  exact ⟨ d, e, hd ⟩
+
+/-- D1 and G2. Each approved input gets its own digest, by kind, using the
+same ordered spent outputs that determined the fee. -/
 theorem d1_digests (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) (decision : Decision)
     (request : SigningRequest) (decided : Review.decide review decision = ok (Ok request)) :
@@ -749,7 +761,8 @@ theorem d1_digests (laws : Meaning.CurveLaws inst curve) (review : Review)
       ∀ i, ∃ answer, SigningRequest.to_sign request i = ok answer ∧
         match answer with
         | Ok toSign => ∃ m input o, p.inputs[i.val]? = some m ∧ t.inputs[i.val]? = some input ∧
-            spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input o toSign
+            spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input
+            (spent.map (·.1)) i.val o toSign
         | Err _ => t.inputs.length ≤ i.val := by
   obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
   obtain ⟨ -, rfl ⟩ := approved decided
@@ -794,8 +807,8 @@ theorem w1_signed_file (laws : Meaning.CurveLaws inst curve) (review : Review)
   obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
   obtain ⟨ -, rfl ⟩ := approved decided
   obtain ⟨ ⟨ answer, space', after ⟩, e, length, h' ⟩ := Proofs.comes_back
-    (Proofs.Signing.sign_spec (request := { file := review.file, wallet := review.wallet })
-      laws h.is.file h.held h.same h.master space out)
+    (Proofs.Signing.sign_spec (request := { file := review.file, wallet := review.wallet, hashes := review.hashes })
+      laws h.is.file h.held h.is.committed h.same h.master space out)
   replace h := h.reviewable
   refine ⟨ p, t, spent, ds, h, answer, space', after, e, ?_ ⟩
   rcases answer with n | refusal
@@ -1120,14 +1133,15 @@ theorem t1_splitter (file : Slice U8) (letters : Usize) :
   exact ⟨ ⟨ _, rfl ⟩, fun i out => returns (Proofs.Codes.part_spec f most i out) ⟩
 
 /-- The copies and comparisons that `derive` adds. -/
-theorem t1_derived (a b : refusal.Refusal) (i : core_rs.transactions.Input)
+theorem t1_derived (hashes : core_rs.digest.SpentHashes) (a b : refusal.Refusal) (i : core_rs.transactions.Input)
     (o : core_rs.transactions.Output) (p : Psbt) (u : UnsignedTransaction)
     (x : core_rs.address.Text) (k k' : KeyPath) (key : WalletKey) (w : core_rs.keys.Wallet)
     (s : Signature) (c : core_rs.change.Accounts) (l : core_rs.change.ChangeLimit)
     (private_key : PrivateKey) (master : Master) (shown : Shown) (d : Destination)
     (press : session.Key) (facts : core_rs.review.Facts) (topic : core_rs.pages.Topic)
     (kind : core_rs.pages.Kind) (en en' : core_rs.bbqr.Encoding) (header : core_rs.bbqr.Header) :
-    Returns (refusal.Refusal.Insts.CoreCloneClone.clone a) ∧
+    Returns (core_rs.digest.SpentHashes.Insts.CoreCloneClone.clone hashes) ∧
+      Returns (refusal.Refusal.Insts.CoreCloneClone.clone a) ∧
       Returns (refusal.Refusal.Insts.CoreCmpPartialEqRefusal.eq a b) ∧
       Returns (core_rs.transactions.Input.Insts.CoreCloneClone.clone i) ∧
       Returns (core_rs.transactions.Output.Insts.CoreCloneClone.clone o) ∧
@@ -1153,7 +1167,7 @@ theorem t1_derived (a b : refusal.Refusal) (i : core_rs.transactions.Input)
       Returns (core_rs.bbqr.Encoding.Insts.CoreCmpPartialEqEncoding.eq en en') ∧
       Returns (core_rs.bbqr.Header.Insts.CoreCloneClone.clone header) :=
   ⟨ ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
-    returns (Proofs.path_eq_spec k k'), ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
+    ⟨ _, rfl ⟩, returns (Proofs.path_eq_spec k k'), ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩ ⟩
 
@@ -1192,7 +1206,8 @@ structure Honest (master : Spec.Bip32.PrivateKey) (review : Review) (request : S
   digests : ∀ i, ∃ answer, SigningRequest.to_sign request i = ok answer ∧
     match answer with
     | Ok toSign => ∃ m input o, p.inputs[i.val]? = some m ∧ t.inputs[i.val]? = some input ∧
-        spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input o toSign
+        spent[i.val]? = some (o, Meaning.key toSign.key) ∧ Commits (Spec.walletOf master) t m input
+            (spent.map (·.1)) i.val o toSign
     | Err _ => t.inputs.length ≤ i.val
 
 theorem e1_end_to_end (laws : Meaning.CurveLaws inst curve) (words passphrase : Slice U8)

@@ -27,6 +27,7 @@ Smaller examples are written into the source, in `core/src/tests/` and in
 | PBKDF2-HMAC-SHA512 | Made for this project with Python's `hashlib` | This project's |
 | RIPEMD-160 | H. Dobbertin, A. Bosselaers, B. Preneel, "RIPEMD-160: A Strengthened Version of RIPEMD", appendix B | None stated. Only short messages and their hashes are used |
 | Digests, and a signature in DER | BIP 143, "Native P2WPKH" | Public domain |
+| Key path digest | BIP 341, input 4 in the wallet spending example in the file above | BSD-3-Clause (see `COPYING.bip341`) |
 | Extended keys | BIP 32, "Test Vectors" | BSD-2-Clause (see `COPYING.bips`) |
 | Addresses | BIP 173 and BIP 350, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |
 | Descriptor checksum | BIP 380, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |

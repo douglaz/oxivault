@@ -5,7 +5,7 @@ use crate::change::ChangeLimit;
 use crate::claims::derive_claimed;
 use crate::curve::Curve;
 use crate::derive::{KeyPath, Master};
-use crate::digest::{digest, SIGHASH_ALL};
+use crate::digest::{digest, tap_digest, SpentHashes, SpentWriter, SIGHASH_ALL};
 use crate::hash::hash160;
 use crate::keys::{owner, Wallet, WalletKey, INPUT_KEY, OUTPUT_KEY};
 use crate::money;
@@ -61,6 +61,7 @@ pub struct Review<'a> {
     fee: u64,
     to_others: u64,
     to_ourselves: u64,
+    hashes: SpentHashes,
 }
 
 impl<'a> Review<'a> {
@@ -84,7 +85,7 @@ impl<'a> Review<'a> {
             return Err(Refusal::NoOutputs);
         }
         refuse_duplicates(file.transaction())?;
-        let (total_in, limit) = total_spent(file, wallet)?;
+        let (total_in, limit, hashes) = total_spent(file, wallet)?;
         let totals = total_outputs(file, wallet, limit)?;
         if totals.all > total_in {
             return Err(Refusal::OutputsExceedInputs);
@@ -96,6 +97,7 @@ impl<'a> Review<'a> {
             fee: total_in - totals.all,
             to_others: totals.to_others,
             to_ourselves: totals.to_ourselves,
+            hashes,
         })
     }
 
@@ -143,6 +145,7 @@ impl<'a> Review<'a> {
             Decision::Approve => Ok(SigningRequest {
                 file: self.file,
                 wallet: self.wallet,
+                hashes: self.hashes,
             }),
             Decision::Reject => Err(Refusal::Rejected),
         }
@@ -162,6 +165,7 @@ pub(crate) struct Facts<'a> {
 
 /// Permission to sign one transaction. Only [`Review::decide`] makes one.
 pub struct SigningRequest<'a> {
+    hashes: SpentHashes,
     file: Psbt<'a>,
     wallet: Wallet<'a>,
 }
@@ -179,7 +183,7 @@ impl SigningRequest<'_> {
 
     /// What to sign for the input at position `i`, counted from 0.
     pub fn to_sign(&self, i: usize) -> Result<ToSign, Refusal> {
-        to_sign(self.file, self.wallet, i)
+        to_sign(self.file, self.wallet, &self.hashes, i)
     }
 
     /// Signs each input, and writes the file with the signatures to `out`. Nothing else in the file
@@ -195,13 +199,24 @@ impl SigningRequest<'_> {
         space: &mut [Signature],
         out: &mut [u8],
     ) -> Result<usize, Refusal> {
-        sign_all(curve, self.file, self.wallet, space)?;
+        sign_all(curve, self.file, self.wallet, &self.hashes, space)?;
         signed::write(self.file, self.wallet, &space[..self.input_count()], out)
     }
 }
 
-pub(crate) fn to_sign(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<ToSign, Refusal> {
+pub(crate) fn to_sign(
+    file: Psbt<'_>,
+    wallet: Wallet<'_>,
+    hashes: &SpentHashes,
+    i: usize,
+) -> Result<ToSign, Refusal> {
     let spent = spent(file, wallet, i)?;
+    if spent.key.path.taproot {
+        return Ok(ToSign {
+            key: spent.key,
+            digest: tap_digest(file.transaction(), i as u32, hashes)?,
+        });
+    }
     let key_hash = hash160(&spent.key.public_key);
     Ok(ToSign {
         key: spent.key,
@@ -228,13 +243,18 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
         return Err(Refusal::PreviousTransactionMismatch);
     }
     check_witness_utxo(find(map, WITNESS_UTXO)?, output)?;
-    check_sighash_type(find(map, SIGHASH_TYPE)?)?;
+    let requested = find(map, SIGHASH_TYPE)?;
     match owner(map, INPUT_KEY, output.script, wallet)? {
-        Some(key) if key.path.taproot => Err(Refusal::UnexpectedPath),
-        Some(key) => Ok(Spent {
-            amount: output.amount,
-            key,
-        }),
+        Some(key) => {
+            check_sighash_type(requested, expected_type(key.path.taproot))?;
+            if key.path.taproot {
+                return Err(Refusal::UnexpectedPath);
+            }
+            Ok(Spent {
+                amount: output.amount,
+                key,
+            })
+        }
         None => Err(Refusal::InputNotOurs),
     }
 }
@@ -256,15 +276,24 @@ fn check_witness_utxo(value: Option<&[u8]>, spent: Output<'_>) -> Result<(), Ref
     }
 }
 
-/// The file may ask for signatures of type ALL, and for no others.
-fn check_sighash_type(value: Option<&[u8]>) -> Result<(), Refusal> {
+/// BIP-341 DEFAULT on the key path, BIP-143 ALL on P2WPKH.
+fn expected_type(taproot: bool) -> u32 {
+    if taproot {
+        0
+    } else {
+        SIGHASH_ALL
+    }
+}
+
+/// BIP-174, PSBT_IN_SIGHASH_TYPE, exactly four bytes when present.
+fn check_sighash_type(value: Option<&[u8]>, expected: u32) -> Result<(), Refusal> {
     match value {
         None => Ok(()),
         Some(value) => {
             let mut reader = Reader::new(value);
             let sighash_type = reader.u32()?;
             reader.finish()?;
-            if sighash_type != SIGHASH_ALL {
+            if sighash_type != expected {
                 return Err(Refusal::UnexpectedSighashType);
             }
             Ok(())
@@ -326,15 +355,20 @@ fn same_output(one: &Input, other: &Input) -> bool {
 }
 
 /// Checks every input, and adds up what they spend. Their paths say what may be change.
-fn total_spent(file: Psbt<'_>, wallet: Wallet<'_>) -> Result<(u64, ChangeLimit), Refusal> {
+fn total_spent(
+    file: Psbt<'_>,
+    wallet: Wallet<'_>,
+) -> Result<(u64, ChangeLimit, SpentHashes), Refusal> {
     let mut total = 0;
     let mut limit = ChangeLimit::new();
+    let mut writer = SpentWriter::new();
     for i in 0..file.transaction().input_count() {
         let spent = spent(file, wallet, i)?;
         total = money::add(total, spent.amount)?;
         limit = limit.with_input(spent.key.path);
+        writer.add(spent.amount, &spent.key);
     }
-    Ok((total, limit))
+    Ok((total, limit, writer.finish()))
 }
 
 /// Sums of outputs. What is in `all` and in none of the others is change.

@@ -1,7 +1,8 @@
+import OxivaultSigner.Spec.Taproot
 import OxivaultSigner.Spec.Transaction
 
 /-!
-# What a signature commits to (BIP-143)
+# What a signature commits to (BIP-143 and BIP-341)
 
 For an input that pays to a key hash (P2WPKH) and a signature of type ALL. The numbers are the ones
 in BIP-143's list "Double SHA256 of the serialization of".
@@ -47,5 +48,46 @@ def Transaction.digest (t : Transaction) (i : Input) (keyHash : List UInt8) (amo
     /- 8. hashOutputs -/ t.hashOutputs ++
     /- 9. nLocktime -/ littleEndian 4 t.lockTime ++
     /- 10. sighash type -/ littleEndian 4 sighashAll)
+
+
+/-! ## BIP-341, Common signature message
+
+Only DEFAULT, key path (ext_flag = 0) and no annex. All five component
+hashes use one SHA-256. The serialization of each script includes its size.
+-/
+
+/-- BIP-341, Common signature message, sha_prevouts. -/
+def Transaction.shaPrevouts (t : Transaction) := sha256 (t.inputs.flatMap Input.outpoint)
+
+/-- BIP-341, Common signature message, sha_amounts. -/
+def shaAmounts (spent : List Output) := sha256 (spent.flatMap fun o => littleEndian 8 o.amount)
+
+/-- BIP-341, Common signature message, sha_scriptpubkeys. -/
+def shaScriptPubKeys (spent : List Output) := sha256 (spent.flatMap fun o => scriptBytes o.script)
+
+/-- BIP-341, Common signature message, sha_sequences. -/
+def Transaction.shaSequences (t : Transaction) :=
+  sha256 (t.inputs.flatMap fun i => littleEndian 4 i.sequence)
+
+/-- BIP-341, Common signature message, sha_outputs. -/
+def Transaction.shaOutputs (t : Transaction) := sha256 (t.outputs.flatMap Output.bytes)
+
+/-- BIP-341, Common signature message, SigMsg(0, 0). -/
+def Transaction.sigMsg (t : Transaction) (spent : List Output) (index : Nat) : List UInt8 :=
+  [0x00] ++                         -- hash_type
+  littleEndian 4 t.version ++
+  littleEndian 4 t.lockTime ++
+  t.shaPrevouts ++
+  shaAmounts spent ++
+  shaScriptPubKeys spent ++
+  t.shaSequences ++
+  t.shaOutputs ++
+  [0x00] ++                         -- spend_type
+  littleEndian 4 index
+
+/-- BIP-341, Taproot key path spending signature validation, epoch zero. -/
+def Transaction.tapDigest (t : Transaction) (spent : List Output) (index : Nat) :=
+  Taproot.taggedHash ("TapSighash".toList.map fun c => UInt8.ofNat c.toNat)
+    (0x00 :: t.sigMsg spent index)
 
 end Spec

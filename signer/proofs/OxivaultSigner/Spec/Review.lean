@@ -45,8 +45,9 @@ structure SpendsOwn (w : Wallet) (m : Map) (input : Input) (spent : Output) (key
   previous : ∃ previous, m.Has inNonWitnessUtxo (some previous) ∧ Spends input previous spent
   /-- If the file repeats the spent output, it does so truly. -/
   witnessUtxo : m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes)
-  /-- If the file asks for a type of signature, it is ALL. -/
-  sighashType : m.Has inSighashType none ∨ m.Has inSighashType (some (littleEndian 4 sighashAll))
+  /-- BIP-174, PSBT_IN_SIGHASH_TYPE. BIP-341 DEFAULT or BIP-143 ALL. -/
+  sighashType : m.Has inSighashType none ∨
+    m.Has inSighashType (some (littleEndian 4 (if key.path.taproot then 0 else sighashAll)))
   legacy : key.path.taproot = false
   owner : w.Owner m inBip32Derivation spent.script (some key)
 

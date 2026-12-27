@@ -20,6 +20,10 @@ account-of-first-input Change.with_input_spec
 address-cut-at-the-edge Rows.address_rows_spec
 address-for-a-distance Updater.confirm_spec
 adds-a-second-signature Signed.write_input_spec
+allows-leaf-hash Keys.key_only_spec
+allows-leaf-script Keys.key_only_spec
+allows-output-tree Keys.key_only_spec
+allows-script-signature Keys.key_only_spec
 always-the-same-page Session.session_page_spec
 amount-without-its-first-digit Texts.digit_count_loop_spec
 amount-without-its-last-digit Texts.amount_text_spec
@@ -84,6 +88,7 @@ ignores-duplicate-key Psbt.read_map_loop_spec
 ignores-first-letters Seed.letter_spec
 ignores-key-data Psbt.refuse_key_data_loop_spec
 ignores-last-bits Address.segwit_spec
+ignores-merkle-root Keys.key_only_spec
 ignores-odd-key Taproot.tweak_secret_spec
 ignores-previous-id Review.spent_spec
 ignores-second-claim Keys.find_claim_spec
@@ -140,6 +145,7 @@ path-of-the-other-branch Texts.path_text_spec
 pays-to-another-hash Keys.pay_to_spec
 previous-has-trailing-bytes Previous.read_end_spec
 prevouts-without-index Digest.hash_prevouts_loop_spec
+purpose-crosses-fields Keys.read_path_spec
 reads-another-map Review.shown_spec
 receiving-address-is-change Change.allows_spec
 receiving-branch-is-change Keys.read_path_spec
@@ -191,10 +197,14 @@ writes-every-part-as-the-first Splitting.write_header_spec
 writes-one-letter-less Splitting.part_spec
 writes-past-the-end Signed.put_spec
 wrong-check-sum Unwrapping.sum_loop_spec
+wrong-internal-key Keys.check_internal_spec
 wrong-pin-goes-on Updater.answered_story
 wrong-sha-constant Sha256.k_words
 wrong-sha-rotation Sha256.big_sigma_1_spec
 wrong-sha512-constant Sha512.k_words
 wrong-sha512-rotation Sha512.small_sigma_1_spec
+wrong-tap-origin Keys.as_claim_spec
+wrong-tap-script Keys.same_script_spec
 wrong-tweak-tag Taproot.tweak_secret_spec
 wrong-witness-version Taproot.pay_to_spec
+wrong-x-only-key Keys.same_origin_spec

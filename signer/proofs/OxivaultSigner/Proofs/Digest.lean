@@ -1,7 +1,7 @@
 import OxivaultSigner.Proofs.Unsigned
 import OxivaultSigner.Spec.Digest
 
-/-! # The digests of BIP-143 -/
+/-! # The digests of BIP-143 and BIP-341 -/
 
 open Aeneas Aeneas.Std Result
 open core_rs (refusal.Refusal hash.Hasher unsigned.UnsignedTransaction)
@@ -30,7 +30,7 @@ theorem hash_prevouts_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
     (before : Hashing h ((t.inputs.take iter.start.val).flatMap Input.outpoint)) :
     core_rs.digest.hash_prevouts_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashPrevouts ⦄ := by
+      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaPrevouts ⦄ := by
   unfold core_rs.digest.hash_prevouts_loop
   have count := st.input_count
   step as ⟨ o, iter', hi ⟩
@@ -48,7 +48,7 @@ theorem hash_prevouts_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     rw [hs, flatMap_next _ hr]
     simpa [u32_bytes, Input.outpoint, Meaning.input, Array.val_to_slice] using h_h2
   · simp only
-    step with finish_twice_spec h _ before as ⟨ d, hd ⟩
+    step with finish_spec_sha h _ before as ⟨ d, hd ⟩
     have : t.inputs.length ≤ iter.start.val := by rw [e] at hge; omega
     rw [List.take_of_length_le this] at hd
     exact ⟨ d, rfl, hd ⟩
@@ -60,7 +60,7 @@ theorem hash_sequence_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
     (before : Hashing h ((t.inputs.take iter.start.val).flatMap fun i => littleEndian 4 i.sequence)) :
     core_rs.digest.hash_sequence_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashSequence ⦄ := by
+      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaSequences ⦄ := by
   unfold core_rs.digest.hash_sequence_loop
   have count := st.input_count
   step as ⟨ o, iter', hi ⟩
@@ -77,7 +77,7 @@ theorem hash_sequence_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     rw [hs, flatMap_next _ hr]
     simpa [u32_bytes, Meaning.input] using h_h1
   · simp only
-    step with finish_twice_spec h _ before as ⟨ d, hd ⟩
+    step with finish_spec_sha h _ before as ⟨ d, hd ⟩
     have : t.inputs.length ≤ iter.start.val := by rw [e] at hge; omega
     rw [List.take_of_length_le this] at hd
     exact ⟨ d, rfl, hd ⟩
@@ -87,7 +87,7 @@ decreasing_by rw [he, hs]; omega
 @[step]
 theorem hash_prevouts_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
     (st : Stands tx t) : core_rs.digest.hash_prevouts tx ⦃ r =>
-      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashPrevouts ⦄ := by
+      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaPrevouts ⦄ := by
   unfold core_rs.digest.hash_prevouts
   step as ⟨ c, hc ⟩
   step as ⟨ h, hh ⟩
@@ -98,7 +98,7 @@ theorem hash_prevouts_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transac
 @[step]
 theorem hash_sequence_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
     (st : Stands tx t) : core_rs.digest.hash_sequence tx ⦃ r =>
-      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashSequence ⦄ := by
+      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaSequences ⦄ := by
   unfold core_rs.digest.hash_sequence
   step as ⟨ c, hc ⟩
   step as ⟨ h, hh ⟩
@@ -129,10 +129,12 @@ theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : 
   step as ⟨ r, prevouts, hr1, h_prevouts ⟩
   subst hr1
   question_mark
+  step as ⟨ prevHash, hp ⟩
   step with update_hashing h1 _ _ h_h1 as ⟨ h2, h_h2 ⟩
   step as ⟨ r, sequence, hr2, h_sequence ⟩
   subst hr2
   question_mark
+  step as ⟨ seqHash, hq ⟩
   step with update_hashing h2 _ _ h_h2 as ⟨ h3, h_h3 ⟩
   step with update_hashing h3 _ _ h_h3 as ⟨ h4, h_h4 ⟩
   step with update_hashing h4 _ _ h_h4 as ⟨ h5, h_h5 ⟩
@@ -154,8 +156,9 @@ theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : 
   have code' : Meaning.bytes (Array.make 2#usize [136#u8, 172#u8]).val = [0x88, 0xac] := rfl
   have all : (core_rs.digest.SIGHASH_ALL).val = sighashAll := by
     simp [core_rs.digest.SIGHASH_ALL, sighashAll]
-  simp only [u32_bytes, u64_bytes, code, code', all, Array.val_to_slice, h_prevouts, h_sequence,
+  simp only [u32_bytes, u64_bytes, code, code', all, Array.val_to_slice, hp, hq, h_prevouts, h_sequence,
     h_outputs, st.outputs, st.version, st.lock_time, List.nil_append, List.append_assoc,
-    Transaction.hashOutputs, scriptCode, Input.outpoint, Meaning.input]
+    Transaction.hashOutputs, Transaction.hashPrevouts, Transaction.hashSequence,
+    Transaction.shaPrevouts, Transaction.shaSequences, hash256, scriptCode, Input.outpoint, Meaning.input]
 
 end Proofs

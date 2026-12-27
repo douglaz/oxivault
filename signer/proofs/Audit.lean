@@ -69,6 +69,7 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.t6_nothing_hidden
 #print axioms Theorems.t7_rejected
 #print axioms Theorems.t7_approved
+#print axioms Theorems.g2_tap_digest
 #print axioms Theorems.d1_digests
 #print axioms Theorems.w1_signed_file
 #print axioms Theorems.s1_checked_signatures

@@ -37,6 +37,7 @@
 'Theorems.t6_nothing_hidden' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t7_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t7_approved' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g2_tap_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.d1_digests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.w1_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.s1_checked_signatures' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -87,6 +88,7 @@ Public functions, all covered by T1, G1 or U1:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
 [oxivault_signer_core::hash::hash160]:
 [oxivault_signer_core::hash::hash256]:
 [oxivault_signer_core::hash::ripemd160]:

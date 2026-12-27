@@ -2,6 +2,7 @@
 
 use crate::curve::Curve;
 use crate::derive::{halves, zero_first};
+use crate::digest::SpentHashes;
 use crate::keys::Wallet;
 use crate::psbt::Psbt;
 use crate::review::{to_sign, ToSign};
@@ -14,13 +15,14 @@ pub(crate) fn sign_all<C: Curve>(
     curve: &C,
     file: Psbt<'_>,
     wallet: Wallet<'_>,
+    hashes: &SpentHashes,
     space: &mut [Signature],
 ) -> Result<(), Refusal> {
     for i in 0..file.transaction().input_count() {
         if i >= space.len() {
             return Err(Refusal::SignatureSpaceTooSmall);
         }
-        space[i] = sign_one(curve, file, wallet, i)?;
+        space[i] = sign_one(curve, file, wallet, hashes, i)?;
     }
     Ok(())
 }
@@ -30,9 +32,10 @@ fn sign_one<C: Curve>(
     curve: &C,
     file: Psbt<'_>,
     wallet: Wallet<'_>,
+    hashes: &SpentHashes,
     i: usize,
 ) -> Result<Signature, Refusal> {
-    let ToSign { key, digest } = to_sign(file, wallet, i)?;
+    let ToSign { key, digest } = to_sign(file, wallet, hashes, i)?;
     let signature = wallet.master.key(curve, key.path)?.sign(curve, &digest)?;
     if !curve.verify(&key.public_key, &digest, &signature) {
         return Err(Refusal::BadSignature);

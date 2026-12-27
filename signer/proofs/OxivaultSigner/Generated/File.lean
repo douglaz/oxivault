@@ -912,7 +912,7 @@ def unsigned.UnsignedTransaction.impl.version
   ok self.version
 
 /-- [oxivault_signer_core::digest::hash_sequence]: loop 0:
-    Source: 'src/digest.rs', lines 52:4-56:1 -/
+    Source: 'src/digest.rs', lines 53:4-57:1 -/
 @[rust_loop]
 def digest.hash_sequence_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -924,7 +924,7 @@ def digest.hash_sequence_loop
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none =>
-    let a ← hash.HasherSha25664.finish_twice hasher
+    let a ← hash.HasherSha25664.finish hasher
     ok (core.result.Result.Ok a)
   | some i4 =>
     let r ←
@@ -953,7 +953,7 @@ def digest.hash_sequence_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_sequence]:
-    Source: 'src/digest.rs', lines 50:0-56:1 -/
+    Source: 'src/digest.rs', lines 51:0-57:1 -/
 def digest.hash_sequence
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -967,7 +967,7 @@ def digest.hash_sequence
     transaction.output_count transaction.outputs transaction.lock_time hasher
 
 /-- [oxivault_signer_core::digest::hash_prevouts]: loop 0:
-    Source: 'src/digest.rs', lines 41:4-47:1 -/
+    Source: 'src/digest.rs', lines 42:4-48:1 -/
 @[rust_loop]
 def digest.hash_prevouts_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -979,7 +979,7 @@ def digest.hash_prevouts_loop
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none =>
-    let a ← hash.HasherSha25664.finish_twice hasher
+    let a ← hash.HasherSha25664.finish hasher
     ok (core.result.Result.Ok a)
   | some i4 =>
     let r ←
@@ -1012,7 +1012,7 @@ def digest.hash_prevouts_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_prevouts]:
-    Source: 'src/digest.rs', lines 39:0-47:1 -/
+    Source: 'src/digest.rs', lines 40:0-48:1 -/
 def digest.hash_prevouts
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -1026,11 +1026,11 @@ def digest.hash_prevouts
     transaction.output_count transaction.outputs transaction.lock_time hasher
 
 /-- [oxivault_signer_core::digest::SIGHASH_ALL]
-    Source: 'src/digest.rs', lines 36:0-36:38 -/
+    Source: 'src/digest.rs', lines 37:0-37:38 -/
 @[global_simps, irreducible] def digest.SIGHASH_ALL : Std.U32 := 1#u32
 
 /-- [oxivault_signer_core::digest::digest]:
-    Source: 'src/digest.rs', lines 10:0-33:1 -/
+    Source: 'src/digest.rs', lines 11:0-34:1 -/
 def digest.digest
   (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
   (key_hash : Slice Std.U8) (amount : Std.U64) :
@@ -1054,74 +1054,258 @@ def digest.digest
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let s2 ← lift (Array.to_slice val1)
+      let a1 ← hash.sha256 s2
+      let s3 ← lift (Array.to_slice a1)
       let hasher2 ←
         hash.Hasher.update
-          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s2
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s3
       let r2 ← digest.hash_sequence transaction
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let s3 ← lift (Array.to_slice val2)
+        let s4 ← lift (Array.to_slice val2)
+        let a2 ← hash.sha256 s4
+        let s5 ← lift (Array.to_slice a2)
         let hasher3 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher2 s3
-        let s4 ← lift (Array.to_slice val.txid)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher2 s5
+        let s6 ← lift (Array.to_slice val.txid)
         let hasher4 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher3 s4
-        let a1 ← lift (core.num.U32.to_le_bytes val.vout)
-        let s5 ← lift (Array.to_slice a1)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher3 s6
+        let a3 ← lift (core.num.U32.to_le_bytes val.vout)
+        let s7 ← lift (Array.to_slice a3)
         let hasher5 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher4 s5
-        let s6 ←
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher4 s7
+        let s8 ←
           lift (Array.to_slice
             (Array.make 4#usize [ 25#u8, 118#u8, 169#u8, 20#u8 ]))
         let hasher6 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher5 s6
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher5 s8
         let hasher7 ←
           hash.Hasher.update
             sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher6
             key_hash
-        let s7 ←
+        let s9 ←
           lift (Array.to_slice (Array.make 2#usize [ 136#u8, 172#u8 ]))
         let hasher8 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher7 s7
-        let a2 ← lift (core.num.U64.to_le_bytes amount)
-        let s8 ← lift (Array.to_slice a2)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher7 s9
+        let a4 ← lift (core.num.U64.to_le_bytes amount)
+        let s10 ← lift (Array.to_slice a4)
         let hasher9 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher8 s8
-        let a3 ← lift (core.num.U32.to_le_bytes val.sequence)
-        let s9 ← lift (Array.to_slice a3)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher8 s10
+        let a5 ← lift (core.num.U32.to_le_bytes val.sequence)
+        let s11 ← lift (Array.to_slice a5)
         let hasher10 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher9 s9
-        let s10 ← unsigned.UnsignedTransaction.output_bytes transaction
-        let a4 ← hash.hash256 s10
-        let s11 ← lift (Array.to_slice a4)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher9 s11
+        let s12 ← unsigned.UnsignedTransaction.output_bytes transaction
+        let a6 ← hash.hash256 s12
+        let s13 ← lift (Array.to_slice a6)
         let hasher11 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10 s11
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10 s13
         let i2 ← unsigned.UnsignedTransaction.impl.lock_time transaction
-        let a5 ← lift (core.num.U32.to_le_bytes i2)
-        let s12 ← lift (Array.to_slice a5)
+        let a7 ← lift (core.num.U32.to_le_bytes i2)
+        let s14 ← lift (Array.to_slice a7)
         let hasher12 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11 s12
-        let a6 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
-        let s13 ← lift (Array.to_slice a6)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11 s14
+        let a8 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
+        let s15 ← lift (Array.to_slice a8)
         let hasher13 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12 s13
-        let a7 ← hash.HasherSha25664.finish_twice hasher13
-        ok (core.result.Result.Ok a7)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12 s15
+        let a9 ← hash.HasherSha25664.finish_twice hasher13
+        ok (core.result.Result.Ok a9)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
           residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
+        residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::digest::SpentHashes]
+    Source: 'src/digest.rs', lines 62:0-65:1 -/
+structure digest.SpentHashes where
+  amounts : Array Std.U8 32#usize
+  scripts : Array Std.U8 32#usize
+
+/-- [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
+    Source: 'src/digest.rs', lines 61:9-61:14
+    Visibility: public -/
+def digest.SpentHashes.Insts.CoreCloneClone.clone
+  (self : digest.SpentHashes) : Result digest.SpentHashes := do
+  ok self
+
+/-- Trait implementation: [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}]
+    Source: 'src/digest.rs', lines 61:9-61:14 -/
+@[reducible]
+def digest.SpentHashes.Insts.CoreCloneClone : core.clone.Clone
+  digest.SpentHashes := {
+  clone := digest.SpentHashes.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [oxivault_signer_core::digest::{impl core::marker::Copy for oxivault_signer_core::digest::SpentHashes}]
+    Source: 'src/digest.rs', lines 61:16-61:20 -/
+@[reducible]
+def digest.SpentHashes.Insts.CoreMarkerCopy : core.marker.Copy
+  digest.SpentHashes := {
+  cloneInst := digest.SpentHashes.Insts.CoreCloneClone
+}
+
+/-- [oxivault_signer_core::digest::SpentWriter]
+    Source: 'src/digest.rs', lines 67:0-70:1 -/
+structure digest.SpentWriter where
+  amounts : hash.Hasher sha256.Sha256 64#usize
+  scripts : hash.Hasher sha256.Sha256 64#usize
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::new]:
+    Source: 'src/digest.rs', lines 73:4-78:5 -/
+def digest.SpentWriter.new : Result digest.SpentWriter := do
+  let s ← sha256.Sha256.new
+  let h ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s
+  let h1 ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s
+  ok { amounts := h, scripts := h1 }
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::add]:
+    Source: 'src/digest.rs', lines 82:4-91:5 -/
+def digest.SpentWriter.add
+  (self : digest.SpentWriter) (amount : Std.U64) (key : keys.WalletKey) :
+  Result digest.SpentWriter
+  := do
+  let a ← lift (core.num.U64.to_le_bytes amount)
+  let s ← lift (Array.to_slice a)
+  let h ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      self.amounts s
+  if key.path.taproot
+  then
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 34#u8 ]))
+    let h1 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        self.scripts s1
+    let s2 ← lift (Array.to_slice key.tap_script)
+    let h2 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        h1 s2
+    ok { amounts := h, scripts := h2 }
+  else
+    let s1 ←
+      lift (Array.to_slice (Array.make 3#usize [ 22#u8, 0#u8, 20#u8 ]))
+    let h1 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        self.scripts s1
+    let s2 ← lift (Array.to_slice key.public_key)
+    let a1 ← hash.hash160 s2
+    let s3 ← lift (Array.to_slice a1)
+    let h2 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        h1 s3
+    ok { amounts := h, scripts := h2 }
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::finish]:
+    Source: 'src/digest.rs', lines 93:4-98:5 -/
+def digest.SpentWriter.finish
+  (self : digest.SpentWriter) : Result digest.SpentHashes := do
+  let a ← hash.HasherSha25664.finish self.amounts
+  let a1 ← hash.HasherSha25664.finish self.scripts
+  ok { amounts := a, scripts := a1 }
+
+/-- [oxivault_signer_core::digest::tap_digest]:
+    Source: 'src/digest.rs', lines 103:0-123:1 -/
+def digest.tap_digest
+  (transaction : unsigned.UnsignedTransaction) (index : Std.U32)
+  (spent : digest.SpentHashes) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  let s ←
+    lift (Array.to_slice
+      (Array.make 10#usize [
+        84#u8, 97#u8, 112#u8, 83#u8, 105#u8, 103#u8, 104#u8, 97#u8, 115#u8,
+        104#u8
+        ]))
+  let «prefix» ← hash.sha256 s
+  let s1 ← sha256.Sha256.new
+  let msg ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s1
+  let s2 ← lift (Array.to_slice «prefix»)
+  let msg1 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg s2
+  let s3 ← lift (Array.to_slice «prefix»)
+  let msg2 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg1 s3
+  let a := Array.repeat 2#usize 0#u8
+  let s4 ← lift (Array.to_slice a)
+  let msg3 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg2 s4
+  let i ← unsigned.UnsignedTransaction.impl.version transaction
+  let a1 ← lift (core.num.U32.to_le_bytes i)
+  let s5 ← lift (Array.to_slice a1)
+  let msg4 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg3 s5
+  let i1 ← unsigned.UnsignedTransaction.impl.lock_time transaction
+  let a2 ← lift (core.num.U32.to_le_bytes i1)
+  let s6 ← lift (Array.to_slice a2)
+  let msg5 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg4 s6
+  let r ← digest.hash_prevouts transaction
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s7 ← lift (Array.to_slice val)
+    let msg6 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg5 s7
+    let s8 ← lift (Array.to_slice spent.amounts)
+    let msg7 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg6 s8
+    let s9 ← lift (Array.to_slice spent.scripts)
+    let msg8 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg7 s9
+    let r1 ← digest.hash_sequence transaction
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let s10 ← lift (Array.to_slice val1)
+      let msg9 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg8 s10
+      let s11 ← unsigned.UnsignedTransaction.output_bytes transaction
+      let a3 ← hash.sha256 s11
+      let s12 ← lift (Array.to_slice a3)
+      let msg10 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg9 s12
+      let s13 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+      let msg11 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg10 s13
+      let a4 ← lift (core.num.U32.to_le_bytes index)
+      let s14 ← lift (Array.to_slice a4)
+      let msg12 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg11 s14
+      let a5 ← hash.HasherSha25664.finish msg12
+      ok (core.result.Result.Ok a5)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)

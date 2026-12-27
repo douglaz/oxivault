@@ -8,6 +8,8 @@ Everything else is this project's, under MIT or Apache 2.0.
 | `curve/hacl/karamel/` | Headers of KaRaMeL, unchanged | Apache 2.0, INRIA and Microsoft: the notice in each file, and [`LICENSE-APACHE`](../LICENSE-APACHE) |
 | `core/src/word_list.rs`, `proofs/OxivaultSigner/Spec/WordList.lean`, `core/src/tests/english.txt` | The English words of BIP-39 | MIT: [`COPYING.python-mnemonic`](compare/data/COPYING.python-mnemonic). BIP-39's reference implementation has the same list |
 | `compare/data/`, and the examples in the source | Test data | [README](compare/data/README.md) |
+| `compare/data/outputs.json` | BIP-86 and BIP-341, [sources and hashes](compare/data/README.md) | [BSD-2-Clause](compare/data/COPYING.bips) and [BSD-3-Clause](compare/data/COPYING.bip341) respectively |
+| `core/src/tests/digest.rs`, key path example | BIP-341 wallet spending vector, same source revision | [BSD-3-Clause](compare/data/COPYING.bip341) |
 | `q/` | Parts of the drivers follow CatCard's | MIT: [`LICENSE-catcard`](q/LICENSE-catcard) |
 | `disco/` | Set-up tables that follow ST's drivers | BSD-3-Clause: [`LICENSE-st`](disco/LICENSE-st) |
 | `screen/font/` | The letters | BSD-2-Clause: [`LICENSE`](screen/font/LICENSE) |
