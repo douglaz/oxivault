@@ -1,5 +1,6 @@
 import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.Psbt
+import OxivaultSigner.Spec.Wallet
 
 /-!
 # The signed file
@@ -38,19 +39,38 @@ def der (signature : List UInt8) : List UInt8 :=
   let content := derInteger (signature.take 32) ++ derInteger (signature.drop 32)
   0x30 :: UInt8.ofNat content.length :: content
 
+/-- BIP-371, Specification, PSBT_IN_TAP_KEY_SIG. No key data and
+no additional hash-type byte for DEFAULT (BIP-341, key path validation). -/
+def tapKeySig (signature : List UInt8) : Pair :=
+  { type := 0x13, data := [], value := signature }
+
+/-- BIP-174 and BIP-371, input signature fields. -/
+def signatureField (key : Key) (encoded : List UInt8) : Pair :=
+  if key.path.taproot then tapKeySig encoded else partialSig key.publicKey encoded
+
+/-- Each algorithm produces a pair of 32-byte numbers. -/
+inductive Raw where
+  | ecdsa (bytes : List UInt8)
+  | schnorr (bytes : List UInt8)
+
+/-- BIP-66 and BIP-340, signature encodings before any type byte. -/
+def Raw.encode : Raw → List UInt8
+  | .ecdsa bytes => der bytes
+  | .schnorr bytes => bytes
+
 /-- The file with one more field at the end of each input's map. Everything else is the same. -/
 def Psbt.addToInputs (p : Psbt) (fields : List Pair) : Psbt :=
   { p with inputs := List.zipWith (fun m field => m ++ [field]) p.inputs fields }
 
 /-- The file with the signatures. The signature at each position is the one for the input, and for the
 public key, at the same position. -/
-def Psbt.sign (p : Psbt) (publicKeys signatures : List (List UInt8)) : Psbt :=
-  p.addToInputs (List.zipWith partialSig publicKeys signatures)
+def Psbt.sign (p : Psbt) (keys : List Key) (signatures : List (List UInt8)) : Psbt :=
+  p.addToInputs (List.zipWith signatureField keys signatures)
 
 /-- There is one signature for each input, and no input has one for its key yet. -/
-structure Psbt.Signable (p : Psbt) (publicKeys signatures : List (List UInt8)) : Prop where
+structure Psbt.Signable (p : Psbt) (keys : List Key) (signatures : List (List UInt8)) : Prop where
   oneEach : signatures.length = p.inputs.length
-  noneYet : ∀ row ∈ p.inputs.zip publicKeys, ∀ field ∈ row.1,
-    ¬ (field.type = inPartialSig ∧ field.data = row.2)
+  noneYet : ∀ row ∈ p.inputs.zip keys, ∀ field ∈ row.1,
+    field.key ≠ (signatureField row.2 []).key
 
 end Spec

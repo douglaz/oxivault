@@ -21,7 +21,7 @@ def destination : core_rs.review.Destination → Spec.Destination
   | .Data d => .data (bytes d.val)
 
 /-- The DER bytes of a signature: the first `length` places. -/
-def signature (s : core_rs.signed.Signature) : List UInt8 := bytes (s.der.val.take s.length.val)
+def signature (s : core_rs.signed.Signature) : List UInt8 := bytes (s.encoded.val.take s.length.val)
 
 /-- Whoever asks the Rust text for its bytes gets this text. -/
 def Reads (t : core_rs.address.Text) (text : List UInt8) : Prop :=

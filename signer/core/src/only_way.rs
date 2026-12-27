@@ -128,8 +128,8 @@
 //!
 //! ```compile_fail,E0451
 //! # use oxivault_signer_core::*;
-//! fn forge(der: [u8; 72]) -> Signature {
-//!     Signature { der, length: 72 }
+//! fn forge(encoded: [u8; 72]) -> Signature {
+//!     Signature { encoded, length: 72 }
 //! }
 //! ```
 //!

@@ -815,17 +815,17 @@ theorem d1_digests (laws : Meaning.CurveLaws inst curve) (review : Review)
 /-! ## S1 and W1. The signed file
 
 The caller lends `space` for the signatures and `out` for the file. A signature is r and s in 64 bytes
-here, and `Spec.der` is what the file holds of it. -/
+here. BIP-174 stores DER plus ALL, BIP-371 stores the 64 bytes unchanged. -/
 
 /-- The bytes `written` are the approved file `p` with one more field in the map of each input: the
 signature for it, under the key that owns what the input spends. Nothing else has changed, and this is
 a valid file for the same transaction. Every signature has been checked. -/
 structure IsSigned (inst : core_rs.curve.Curve C) (curve : C) (p : Spec.Psbt) (t : Spec.Transaction)
-    (spent : List (Spec.Output × Spec.Key)) (signatures : List (List UInt8))
+    (spent : List (Spec.Output × Spec.Key)) (signatures : List Spec.Raw)
     (written : List UInt8) : Prop where
   checked : Meaning.AllChecked inst curve t spent signatures
   encodes : Spec.EncodesPsbt written
-    (p.sign (spent.map (·.2.publicKey)) (signatures.map Spec.der)) t
+    (p.sign (spent.map (·.2)) (signatures.map Spec.Raw.encode)) t
 
 /-- W1. Signing gives such a file. There are three reasons to refuse. There is no room for one
 signature for each input, or the curve library fails, and in both cases nothing has been written. Or all
@@ -844,10 +844,10 @@ theorem w1_signed_file (laws : Meaning.CurveLaws inst curve) (review : Review)
         | Err _ => (after = out ∧
               (space.val.length < t.inputs.length ∨ Meaning.LibraryFails inst curve)) ∨
             ∃ signatures, Meaning.AllChecked inst curve t spent signatures ∧
-              let publicKeys := spent.map (·.2.publicKey)
-              let ders := signatures.map Spec.der
-              ¬ (p.Signable publicKeys ders ∧
-                (p.sign publicKeys ders).bytes.length ≤ out.val.length) := by
+              let owners := spent.map (·.2)
+              let encoded := signatures.map Spec.Raw.encode
+              ¬ (p.Signable owners encoded ∧
+                (p.sign owners encoded).bytes.length ≤ out.val.length) := by
   obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
   obtain ⟨ -, rfl ⟩ := approved decided
   obtain ⟨ ⟨ answer, space', after ⟩, e, length, h' ⟩ := Proofs.comes_back
@@ -868,16 +868,17 @@ theorem w1_signed_file (laws : Meaning.CurveLaws inst curve) (review : Review)
       have own := (List.forall₂_iff_get.mp h.spends).2 i (by simp [h.encoded.1.inputMaps]; omega) lt
       simp only [List.get_eq_getElem, at_i] at own
       obtain ⟨ k, P, -, is_public, origin, - ⟩ := own.owner.1
-      rw [origin, own.legacy]
+      intro legacy
+      rw [origin, legacy]
       exact Proofs.Laws.publicKey_length _ _ is_public
     · intro d hd
       obtain ⟨ s, hs, rfl ⟩ := List.mem_map.mp hd
-      exact Proofs.Der.der_length s (Proofs.Signing.checked_length checked s hs)
+      exact Proofs.Signing.checked_length checked s hs
   · exact h'
 
 /-- S1. The user has approved. And as soon as signing has changed a single byte of `out`, the verifier
-has said yes to one signature for each input: for the BIP-143 digest of that input, and for the public
-key that owns the output it spends. -/
+has said yes to one signature for each input: for its BIP-143 or BIP-341 digest and the
+public key that owns the output it spends. -/
 theorem s1_checked_signatures (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) (decision : Decision)
     (request : SigningRequest) (decided : Review.decide review decision = ok (Ok request))

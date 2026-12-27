@@ -1,7 +1,7 @@
 # Single-key Taproot
 
-**Verdict so far — fail for signing.** A Taproot address can be displayed as a recipient.
-A Taproot input still fails review. The signer continues to sign only P2WPKH inputs.
+**Core checks.** The signer accepts single-key Taproot and P2WPKH inputs
+together. Device and wallet results are separate from the core proofs.
 
 ## From a private key to a script
 
@@ -41,7 +41,7 @@ the purpose and the account number. If either differs among the inputs, no outpu
 qualifies as change. Both path texts include the purpose and have the same size
 bound. K2 covers derivation at both purposes, and X1 distinguishes their texts.
 The change calculation is checked for arbitrary lists of paths. L1 applies to
-accepted files, which still have only BIP-84 inputs. No mixed file can yet be signed.
+accepted files of either kind and to mixed payments.
 
 ## Digests and fee
 
@@ -62,7 +62,7 @@ if it discards all the Taproot signatures.
 Only an all-Taproot file can rely on standalone outputs. Each DEFAULT
 signature commits to the full ordered lists of amounts and scripts. A
 wrong one makes every signature from that review unusable on the real
-spend. The signing guard currently excludes these files.
+spend.
 
 Consider each signature actually used, whatever the source of the other
 witnesses. Both kinds bind every outpoint and output. In the first case
@@ -89,6 +89,15 @@ messages outside the 32-byte signing interface. Removing the even-y
 check fails vector 6. Random comparisons exercise both libraries on 500
 signatures and 500 altered cases. These checks do not establish the laws
 for the libraries.
+
+## Signed file
+
+G4 carries S1, W1 and the end-to-end statements through both branches.
+BIP-371 adds one field with key `13` in hex and the unmodified 64-byte
+signature. BIP-174 adds the compressed key and the DER signature with
+its ALL byte. Both reject duplicate keys. A comparison of 150 random
+payments with 418 inputs checks the individual digests and every byte of
+the signed files against the Bitcoin library, including mixed payments.
 
 ## Stack
 

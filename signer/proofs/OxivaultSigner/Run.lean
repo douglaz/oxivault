@@ -118,7 +118,7 @@ def signs (library : core_rs.curve.Curve Unit) (space : Nat) :=
     ok (Ok (answer, Meaning.bytes after.val))
 
 /-- The signed file, by the specification. -/
-def realSigned : Spec.Psbt := realFile.sign [realKey 1] [Spec.der (signWith (privateKey 1)
+def realSigned : Spec.Psbt := realFile.sign [⟨path 1, realKey 1, Spec.p2wpkh (realKey 1)⟩] [Spec.der (signWith (privateKey 1)
   (realPayment.digest (coin realCoins.id 0) (Spec.hash160 (realKey 1)) 60000))]
 
 /-- Signing refuses for this reason, and has not touched the memory. -/

@@ -241,9 +241,6 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
     match owner(map, INPUT_KEY, output.script, wallet)? {
         Some(key) => {
             check_sighash_type(requested, expected_type(key.path.taproot))?;
-            if key.path.taproot {
-                return Err(Refusal::UnexpectedPath);
-            }
             Ok(Spent {
                 amount: output.amount,
                 key,

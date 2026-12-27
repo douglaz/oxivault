@@ -40,7 +40,7 @@ fn sign_one<C: Curve>(
     if key.path.taproot {
         let raw = checked_schnorr(curve, &private.secret, &key.tap_script, &digest)?;
         let mut stored = Signature::EMPTY;
-        stored.der[..64].copy_from_slice(&raw);
+        stored.encoded[..64].copy_from_slice(&raw);
         stored.length = 64;
         return Ok(stored);
     }
@@ -79,7 +79,10 @@ fn encode(signature: &[u8; 64]) -> Signature {
     let end = put_integer(&mut der, middle, &zero_first(&s));
     der[0] = 0x30;
     der[1] = (end - 2) as u8;
-    Signature { der, length: end }
+    Signature {
+        encoded: der,
+        length: end,
+    }
 }
 
 /// Writes one integer to `der` from position `at` on, and returns the position behind it. DER wants the

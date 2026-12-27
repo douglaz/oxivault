@@ -62,7 +62,6 @@ structure SpendsOwn (w : Wallet) (m : Map) (input : Input) (spent : Output) (key
   /-- BIP-174, PSBT_IN_SIGHASH_TYPE. BIP-341 DEFAULT or BIP-143 ALL. -/
   sighashType : m.Has inSighashType none ∨
     m.Has inSighashType (some (littleEndian 4 (if key.path.taproot then 0 else sighashAll)))
-  legacy : key.path.taproot = false
   owner : w.Owner m inBip32Derivation spent.script (some key)
 
 /-! ## Outputs -/

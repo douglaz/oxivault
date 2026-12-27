@@ -13,8 +13,8 @@ the desktop too. Files come and go on a card, or as series of QR codes in the BB
 **For test coins only.** It works on the test networks, has run in an emulator but on no device, and
 nobody else has reviewed it. [REPORT.md](REPORT.md) has the verdict.
 
-**Taproot recipients only.** You can pay a `tb1p` address. The signer cannot yet spend from one.
-The [Taproot report](docs/taproot-report.md) explains which key calculations have been checked.
+The signer can spend from single-key `tb1p` and `tb1q` addresses in the same payment.
+See the [Taproot report](docs/taproot-report.md) for the checks and their limits.
 
 ## Try it
 
@@ -71,17 +71,17 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee and the warnings. Nothing is cut off, and two reviews with the same pages tell the same. |
 | E2 | If one run from words and a file gives a signed file, then everything in E1 holds, each key is the BIP-32 key of these words at its path, and S1 and W1 hold. |
 | E1 | All of the below but B1 together, for one run from words and a file to the digests. |
-| S1 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
-| W1 | The signed file is the approved file with one signature more for each input, in DER, and nothing else is different. |
+| S1, G4 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
+| W1 | The signed file is the approved file with one signature added to each input (DER plus ALL or 64-byte Schnorr), and nothing else is different. |
 | H1, H2 | SHA-256, RIPEMD-160, SHA-512, HMAC and PBKDF2 equal their standards. |
 | G1 | Tagged hashes agree with BIP-340. For any 32 bytes, the private tweak and script agree with BIP-341 and BIP-86 under the curve laws. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
-| T4, T6 | The signer checks the previous transaction of every input against its ID. The fee is the sum of those spent amounts minus all outputs. Every output is shown, and the sums add up. |
+| T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
-| T7, D1 | Only an approval gives a signing request. Each digest is the BIP-143 digest of the approved transaction. |
+| T7, D1, G2 | Only approval gives a signing request. Each digest is BIP-143 ALL or BIP-341 DEFAULT for the approved transaction. |
 | U1 to U4 | The updater asks for an installation only if the whole image is in the memory, its digest has a signature by a known key, it is for this device, the PIN was right, and the user agreed after the page that names it. A PIN is tried only after it was typed again, and each of the last 7 attempts needs a yes of its own. |
 | B1 | Joining what the splitter wrote gives the same file. The joiner gives a file only when every part is there, and never mixes parts with different headers. |
 
@@ -115,13 +115,13 @@ explains the assumptions. The file alone cannot establish that a coin exists.
   parts of different files with equal headers and sizes can be joined. The result must then still be a
   valid PSBT, and its review tells what it does.
 - **The curve library.** The theorems on keys and signatures assume the laws in
-  [`Meaning/Curve.lean`](proofs/OxivaultSigner/Meaning/Curve.lean). They are hypotheses, not axioms, and
-  tests check them on the real libraries: `libsecp256k1` signs, and HACL\*'s verifier, which shares no
-  code with it, checks. Nothing is assumed about the signatures that come out.
+  [`Meaning/Curve.lean`](proofs/OxivaultSigner/Meaning/Curve.lean). Tests exercise those hypotheses.
+  `libsecp256k1` signs. HACL\* checks ECDSA. A separate BIP-340 verifier uses HACL\* point
+  operations. Its C code is outside the proof. No signing result is trusted before verification.
 - That a transaction ID stands for one transaction, and which reason a refusal gives.
 - Stack use, timing, wiping of memory, and anything the compiler does after the Rust source.
-- That the translation is right. Trusted: Charon, Aeneas and its Lean models of Rust's standard
-  library, Lean's kernel, and `rustc`. This project adds no model of its own.
+- That the translation is right. We trust Charon, Aeneas and its definitions of Rust's
+  standard library, Lean's kernel, and `rustc`.
 - Lean's libraries. Mathlib and the packages below it come compiled, from Mathlib's own cache, and are not checked
   again here. `setup.sh` takes them only if all files that Lean reads there give the digest in
   `proofs/libraries.sha256`, as they did when the proofs were made.
@@ -132,8 +132,11 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
   Sparrow writes version 0. A file has at most 160 KB, and has to be on the card itself, not in a folder.
-- Every input is the wallet's own, spends a P2WPKH output, and comes with its previous transaction.
-  Paths are `m/84'/1'/account'/change/index`. Signatures are of type ALL.
+- Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
+  or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.
+  Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
+  All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
+  transaction. Any transaction supplied must agree with the spent output.
 - English words. The passphrase is printable ASCII.
 - An output must have an address or start with `OP_RETURN`.
 
@@ -150,22 +153,11 @@ sh signer/scripts/setup.sh        # once: fetch Lean's libraries, prebuilt
 sh signer/scripts/emulator.sh     # once: the emulator, and the official firmware for it
 sh signer/scripts/factory.sh      # once, an hour: a unit with a PIN, by the official firmware
 sh signer/scripts/quick.sh        # after each change
-sh signer/scripts/full.sh         # everything below
+sh signer/scripts/full.sh         # all checks
 ```
 
-| Script | What it does |
-|---|---|
-| `quick.sh` | Format, Clippy, Rust tests, a fresh translation compared with the committed one, the proofs, the axioms |
-| `translate.sh` | Writes `Generated/` again after the Rust changed, and `split.py` cuts it into one file for each topic. Never edit those files |
-| `faults.sh` | Puts 209 deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
-| `regtest.sh` | Has Bitcoin Core mine what the command line signs, on a private chain, and looks for secrets in its memory |
-| `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making two payments with it |
-| `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot calculation |
-| `builds.sh` | Compiles the core for the five targets and the whole signer for Cortex-M4, measures them, and fails above the stack limits |
-| `twice.sh` | Builds the images in two folders, compares every byte, and checks their size, their stack and that only the trial image has USB |
-| `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind, `journeys.sh all` every one |
-| `disco.sh` | The same for the Specter DIY board, on both of its panels |
-| `full.sh` | All of it from a clean build, plus the comparison with other crates and a second check of every proof by Lean's own checker |
+The [checks](docs/checks.md) cover the translation, proofs, comparisons, deliberate
+faults, five target builds and emulated journeys. No hardware is needed.
 
 ## Layout
 

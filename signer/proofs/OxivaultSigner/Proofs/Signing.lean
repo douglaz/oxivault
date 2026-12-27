@@ -16,11 +16,12 @@ namespace Proofs.Signing
 
 variable {C : Type} {inst : core_rs.curve.Curve C} {c : C}
 
-/-- The signature at position `i` has been checked, and this is it in DER. -/
+/-- The signature at position `i` has been checked, and this is its encoding. -/
 def Good (inst : core_rs.curve.Curve C) (c : C) (t : Spec.Transaction)
     (spent : List (Spec.Output × Spec.Key)) (i : Nat) (s : Signature) : Prop :=
   ∃ input row raw, t.inputs[i]? = some input ∧ spent[i]? = some row ∧
-    Checked inst c t input row raw ∧ Meaning.signature s = Spec.der raw ∧ Der s
+    Checked inst c t (spent.map (·.1)) i input row raw ∧
+    Meaning.signature s = Spec.Raw.encode raw ∧ FitsBuffer s
 
 @[step]
 theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
@@ -42,14 +43,7 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   question_mark
   obtain ⟨ m', input, o, hm, hi, hs, own, hd ⟩ := h1
   have own := Claims.spendsOwn_same same (List.mem_of_getElem? hm) own
-  obtain ⟨ ⟨ k, P, at_path, is_public, origin, - ⟩, valid, - ⟩ := own.owner
-  have legacy : key.path.taproot = false := own.legacy
-  simp only [legacy, Bool.false_eq_true, ite_false] at hd
-  have pk : (Meaning.key key).publicKey = Meaning.bytes key.public_key.val := by
-    simp [Meaning.key, Spec.originKey, legacy]
-  rw [pk, own.legacy] at origin
-  simp only [Spec.originKey, Bool.false_eq_true, ite_false] at origin
-  subst P
+  obtain ⟨ ⟨ k, P, at_path, is_public, origin, script ⟩, valid, - ⟩ := own.owner
   step with Derive.key_spec laws w.master m is key.path as ⟨ r2, h2 ⟩
   rcases r2 with private_key | e
   swap
@@ -62,23 +56,61 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   obtain ⟨ -, -, h2 ⟩ := h2
   obtain rfl : Meaning.privateKey private_key = k :=
     Option.some.inj (h2.symm.trans at_path)
-  simp only [legacy, Bool.false_eq_true, ite_false]
+  split
+  · rename_i tap
+    have path : (Meaning.key key).path.taproot = true := tap
+    have output : o.script = Meaning.bytes key.tap_script.val := by
+      rw [own.owner.2.2.2.1]
+      simp [Meaning.key, tap]
+    have valid_script : Spec.Taproot.script (Meaning.number private_key.secret) =
+        some (Meaning.bytes key.tap_script.val) := by
+      simp only [Spec.spendingScript, path, ite_true] at script
+      rw [← own.owner.2.2.2.1, output] at script
+      exact script
+    step with checked_schnorr_spec laws private_key.secret key.tap_script digest valid_script
+      as ⟨ r, check ⟩
+    rcases r with raw | e
+    swap
+    · question_mark
+      exact .inl check
+    question_mark
+    simp only [tap, ite_true] at hd
+    step as ⟨ dst, back, hdst, _, hb ⟩
+    simp only [lift, Std.bind_ok]
+    rw [Derive.copy_whole _ _ _ (by simp [hdst, core_rs.signed.Signature.EMPTY])]
+    simp only [Std.bind_ok, WP.spec_ok]
+    refine ⟨input, _, .schnorr (Meaning.bytes raw.val), hi, hs, ⟨path, ?_⟩, ?_, ?_⟩
+    · rw [output, ← hd]
+      exact check.2
+    · simp [Meaning.signature, Spec.Raw.encode, hb, List.setSlice!, Array.val_to_slice]
+      rw [List.take_of_length_le (by simp)]
+    · simp [FitsBuffer]
+  rename_i not_tap
+  have legacy := Bool.eq_false_iff.mpr not_tap
+  simp only [legacy, Bool.false_eq_true, ite_false] at hd
+  have pk : (Meaning.key key).publicKey = Meaning.bytes key.public_key.val := by
+    simp [Meaning.key, Spec.originKey, legacy]
+  have purpose : (Meaning.key key).path.taproot = false := legacy
+  rw [pk, purpose] at origin
+  simp only [Spec.originKey, Bool.false_eq_true, ite_false] at origin
+  subst P
   obtain ⟨ answer, made, - ⟩ := comes_back (laws.sign private_key.secret digest)
   simp only [core_rs.derive.PrivateKey.sign, made, Std.bind_ok]
   rcases answer with _ | raw
   · question_mark
-    exact ⟨ _, digest, key.public_key, is_public, .inl made ⟩
+    exact .inr ⟨ _, digest, key.public_key, is_public, .inl made ⟩
   question_mark
   obtain ⟨ accepted, asked, h3 ⟩ := comes_back (laws.verify key.public_key digest raw)
   simp only [asked, Std.bind_ok]
   cases accepted
   · simp only [Bool.false_eq_true, if_false, WP.spec_ok]
-    exact ⟨ _, digest, key.public_key, is_public, .inr ⟨ raw, made, asked ⟩ ⟩
+    exact .inr ⟨ _, digest, key.public_key, is_public, .inr ⟨ raw, made, asked ⟩ ⟩
   · simp only [if_true]
     step with Der.encode_spec raw as ⟨ s, h4, h5, h6 ⟩
     have dig : Meaning.bytes digest.val = Meaning.digestFor t input (o, Meaning.key key) := by
       simp only [Meaning.digestFor, pk, hd]
-    refine ⟨ input, _, _, hi, hs, ⟨ ⟨ _, _, _, asked, pk.symm, dig, rfl ⟩, ?_ ⟩, h4, h5, h6 ⟩
+    refine ⟨ input, _, .ecdsa (Meaning.bytes raw.val), hi, hs,
+      ⟨ purpose, ⟨ _, _, _, asked, pk.symm, dig, rfl ⟩, ?_ ⟩, h4, h5, h6 ⟩
     have signed := h3 rfl
     rw [dig, ← pk] at signed
     exact signed
@@ -165,19 +197,19 @@ theorem sign_spec (laws : CurveLaws inst c) {request : core_rs.review.SigningReq
     (hc : Committed request.hashes (spent.map (·.1)))
     (same : Claims.SameOwner (Meaning.wallet request.wallet) (Spec.walletOf m) p)
     (is : Derive.IsMaster request.wallet.master m) (space : Slice Signature) (out : Slice U8) :
-    let publicKeys := spent.map (·.2.publicKey)
+    let owners := spent.map (·.2)
     core_rs.review.SigningRequest.sign inst request c space out ⦃ answer _ out' =>
       out'.val.length = out.val.length ∧
       match answer with
       | Ok length => ∃ raws, AllChecked inst c t spent raws ∧
-          p.Signable publicKeys (raws.map Spec.der) ∧ length.val ≤ out.val.length ∧
-          (Meaning.bytes out'.val).take length.val = (p.sign publicKeys (raws.map Spec.der)).bytes
+          p.Signable owners (raws.map Spec.Raw.encode) ∧ length.val ≤ out.val.length ∧
+          (Meaning.bytes out'.val).take length.val = (p.sign owners (raws.map Spec.Raw.encode)).bytes
       | Err _ =>
           (out' = out ∧ (space.val.length < t.inputs.length ∨ LibraryFails inst c)) ∨
           ∃ raws, AllChecked inst c t spent raws ∧
-            ¬ (p.Signable publicKeys (raws.map Spec.der) ∧
-              (p.sign publicKeys (raws.map Spec.der)).bytes.length ≤ out.val.length) ⦄ := by
-  intro publicKeys
+            ¬ (p.Signable owners (raws.map Spec.Raw.encode) ∧
+              (p.sign owners (raws.map Spec.Raw.encode)).bytes.length ≤ out.val.length) ⦄ := by
+  intro owners
   have count := h.transaction.input_count
   unfold core_rs.review.SigningRequest.sign core_rs.signing.sign_all
   simp only [core_rs.psbt.Psbt.impl.transaction, Std.bind_ok,
@@ -194,17 +226,22 @@ theorem sign_spec (laws : CurveLaws inst c) {request : core_rs.review.SigningReq
     have := r.spends.length_eq
     rw [List.length_zip, h.valid.inputMaps, Nat.min_self] at this
     exact this
-  obtain ⟨ raws, checked, ders, fit ⟩ := collect (P := fun (input, row) raw =>
-      Checked inst c t input row raw) (Q := Der) (f := Meaning.signature) (g := Spec.der)
-      (t.inputs.zip spent) space'.val (by
-    rintro i ⟨ input, row ⟩ at_i
-    obtain ⟨ hi, hr ⟩ := List.getElem?_zip_eq_some.mp at_i
+  obtain ⟨ raws, checked, ders, fit ⟩ := collect (P := fun ((input, i), row) raw =>
+      Checked inst c t (spent.map (·.1)) i input row raw) (Q := FitsBuffer)
+      (f := Meaning.signature) (g := Spec.Raw.encode) (t.inputs.zipIdx.zip spent) space'.val (by
+    rintro i ⟨ ⟨ input, j ⟩, row ⟩ at_i
+    obtain ⟨ pair, hr ⟩ := List.getElem?_zip_eq_some.mp at_i
+    obtain ⟨ lt, eq ⟩ := List.getElem?_eq_some_iff.mp pair
+    have lt' : i < t.inputs.length := by simpa using lt
+    simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at eq
+    obtain ⟨ rfl, rfl ⟩ := eq
+    have hi := List.getElem?_eq_getElem lt'
     obtain ⟨ s, at_s, input', row', raw, hi', hr', c1, c2, c3 ⟩ :=
       h1 i (List.getElem?_eq_some_iff.mp hi).1
     obtain rfl := Option.some.inj (hi.symm.trans hi')
     obtain rfl := Option.some.inj (hr.symm.trans hr')
     exact ⟨ s, raw, at_s, c1, c2, c3 ⟩)
-  have n_rows : (t.inputs.zip spent).length = t.inputs.length := by simp [rows]
+  have n_rows : (t.inputs.zipIdx.zip spent).length = t.inputs.length := by simp [rows]
   rw [n_rows] at ders fit
   have enough : t.inputs.length ≤ space'.val.length := by
     by_contra few
@@ -221,12 +258,18 @@ theorem sign_spec (laws : CurveLaws inst c) {request : core_rs.review.SigningReq
   · exact .inr ⟨ raws, checked, fun ⟨ h3, h4 ⟩ => Nat.not_lt.mpr h4 (h2 fit h3) ⟩
 
 theorem checked_length {t : Spec.Transaction} {spent : List (Spec.Output × Spec.Key)}
-    {raws : List (List UInt8)} (h : AllChecked inst c t spent raws) : ∀ raw ∈ raws, raw.length = 64 := by
+    {raws : List Spec.Raw} (h : AllChecked inst c t spent raws) :
+    ∀ raw ∈ raws, raw.encode.length ≤ 72 := by
   intro raw mem
   obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem mem
-  have := (List.forall₂_iff_get.mp h).2 i (by rw [h.length_eq]; exact lt) lt
-  obtain ⟨ -, -, s, -, -, -, e ⟩ := this.accepted
-  simp only [List.get_eq_getElem] at e
-  rw [← e]; simp [Meaning.bytes]
+  have check := (List.forall₂_iff_get.mp h).2 i (by rw [h.length_eq]; exact lt) lt
+  simp only [List.get_eq_getElem] at check
+  generalize raws[i] = r at check ⊢
+  rcases r with raw | raw
+  · apply Der.der_length
+    obtain ⟨ -, -, s, -, -, -, e ⟩ := check.2.accepted
+    rw [← e]; simp [Meaning.bytes]
+  · have len := check.2.signed.1
+    simp [Spec.Raw.encode, len]
 
 end Proofs.Signing

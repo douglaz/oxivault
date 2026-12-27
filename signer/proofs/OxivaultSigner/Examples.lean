@@ -125,7 +125,6 @@ theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
       [previous t, claim Spec.inBip32Derivation n] (coin t.id vout) ⟨ amount, own n ⟩ (key n) where
   funding := .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩
   sighashType := .inl rfl
-  legacy := rfl
   owner := owns _ _ n mem small rfl (by simp [Spec.Map.KeyOnly, Spec.Pair.KeyOnly,
     Spec.tapDerivation, previous, claim, Spec.inBip32Derivation, Spec.inNonWitnessUtxo]) rfl
 
@@ -270,7 +269,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 the signatures already, only copies them. -/
 
 def signature (byte length : Nat) : Signature where
-  der := Array.make 72#usize (List.replicate 72 ⟨ BitVec.ofNat 8 byte ⟩) (by simp)
+  encoded := Array.make 72#usize (List.replicate 72 ⟨ BitVec.ofNat 8 byte ⟩) (by simp)
   length := if h : length < 2 ^ 32 then .ofNatCore length (by scalar_tac) else 0#usize
 
 /-- Reviews and approves the file, writes it with the signatures into memory of this size, and gives
@@ -283,7 +282,7 @@ def write (p : Spec.Psbt) (signatures : List Signature) (size : Nat) :=
     next (ok answer) fun length => ok (Ok ((Meaning.bytes after.val).take length.val))
 
 def two : List Signature := [signature 0x30 71, signature 0x31 8]
-def signed : Spec.Psbt := usual.sign [publicKey 1, publicKey 2]
+def signed : Spec.Psbt := usual.sign [key 1, key 2]
   [List.replicate 71 0x30, List.replicate 8 0x31]
 
 #guard (write usual two signed.bytes.length).match matches .ok (Ok _)
