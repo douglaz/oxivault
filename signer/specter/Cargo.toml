@@ -1,0 +1,27 @@
+[package]
+name = "oxivault-signer-specter"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "The signer on a Specter DIY board, the STM32F469I-DISCO"
+publish = false
+
+[dependencies]
+oxivault-signer-card = { path = "../card" }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-disco = { path = "../disco" }
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-touch = { path = "../touch" }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

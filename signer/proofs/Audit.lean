@@ -1,0 +1,93 @@
+import OxivaultSigner
+import Lean.Util.CollectAxioms
+
+/-!
+# Audit
+
+`lake env lean Audit.lean` fails if anything in this package rests on an axiom outside the
+allowed list, or declares one. Its output, the axioms behind each headline theorem, is compared
+with `audit.expected`.
+-/
+
+open Lean Elab Command
+
+def allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- Every declaration of this package, with the axioms it rests on. -/
+def audit : CommandElabM Unit := do
+  let env ← getEnv
+  let mut checked := 0
+  for entry in env.constants.map₁.toList do
+    let decl := entry.1
+    if let some index := env.getModuleIdxFor? decl then
+      if (`OxivaultSigner).isPrefixOf env.header.moduleNames[index.toNat]! then
+        if entry.2 matches .axiomInfo _ then throwError "axiom declared here: {decl}"
+        for used in ← collectAxioms decl do
+          unless allowed.contains used do throwError "{decl} rests on {used}"
+        checked := checked + 1
+  if checked < 100 then throwError "the audit saw only {checked} declarations"
+
+#eval audit
+
+#print axioms Theorems.h1_sha256
+#print axioms Theorems.h1_ripemd160
+#print axioms Theorems.h1_hash256
+#print axioms Theorems.h1_hash160
+#print axioms Theorems.h2_sha512
+#print axioms Theorems.h2_hmac_sha512
+#print axioms Theorems.h2_pbkdf2
+#print axioms Theorems.k1_seed
+#print axioms Theorems.k2_master
+#print axioms Theorems.k2_keys
+#print axioms Theorems.curve_laws_can_hold
+#print axioms Theorems.p1_returns
+#print axioms Theorems.p1_exact
+#print axioms Theorems.p1_complete
+#print axioms Theorems.p1_one_meaning
+#print axioms Theorems.a1_address
+#print axioms Theorems.a1_one_address
+#print axioms Theorems.t1_private_keys
+#print axioms Theorems.t1_account
+#print axioms Theorems.t1_new
+#print axioms Theorems.t1_review
+#print axioms Theorems.t1_session
+#print axioms Theorems.t1_request
+#print axioms Theorems.t1_sign
+#print axioms Theorems.t1_joiner
+#print axioms Theorems.t1_lend
+#print axioms Theorems.t1_splitter
+#print axioms Theorems.t1_derived
+#print axioms Theorems.t3_review
+#print axioms Theorems.t4_fee
+#print axioms Theorems.o1_change
+#print axioms Theorems.o1_no_false_claim
+#print axioms Theorems.l1_change_is_near
+#print axioms Theorems.t6_nothing_hidden
+#print axioms Theorems.t7_rejected
+#print axioms Theorems.t7_approved
+#print axioms Theorems.d1_digests
+#print axioms Theorems.w1_signed_file
+#print axioms Theorems.s1_checked_signatures
+#print axioms Theorems.e1_end_to_end
+#print axioms Theorems.e2_words_to_signed_file
+#print axioms Theorems.x1_amount
+#print axioms Theorems.x1_path
+#print axioms Theorems.x1_different
+#print axioms Theorems.x2_pages
+#print axioms Theorems.x2_nothing_missing
+#print axioms Theorems.x3_every_page
+#print axioms Theorems.x3_cancel
+#print axioms Theorems.x3_can_approve
+#print axioms Theorems.x3_signed_file
+#print axioms Theorems.b1_joined
+#print axioms Theorems.b1_refused
+#print axioms Theorems.b1_written
+#print axioms Theorems.b1_round_trip
+#print axioms Theorems.verifier_law_can_hold
+#print axioms Theorems.u1_returns
+#print axioms Theorems.u1_exact
+#print axioms Theorems.u1_one_image
+#print axioms Theorems.u2_stores
+#print axioms Theorems.u2_layout
+#print axioms Theorems.u3_install
+#print axioms Theorems.u4_login

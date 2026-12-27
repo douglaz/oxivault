@@ -1,0 +1,101 @@
+/// Why words, a passphrase or a transaction were refused.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+pub enum Refusal {
+    /// The bytes end before the transaction does.
+    Truncated,
+    /// Bytes are left over after the transaction.
+    TrailingBytes,
+    /// A CompactSize number is written in more bytes than it needs.
+    NonMinimalCompactSize,
+    /// The transaction has no inputs. In the transaction to sign, witness data looks like this too.
+    NoInputs,
+    /// A previous transaction announces witness data and has none.
+    EmptyWitness,
+    /// More than [`MAX_INPUTS`](crate::MAX_INPUTS) inputs.
+    TooManyInputs,
+    /// More than [`MAX_OUTPUTS`](crate::MAX_OUTPUTS) outputs.
+    TooManyOutputs,
+    /// An input of the transaction to sign already carries a script.
+    InputScriptNotEmpty,
+    /// The transaction has no outputs.
+    NoOutputs,
+    /// Two inputs spend the same output.
+    DuplicateInput,
+    /// The file has no previous transaction for an input.
+    NoPreviousTransaction,
+    /// A previous transaction does not hash to the ID that its input names.
+    PreviousTransactionMismatch,
+    /// The previous transaction has no output with the index its input names.
+    PreviousOutputMissing,
+    /// An amount, or a sum of amounts, is above [`MAX_MONEY`](crate::MAX_MONEY).
+    AmountTooLarge,
+    /// The outputs are worth more than the inputs.
+    OutputsExceedInputs,
+    /// The output that the file gives for an input is not the one in the previous transaction.
+    WitnessUtxoMismatch,
+    /// The file asks for a signature that does not commit to the whole transaction.
+    UnexpectedSighashType,
+    /// The file does not claim an input for this wallet.
+    InputNotOurs,
+    /// The file claims one input or output for two keys of this wallet.
+    TwoClaims,
+    /// A claim for this wallet has a path that is not BIP-84 on the test networks.
+    UnexpectedPath,
+    /// A claim for this wallet names another key than the wallet has at the claim's path.
+    KeyMismatch,
+    /// The key of a claim makes another script than the one in the transaction.
+    ScriptMismatch,
+    /// The file does not start as a PSBT does.
+    NotAPsbt,
+    /// Two fields of one map have the same key.
+    DuplicateKey,
+    /// The key of a field holds more than its type, which BIP-174 does not define for this type.
+    UnexpectedKeyData,
+    /// The file has no unsigned transaction.
+    NoUnsignedTransaction,
+    /// The file is a PSBT of version 2 (BIP-370).
+    PsbtVersion2,
+    /// The file is a PSBT of a version that is neither 0 nor 2.
+    UnknownPsbtVersion,
+    /// The script of an output has no address.
+    NoAddress,
+    /// There is no input or output at this position.
+    OutOfRange,
+    /// The curve library made a signature that its verifier refuses.
+    BadSignature,
+    /// The caller's memory cannot hold a signature for each input.
+    SignatureSpaceTooSmall,
+    /// There is not one signature for each input.
+    SignatureCount,
+    /// A signature is too short or too long to be DER.
+    SignatureLength,
+    /// The file already has a signature for the key of an input.
+    AlreadySigned,
+    /// The caller's memory cannot hold the wallet's keys that the file claims.
+    KeySpaceTooSmall,
+    /// The caller's memory cannot hold the signed file.
+    OutputTooSmall,
+    /// A word is not in the English list of BIP-39, or there is not one space between two words.
+    UnknownWord,
+    /// There are not 12, 15, 18, 21 or 24 words.
+    WordCount,
+    /// The words are in the list, but their checksum is wrong.
+    WordChecksum,
+    /// The passphrase has a character that is not printable ASCII.
+    PassphraseCharacter,
+    /// The seed or a path leads to a number that BIP-32 calls an invalid key. Nobody has seen this.
+    InvalidKey,
+    /// A QR code is not a part of a file as the specification of BBQr has it.
+    NotBbqr,
+    /// A QR code is a part of a file that is no PSBT.
+    CodeNotPsbt,
+    /// The data in a QR code is not what whole bytes are written as.
+    CodeDamaged,
+    /// A QR code does not belong to the parts that are already here.
+    CodeOfOtherFile,
+    /// A file is too large for QR codes, or for the memory that joins them.
+    CodesTooLarge,
+    /// The user rejected the review.
+    Rejected,
+}

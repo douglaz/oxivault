@@ -1,0 +1,189 @@
+//! Partially signed transactions, version 0 (BIP-174), read in place.
+
+use crate::unsigned::UnsignedTransaction;
+use crate::wire::Reader;
+use crate::Refusal;
+
+/// "psbt" and 0xff.
+const MAGIC: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
+
+// Key types of the global map.
+const UNSIGNED_TX: u64 = 0x00;
+const VERSION: u64 = 0xfb;
+
+/// A file with one meaning. Only [`Psbt::parse`] makes one.
+#[derive(Clone, Copy)]
+pub struct Psbt<'a> {
+    /// The bytes before the inputs' maps.
+    pub(crate) head: &'a [u8],
+    transaction: UnsignedTransaction<'a>,
+    /// The bytes of the inputs' maps, and no others.
+    inputs: &'a [u8],
+    /// The bytes of the outputs' maps, and no others.
+    pub(crate) outputs: &'a [u8],
+}
+
+impl<'a> Psbt<'a> {
+    /// Reads a file. All of it must be used. Fields that this crate does not know are allowed.
+    pub fn parse(file: &'a [u8]) -> Result<Self, Refusal> {
+        let mut reader = Reader::new(file);
+        read_magic(&mut reader)?;
+        let global = reader.rest();
+        read_map(&mut reader)?;
+        check_version(find(global, VERSION)?)?;
+        let transaction = match find(global, UNSIGNED_TX)? {
+            Some(bytes) => UnsignedTransaction::parse(bytes)?,
+            None => return Err(Refusal::NoUnsignedTransaction),
+        };
+        let head = reader.since(file);
+        let inputs = reader.rest();
+        read_maps(&mut reader, transaction.input_count())?;
+        let inputs = reader.since(inputs);
+        let outputs = reader.rest();
+        read_maps(&mut reader, transaction.output_count())?;
+        reader.finish()?;
+        Ok(Psbt {
+            head,
+            transaction,
+            inputs,
+            outputs,
+        })
+    }
+
+    /// The transaction to sign.
+    pub fn transaction(self) -> UnsignedTransaction<'a> {
+        self.transaction
+    }
+
+    /// The bytes from the map of input `i` on.
+    pub(crate) fn input_map(self, i: usize) -> Result<&'a [u8], Refusal> {
+        if i >= self.transaction.input_count() {
+            return Err(Refusal::OutOfRange);
+        }
+        skip_maps(self.inputs, i)
+    }
+
+    /// The bytes from the map of output `i` on.
+    pub(crate) fn output_map(self, i: usize) -> Result<&'a [u8], Refusal> {
+        if i >= self.transaction.output_count() {
+            return Err(Refusal::OutOfRange);
+        }
+        skip_maps(self.outputs, i)
+    }
+}
+
+fn read_magic(reader: &mut Reader<'_>) -> Result<(), Refusal> {
+    if reader.take(5)? != MAGIC.as_slice() {
+        return Err(Refusal::NotAPsbt);
+    }
+    Ok(())
+}
+
+/// No version field means version 0.
+fn check_version(version: Option<&[u8]>) -> Result<(), Refusal> {
+    match version {
+        None => Ok(()),
+        Some(value) => {
+            let mut reader = Reader::new(value);
+            let version = reader.u32()?;
+            reader.finish()?;
+            match version {
+                0 => Ok(()),
+                2 => Err(Refusal::PsbtVersion2),
+                _ => Err(Refusal::UnknownPsbtVersion),
+            }
+        }
+    }
+}
+
+/// One field of a map. Its key is a type and, for some types, more data.
+pub(crate) struct Pair<'a> {
+    pub(crate) key: &'a [u8],
+    pub(crate) kind: u64,
+    pub(crate) data: &'a [u8],
+    pub(crate) value: &'a [u8],
+}
+
+/// The next field, or nothing at the end of the map.
+pub(crate) fn read_pair<'a>(reader: &mut Reader<'a>) -> Result<Option<Pair<'a>>, Refusal> {
+    let key = reader.script()?;
+    if key.is_empty() {
+        return Ok(None);
+    }
+    let mut inside = Reader::new(key);
+    let kind = inside.compact_size()?;
+    let data = inside.rest();
+    let value = reader.script()?;
+    Ok(Some(Pair {
+        key,
+        kind,
+        data,
+        value,
+    }))
+}
+
+/// Reads a whole map. Every key may occur once.
+fn read_map(reader: &mut Reader<'_>) -> Result<(), Refusal> {
+    while let Some(pair) = read_pair(reader)? {
+        if has_key(reader.rest(), pair.key)? {
+            return Err(Refusal::DuplicateKey);
+        }
+    }
+    Ok(())
+}
+
+/// Whether the rest of a map has a field with this key.
+pub(crate) fn has_key(map: &[u8], key: &[u8]) -> Result<bool, Refusal> {
+    let mut reader = Reader::new(map);
+    while let Some(pair) = read_pair(&mut reader)? {
+        if pair.key == key {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The bytes of the map at the start of `map`, without its end.
+pub(crate) fn fields(map: &[u8]) -> Result<&[u8], Refusal> {
+    let mut reader = Reader::new(map);
+    read_map(&mut reader)?;
+    let whole = reader.since(map);
+    Ok(&whole[..whole.len() - 1])
+}
+
+fn read_maps(reader: &mut Reader<'_>, count: usize) -> Result<(), Refusal> {
+    for _ in 0..count {
+        read_map(reader)?;
+    }
+    Ok(())
+}
+
+/// What follows the first `count` maps.
+fn skip_maps(maps: &[u8], count: usize) -> Result<&[u8], Refusal> {
+    let mut reader = Reader::new(maps);
+    read_maps(&mut reader, count)?;
+    Ok(reader.rest())
+}
+
+/// The value of the field of type `kind`, in the map at the start of `map`. The type must be one
+/// that is defined without key data, and refuses the file if it has some.
+pub(crate) fn find(map: &[u8], kind: u64) -> Result<Option<&[u8]>, Refusal> {
+    refuse_key_data(map, kind)?;
+    let mut reader = Reader::new(map);
+    while let Some(pair) = read_pair(&mut reader)? {
+        if pair.kind == kind {
+            return Ok(Some(pair.value));
+        }
+    }
+    Ok(None)
+}
+
+fn refuse_key_data(map: &[u8], kind: u64) -> Result<(), Refusal> {
+    let mut reader = Reader::new(map);
+    while let Some(pair) = read_pair(&mut reader)? {
+        if pair.kind == kind && !pair.data.is_empty() {
+            return Err(Refusal::UnexpectedKeyData);
+        }
+    }
+    Ok(())
+}

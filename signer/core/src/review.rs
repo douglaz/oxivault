@@ -1,0 +1,369 @@
+//! What the user is shown, and what may be signed once they approve it.
+
+use crate::address::address;
+use crate::change::ChangeLimit;
+use crate::claims::derive_claimed;
+use crate::curve::Curve;
+use crate::derive::{KeyPath, Master};
+use crate::digest::{digest, SIGHASH_ALL};
+use crate::hash::hash160;
+use crate::keys::{owner, Wallet, WalletKey, INPUT_KEY, OUTPUT_KEY};
+use crate::money;
+use crate::psbt::{find, Psbt};
+use crate::signed::{self, Signature};
+use crate::signing::sign_all;
+use crate::transactions::{previous_output, read_output};
+use crate::wire::Reader;
+use crate::{Input, Output, Refusal, Text, UnsignedTransaction};
+
+// Key types of the inputs' maps.
+const PREVIOUS_TRANSACTION: u64 = 0x00;
+const WITNESS_UTXO: u64 = 0x01;
+const SIGHASH_TYPE: u64 = 0x03;
+
+const OP_RETURN: u8 = 0x6a;
+
+/// The user's answer to a review.
+pub(crate) enum Decision {
+    Approve,
+    /// A session just ends when the user cancels. Only the proofs and the tests ask what this gives.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Reject,
+}
+
+/// One output, as the user must see it.
+#[derive(Clone, Copy)]
+pub struct Shown<'a> {
+    pub amount: u64,
+    pub destination: Destination<'a>,
+}
+
+/// Where an output goes.
+#[derive(Clone, Copy)]
+pub enum Destination<'a> {
+    /// Back to the wallet, as change: in the account of the inputs, and close to their indexes.
+    Change(KeyPath),
+    /// To another address of the wallet: a payment to ourselves. The user must see its path.
+    OwnAddress(KeyPath, Text),
+    /// To somebody else.
+    Address(Text),
+    /// To nobody: the script holds data after `OP_RETURN`.
+    Data(&'a [u8]),
+}
+
+/// A checked file and what the user must be shown about it. Only [`Review::new`] makes one.
+///
+/// It holds no copy of anything. What it returns is read from the caller's file each time.
+pub struct Review<'a> {
+    file: Psbt<'a>,
+    wallet: Wallet<'a>,
+    limit: ChangeLimit,
+    fee: u64,
+    to_others: u64,
+    to_ourselves: u64,
+}
+
+impl<'a> Review<'a> {
+    /// Checks everything. One false statement in the file about this wallet or about an amount
+    /// refuses it.
+    ///
+    /// The core derives the keys of the wallet that the file is about, and keeps them in `space` while the
+    /// review lasts. One for each input and each output is always enough.
+    pub fn new<C: Curve>(
+        curve: &C,
+        master: &'a Master,
+        file: Psbt<'a>,
+        space: &'a mut [WalletKey],
+    ) -> Result<Self, Refusal> {
+        let wallet = derive_claimed(curve, master, file, space)?;
+        Self::check(file, wallet)
+    }
+
+    pub(crate) fn check(file: Psbt<'a>, wallet: Wallet<'a>) -> Result<Self, Refusal> {
+        if file.transaction().output_count() == 0 {
+            return Err(Refusal::NoOutputs);
+        }
+        refuse_duplicates(file.transaction())?;
+        let (total_in, limit) = total_spent(file, wallet)?;
+        let totals = total_outputs(file, wallet, limit)?;
+        if totals.all > total_in {
+            return Err(Refusal::OutputsExceedInputs);
+        }
+        Ok(Review {
+            file,
+            wallet,
+            limit,
+            fee: total_in - totals.all,
+            to_others: totals.to_others,
+            to_ourselves: totals.to_ourselves,
+        })
+    }
+
+    pub fn output_count(&self) -> usize {
+        self.file.transaction().output_count()
+    }
+
+    /// The output at position `i`, counted from 0. The user must see all of them, and may be told of
+    /// [`Destination::Change`] in fewer words.
+    pub fn output(&self, i: usize) -> Result<Shown<'a>, Refusal> {
+        shown(self.file, self.wallet, self.limit, i)
+    }
+
+    pub fn fee(&self) -> u64 {
+        self.fee
+    }
+
+    /// What the outputs to somebody else are worth, and those with data. This leaves the wallet, as the
+    /// fee does.
+    pub fn total_to_others(&self) -> u64 {
+        self.to_others
+    }
+
+    /// What the outputs to our own addresses are worth that are not change.
+    pub fn total_to_ourselves(&self) -> u64 {
+        self.to_ourselves
+    }
+
+    /// What the pages are made of.
+    pub(crate) fn facts(&self) -> Facts<'a> {
+        Facts {
+            file: self.file,
+            wallet: self.wallet,
+            limit: self.limit,
+            fee: self.fee,
+            to_others: self.to_others,
+            to_ourselves: self.to_ourselves,
+        }
+    }
+
+    /// The only way to a [`SigningRequest`]. It uses the review up. Outside of this crate only a
+    /// [`Session`](crate::Session) can take it, after the last page.
+    pub(crate) fn decide(self, decision: Decision) -> Result<SigningRequest<'a>, Refusal> {
+        match decision {
+            Decision::Approve => Ok(SigningRequest {
+                file: self.file,
+                wallet: self.wallet,
+            }),
+            Decision::Reject => Err(Refusal::Rejected),
+        }
+    }
+}
+
+/// What the pages are made of: the same as a [`Review`], but it can be copied and not approved.
+#[derive(Clone, Copy)]
+pub(crate) struct Facts<'a> {
+    pub(crate) file: Psbt<'a>,
+    pub(crate) wallet: Wallet<'a>,
+    pub(crate) limit: ChangeLimit,
+    pub(crate) fee: u64,
+    pub(crate) to_others: u64,
+    pub(crate) to_ourselves: u64,
+}
+
+/// Permission to sign one transaction. Only [`Review::decide`] makes one.
+pub struct SigningRequest<'a> {
+    file: Psbt<'a>,
+    wallet: Wallet<'a>,
+}
+
+/// One signature to make: ECDSA over `digest` with the private key of `key`.
+pub struct ToSign {
+    pub key: WalletKey,
+    pub digest: [u8; 32],
+}
+
+impl SigningRequest<'_> {
+    pub fn input_count(&self) -> usize {
+        self.file.transaction().input_count()
+    }
+
+    /// What to sign for the input at position `i`, counted from 0.
+    pub fn to_sign(&self, i: usize) -> Result<ToSign, Refusal> {
+        to_sign(self.file, self.wallet, i)
+    }
+
+    /// Signs each input, and writes the file with the signatures to `out`. Nothing else in the file
+    /// changes. Returns its length.
+    ///
+    /// Before anything is written, `curve` has verified every signature with the wallet's public key. If
+    /// it refuses one, `out` stays as it was. After another refusal, `out` holds nothing of use.
+    ///
+    /// `space` holds the signatures. It needs one place for each input.
+    pub fn sign<C: Curve>(
+        &self,
+        curve: &C,
+        space: &mut [Signature],
+        out: &mut [u8],
+    ) -> Result<usize, Refusal> {
+        sign_all(curve, self.file, self.wallet, space)?;
+        signed::write(self.file, self.wallet, &space[..self.input_count()], out)
+    }
+}
+
+pub(crate) fn to_sign(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<ToSign, Refusal> {
+    let spent = spent(file, wallet, i)?;
+    let key_hash = hash160(&spent.key.public_key);
+    Ok(ToSign {
+        key: spent.key,
+        digest: digest(file.transaction(), i, &key_hash, spent.amount)?,
+    })
+}
+
+/// What an input spends: an amount that belongs to a key of the wallet.
+pub(crate) struct Spent {
+    amount: u64,
+    pub(crate) key: WalletKey,
+}
+
+/// Looks up what the input at position `i` spends, and checks what the file says about it.
+pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spent, Refusal> {
+    let input = file.transaction().input(i)?;
+    let map = file.input_map(i)?;
+    let previous = match find(map, PREVIOUS_TRANSACTION)? {
+        Some(previous) => previous,
+        None => return Err(Refusal::NoPreviousTransaction),
+    };
+    let (txid, output) = previous_output(previous, input.vout)?;
+    if txid != input.txid {
+        return Err(Refusal::PreviousTransactionMismatch);
+    }
+    check_witness_utxo(find(map, WITNESS_UTXO)?, output)?;
+    check_sighash_type(find(map, SIGHASH_TYPE)?)?;
+    match owner(map, INPUT_KEY, output.script, wallet)? {
+        Some(key) => Ok(Spent {
+            amount: output.amount,
+            key,
+        }),
+        None => Err(Refusal::InputNotOurs),
+    }
+}
+
+/// The file may repeat the output that an input spends, but not contradict the previous
+/// transaction.
+fn check_witness_utxo(value: Option<&[u8]>, spent: Output<'_>) -> Result<(), Refusal> {
+    match value {
+        None => Ok(()),
+        Some(value) => {
+            let mut reader = Reader::new(value);
+            let output = read_output(&mut reader)?;
+            reader.finish()?;
+            if output.amount != spent.amount || output.script != spent.script {
+                return Err(Refusal::WitnessUtxoMismatch);
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The file may ask for signatures of type ALL, and for no others.
+fn check_sighash_type(value: Option<&[u8]>) -> Result<(), Refusal> {
+    match value {
+        None => Ok(()),
+        Some(value) => {
+            let mut reader = Reader::new(value);
+            let sighash_type = reader.u32()?;
+            reader.finish()?;
+            if sighash_type != SIGHASH_ALL {
+                return Err(Refusal::UnexpectedSighashType);
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The output at position `i` and where it goes.
+pub(crate) fn shown<'a>(
+    file: Psbt<'a>,
+    wallet: Wallet<'_>,
+    limit: ChangeLimit,
+    i: usize,
+) -> Result<Shown<'a>, Refusal> {
+    let output = file.transaction().output(i)?;
+    let map = file.output_map(i)?;
+    let destination = match owner(map, OUTPUT_KEY, output.script, wallet)? {
+        Some(key) if limit.allows(key.path) => Destination::Change(key.path),
+        Some(key) => Destination::OwnAddress(key.path, address(output.script)?),
+        None if is_data(output.script) => Destination::Data(&output.script[1..]),
+        None => Destination::Address(address(output.script)?),
+    };
+    Ok(Shown {
+        amount: output.amount,
+        destination,
+    })
+}
+
+fn is_data(script: &[u8]) -> bool {
+    !script.is_empty() && script[0] == OP_RETURN
+}
+
+/// Refuses if two inputs spend the same output.
+fn refuse_duplicates(transaction: UnsignedTransaction<'_>) -> Result<(), Refusal> {
+    for i in 0..transaction.input_count() {
+        if spent_before(transaction, i, transaction.input(i)?)? {
+            return Err(Refusal::DuplicateInput);
+        }
+    }
+    Ok(())
+}
+
+/// Whether an input before position `i` spends the same output as `input`.
+fn spent_before(
+    transaction: UnsignedTransaction<'_>,
+    i: usize,
+    input: Input,
+) -> Result<bool, Refusal> {
+    for j in 0..i {
+        if same_output(&transaction.input(j)?, &input) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn same_output(one: &Input, other: &Input) -> bool {
+    one.txid == other.txid && one.vout == other.vout
+}
+
+/// Checks every input, and adds up what they spend. Their paths say what may be change.
+fn total_spent(file: Psbt<'_>, wallet: Wallet<'_>) -> Result<(u64, ChangeLimit), Refusal> {
+    let mut total = 0;
+    let mut limit = ChangeLimit::new();
+    for i in 0..file.transaction().input_count() {
+        let spent = spent(file, wallet, i)?;
+        total = money::add(total, spent.amount)?;
+        limit = limit.with_input(spent.key.path);
+    }
+    Ok((total, limit))
+}
+
+/// Sums of outputs. What is in `all` and in none of the others is change.
+struct Totals {
+    all: u64,
+    to_others: u64,
+    to_ourselves: u64,
+}
+
+/// Checks every output, and adds them up.
+fn total_outputs(
+    file: Psbt<'_>,
+    wallet: Wallet<'_>,
+    limit: ChangeLimit,
+) -> Result<Totals, Refusal> {
+    let mut all = 0;
+    let mut to_others = 0;
+    let mut to_ourselves = 0;
+    for i in 0..file.transaction().output_count() {
+        let output = shown(file, wallet, limit, i)?;
+        all = money::add(all, output.amount)?;
+        match output.destination {
+            Destination::Change(_) => {}
+            Destination::OwnAddress(_, _) => to_ourselves += output.amount,
+            Destination::Address(_) | Destination::Data(_) => to_others += output.amount,
+        }
+    }
+    Ok(Totals {
+        all,
+        to_others,
+        to_ourselves,
+    })
+}

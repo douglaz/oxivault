@@ -1,0 +1,10 @@
+name = "oxivault-signer"
+defaultTargets = ["OxivaultSigner"]
+
+# Unpacked from the pinned release by scripts/setup.sh.
+[[require]]
+name = "aeneas"
+path = "../.deps/aeneas-lean"
+
+[[lean_lib]]
+name = "OxivaultSigner"

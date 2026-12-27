@@ -1,0 +1,25 @@
+[package]
+name = "oxivault-signer-device"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The signing core as firmware would call it, to measure its code and stack"
+publish = false
+
+[features]
+# The curve library and the screens, for a whole program. Without it, the curve comes from outside.
+whole = ["dep:oxivault-signer-curve", "dep:oxivault-signer-screen"]
+
+[dependencies]
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve", optional = true }
+oxivault-signer-screen = { path = "../screen", optional = true }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

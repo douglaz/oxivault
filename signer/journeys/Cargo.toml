@@ -1,0 +1,28 @@
+[package]
+name = "journeys"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Drives an emulated Coldcard Q through the way there and back"
+
+[dependencies]
+bip39 = { version = "=2.2.2", default-features = false, features = ["std"] }
+bitcoin = { version = "=0.32.7", default-features = false, features = ["std"] }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-image = { path = "../image" }
+oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-simulator = { path = "../simulator" }
+png = "=0.18.1"
+wltemu = { path = "../.deps/wltemu", default-features = false, features = ["std", "coldcard", "jit", "fat"] }
+rsemu-dev-stm32 = "=0.3.3"
+
+[profile.release]
+lto = "thin"
+
+[workspace]
+
+# With `emulator/*.patch`, by `../scripts/emulator.sh`.
+[patch.crates-io]
+rsemu-dev-stm32 = { path = "../.deps/rsemu-dev-stm32" }

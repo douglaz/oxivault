@@ -1,0 +1,82 @@
+#!/bin/sh
+# Quick gate: format, Clippy, faults that fit, Rust tests, current translation, Lean build, axiom audit,
+# and the crates of the firmware.
+# quick.sh [PART...] runs only these parts: rust, translation, proofs, firmware, disco, glass.
+set -eu
+[ $# -gt 0 ] || set -- rust translation proofs firmware disco glass
+seen=" "
+for part in "$@"; do
+  case $part in
+    rust | translation | proofs | firmware | disco | glass) ;;
+    *) echo "quick.sh has no part \"$part\"" >&2; exit 2 ;;
+  esac
+  case $seen in *" $part "*) echo "the part $part is named twice" >&2; exit 2 ;; esac
+  seen="$seen$part "
+done
+. "$(dirname "$0")/env.sh"
+S=$SIGNER/scripts
+
+rust() {
+  cd "$SIGNER/core"
+  cargo fmt --check
+  cargo clippy --quiet --all-targets --locked -- -D warnings
+  python3 "$S/faults.py" "$SIGNER" --fit
+  cargo test --quiet --locked --lib
+  # Only an unstable switch makes rustdoc check which error each refused program gives.
+  RUSTC_BOOTSTRAP=1 cargo test --quiet --locked --doc --target-dir "$SIGNER/.work/doc"
+}
+translation() {
+  sh "$S/translate.sh" "$SIGNER/core" "$LOGS/Generated"
+  diff -ru "$SIGNER/proofs/OxivaultSigner/Generated" "$LOGS/Generated"
+}
+proofs() {
+  (cd "$SIGNER/proofs" && lake build)
+  sh "$S/audit.sh"
+}
+
+# What runs on a Coldcard Q around the core: the hardware, the updater, the firmware, and the image tool.
+firmware() {
+  for crate in files card q updater firmware image curve screen cli device simulator compare; do
+    (cd "$SIGNER/$crate" && cargo fmt --check)
+  done
+  # Cargo would want the emulator, which only the full gate needs.
+  rustfmt --check --edition 2021 "$SIGNER/journeys/src/main.rs"
+  (cd "$SIGNER/image" && cargo clippy --quiet --all-targets --locked -- -D warnings)
+  cd "$SIGNER/files"
+  cargo clippy --quiet --all-targets --locked -- -D warnings
+  cargo test --quiet --locked
+  cd "$SIGNER/updater"
+  cargo clippy --quiet --all-targets --locked --features usb -- -D warnings
+  cargo test --quiet --locked --features usb --test flow
+  cd "$SIGNER/firmware"
+  export RUSTFLAGS="-C target-cpu=cortex-m4"
+  for features in "" trial; do
+    cargo clippy --quiet --locked --release --target thumbv7em-none-eabihf --features "$features" -- -D warnings
+  done
+  # The whole signer as builds.sh measures it.
+  cd "$SIGNER/device"
+  cargo clippy --quiet --locked --release --lib --features whole --target thumbv7em-none-eabihf -- -D warnings
+}
+
+# The trial and the signer of the STM32F469I-DISCO.
+disco() {
+  export RUSTFLAGS="-C target-cpu=cortex-m4"
+  for crate in disco specter; do
+    cd "$SIGNER/$crate"
+    cargo fmt --check
+    cargo clippy --quiet --locked --release --target thumbv7em-none-eabihf -- -D warnings
+  done
+}
+
+# The pages of the signer for a touch screen.
+glass() {
+  cd "$SIGNER/touch"
+  cargo fmt --check
+  cargo clippy --quiet --all-targets --locked -- -D warnings
+  cargo test --quiet --locked --lib
+}
+
+for part in "$@"; do
+  start "$part" "$part"
+done
+finish

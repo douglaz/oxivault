@@ -1,0 +1,67 @@
+#!/bin/sh
+# Full gate: the quick gate from a clean build of our own code, a second check of every proof, the
+# comparison with other crates, a run with Bitcoin Core, the check for branches on secrets, the
+# deliberate faults, the device builds, and the journeys of an emulated Coldcard Q. STATES as in
+# journeys.sh.
+set -eu
+if [ "${1:-}" = disco ]; then
+  shift
+  exec sh "$(dirname "$0")/disco.sh" "$@"
+fi
+. "$(dirname "$0")/env.sh"
+S=$SIGNER/scripts
+echo "commit $(git -C "$SIGNER" rev-parse HEAD)"
+git -C "$SIGNER" status --short -- "$SIGNER"
+
+compare() {
+  (cd "$SIGNER/curve/hacl" && sha256sum --quiet -c SHA256SUMS)
+  for crate in curve screen cli device simulator files journeys compare; do
+    cd "$SIGNER/$crate"
+    cargo fmt --check
+    cargo clippy --quiet --all-targets --locked -- -D warnings
+  done
+  cargo test --quiet --locked -- --nocapture
+}
+# The screens, compared with the stored pictures and read back.
+screens() {
+  for crate in screen simulator; do
+    cd "$SIGNER/$crate"
+    cargo test --quiet --locked
+  done
+}
+# Lean's own checker reads the compiled proofs again and replays them, without the tactics. One
+# module at a time: given all of them at once it crashes. It takes a name for all modules below it as
+# well, so no module may have the name of a folder.
+recheck() {
+  cd "$SIGNER/proofs"
+  cut -d' ' -f2 OxivaultSigner.lean | xargs -P 4 -n 1 lake env leanchecker
+  echo "$(wc -l <OxivaultSigner.lean) modules replayed"
+}
+# The images of the firmware, and then the journeys, which use them.
+device() {
+  sh "$S/twice.sh"
+  sh "$S/journeys.sh"
+}
+
+rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"
+# This takes the longest and needs nothing from the others, so only the last "finish" waits for it.
+start device device
+start disco sh "$S/disco.sh"
+PARTS=
+start quick-from-clean sh "$S/quick.sh"
+start compare compare
+start screens screens
+start window sh "$S/window.sh"
+start builds sh "$S/builds.sh"
+start secrets sh "$S/secrets.sh"
+start regtest sh "$S/regtest.sh"
+finish || { PARTS="device disco"; finish; exit 1; }
+cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" "$LOGS/window.log"
+grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log"
+
+# Both read the proofs that were just built.
+start recheck recheck
+start faults sh "$S/faults.sh"
+PARTS="$PARTS device disco"
+finish
+cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log"

@@ -1,0 +1,122 @@
+// STM32F469NI and STM32F469I-DISCO. Addresses follow RM0386 and UM1932.
+flash: Memory.MappedMemory @ { sysbus 0x08000000; sysbus 0x00000000 }
+    size: 0x200000
+    ResetByte: 0xFF
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x50000
+ccm: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x10000
+backup: Memory.MappedMemory @ sysbus 0x40024000
+    size: 0x1000
+sdram: Memory.MappedMemory @ sysbus 0xC0000000
+    size: 0x1000000
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 180000000
+    IRQ -> cpu@0
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4"
+    nvic: nvic
+    PerformanceInMips: 180
+
+flashctl: MTD.DiscoFlash @ {
+    sysbus 0x40023C00;
+    sysbus new Bus.BusMultiRegistration { address: 0x1FFFC000; size: 0x100; region: "optionBytes" }
+    }
+    flash: flash
+
+syscfg: Miscellaneous.DiscoSyscfg @ sysbus 0x40013800
+    flash: flash
+    sram: sram
+debug: Miscellaneous.DiscoDebug @ sysbus 0xE0042000
+    id: 0x10006434
+fmc: Miscellaneous.DiscoFmc @ sysbus 0xA0000140
+pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000
+rcc: Miscellaneous.STM32F4_RCC @ sysbus 0x40023800
+    rtcPeripheral: rtc
+    Timer9Reset -> timer9@255
+rtc: Timers.STM32F4_RTC @ sysbus 0x40002800
+    AlarmIRQ -> nvic@41
+iwdg: Timers.DiscoWatchdog @ sysbus 0x40003000
+    frequency: 32000
+crc: CRC.STM32_CRC @ sysbus 0x40023000
+    series: STM32Series.F4
+rng: Miscellaneous.STM32_RNG @ sysbus 0x50060800
+    series: STM32Series.F4
+    -> nvic@80
+timer9: Timers.STM32_Timer @ sysbus 0x40014000
+    BreakInterrupt -> nvic@24
+    frequency: 10000000
+    initialLimit: 0xFFFF
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    -> nvic@29
+    frequency: 90000000
+    initialLimit: 0xFFFF
+dma2: DMA.STM32DMA @ sysbus 0x40026400
+    [0-7] -> nvic@[56-60,68-70]
+dma2d: DMA.DiscoDma2d @ sysbus 0x4002B000
+    -> nvic@90
+sd: SD.DiscoSd @ sysbus 0x40012C00
+    IRQ -> nvic@49
+    Detect -> gpioG@2
+    DMAReceive -> dma2@3 | dma2@6
+qspi: SPI.STM32H7_QuadSPI @ sysbus 0xA0001000
+    -> nvic@92
+qspiMemory: Memory.MappedMemory @ none
+    size: 0x1000000
+qspiFlash: SPI.GenericSpiFlash @ qspi
+    underlyingMemory: qspiMemory
+    manufacturerId: 0x20
+    memoryType: 0xBA
+usart2: UART.STM32_UART @ sysbus <0x40004400, +0x400>
+    -> nvic@38
+usart3: UART.STM32_UART @ sysbus <0x40004800, +0x400>
+    -> nvic@39
+uart4: UART.STM32_UART @ sysbus <0x40004C00, +0x400>
+    -> nvic@52
+uart5: UART.STM32_UART @ sysbus <0x40005000, +0x400>
+    -> nvic@53
+usart6: UART.DiscoScannerUart @ sysbus <0x40011400, +0x400>
+    -> nvic@71
+i2c1: I2C.DiscoI2c @ sysbus 0x40005400
+    EventInterrupt -> nvic@31
+    ErrorInterrupt -> nvic@32
+
+ltdc: Video.STM32LTDC @ sysbus <0x40016800, +0x400>
+    FramesPerVirtualSecond: 5
+    IRQ -> nvic@88
+    ErrorIRQ -> nvic@89
+dsi: Video.DiscoDsi @ sysbus 0x40016C00
+    ltdc: ltdc
+    fmc: fmc
+    resetPort: gpioH
+
+gpioA: GPIOPort.STM32_GPIOPort @ sysbus <0x40020000, +0x400>
+    numberOfAFs: 16
+gpioB: GPIOPort.STM32_GPIOPort @ sysbus <0x40020400, +0x400>
+    numberOfAFs: 16
+gpioC: GPIOPort.STM32_GPIOPort @ sysbus <0x40020800, +0x400>
+    numberOfAFs: 16
+gpioD: GPIOPort.STM32_GPIOPort @ sysbus <0x40020C00, +0x400>
+    numberOfAFs: 16
+gpioE: GPIOPort.STM32_GPIOPort @ sysbus <0x40021000, +0x400>
+    numberOfAFs: 16
+gpioF: GPIOPort.STM32_GPIOPort @ sysbus <0x40021400, +0x400>
+    numberOfAFs: 16
+gpioG: GPIOPort.STM32_GPIOPort @ sysbus <0x40021800, +0x400>
+    numberOfAFs: 16
+gpioH: GPIOPort.DiscoResetPort @ sysbus <0x40021C00, +0x400>
+    numberOfAFs: 16
+    7 -> dsi@0
+gpioI: GPIOPort.STM32_GPIOPort @ sysbus <0x40022000, +0x400>
+    numberOfAFs: 16
+gpioJ: GPIOPort.STM32_GPIOPort @ sysbus <0x40022400, +0x400>
+    numberOfAFs: 16
+gpioK: GPIOPort.STM32_GPIOPort @ sysbus <0x40022800, +0x400>
+    numberOfAFs: 16
+
+bitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>
+    peripheralBase: 0x40000000
+bitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x2000000>
+    peripheralBase: 0x20000000

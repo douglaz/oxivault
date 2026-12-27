@@ -1,0 +1,1060 @@
+#!/usr/bin/env python3
+"""signer.py PANEL IMAGE TOOLS FOLDER MODE: the signer on the simulated board. Every journey touches what it
+finds in the panel's pixels. TOOLS has the command-line signer, whose texts and files the board must equal, and
+the folder `files` from ../../simulator/examples/files.rs."""
+import argparse
+import itertools
+import os
+from pathlib import Path
+import random
+import re
+import subprocess
+import traceback
+
+from device import Device, FINGERPRINT, PASSPHRASE, WORDS, card_files, command_line, make_card
+from journey import CARD_SIZE, Failure, Picture, SENTINEL, require, verify_title
+from wallet import Secrets, join, keys, read_code, split
+
+# From the test vectors of BIP-39.
+LONG = ("letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid "
+        "letter advice cage absurd amount doctor acoustic bless").split()
+EVERYTHING = "".join(map(chr, range(ord(" "), ord("~") + 1)))
+OTHERS = {"KEEP.TXT": b"Another file of the card.\n"}
+
+
+class Run:
+    """What a journey is started with."""
+
+    def __init__(self, folder, panel, image, tools):
+        self.folder, self.panel, self.image = folder, panel, image
+        self.tool, self.files, self.devices = tools / "oxivault-signer", tools / "files", []
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def file(self, name):
+        return (self.files / f"{name}.psbt").read_bytes()
+
+    def device(self, files=None, **options):
+        card = None if files is None else {**OTHERS, **files}
+        self.devices.append(Device(self.folder, self.panel, self.image, card, **options))
+        return self.devices[-1]
+
+    def descriptor(self, account):
+        lines = " ".join(WORDS) + "\n" + PASSPHRASE + "\n"
+        done = subprocess.run([self.tool, "descriptor", account], input=lines, capture_output=True, text=True,
+                              check=True)
+        return done.stdout.strip()
+
+    def expected(self, content):
+        """The pages and the signed file."""
+        file = self.folder / "expected.psbt"
+        file.write_bytes(content)
+        text, signed, why = command_line(self.tool, file)
+        pages = [part.split("\n") for part in text.strip().split("\n\n")]
+        pages = [[re.sub(r"^Page \d+ of \d+: ", "", part[0]), *(row.strip() for row in part[1:])] for part in pages]
+        return pages, signed, why
+
+
+def same_pages(seen, expected):
+    """The panel shows the core's texts in their order, and besides them only what belongs to the page."""
+    require(len(seen) == len(expected), f"{len(seen)} pages, not {len(expected)}")
+    for number, (page, text) in enumerate(zip(seen, expected), 1):
+        last = number == len(seen)
+        around = [["Sign"] * last, [f"Page {number} of {len(seen)}"], ["Back"] * (number > 1), ["Cancel"],
+                  ["Next"] * (not last)]
+        require(page == [row for row in text if row] + sum(around, []), f"Page {number}: {page}, not {text}")
+
+
+def sign(device):
+    """From the first page of a review to the choice of the way out."""
+    seen = device.read_through()
+    device.tap("Sign", "Save to the card")
+    return seen
+
+
+def save(device):
+    """The name of the new file. Then the choice again."""
+    device.tap("Save to the card", "Saved")
+    name = device.page.text[1]
+    device.tap("Go on", "Save to the card")
+    return name
+
+
+def show(device, name, moves=True):
+    """All codes, read by somebody else from the pictures of the panel."""
+    texts = {}
+
+    def still():
+        """Which code it is. One half of a picture may be from the code before, so two of them must be equal. The
+        panel shows five in a second."""
+        while True:
+            before = device.page.rows
+            device.run_for(0.22)
+            if device.look().rows == before:
+                return next(t for t in device.page.text if re.fullmatch(r"Part \d+ of \d+", t))
+
+    def take():
+        part = still()
+        if part not in texts:
+            picture = device.keep(f"{name}-{part.split()[1]}")
+            texts[part] = read_code(picture)
+        return part
+
+    device.tap("Show as QR codes", "Done")
+    count = int(still().split()[-1])
+    if moves and count > 1:
+        # As a phone would see them: they come by themselves, and everyone is there for half a second.
+        for _ in range(count * 4):
+            take()
+        require(len(texts) == count, f"{len(texts)} of {count} codes came by")
+        device.tap("Hold")
+        part = take()
+        device.run_for(3)
+        device.look()
+        require(take() == part, "The code did not stay")
+    elif count > 1:
+        device.tap("Hold")
+    for _ in range(count if count > 1 else 0):
+        before = take()
+        device.tap("Next")
+        require(take() != before, "Next shows the same code")
+    device.tap("Done", "Save to the card")
+    require(len(texts) == count, f"{len(texts)} of {count} codes")
+    return join(list(texts.values()))
+
+
+def scan(device, texts, milliseconds=250):
+    """Another screen shows these codes over and over."""
+    path = device.directory / "codes.txt"
+    path.write_text("\n".join(texts) + "\n")
+    device.tap("Sign from QR codes", "Scan the QR codes")
+    device.command(f"sysbus.usart6 Show @{path} {milliseconds}")
+
+
+def card(run):
+    """B1: from the words to the signed file on the card."""
+    pages, signed, _ = run.expected(PAYMENT)
+    device = run.device({"payment.psbt": PAYMENT})
+    device.unlock()
+    device.keep("wallet")
+    device.open("payment.psbt")
+    same_pages(sign(device), pages)
+    require(save(device) == "payment-signed.psbt", "Another name")
+    device.close()
+    require(device.files() == {**OTHERS, "payment.psbt": PAYMENT, "payment-signed.psbt": signed}, "The card differs")
+
+
+def codes(run):
+    """B1 and B4: the same with QR codes, both ways, in a mixed order and with repeats, without a card."""
+    dice = random.Random(1)
+    device = run.device()
+    device.unlock()
+    for name, encoding, letters in [("payment", "2", 200), ("three", "H", 200), ("twelve", "Z", 300)]:
+        content = run.file(name)
+        pages, signed, _ = run.expected(content)
+        texts = split(content, encoding, letters)
+        texts += dice.choices(texts, k=2)
+        dice.shuffle(texts)
+        scan(device, texts)
+        device.until(f"Page 1 of {len(pages)}", limit=60)
+        device.command("sysbus.usart6 Hide")
+        same_pages(sign(device), pages)
+        require(show(device, name) == signed, f"{name}: another file")
+        device.tap("Done", "Sign a file")
+        print(f"{name}: {len(content)} bytes in {len(texts)} codes, {len(signed)} bytes back")
+    # The account goes out the same way, as one code with plain text.
+    device.tap("Show the account", "Account for watching")
+    device.keep("account")
+    device.tap("Go on", "Save to the card")
+    device.tap("Show as QR codes", "Done")
+    text = read_code(device.keep("account-code"))
+    require(text == run.descriptor("0"), f"Another account: {text}")
+    device.close()
+
+
+def large_codes(run):
+    """B4: a file almost as large as the signer takes, in dense codes at the highest speed, and a larger one."""
+    content = run.file("time-5-2-1000")
+    pages, signed, _ = run.expected(content)
+    device = run.device({})
+    device.unlock()
+    texts = split(content, "H", 3800)
+    scan(device, texts, 700)
+    device.command(f'emulation RunFor "{len(texts) * 0.7 * 0.8:.1f}"')
+    waited = device.until(f"Page 1 of {len(pages)}", limit=90)
+    same_pages(sign(device), pages)
+    save(device)
+    device.tap("Done", "Sign a file")
+    device.command("sysbus.usart6 Hide")
+    print(f"{len(content)} bytes in {len(texts)} codes")
+    scan(device, split(bytes(300_000), "H", 3800)[:2], 700)
+    device.until("Refused")
+    require("too large" in device.said("Refused"), f"{device.page.text}")
+    device.close()
+    require(device.files() == {**OTHERS, "scanned-signed.psbt": signed}, "The card differs")
+
+
+SILENT = "It does not answer. Switch the device off and on, or use a card."
+
+
+def scanners(run):
+    """B4: scanners that are missing, or in a state that somebody else has left, and texts that are spoiled."""
+    device = run.device({"payment.psbt": PAYMENT})
+    device.unlock()
+    parts = split(PAYMENT, "2", 200)
+    # The scanner itself leaves out a code that it has read a moment ago.
+    fresh = itertools.cycle(parts)
+    reads = f"1 of {len(parts)}"
+
+    def begin(prepare):
+        device.command(prepare)
+        device.tap("Sign from QR codes")
+        device.finish()
+
+    def stop():
+        device.tap("Stop", "Sign a file")
+
+    for baud in (0, 38_400):
+        begin(f"sysbus.usart6 SetBaud {baud}")
+        require(device.said("The scanner") == SILENT, f"{device.page.text}")
+        device.keep("no-scanner")
+        device.tap("Go on", "Sign a file")
+    for prepare in ('State "factory"', 'State "specter"', "SetBaud 57600"):
+        begin(f"sysbus.usart6 {prepare}")
+        device.run_for(4)
+        device.command(f'sysbus.usart6 SendText "{next(fresh)}"')
+        device.until(reads)
+        device.keep("reads")
+        stop()
+    begin("version")
+    part = next(fresh)
+    device.command(f'sysbus.usart6 SendText "{part}"')
+    device.until(reads)
+    spoiled = {"garbled": "SendGarbage", "slower than any scanner": f'SendText "{part[:4]}" 700',
+               "too long": f'SendText "{"A" * 4297}"'}
+    for what, bad in spoiled.items():
+        device.run_for(5.5)
+        device.command(f"sysbus.usart6 {bad}")
+        device.until("That was not readable")
+        require(reads in device.page.text, f"{what}: a part got lost")
+        device.run_for(3.5)
+        device.command(f'sysbus.usart6 SendText "{part}"')
+        device.until("Hold the QR codes in")
+    device.run_for(5.5)
+    device.command(f'sysbus.usart6 SendText "{next(fresh)}" 5')
+    device.until(f"2 of {len(parts)}")
+    other = split(run.file("three"), "2", 200)
+    for text, says in [(other[0], "belongs to another file"), ("https://example.org", "is not a part of a file")]:
+        device.run_for(0.5)
+        device.command(f'sysbus.usart6 SendText "{text}"')
+        device.until("Refused")
+        require(says in device.said("Refused"), f"{device.page.text}")
+        device.tap("Go on", "Sign a file")
+        begin("version")
+    stop()
+    # The card does everything all the same.
+    device.command("sysbus.usart6 SetBaud 0")
+    device.open("payment.psbt")
+    sign(device)
+    save(device)
+    device.close()
+    require("payment-signed.psbt" in device.files(), "No signed file")
+
+
+def texts(run):
+    """B3: every kind of page of the core, and long lists of files."""
+    names = ["outputs", "no-payment", "everything", "many"]
+    files = {f"{name}.psbt": run.file(name) for name in names}
+    long = "a-name-that-does-not-fit-into-one-row-of-the-screen-for-sure.psbt"
+    files |= {long: PAYMENT, **{f"z {i:02}.psbt": PAYMENT for i in range(65)}}
+    device = run.device(files)
+    device.unlock()
+    warnings = set()
+    for name in names:
+        pages, _, _ = run.expected(files[f"{name}.psbt"])
+        device.tap("Sign a file", "Many files")
+        require(device.said("Many files").startswith("The card has more than 64 PSBT files."), "Another text")
+        device.tap("Go on", "Which file?")
+        device.keep("files")
+        while f"{name}.psbt" not in device.page.text:
+            device.tap("Down")
+        device.tap(f"{name}.psbt", f"Page 1 of {len(pages)}")
+        seen = []
+        while True:
+            seen.append(device.page.text)
+            if name != "many" or len(seen) in (1, len(pages)):
+                device.keep(f"{name}-{len(seen)}")
+            if seen[-1][0].startswith("Warning"):
+                warnings.add(seen[-1][0])
+                require(device.page.color(4, 4) == (255, 178, 0), "A warning has the colour of other pages")
+            if len(seen) == len(pages):
+                break
+            device.tap("Next")
+        same_pages(seen, pages)
+        # Back to the first page and away. Nothing is signed.
+        for number in range(min(len(pages) - 1, 3)):
+            device.tap("Back")
+            require(device.page.text == seen[-2 - number], "Back shows another page")
+        device.tap("Cancel", "Refused")
+        require(device.said("Refused") == "Rejected. Nothing is signed.", f"{device.page.text}")
+        device.tap("Go on", "Sign a file")
+        print(f"{name}: {len(pages)} pages")
+    require(warnings == {"Warning: high fee", "Warning: not change", "Warning: no payment"}, f"{warnings}")
+    device.tap("Sign a file", "Many files")
+    device.tap("Go on", "Which file?")
+    listed = []
+    while True:
+        listed += [t for t in device.page.text if t.endswith(".psbt") or t.endswith("-")]
+        before = device.page.text
+        device.tap("Down")
+        if device.page.text == before:
+            break
+    require(len(listed) == 64 and listed == sorted(listed), f"{len(listed)} files: {listed}")
+    device.close()
+    require(device.files() == {**OTHERS, **files}, "The card differs")
+
+
+REFUSALS = {
+    "refusals": "The file is not honest: a previous transaction is not the one that the input names.",
+    "refusals-1": "The file ends too early.",
+    "refusals-2": "This is not a PSBT file. Files in Base64 have to be decoded first.",
+    "no-previous": "The file lacks the previous transaction of an input.",
+    "other": "An input is not from this wallet.",
+    "too-large": "The file is too large. This signer reads up to 160 KB.",
+}
+
+
+def refusals(run):
+    """B5: files that are not signed, and cards that do not work."""
+    files = {f"{name}.psbt": run.file(name) for name in REFUSALS}
+    device = run.device(files)
+    device.unlock()
+    for name, why in REFUSALS.items():
+        device.open(f"{name}.psbt")
+        title = "The card" if name == "too-large" else "Refused"
+        require(device.said(title) == why, f"{name}: {device.page.text}")
+        device.keep(name)
+        device.tap("Go on", "Sign a file")
+    require(device.files() == {**OTHERS, **files}, "The card differs")
+    device.command("sysbus.sd Remove")
+    device.tap("Sign a file", "The card")
+    require(device.said("The card") == "There is no card in the slot.", f"{device.page.text}")
+    device.tap("Go on", "Sign a file")
+    empty = run.folder / "empty.img"
+    make_card(empty, OTHERS)
+    device.command(f"sysbus.sd Insert @{empty} {CARD_SIZE}")
+    device.tap("Sign a file", "No file")
+    device.keep("no-file")
+    device.tap("Go on", "Sign a file")
+    blank = run.folder / "blank.img"
+    blank.write_bytes(bytes(CARD_SIZE))
+    device.command(f"sysbus.sd Insert @{blank} {CARD_SIZE}")
+    device.tap("Sign a file", "The card")
+    require("must have FAT format" in device.said("The card"), f"{device.page.text}")
+    device.close()
+
+
+def typing(run):
+    """Item 3: 24 words with corrections, and a passphrase with every printable character."""
+    device = run.device()
+    device.start()
+    device.tap("Go on", "Type the words")
+    device.keep("start")
+    device.tap("Type the words", "Word 1")
+    # Only letters that lead to a word can be touched. No word begins with an x.
+    off = lambda letter: device.page.color(*(lambda line: (line.x - 8, line.y))(device.page.find(letter)))
+    require(off("x") != off("y"), "An x looks like any other letter")
+    before = device.page.text
+    device.tap("x")
+    require(device.page.text == before, "The x was taken")
+    for number, word in enumerate(LONG, 1):
+        device.type_word("zoo" if number in (3, 24) else word)
+        if number == 5:
+            device.keep("word")
+    # The first word of the second page, and one of the first.
+    device.keep("words")
+    device.tap("Words", "Touch a word to correct it")
+    device.keep("list")
+    for number in (24, 3):
+        if number > 12:
+            device.tap("Others")
+        numbers = [int(t) for t in device.page.text if t.isdigit()]
+        shown = [t for t in device.page.text if t.isalpha() and t not in ("Others",)]
+        require(sorted(numbers) == list(range(13, 25) if number > 12 else range(1, 13)), f"{numbers}")
+        require(len(shown) == 12, f"{shown}")
+        device.tap(str(number), f"Word {number}")
+        require("zoo" in device.page.text, f"{device.page.text}")
+        device.keep("again")
+        device.type_word(LONG[number - 1])
+    device.tap("Go on", "That was the last")
+    device.tap("That was the last", "Passphrase")
+    device.type_text(EVERYTHING + "x")
+    device.keep("passphrase")
+    device.tap("Delete")
+    shown = "".join(device.page.text[i] for i in range(1, len(device.page.text)) if device.page.lines[i].y < 230)
+    require("95 characters" in device.page.text, f"{device.page.text}")
+    require(shown.replace(" ", "") == EVERYTHING.replace(" ", ""), f"{shown}")
+    fingerprint = keys(LONG, EVERYTHING, [])[0]
+    device.tap("Go on", f"Wallet {fingerprint}")
+    # Wrong words are refused, and can be corrected.
+    device.tap("Forget the words", "Oxivault signer")
+    device.tap("Go on", "Type the words")
+    device.tap("Type the words", "Word 1")
+    for word in WORDS[:11] + ["zoo"]:
+        device.type_word(word)
+    device.tap("That was the last", "Passphrase")
+    device.tap("Go on", "Refused")
+    require(device.said("Refused") == "The words are wrong: their checksum does not fit.", f"{device.page.text}")
+    device.tap("Go on", "That was the last")
+    device.tap("Delete")
+    device.type_word("yellow")
+    device.tap("That was the last", "Passphrase")
+    device.tap("Go on", f"Wallet {keys(WORDS, '', [])[0]}")
+    device.close()
+
+
+def search(device, secrets, when, allowed=()):
+    """Nothing of these secrets is anywhere, but for the kinds that are allowed inside the chip."""
+    inside = ("sram", "ccm")
+    memories = {name: device.dump(name) for name in (*inside, "sdram", "flash", "backup")}
+    if device.card_image.exists():
+        memories["card"] = device.card_image.read_bytes()
+    found = {name: secrets.find(memory) for name, memory in memories.items()}
+    found = {name: kinds for name, kinds in found.items() if kinds}
+    print(f"{when}: {found or 'nothing secret'}")
+    for name, kinds in found.items():
+        require(name in inside and set(kinds) <= set(allowed), f"{when}: {kinds} in {name}")
+    # Behind the picture and the parts of files nothing was ever written.
+    require(not any(memories["sdram"][768_000:0x100000]) and not any(memories["sdram"][0x141000:]),
+            f"{when}: something else is in the outer memory")
+    return found
+
+
+def no_words_seen(device, when):
+    """None of the words is in the picture, by its pixels and not by what the program says."""
+    texts = " ".join(device.look().text)
+    require(not [word for word in WORDS if word in texts] and PASSPHRASE not in texts, f"{when}: {texts}")
+
+
+OPEN = ("a private key", "a chain code")
+
+
+def secrets(run):
+    """B6: what is left of the secrets, and where, until when."""
+    secret = Secrets(WORDS, PASSPHRASE)
+    device = run.device({"payment.psbt": PAYMENT})
+    device.start()
+    first = device.page.rows
+    search(device, secret, "at the first page")
+    device.tap("Go on", "Type the words")
+    device.tap("Type the words", "Word 1")
+    for word in WORDS:
+        device.type_word(word)
+    found = search(device, secret, "with all words typed", ["the words", "the letters"])
+    require(found, "The search does not find the words where they are")
+    device.tap("That was the last", "Passphrase")
+    no_words_seen(device, "at the passphrase")
+    device.type_text(PASSPHRASE)
+    device.tap("Go on", f"Wallet {FINGERPRINT}")
+
+    def is_open(when):
+        no_words_seen(device, when)
+        require(search(device, secret, when, OPEN), f"{when}: the search does not find the keys")
+
+    is_open("with a wallet")
+    device.open("payment.psbt")
+    # What the core reads is inside the chip, and nowhere else.
+    require(PAYMENT in device.dump("sram") and PAYMENT not in device.dump("sdram"), "The file is in the outer memory")
+    sign(device)
+    is_open("after signing")
+    save(device)
+    device.tap("Done", "Sign a file")
+    is_open("after saving")
+    device.tap("Forget the words", "Oxivault signer")
+    require(device.page.rows == first, "The first page has other pixels than before")
+    search(device, secret, "after Forget the words")
+
+    unlock_again(device)
+    device.tap("Switch off", "Switched off")
+    device.keep("off")
+    require(device.page.text == ["Switched off", "Everything is", "forgotten. Now you", "can pull the cable."],
+            f"{device.page.text}")
+    search(device, secret, "after Switch off")
+    left = sum(byte != 0 for byte in device.dump("sram"))
+    print(f"{left} bytes of variables are not 0, and {device.stack_used()} of the stack are used")
+    # It stays there, and no touch brings it back.
+    off = device.page.rows
+    for y in (100, 300, 760):
+        device.down(240, y)
+        device.run_for(0.1)
+        device.up()
+        device.run_for(4)
+    require(device.look().rows == off, "It does not stay off")
+    require("reset triggered" not in device.log, "The watchdog came")
+    device.close()
+
+
+def unlock_again(device):
+    """From the first page."""
+    device.tap("Go on", "Type the words")
+    device.tap("Type the words", "Word 1")
+    for word in WORDS:
+        device.type_word(word)
+    device.tap("That was the last", "Passphrase")
+    device.type_text(PASSPHRASE)
+    device.tap("Go on", f"Wallet {FINGERPRINT}")
+
+
+def quiet(run):
+    """B6: five minutes without a touch, on the wallet's page."""
+    secret = Secrets(WORDS, PASSPHRASE)
+    device = run.device()
+    device.unlock()
+    # A touch counts from the start again, wherever it is. Something that lies on the glass does not.
+    device.run_for(290)
+    device.down(240, 700)
+    device.run_for(0.1)
+    device.up()
+    device.run_for(20)
+    require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"It did not feel the touch: {device.page.text}")
+    device.down(240, 700)
+    device.run_for(279)
+    require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"Too early: {device.page.text}")
+    device.until("Locked", limit=25, step=1)
+    device.up()
+    device.settle()
+    require(device.said("Locked").startswith("Nobody touched the screen for five minutes"), f"{device.page.text}")
+    no_words_seen(device, "locked")
+    search(device, secret, "after five minutes")
+    device.keep("locked")
+    device.tap("Go on", "Oxivault signer")
+    device.close()
+
+
+def quiet_words(run):
+    """B6: the same with the words on the display."""
+    device = run.device()
+    device.start()
+    device.tap("Go on", "Type the words")
+    device.tap("Type the words", "Word 1")
+    for word in WORDS[:5]:
+        device.type_word(word)
+    device.tap("Words", "Touch a word to correct it")
+    device.run_for(299)
+    device.until("Locked", limit=5)
+    no_words_seen(device, "locked with words")
+    search(device, Secrets(WORDS, PASSPHRASE), "after five minutes with the words")
+    device.close()
+
+
+def mistakes(run):
+    """B6: the program crashes or hangs, with the words on the display and with an open wallet."""
+    secret = Secrets(WORDS, PASSPHRASE)
+    device = run.device({"payment.psbt": PAYMENT})
+    marks = {"sdram": 0xC0F0_0000, "sram": 0x2004_FF00, "ccm": 0x1000_0100}
+    # `wfi` and a jump back to it: the program waits for something that never comes.
+    forever = run.image.read_bytes().index(b"\x30\xbf\xfd\xe7")
+    device.start()
+    for place, end in [("words", "crash"), ("wallet", "hang"), ("words", "hang"), ("wallet", "crash")]:
+        if place == "words":
+            device.tap("Go on", "Type the words")
+            device.tap("Type the words", "Word 1")
+            for word in WORDS[:5]:
+                device.type_word(word)
+            device.tap("Words", "Touch a word to correct it")
+        else:
+            unlock_again(device)
+        for address in marks.values():
+            device.command(f"sysbus WriteDoubleWord {address} 0x5EC2E700")
+        at = 0x0800_0000 + forever if end == "hang" else 0x2000_0000
+        device.command(f"sysbus.cpu PC {at}")
+        resets = device.log.count("Watchdog reset triggered!")
+        waited = device.until("Started again", limit=8, step=0.2)
+        require(device.log.count("Watchdog reset triggered!") - resets == (end == "hang"), "Another kind of reset")
+        no_words_seen(device, "after that")
+        for name, address in marks.items():
+            require(device.value(f"sysbus ReadDoubleWord {address}") == 0, f"The start leaves the {name} as it was")
+        search(device, secret, f"after a {end} with the {place}, {waited:.1f} s later")
+        device.keep(f"{place}-{end}")
+        require(device.said("Started again") == "The signer stopped by a mistake. It has forgotten the words.",
+                f"{device.page.text}")
+        device.tap("Go on", "Oxivault signer")
+    device.close()
+
+
+def fingers(run):
+    """B8: touches that are none. No one of them signs, skips a page or types twice."""
+    files = {"payment.psbt": PAYMENT, "twelve.psbt": run.file("twelve")}
+    device = run.device(files)
+    device.start()
+    device.tap("Go on", "Type the words")
+    device.tap("Type the words", "Word 1")
+    # A finger that is on the glass for a moment only.
+    line = device.page.find("s")
+    typed = 0
+    for i in range(12):
+        device.down(*line.middle)
+        device.run_for(0.001 + i / 1000)
+        device.up()
+        device.settle()
+        if "sad" in device.page.text:
+            typed += 1
+            require("s" == device.page.text[1], f"{device.page.text[:4]}")
+            device.tap("Delete")
+    print(f"{typed} of 12 touches between 1 and 12 ms were felt, each once")
+    # Two letters, one after the other without a break between the fingers.
+    device.down(*line.middle)
+    device.run_for(0.05)
+    device.move_to(*device.page.find("a").middle)
+    device.run_for(0.05)
+    device.up()
+    device.settle()
+    require("sad" not in device.page.text and "abandon" not in device.page.text, "A finger that slid has typed")
+    for word in WORDS:
+        device.type_word(word)
+    device.tap("That was the last", "Passphrase")
+    # The contact of a light finger is lost for a moment. This page stays from one letter to the next.
+    middle = device.only("o", 270).middle
+    for i in range(8):
+        for pause in (0.015, 0.1):
+            device.down(*middle)
+            device.run_for(0.04 + 0.003 * i)
+            device.up()
+            device.run_for(pause)
+    device.settle()
+    require("8 characters" in device.page.text, f"A light finger: {device.page.text[:4]}")
+    for _ in range(8):
+        device.tap("Delete")
+    device.type_text(PASSPHRASE)
+    device.tap("Go on", f"Wallet {FINGERPRINT}")
+
+    # A finger goes down where the file will be while the program still looks for it, and stays there.
+    device.tap("Sign a file", "Which file?")
+    place = device.page.find("payment.psbt").middle
+    device.tap("Cancel", "Sign a file")
+    device.down(*device.page.find("Sign a file").middle)
+    device.run_for(0.05)
+    device.up()
+    device.run_for(0.045)
+    device.down(*place)
+    device.until("Which file?")
+    device.up()
+    device.settle()
+    require("Which file?" in device.page.text, "A finger from the page before has chosen a file")
+    device.tap("payment.psbt", "Page 1 of 4")
+
+    def nothing(what, act):
+        before = device.page.rows
+        act()
+        device.up()
+        device.settle()
+        require(device.page.rows == before, f"{what}: {device.page.text}")
+        print(f"nothing happens: {what}")
+
+    def path(*places):
+        for place in places:
+            device.move_to(*place) if place is not places[0] else device.down(*place)
+            device.run_for(0.06)
+
+    def two(place):
+        device.command("sysbus.i2c1.touch Second true")
+        device.down(*place)
+        device.run_for(0.1)
+        device.up()
+        device.command("sysbus.i2c1.touch Second false")
+
+    def second_joins(place):
+        device.down(*place)
+        device.run_for(0.05)
+        device.command("sysbus.i2c1.touch Second true")
+        device.run_for(0.05)
+        device.command("sysbus.i2c1.touch Second false")
+        device.run_for(0.05)
+
+    following, beside = device.page.find("Next").middle, (240, 560)
+    cancel = device.page.find("Cancel").middle
+    nothing("two fingers", lambda: two(following))
+    nothing("a second finger comes and goes", lambda: second_joins(following))
+    nothing("a finger slides off", lambda: path(following, beside))
+    nothing("a finger slides onto the button", lambda: path(beside, following))
+    nothing("a finger slides from one button to another", lambda: path(cancel, following))
+    # Off and back again is a touch of this button, as everywhere.
+    path(following, beside, following)
+    device.up()
+    device.settle()
+    require("Page 2 of 4" in device.page.text, f"{device.page.text}")
+    # The finger is lifted, and goes down again at once and stays: one page, not two.
+    device.down(*following)
+    device.run_for(0.05)
+    device.up()
+    device.run_for(0.04)
+    device.down(*following)
+    device.run_for(2)
+    device.up()
+    device.settle()
+    require(any(f"Page {n} of 4" in device.page.text for n in (3, 4)), f"{device.page.text}")
+    while "Page 4 of 4" not in device.page.text:
+        device.tap("Next")
+    device.keep("sign")
+    # Whoever goes on touching the place of *Next* does not sign.
+    for _ in range(5):
+        nothing("Next once more on the last page", lambda: path(following))
+    green = device.page.find("Sign").middle
+    nothing("two fingers on Sign", lambda: two(green))
+    nothing("a finger slides onto Sign", lambda: path(following, green))
+    nothing("a finger slides off Sign", lambda: path(green, beside[:1] + (300,)))
+    device.tap("Sign", None)
+    device.finish()
+    # Touches all the time while the program works, where the next page has its buttons.
+    row = device.page.find("Save to the card").middle
+    device.tap("Done", "Sign a file")
+    device.open("twelve.psbt")
+    device.read_through()
+    device.down(*green)
+    device.run_for(0.05)
+    device.up()
+    for _ in range(8):
+        device.run_for(0.04)
+        device.down(*row)
+        device.run_for(0.04)
+        device.up()
+    device.run_for(0.2)
+    require("Signing." in device.look().text, "The work was over too early for this")
+    device.finish()
+    require("Save to the card" in device.page.text, f"A touch during the work counted: {device.page.text}")
+    print("nothing happens: 8 touches while the program signs")
+    device.close()
+    require(device.files() == {**OTHERS, **files}, "The card differs")
+
+
+OLD = {"a much longer name than eight letters.txt": bytes([0x5A]) * 70_000,
+       "OLD.BIN": bytes(i * 7 % 256 for i in range(3000))}
+
+
+def cut_points(device):
+    """In words of 4 bytes: at the first one, in the middle of a block, behind some of the content, and at each
+    of the last eight blocks, one of them in its middle. The first try is in peace, to learn how many there are."""
+    before = device.value("sysbus.sd WordsWritten")
+    save(device)
+    blocks = (device.value("sysbus.sd WordsWritten") - before) // 128
+    early = blocks - 8
+    points = [1, 64, *(n * 128 for n in range(1, early, -(-early // 4))), early * 128 + 60,
+              *(n * 128 for n in range(early, blocks + 1))]
+    print(f"{blocks} blocks for the new file, {len(points)} points")
+    return points
+
+
+def whole_or_not(card, files, signed, point):
+    """Whether the new file is there. Everything else is as before."""
+    now = card_files(card)
+    new = now.pop("twelve-signed.psbt", None)
+    require(now == files, f"point {point}: another file has changed")
+    require(new in (None, signed), f"point {point}: half a signed file")
+    return new is not None
+
+
+def pulled(run):
+    """B7: the card is pulled out while the signed file is written."""
+    content = run.file("twelve")
+    signed = run.expected(content)[1]
+    files = {**OTHERS, **OLD, "twelve.psbt": content}
+    device = run.device({**OLD, "twelve.psbt": content})
+    device.unlock()
+    device.open("twelve.psbt")
+    sign(device)
+    card, seen = run.folder / "pulled.img", {True: 0, False: 0}
+    for point in cut_points(device):
+        make_card(card, files)
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.command(f"sysbus.sd CutAfterWords {point} false")
+        device.tap("Save to the card")
+        device.finish()
+        title = device.page.text[0]
+        device.command("sysbus.sd Remove")
+        there = whole_or_not(card, files, signed, point)
+        seen[there] += 1
+        require(title in ("The card", "Saved") and (there or title != "Saved"), f"point {point}: {device.page.text}")
+        print(f"after {point / 128:.1f} blocks: {title}, the new file is {'whole' if there else 'not there'}")
+        # The same card is good for another try.
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.tap("Go on", "Save to the card")
+        name = save(device)
+        device.command("sysbus.sd Remove")
+        now = card_files(card)
+        require(name == ("twelve-signed-2.psbt" if there else "twelve-signed.psbt") and now[name] == signed,
+                f"point {point}: the second time")
+    require(all(seen.values()), f"All points on one side: {seen}")
+
+
+def power(run, part):
+    """B7: the power fails while the signed file is written."""
+    content = run.file("twelve")
+    signed = run.expected(content)[1]
+    files = {**OTHERS, **OLD, "twelve.psbt": content}
+    device = run.device({**OLD, "twelve.psbt": content})
+    device.start()
+    card, points = run.folder / "power.img", None
+    while points is None or points:
+        unlock_again(device)
+        device.open("twelve.psbt")
+        sign(device)
+        if points is None:
+            points = cut_points(device)[int(part)::3]
+        point = points.pop()
+        make_card(card, files)
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.command(f"sysbus.sd CutAfterWords {point} true")
+        device.tap("Save to the card")
+        if "Saved" in device.page.text:
+            device.command("machine Reset")
+        device.until("Oxivault signer", limit=8)
+        device.command("sysbus.sd Remove")
+        there = whole_or_not(card, files, signed, point)
+        print(f"after {point / 128:.1f} blocks: the new file is {'whole' if there else 'not there'}")
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+
+
+def hundred(run):
+    """B9: 100 payments one after the other, without a new start. The stack does not grow."""
+    device = run.device()
+    device.unlock()
+    stack = [device.stack_used()]
+    for first in range(0, 100, 5):
+        files = {f"{i:02}.psbt": run.file(f"hundred-{i:02}") for i in range(first, first + 5)}
+        card = run.folder / f"card-{first:02}.img"
+        make_card(card, files)
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        for name in files:
+            device.open(name)
+            sign(device)
+            save(device)
+            device.tap("Done", "Sign a file")
+        device.command("sysbus.sd Remove")
+        signed = {name.replace(".", "-signed."): run.expected(content)[1] for name, content in files.items()}
+        require(card_files(card) == {**files, **signed}, f"The files from {first} on differ")
+        stack.append(device.stack_used())
+    print(f"100 payments, stack used after each five: {stack}")
+    # A word that every payment leaves would make 200 bytes in the second half. Less may come from an interrupt
+    # at the deepest place, which is a matter of luck.
+    require(stack[-1] - stack[10] < 200 and 3 * stack[-1] <= 2 * 65_536, "The stack grows, or is too small")
+
+
+def payments(run, folder):
+    """B2: files from somewhere else, for ../../scripts/payments.py. The name says the way there and back."""
+    device = run.device({})
+    device.unlock()
+    for path in sorted(Path(folder).glob("*.psbt")):
+        name, content = path.stem, path.read_bytes()
+        put, take = name.split("-")
+        out = run.folder / name
+        out.mkdir()
+        card = out / "card.img"
+        make_card(card, {f"{name}.psbt": content})
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        pages = run.expected(content)[0]
+        if put == "card":
+            device.open(f"{name}.psbt")
+        else:
+            scan(device, split(content, "Z", 300))
+            device.until(f"Page 1 of {len(pages)}")
+            device.command("sysbus.usart6 Hide")
+        same_pages(sign(device), pages)
+        if take == "card":
+            saved = save(device)
+            device.command("sysbus.sd Remove")
+            (out / saved).write_bytes(card_files(card)[saved])
+        else:
+            show(device, name, moves=False)
+            for picture in run.folder.glob(f"*-{name}-*.png"):
+                picture.rename(out / f"{picture.stem}-code.png")
+        device.tap("Done", "Sign a file")
+
+
+def times(run, name):
+    """How long somebody waits, in instructions of the core and in the time of an instruction for each cycle."""
+    content = run.file(name) if name != "keys" else PAYMENT
+    device = run.device({"a.psbt": content})
+    device.command("sysbus.iwdg Hungry 0")
+
+    def measure(what, label, page):
+        x, y = device.page.find(label).middle
+        device.down(x, y)
+        device.run_for(0.05)
+        device.up()
+        device.run_for(0.02)
+        before = device.value("sysbus.cpu ExecutedInstructions")
+        while page not in " ".join(device.look().text):
+            device.run_for(0.05)
+        count = device.value("sysbus.cpu ExecutedInstructions") - before
+        device.finish()
+        print(f"time {what}: {count / 1e6:.0f} million instructions")
+
+    if name == "keys":
+        device.start()
+        device.tap("Go on", "Type the words")
+        device.tap("Type the words", "Word 1")
+        for word in WORDS:
+            device.type_word(word)
+        device.tap("That was the last", "Passphrase")
+        device.type_text(PASSPHRASE)
+        measure("making the keys", "Go on", f"Wallet {FINGERPRINT}")
+    else:
+        device.unlock()
+        device.tap("Sign a file", "Which file?")
+        measure(f"reading and checking {name}, {len(content)} bytes", "a.psbt", "Page 1 of")
+        device.read_through()
+        measure(f"signing {name}", "Sign", "Save to the card")
+        measure(f"saving {name}", "Save to the card", "Saved")
+    print(f"{name}: no food for the watchdog for {device.value('sysbus.iwdg Hungry')} ms, "
+          f"stack used {device.stack_used()}")
+
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+
+
+def hands_on(run):
+    """The steps of ../../docs/first-specter.md, one after the other, on a board that has Specter. The pictures
+    there must be the ones that come here."""
+    payment = (DOCS / "first-device/payment.psbt").read_bytes()
+    device = run.device({"KEEP.TXT": SENTINEL, "payment.psbt": payment}, trial=False)
+    pictures = run.folder / "pictures"
+    pictures.mkdir()
+    # Specter asks for a chip that this board has not, and goes on without it.
+    device.allowed.append("Command decoding failed on byte: 0x35")
+
+    def copy(image, ours):
+        """What the drive of the programmer does with a file."""
+        device.command("sysbus.flash ZeroAll")
+        for model, rule in (("flashctl", "Trial"), ("dsi", "Strict")):
+            device.command(f"sysbus.{model} {rule} {str(ours).lower()}")
+        device.load(image)
+        device.command("machine Reset")
+
+    def specter(seconds):
+        device.run_for(seconds)
+        return Picture(device.picture("specter")).pixels[:84 * 480 * 3]
+
+    def trial(name, title, *texts, wait=0.0):
+        """A page of the trial, which is as wide as the board lies."""
+        path = device.picture(name, wait)
+        page = verify_title(path, title)
+        for text, y in texts:
+            page.text(text, y=y, scale=1)
+        subprocess.run(["magick", path, pictures / f"{name}.png"], check=True)
+
+    def signer(name):
+        device.keep(name).rename(pictures / f"{name}.png")
+
+    # Specter writes to the flash, and the model tells about each word.
+    device.command("logLevel 3 sysbus.flashctl")
+    official = Path(os.environ["DISCO_OFFICIAL"]).resolve()
+    copy(official, False)
+    specter(5)
+    device.command("machine Reset")
+    before = specter(4.1)
+
+    copy(run.image.with_name("trial.bin"), True)
+    trial("trial", "Discovery trial", (run.panel.upper(), 180), wait=1.6)
+    device.touch()
+    trial("colors", "Display")
+    device.touch()
+    device.move(0, 0)
+    device.command("sysbus.i2c1.touch Press")
+    for x, y in [(0, 0), (799, 0), (799, 479), (0, 479), (385, 264)]:
+        device.move(x, y)
+        device.run_for()
+    trial("touch", "Touch")
+    device.command("sysbus.i2c1.touch Release")
+    device.run_for()
+    device.touch()
+    trial("card", "Card files", ("KEEP.TXT", 158))
+    device.touch()
+    device.touch()
+    trial("written", "QR scanner", ("Card: trial.txt saved and read back", 194), wait=0.8)
+    device.touch(200)
+    device.run_for(0.8)
+    device.command('sysbus.usart6 SendText "DISCOVERY TRIAL"')
+    trial("scanner", "QR scanner", ("DISCOVERY TRIAL", 238), wait=0.46)
+    device.touch()
+    trial("random", "Random generator", ("Generator passed", 194))
+    device.touch()
+    device.touch()
+    trial("watchdog", "Discovery trial", ("Reset by watchdog", 264), wait=4.8)
+    device.touch()
+    device.touch()
+    device.touch()
+    device.touch(200)
+    device.touch()
+    device.touch()
+    device.touch(200)
+    device.touch()
+    trial("crash", "Discovery trial", ("Reset after crash", 264), wait=1.5)
+
+    copy(official, False)
+    require(specter(4.1) == before, "Specter does not come back after the trial")
+
+    copy(run.image, True)
+    device.start()
+    signer("signer")
+    unlock_again(device)
+    signer("wallet")
+    device.open("payment.psbt")
+    signer("payment")
+    device.read_through()
+    signer("sign")
+    device.tap("Sign", "Save to the card")
+    device.tap("Save to the card", "Saved")
+    signer("saved")
+    device.tap("Go on", "Save to the card")
+    device.tap("Done", "Sign a file")
+    device.tap("Switch off", "Switched off")
+    signer("off")
+
+    copy(official, False)
+    require(specter(4.1) == before, "Specter does not come back after the signer")
+    device.close()
+    files = device.files()
+    signed = (DOCS / "first-device/payment-signed.psbt").read_bytes()
+    require(files["payment-signed.psbt"] == signed and files["KEEP.TXT"] == SENTINEL, "The card differs")
+    text = (DOCS / "first-specter.md").read_text()
+    for new in sorted(pictures.iterdir()):
+        require(f"(first-specter/{new.name})" in text, f"The instructions do not show {new.name}")
+        old = DOCS / "first-specter" / new.name
+        pixels = [subprocess.run(["magick", path, "ppm:-"], check=True, capture_output=True).stdout
+                  for path in (old, new)]
+        require(pixels[0] == pixels[1], f"{old} is not what the board shows")
+
+
+JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
+            "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
+            "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on}
+# These have a word behind their name.
+WITH = {"power": power, "payments": payments, "times": times}
+
+
+def main():
+    global PAYMENT
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("panel")
+    parser.add_argument("image", type=Path)
+    parser.add_argument("tools", type=Path)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("mode")
+    args = parser.parse_args()
+    run = Run(args.folder.resolve(), args.panel, args.image.resolve(), args.tools.resolve())
+    PAYMENT = run.file("payment")
+    name, _, rest = args.mode.partition("-")
+    try:
+        WITH[name](run, rest) if name in WITH else JOURNEYS[args.mode](run)
+        for device in run.devices:
+            device.close()
+    except (Failure, AssertionError):
+        traceback.print_exc()
+        parser.exit(1, f"{args.mode}/{args.panel}: FAILED\n")
+    finally:
+        for device in run.devices:
+            device.close(check=False)
+    print(f"{args.mode}/{args.panel}: passed")
+
+
+if __name__ == "__main__":
+    main()

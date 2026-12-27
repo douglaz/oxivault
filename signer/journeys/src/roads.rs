@@ -1,0 +1,834 @@
+//! The journeys J1 to J6 of the specification: from the official firmware to ours, and back.
+//!
+//! All of them start from a unit that the official firmware has set up, with a PIN. The first, `there`,
+//! has it install the trial image, goes on to the last question about the official one, and keeps states on
+//! the way. The others go on from these, at the same time.
+
+use crate::bench::Bench;
+use crate::factory::PIN;
+use crate::signer;
+use oxivault_signer_image::{check, send, sum_again, wrong};
+use rsemu_dev_stm32::watch;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+/// Where the image is in the flash, and where the flash begins and ends.
+const IMAGE: u64 = 0x0802_0000;
+const FLASH: std::ops::Range<u64> = 0x0800_0000..0x0820_0000;
+
+pub struct Files {
+    /// The official firmware for the soldering line. The emulator starts from it, and binds its saved
+    /// states to it.
+    pub factory: PathBuf,
+    /// The official firmware as the vendor publishes it for users.
+    pub official: PathBuf,
+    /// Our images: trial.dfu and the others that `../../scripts/images.sh` makes.
+    pub images: PathBuf,
+    pub states: PathBuf,
+}
+
+impl Files {
+    pub fn image(&self, name: &str) -> Vec<u8> {
+        read(&self.images.join(format!("{name}.dfu")))
+    }
+
+    pub fn state(&self, name: &str) -> PathBuf {
+        self.states.join(format!("{name}.state"))
+    }
+}
+
+fn read(file: &Path) -> Vec<u8> {
+    std::fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// The image in a file, by the updater's own reading of it.
+fn inside(file: &[u8]) -> Vec<u8> {
+    check(file).ok().expect("a good file").1
+}
+
+pub fn run(name: &str, files: &Files, out: &Path) {
+    if name == "fresh" {
+        fresh(files, out);
+        println!("ok {name}");
+        return;
+    }
+    if let Some(what) = name.strip_prefix("fault-") {
+        signer::spoiled(files, out, what);
+        println!("ok {name}");
+        return;
+    }
+    let mut b = Bench::new(&files.factory, out);
+    let official = read(&files.official);
+    let (kind, rest) = name.split_once('-').unwrap_or((name, ""));
+    let from = match kind {
+        "there" | "hands" => "6-pin",
+        "back" => "question",
+        "cut" if !matches!(CUTS[number(rest)], Reading(_)) => "question",
+        "usb" | "refused" => "trial",
+        "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
+        | "scanner" | "times" => "signer",
+        _ => "updater",
+    };
+    b.load(&files.state(from));
+    if from == "question" {
+        // A state does not hold the card.
+        b.card(0, &[("firmware.dfu", &official)]);
+    }
+    match (kind, rest) {
+        ("there", "") => there(&mut b, files, &official),
+        ("hands", "on") => hands_on(&mut b, files, &official),
+        ("back", "") => {
+            install(&mut b);
+            official_again(&mut b, &official);
+        }
+        ("usb", "") => usb(&mut b, &official),
+        ("again", "") => {
+            insert(&mut b, &files.image("signer"));
+            install_ours(&mut b, &files.image("signer"));
+            open(&mut b, &files.image("trial"));
+            install_ours(&mut b, &files.image("trial"));
+            open(&mut b, &official);
+            back_by_card(&mut b, &official);
+        }
+        ("broken", what) => broken(&mut b, &files.image(what), &official),
+        ("spoiled", what) => spoiled(&mut b, files, &official, what),
+        ("cut", point) => cut(&mut b, files, &official, number(point)),
+        ("wrong", part) => wrong_files(&mut b, files, number(part)),
+        ("refused", "") => refused(&mut b, files),
+        ("off", "") => signer::off(&mut b, files),
+        ("deep", "") => deep(&mut b),
+        ("signer", "") => signer::first(&mut b, files, &official),
+        ("scenes", names) => signer::scenes(&mut b, files, names),
+        ("payments", folder) => signer::payments(&mut b, files, Path::new(folder), out),
+        ("secrets", "") => signer::secrets(&mut b, files),
+        ("way", from) => signer::mistakes(&mut b, files, &official, from),
+        ("pulled", "") => signer::card_cuts(&mut b, files, false),
+        ("dark", "") => signer::card_cuts(&mut b, files, true),
+        ("many", count) => signer::many(&mut b, files, number(count)),
+        ("noise", "") => signer::no_noise(&mut b, files),
+        ("scanner", "") => signer::scanner(&mut b, files),
+        ("times", "") => signer::times(&mut b, files),
+        _ => panic!("no journey {name}"),
+    }
+    b.picture("end");
+    println!("ok {name}");
+}
+
+fn number(text: &str) -> usize {
+    text.parse().expect("a number")
+}
+
+/// The official firmware installs a file from the card by its menus, where it is at this place.
+fn official_installs(b: &mut Bench, name: &str, place: usize) {
+    b.run(500);
+    // Advanced/Tools, Upgrade Firmware, From MicroSD, the file.
+    for (steps, words) in [
+        (5, "Upgrade Firmware"),
+        (2, "From MicroSD"),
+        (1, name),
+        (place, "Install"),
+    ] {
+        for _ in 0..steps {
+            b.press("down");
+        }
+        b.press("enter");
+        b.wait(words, 30);
+        b.run(500);
+        b.picture("official");
+    }
+    // To the end of its text, where it takes a yes.
+    for _ in 0..6 {
+        b.press("down");
+    }
+    b.run(500);
+    b.press("enter");
+    normal_part(b);
+}
+
+/// The official firmware installs the trial image.
+fn there(b: &mut Bench, files: &Files, official: &[u8]) {
+    let trial = files.image("trial");
+    b.card(0, &[("trial.dfu", &trial)]);
+    official_installs(b, "trial.dfu", 0);
+    b.picture("trial");
+    assert_eq!(flash(b, IMAGE, inside(&trial).len()), inside(&trial));
+    b.save(&files.state("trial"));
+    b.d.wallet_mut().eject_card(0).expect("no card");
+    answer(b, "Update", "enter");
+    b.wait("Put a card with the firmware", 60);
+    b.save(&files.state("updater"));
+    insert(b, official);
+    choose(b, "Official firmware");
+    b.save(&files.state("question"));
+}
+
+/// The steps of `../../docs/first-device.md`, one after the other. Its pictures and the payment must be the
+/// ones from here. With UPDATE_FRAMES they are written anew.
+fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
+    let same = |name: &str, bytes: &[u8]| {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/first-device");
+        let file = file.join(name);
+        if std::env::var_os("UPDATE_FRAMES").is_some() {
+            std::fs::write(&file, bytes).expect("write the file");
+        }
+        assert!(read(&file) == bytes, "{name} is another one");
+    };
+    let page = |b: &mut Bench, name: &str| same(&format!("{name}.png"), &b.d.png());
+    println!("step 1: the official firmware installs the trial image");
+    let payment = crate::common::payment();
+    let (trial, signer) = (files.image("trial"), files.image("signer"));
+    b.card(
+        0,
+        &[
+            ("trial.dfu", &trial),
+            ("signer.dfu", &signer),
+            ("payment.psbt", &payment),
+        ],
+    );
+    official_installs(b, "trial.dfu", 1);
+    page(b, "trial");
+
+    println!("step 2: the tests");
+    let row = |b: &mut Bench, row: usize| {
+        for _ in 0..row {
+            b.press("down");
+        }
+        b.press("enter");
+    };
+    row(b, 1);
+    b.run(500);
+    page(b, "colors");
+    b.press("enter");
+    b.wait("Press every key", 10);
+    b.keys("qwertyuiopasdfghjklzxcvbnm0123456789");
+    for key in ["up", "down", "left", "right"] {
+        b.press(key);
+    }
+    page(b, "keys");
+    b.press("cancel");
+    b.press("cancel");
+    b.wait(TRIAL, 10);
+    row(b, 2);
+    b.wait("The card works.", 30);
+    b.press("enter");
+    b.wait("Write a file?", 10);
+    b.press("enter");
+    b.wait("was written.", 30);
+    page(b, "card");
+    assert_eq!(b.saved("oxivault-trial.txt").len(), 2200);
+    b.press("enter");
+    b.wait(TRIAL, 10);
+    row(b, 3);
+    b.wait("Hold it to a QR code", 30);
+    b.run(3000);
+    b.scanner().show(b"BITCOIN");
+    b.wait("7 letters", 20);
+    page(b, "scanner");
+    b.press("cancel");
+    b.wait(TRIAL, 10);
+    row(b, 4);
+    b.wait("Test a reset", 10);
+    b.press("enter");
+    b.wait("Which reset?", 10);
+    row(b, 1);
+    b.wait("stopped by a mistake", 300);
+    page(b, "stopped");
+
+    let card = b.d.wallet_mut().eject_card(0).expect("card A");
+
+    println!("step 3: back to the official firmware");
+    insert(b, official);
+    choose(b, "Official firmware");
+    page(b, "install");
+    install(b);
+    official_again(b, official);
+
+    println!("step 4: the official firmware installs the signer");
+    b.d.wallet_mut().insert_card(0, &card).expect("card A");
+    official_installs(b, "signer.dfu", 0);
+    page(b, "signer");
+
+    println!("step 5: a signed file");
+    b.unlock();
+    page(b, "wallet");
+    b.press("enter");
+    b.wait("Which file?", 60);
+    b.press("enter");
+    b.wait("Output 1", 60);
+    page(b, "payment");
+    while !b.says("Y: sign") {
+        b.press("enter");
+    }
+    page(b, "sign");
+    b.press("y");
+    b.wait("Save to the card", 60);
+    b.press("enter");
+    b.wait("Saved", 60);
+    page(b, "saved");
+    same("payment.psbt", &payment);
+    same("payment-signed.psbt", &b.saved("payment-signed.psbt"));
+    b.press("enter");
+    b.wait("Save to the card", 60);
+    b.press("down");
+    b.press("down");
+    b.press("enter");
+    b.wait("Forget the words", 60);
+
+    println!("step 6: back to the official firmware");
+    b.card(0, &[("firmware.dfu", official)]);
+    row(b, 4);
+    b.wait("File 1 of 1", 60);
+    choose(b, "Official firmware");
+    install(b);
+    official_again(b, official);
+}
+
+/// The bytes of the flash from this address on.
+pub fn flash(b: &Bench, from: u64, length: usize) -> Vec<u8> {
+    let mut bytes = vec![0; length];
+    assert!(b.d.wallet().peek(from, &mut bytes), "no memory there");
+    bytes
+}
+
+fn whole_flash(b: &Bench) -> Vec<u8> {
+    flash(b, FLASH.start, (FLASH.end - FLASH.start) as usize)
+}
+
+/// Waits for a page of ours with a field for keys, and presses one.
+fn answer(b: &mut Bench, words: &str, key: &str) {
+    b.wait(words, 60);
+    b.press(key);
+}
+
+/// The first page of the trial image, or of the signer.
+const TRIAL: &str = "oxivault trial";
+const SIGNER: &str = "For test coins only";
+
+fn normal_part(b: &mut Bench) {
+    b.wait_for("the normal part", 300, |b| b.says(TRIAL) || b.says(SIGNER));
+}
+
+/// From the first page of one of our images into the updater, with this file on the card.
+fn open(b: &mut Bench, file: &[u8]) {
+    b.card(0, &[("firmware.dfu", file)]);
+    normal_part(b);
+    if b.says(SIGNER) {
+        b.press("enter");
+        b.wait("Type the words", 10);
+        b.press("down");
+    }
+    answer(b, "Update", "enter");
+    b.wait("File 1 of 1", 60);
+}
+
+/// The same, if the updater already waits for a card.
+pub fn insert(b: &mut Bench, file: &[u8]) {
+    b.card(0, &[("firmware.dfu", file)]);
+    b.press("enter");
+    b.wait("File 1 of 1", 60);
+}
+
+/// From the list of files to the last question.
+fn choose(b: &mut Bench, says: &str) {
+    watch::MEMORY.lock().clone_from(&watch::Memory::new());
+    answer(b, "Enter: check", "enter");
+    b.wait("Enter: go on", 60);
+    b.picture("image");
+    assert!(b.says(says), "{:?}", b.ours());
+    memory_was_used_well();
+    b.press("enter");
+    type_pin(b, PIN);
+    b.wait("Install this now?", 60);
+    b.picture("question");
+}
+
+fn type_pin(b: &mut Bench, pin: [&str; 2]) {
+    for (part, digits) in ["PIN, first part", "PIN, second part"].into_iter().zip(pin) {
+        b.wait(part, 60);
+        b.keys(digits);
+        if part == "PIN, first part" {
+            b.picture("pin");
+        }
+        b.press("enter");
+    }
+}
+
+/// The emulator's memory forgives what the real one does not, but it has noted that.
+fn memory_was_used_well() {
+    let used = *watch::MEMORY.lock();
+    println!("{used:?}");
+    assert!(used.words > 100_000 && used.longest > 0);
+    let wrong = (used.no_words, used.mixed, used.late);
+    assert!(
+        wrong == (0, 0, 0),
+        "the outer memory is not used by its rules: {wrong:?}"
+    );
+}
+
+/// Yes to the last question. The watchdog must not run from here until the device starts again.
+fn install(b: &mut Bench) {
+    let no_watchdog = || {
+        assert!(
+            !watch::WATCHDOG.load(Ordering::Relaxed),
+            "the watchdog runs"
+        )
+    };
+    no_watchdog();
+    b.press("enter");
+    let resets = watch::RESETS.load(Ordering::Relaxed);
+    let mut looks = 0;
+    while watch::RESETS.load(Ordering::Relaxed) == resets {
+        no_watchdog();
+        b.run(20);
+        looks += 1;
+        assert!(
+            looks % 50 != 0 || !b.says("Not installed"),
+            "the boot program refuses: {:?}",
+            b.ours()
+        );
+        if looks == 40 {
+            b.picture("installing");
+        }
+        assert!(looks < 6000, "the installation does not end");
+    }
+    println!("watchdog off at {looks} looks during the installation");
+}
+
+/// The updater shows the official file. It installs that, and the official firmware is as it was.
+pub fn back_by_card(b: &mut Bench, official: &[u8]) {
+    choose(b, "Official firmware");
+    install(b);
+    official_starts(b, official);
+}
+
+/// The official firmware starts, and is in the flash as it was published.
+fn official_starts(b: &mut Bench, official: &[u8]) {
+    let image = inside(official);
+    b.wait("Enter first part", 120);
+    b.picture("official");
+    assert!(
+        flash(b, IMAGE, image.len()) == image,
+        "the flash is not as published"
+    );
+    println!(
+        "the flash has the {} bytes of the published image",
+        image.len()
+    );
+}
+
+/// It also takes the PIN from before.
+fn official_again(b: &mut Bench, official: &[u8]) {
+    official_starts(b, official);
+    b.stock_pin();
+    b.wait("Advanced", 60);
+    b.picture("official");
+}
+
+/// The updater shows another one of our images, and installs it. That is there when its menu is.
+pub fn install_ours(b: &mut Bench, file: &[u8]) {
+    choose(b, "Developer firmware");
+    install(b);
+    normal_part(b);
+    b.picture("next");
+    assert!(
+        flash(b, IMAGE, inside(file).len()) == inside(file),
+        "another image than on the card"
+    );
+}
+
+/// Our normal part fails. The updater comes up by itself, and has the official firmware installed.
+fn broken(b: &mut Bench, file: &[u8], official: &[u8]) {
+    insert(b, file);
+    choose(b, "Developer firmware");
+    b.card(0, &[("firmware.dfu", official)]);
+    install(b);
+    let resets = watch::RESETS.load(Ordering::Relaxed);
+    b.wait_for("the updater", 300, |b| {
+        assert!(
+            watch::RESETS.load(Ordering::Relaxed) < resets + 3,
+            "it starts over and over"
+        );
+        b.says("stopped by a mistake")
+    });
+    b.picture("stopped");
+    assert!(
+        flash(b, IMAGE, inside(file).len()) == inside(file),
+        "another image than on the card"
+    );
+    b.press("enter");
+    back_by_card(b, official);
+}
+
+/// The updater has no watchdog. So a fault with a stack that is used up, while the registers for fractions
+/// wait for their place on it, must still end in a new start.
+fn deep(b: &mut Bench) {
+    const STACK_POINTER: u8 = 13;
+    let resets = watch::RESETS.load(Ordering::Relaxed);
+    let core = b.d.wallet().core().expect("a processor");
+    core.set_reg(STACK_POINTER, 0x2000_0010);
+    b.goto(&[]);
+    normal_part(b);
+    assert_eq!(watch::RESETS.load(Ordering::Relaxed), resets + 1);
+    assert!(!b.says("stopped by a mistake"));
+}
+
+/// The harness itself on trial: an image with a fault in what the proofs do not see, from
+/// `../../scripts/spoiled.py`, must not come through.
+fn spoiled(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
+    let image = files.image(&format!("spoiled-{what}"));
+    let says = match what {
+        "watchdog" => "the watchdog runs",
+        "pause" | "bytes" => "the outer memory is not used by its rules",
+        "address" => "the boot program refuses",
+        "mark" => "it starts over and over",
+        _ => panic!("no fault {what}"),
+    };
+    seen(what, says, || {
+        if what == "mark" {
+            return broken(b, &image, official);
+        }
+        insert(b, &image);
+        choose(b, "Developer firmware");
+        b.card(0, &[("firmware.dfu", official)]);
+        install(b);
+        // The other way into the updater, and a start less than by the menu.
+        b.held("cancel", "Here you install another", 60);
+        b.press("enter");
+        b.wait("File 1 of 1", 60);
+        back_by_card(b, official);
+    });
+}
+
+/// Passes if this fails with these words.
+pub fn seen(what: &str, says: &str, way: impl FnOnce()) {
+    let way = catch_unwind(AssertUnwindSafe(way));
+    let failure = way.expect_err("nobody has seen the fault");
+    let text = failure.downcast_ref::<String>().map(String::as_str);
+    let text = text
+        .or(failure.downcast_ref::<&str>().copied())
+        .expect("a text");
+    assert!(text.contains(says), "another failure: {text}");
+    println!("seen: {what}: {text}");
+}
+
+/// The computer's end of the cable.
+struct Cable<'a>(&'a mut Bench);
+
+impl send::Plug for Cable<'_> {
+    fn send(&mut self, report: &[u8; send::REPORT]) -> Result<(), String> {
+        if report[0] == b'I' {
+            // Now the image is installed, and the boot program reads the memory in its own way.
+            memory_was_used_well();
+            assert!(
+                !watch::WATCHDOG.load(Ordering::Relaxed),
+                "the watchdog runs"
+            );
+        }
+        self.0.d.wallet_mut().usb_send(report);
+        // The computer sends one report in a millisecond, and so many wait at most.
+        if report[0] != b'D' || report[2] == 0 {
+            self.0.run(1);
+        }
+        Ok(())
+    }
+    fn receive(&mut self) -> Result<[u8; send::REPORT], String> {
+        for _ in 0..60_000 {
+            let bytes = self.0.d.wallet_mut().usb_take();
+            if !bytes.is_empty() {
+                return Ok(bytes[..].try_into().expect("one report"));
+            }
+            self.0.run(1);
+            if !self.0.d.wallet().usb_ready() {
+                return Err("the device is gone".into());
+            }
+        }
+        Err("no answer".into())
+    }
+    fn again(&mut self) -> Result<(), String> {
+        for there in [false, true] {
+            self.0
+                .wait_for("the plug", 60, |b| b.d.wallet().usb_ready() == there);
+        }
+        // Before this the boot program has tried the memory in its own way.
+        watch::MEMORY.lock().clone_from(&watch::Memory::new());
+        Ok(())
+    }
+}
+
+struct Owner(Vec<String>);
+
+impl send::User for Owner {
+    fn agrees(&mut self, question: &str) -> bool {
+        println!("the computer asks: {question}");
+        self.0.push(question.into());
+        true
+    }
+    fn pin(&mut self) -> Option<[Vec<u8>; 2]> {
+        Some(PIN.map(Into::into))
+    }
+}
+
+/// The way back without a look at the display, a key or a card.
+fn usb(b: &mut Bench, official: &[u8]) {
+    b.d.wallet_mut().eject_card(0).expect("no card");
+    b.d.wallet_mut().external_power(true).expect("the cable");
+    b.wait_for("the plug", 60, |b| b.d.wallet().usb_ready());
+    let mut owner = Owner(Vec::new());
+    send::send(&mut Cable(b), &mut owner, official).expect("the way over USB");
+    assert!(owner.0[0].contains("the official firmware"));
+    assert!(!watch::WATCHDOG.load(Ordering::Relaxed));
+    official_again(b, official);
+}
+
+/// When the power fails: milliseconds after a key, or once so many KB of the flash are new.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cut {
+    Reading(u64),
+    Question(u64),
+    Installing(u64),
+    Written(u64),
+}
+use Cut::*;
+
+/// The boot program takes a second to verify the image, and then writes it. Our image has 256 KB. The
+/// flash behind it still has the official firmware, so after 256 KB everything is there.
+const CUTS: [Cut; 15] = [
+    Reading(300),
+    Reading(1500),
+    Reading(3000),
+    Reading(5500),
+    Question(100),
+    Installing(50),
+    Installing(600),
+    Installing(1100),
+    Written(1),
+    Written(40),
+    Written(100),
+    Written(160),
+    Written(220),
+    Written(252),
+    Installing(1700),
+];
+pub const CUT_POINTS: usize = CUTS.len();
+
+/// The power fails, and comes back. Either the device starts, or the boot program wants a card. That must
+/// have the file that was being installed, and no other.
+fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
+    let trial = inside(&files.image("trial"));
+    if matches!(CUTS[point], Reading(_)) {
+        insert(b, official);
+    }
+    if !matches!(CUTS[point], Question(_)) {
+        b.press("enter");
+    }
+    match CUTS[point] {
+        Reading(ms) | Question(ms) | Installing(ms) => b.run(ms),
+        Written(kb) => {
+            let (old, new) = (&trial, inside(official));
+            // The first word from there on that tells them apart.
+            let at = (1024 * (kb as usize - 1)..)
+                .step_by(4)
+                .find(|&i| old[i..i + 4] != new[i..i + 4]);
+            let at = at.expect("two images");
+            for _ in 0..1000 {
+                if flash(b, IMAGE + at as u64, 4) == new[at..at + 4] {
+                    break;
+                }
+                b.run(2);
+            }
+        }
+    }
+    b.picture("cut");
+    let now = flash(b, IMAGE, trial.len());
+    let written = now
+        .chunks(1024)
+        .zip(trial.chunks(1024))
+        .filter(|(now, old)| now != old)
+        .count();
+    // Without the card, to see whether the device needs it.
+    b.d.wallet_mut().eject_card(0).expect("the card");
+    b.d.wallet_mut().power_cycle().expect("off and on");
+    b.wait_for("a start", 400, |b| {
+        b.says(TRIAL) || b.says("Enter first part") || b.says("Insert Card")
+    });
+    b.picture("start");
+    println!(
+        "cut at {:?}, {written} KB of the flash are new",
+        CUTS[point]
+    );
+    if b.says(TRIAL) {
+        assert!(
+            flash(b, IMAGE, trial.len()) == trial,
+            "the flash has changed"
+        );
+        println!("our image starts");
+        return;
+    }
+    if b.says("Insert Card") {
+        assert!(matches!(CUTS[point], Written(_)));
+        if CUTS[point] == Written(100) {
+            // Another good file does not help. With the right one 20 seconds are more than enough.
+            b.card(0, &[("firmware.dfu", &files.image("signer"))]);
+            b.run(20_000);
+            b.picture("another");
+            assert!(flash(b, IMAGE, trial.len()) == now, "it took another file");
+            b.d.wallet_mut().eject_card(0).expect("the card");
+            b.run(1000);
+            println!("another file is refused");
+        }
+        b.card(0, &[("firmware.dfu", official)]);
+        println!("the boot program wants the card, and installs from it");
+    }
+    official_starts(b, official);
+}
+
+/// How many of the wrong files and changed bits each of the parallel journeys has.
+const PART: usize = 11;
+
+/// Files that are refused, each with its reason, and none of them changes the flash.
+fn wrong_files(b: &mut Bench, files: &Files, part: usize) {
+    let good = files.image("signer");
+    let mut all = wrong::files(&inside(&good));
+    all.extend((0..50).map(|i| wrong::Wrong {
+        name: "one bit",
+        file: wrong::bit(&good, i),
+        says: "Not installed",
+    }));
+    let official = read(&files.official);
+    all.push(wrong::Wrong {
+        name: "official without its end",
+        file: official[..official.len() - 1].to_vec(),
+        says: "This is not a firmware file.",
+    });
+    let before = whole_flash(b);
+    let mine: Vec<_> = all.iter().skip(PART * part).take(PART).collect();
+    assert!(!mine.is_empty());
+    for w in &mine {
+        insert(b, &w.file);
+        answer(b, "Enter: check", "enter");
+        b.wait("Not installed", 60);
+        assert!(b.says(w.says), "{}: {:?}", w.name, b.ours());
+        if w.name != "one bit" {
+            b.picture(w.name);
+        }
+        println!(
+            "refused: {}: {:?}",
+            w.name,
+            b.ours().expect("a page").rows.join(" ")
+        );
+    }
+    assert!(whole_flash(b) == before, "the flash has changed");
+    insert(b, &good);
+    still_works(b, &good);
+}
+
+/// After refusals, a good file is still installed.
+fn still_works(b: &mut Bench, good: &[u8]) {
+    choose(b, "Developer firmware");
+    install(b);
+    normal_part(b);
+    assert!(
+        flash(b, IMAGE, inside(good).len()) == inside(good),
+        "another image than on the card"
+    );
+}
+
+/// No card, an empty one, one without a file system, one that is pulled out, and a wrong PIN.
+fn refused(b: &mut Bench, files: &Files) {
+    let good = files.image("signer");
+    let before = whole_flash(b);
+    b.d.wallet_mut().eject_card(0).expect("no card");
+    let page = |b: &mut Bench, words: &str| {
+        b.wait(words, 60);
+        b.picture("refused");
+        println!("refused: {:?}", b.ours().expect("a page").rows.join(" "));
+    };
+    answer(b, "Update", "enter");
+    page(b, "Put a card with the firmware");
+    b.blank_card(0);
+    b.press("enter");
+    page(b, "There is no firmware on this card");
+    b.d.wallet_mut()
+        .insert_card(0, &vec![0; 32 << 20])
+        .expect("a card without a format");
+    b.press("enter");
+    page(b, "not in FAT format");
+    b.card(0, &[("firmware.dfu", &good)]);
+    b.press("enter");
+    answer(b, "Enter: check", "enter");
+    b.wait("Reading", 10);
+    b.run(300);
+    b.d.wallet_mut().eject_card(0).expect("the card out");
+    page(b, "The card");
+    b.card(0, &[("firmware.dfu", &good)]);
+    b.press("enter");
+    answer(b, "Enter: check", "enter");
+    answer(b, "Enter: go on", "enter");
+    type_pin(b, ["11", "1111"]);
+    page(b, "Wrong PIN");
+    assert!(b.says("12 attempts left"), "{:?}", b.ours());
+    assert!(whole_flash(b) == before, "the flash has changed");
+    b.press("cancel");
+    still_works(b, &good);
+}
+
+/// A unit without a PIN, which no menu of the official firmware can bring about: straight from the
+/// soldering line, with our image in the place of the official one. The user sets a PIN in the updater.
+fn fresh(files: &Files, out: &Path) {
+    let unit = out.join("unit.dfu");
+    std::fs::create_dir_all(out).expect("folder for pictures");
+    self::unit(&files.factory, &files.images.join("signer.dfu"), &unit);
+    let mut b = Bench::new(&unit, out);
+    let trial = files.image("trial");
+    open(&mut b, &trial);
+    answer(&mut b, "Enter: check", "enter");
+    answer(&mut b, "Enter: go on", "enter");
+    b.wait("No PIN yet", 60);
+    b.picture("refused");
+    b.press("enter");
+    for title in ["New PIN", "Again"] {
+        for (part, digits) in ["first part", "second part"].into_iter().zip(PIN) {
+            b.wait(&format!("{title}, {part}"), 60);
+            b.keys(digits);
+            b.press("enter");
+        }
+    }
+    type_pin(&mut b, PIN);
+    b.wait("Install this now?", 60);
+    install(&mut b);
+    b.wait(TRIAL, 300);
+    b.picture("end");
+    assert!(
+        flash(&b, IMAGE, inside(&trial).len()) == inside(&trial),
+        "another image than on the card"
+    );
+}
+
+/// Writes what the soldering line would put on a device, with this image in the place of the official one.
+pub fn unit(factory: &Path, image: &Path, out: &Path) {
+    let file = with_image(&read(factory), &inside(&read(image)));
+    std::fs::write(out, file).expect("write the unit");
+}
+
+/// The file for the soldering line has two parts: the firmware and the boot program. This gives it another
+/// firmware.
+fn with_image(factory: &[u8], image: &[u8]) -> Vec<u8> {
+    const HEAD: usize = 11 + 274;
+    let number = |at: usize| u32::from_le_bytes(factory[at..at + 4].try_into().unwrap()) as usize;
+    assert_eq!((number(HEAD) as u64, number(HEAD - 4)), (IMAGE, 2));
+    let boot = &factory[HEAD + 8 + number(HEAD + 4)..factory.len() - 16];
+    let part = [
+        &(IMAGE as u32).to_le_bytes()[..],
+        &(image.len() as u32).to_le_bytes(),
+        image,
+        boot,
+    ]
+    .concat();
+    let mut file = [&factory[..HEAD], &part, &factory[factory.len() - 16..]].concat();
+    let all = file.len() as u32 - 16;
+    file[6..10].copy_from_slice(&all.to_le_bytes());
+    file[HEAD - 8..HEAD - 4].copy_from_slice(&(part.len() as u32).to_le_bytes());
+    sum_again(&mut file);
+    file
+}

@@ -1,4 +1,3 @@
-/target
-
-# Local files (not for version control)
+# Local files (not for version control). README.md uses the folder card.
 *.local.*
+/card/

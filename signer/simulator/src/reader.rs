@@ -1,0 +1,82 @@
+//! Reads the text back from the pixels of a frame.
+
+use crate::pixels;
+use oxivault_signer_screen::{
+    Color, Font, BODY, BODY_AT, HEIGHT, KEYS_AT, SIDE, TITLE, TITLE_AT, WIDTH,
+};
+
+/// The text on a frame, without the spaces at the ends of the lines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub title: String,
+    pub warns: bool,
+    pub rows: [String; 6],
+    /// The last line, which says what the keys do.
+    pub keys: String,
+}
+
+/// The title of a frame with a QR code, which has none. The rows are the ones beside the code, and the
+/// code itself is not read.
+pub const QR_CODE: &str = "(QR code)";
+
+/// Nothing, if something on the frame is no text in its place.
+pub fn read(frame: &[u8]) -> Option<Seen> {
+    let pixels = pixels(frame);
+    let line = |(x, y): (usize, usize), font: &Font, count: usize| -> Option<String> {
+        let letters = (0..count).map(|i| letter(&pixels, x + i * font.step, y, font));
+        Some(letters.collect::<Option<String>>()?.trim_end().into())
+    };
+    let mut rows: [String; 6] = Default::default();
+    // Nothing else is white in this corner.
+    if pixels[0] == Color::White as u8 {
+        let mut beside = (0..7).map(|i| line((HEIGHT + SIDE, i * BODY.height), &BODY, 5));
+        for row in &mut rows {
+            *row = beside.next()??;
+        }
+        return Some(Seen {
+            title: QR_CODE.into(),
+            warns: false,
+            rows,
+            keys: beside.next()??,
+        });
+    }
+    for (i, row) in rows.iter_mut().enumerate() {
+        let (x, y) = BODY_AT;
+        *row = line((x, y + i * BODY.height), &BODY, 21)?;
+    }
+    Some(Seen {
+        title: line(TITLE_AT, &TITLE, 26)?,
+        warns: pixels[0] == Color::Amber as u8,
+        rows,
+        keys: line(KEYS_AT, &TITLE, 26)?,
+    })
+}
+
+/// The one character whose ink is exactly where these pixels have one colour, and all others have
+/// another one.
+fn letter(pixels: &[u8], x: usize, y: usize, font: &Font) -> Option<char> {
+    let at = |right: usize, down: usize| pixels[(y + down) * WIDTH + x + right];
+    let paper = at(0, 0);
+    let places =
+        || (0..font.height).flat_map(|down| (0..font.step).map(move |right| (right, down)));
+    let mut fits = (b' '..=b'~').filter(|&letter| {
+        // The first pixel may be ink.
+        let paper = if font.ink(letter, 0, 0) {
+            places().map(|(r, d)| at(r, d)).find(|c| *c != paper)
+        } else {
+            Some(paper)
+        };
+        let mut ink = None;
+        places().all(|(right, down)| {
+            let color = at(right, down);
+            if font.ink(letter, right, down) {
+                Some(color) != paper && *ink.get_or_insert(color) == color
+            } else {
+                Some(color) == paper
+            }
+        })
+    });
+    let letter = fits.next()?;
+    assert!(fits.next().is_none(), "two characters look the same");
+    Some(letter as char)
+}

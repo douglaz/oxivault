@@ -1,0 +1,20 @@
+[package]
+name = "oxivault-signer-core"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Transaction review rules of a Bitcoin signer, proven in Lean"
+publish = false
+
+[lib]
+name = "oxivault_signer_core"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the parent workspace is not reused.
+[workspace]

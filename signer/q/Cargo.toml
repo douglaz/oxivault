@@ -1,0 +1,22 @@
+[package]
+name = "oxivault-signer-q"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+description = "The hardware of the Coldcard Q, as far as the updater needs it"
+publish = false
+
+[features]
+# The USB plug, for the trial image only.
+usb = []
+
+[dependencies]
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

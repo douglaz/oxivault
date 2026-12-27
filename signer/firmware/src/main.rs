@@ -1,0 +1,62 @@
+//! What runs on a Coldcard Q: first the updater, at every start, and then the normal part.
+//!
+//! The updater decides at once whether it stays: if Cancel is held, if the user asked for it, or if the
+//! normal part ended by a mistake last time, on its first screen or later. The normal part runs under a
+//! watchdog, and without the calls that install firmware.
+#![no_std]
+#![no_main]
+#![forbid(unsafe_code)]
+
+#[cfg(broken)]
+mod broken;
+mod keyboard;
+mod normal;
+#[cfg(not(feature = "trial"))]
+mod signer;
+mod slot;
+#[cfg(feature = "trial")]
+mod trial;
+mod updating;
+
+use oxivault_signer_curve::Secp256k1;
+use oxivault_signer_q as q;
+use oxivault_signer_screen::Frame;
+use oxivault_signer_updater::{run, Reason, Way};
+
+static FRAME: q::Lend<Frame> = q::Lend::new(Frame::new());
+static LAST: q::Lend<Frame> = q::Lend::new(Frame::new());
+
+q::start!(main);
+
+fn main(mut machine: q::Machine) -> ! {
+    let mark = q::mark();
+    // The next start is a new one, however this one ends.
+    q::set_mark(q::Mark::None);
+    let reason = if mark == q::Mark::Started {
+        Some(Reason::Unfinished)
+    } else if mark == q::Mark::Update {
+        Some(Reason::Asked)
+    } else if keyboard::cancel_held(&mut machine.keys, &machine.time) {
+        Some(Reason::Held)
+    } else {
+        None
+    };
+    let frame = FRAME.take();
+    let mut shown = updating::Shown::new(LAST.take());
+    if let Some(reason) = reason {
+        let own = q::own_date();
+        let mut updating = updating::Updating::new(machine, shown);
+        let way = run(&mut updating, frame, &Secp256k1, &own, reason);
+        (machine, shown) = updating.end();
+        if way == Way::Off {
+            q::switch_off(&mut machine.display);
+        }
+    }
+    q::set_mark(q::Mark::Started);
+    normal::run(machine.guard(), frame, shown)
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    q::reset()
+}
