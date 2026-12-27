@@ -124,6 +124,6 @@ path. The check follows relocations including Xtensa literal pools, counts
 tail calls as nested calls and charges the page callback to the signing
 entry. It excludes external curve calls, compiler helpers and display code.
 
-T1 adds 44 deliberate faults to the 196 existing ones, plus the C parity
+This adds 44 deliberate faults to the 196 existing ones, plus the C parity
 check above. The [checks](checks.md) distinguish a failed proof from a
 failure to compile or translate.

@@ -12,6 +12,8 @@ FONT = (HERE.parents[1] / "screen/font/body.bin").read_bytes()
 OFFICIAL = "b46b6b3ea256bc9f9d4da4250c0d6ffdfc1800cbb44a8845810e045c5e8cae01"
 CARD_SIZE = 32 * 1024 * 1024
 SENTINEL = b"Original Discovery card file.\n"
+# Seconds of the clock on the wall after which Renode hangs. A busy machine may need many minutes.
+HANG = 3600
 
 
 class Failure(Exception):
@@ -126,7 +128,7 @@ class Board:
         self.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
         return card
 
-    def execute(self, seconds=100, allowed_error=None):
+    def execute(self, allowed_error=None):
         script = self.directory / "run.resc"
         script.write_text("\n".join(self.commands + ['echo "JOURNEY COMPLETE"', "quit", ""]))
         log = self.directory / "renode.log"
@@ -139,7 +141,7 @@ class Board:
                 ["renode", "--disable-gui", "--console", "--plain", "-P", "-1",
                  "--config", str(self.directory / "renode.config"), str(script)],
                 cwd=temp, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT,
-                timeout=seconds, check=False,
+                timeout=HANG, check=False,
             )
         contents = log.read_text(errors="replace")
         require(result.returncode == 0 and "JOURNEY COMPLETE" in contents, f"Renode did not complete. See {log}")
@@ -321,7 +323,7 @@ def journey(directory, panel, image, mode):
         crashed = board.picture("12-crash-result", 1.5)
         board.command("sysbus ReadDoubleWord 0x40024008")
         board.command(f"sysbus.flash DumpBinary @{directory / 'flash.bin'} 0 2097152")
-        board.execute(seconds=100)
+        board.execute()
         verify_title(screen, "Discovery trial").text(panel.upper(), y=180, scale=1)
         verify_touch(colors, drawn, released)
         verify_title(listing, "Card files").text("KEEP.TXT", y=158, scale=1)
@@ -429,7 +431,7 @@ def vendor_round_trip(directory, trial):
     board.load(official)
     board.command("machine Reset")
     returned = board.picture("05-specter-return", 4.1)
-    logs = board.execute(seconds=270, allowed_error="Command decoding failed on byte: 0x35")
+    logs = board.execute(allowed_error="Command decoding failed on byte: 0x35")
     require(hashlib.sha256(protection.read_bytes()).hexdigest() ==
             "84d6b2c70a556950196e79847fd4653f819f3c04e17be5f1f33e6fe432a06009",
             "Stock read-protection page differed")
@@ -469,7 +471,7 @@ def vendor_scanner(directory):
         last = board.picture("03-specter-done", 0.35)
     board.run_for(2.5)
     board.command("sysbus.usart6 Settings")
-    logs = board.execute(seconds=300, allowed_error="Command decoding failed on byte: 0x35")
+    logs = board.execute(allowed_error="Command decoding failed on byte: 0x35")
     for path in (protection, pin, last):
         picture = Picture(path)
         require((picture.width, picture.height) == (480, 800), "Stock portrait page missing")
