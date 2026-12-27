@@ -2,9 +2,9 @@
 
 A Bitcoin signer for small devices, in Rust. Its core is safe Rust, with formal proofs about that code itself.
 
-It takes seed words and a payment file (PSBT), shows page by page what the payment does, and signs only after
-the user approved the last page. Files come and go on a microSD card or as QR codes. The signer uses no USB and no
-radio, and never stores the words: they are typed in at each use. The unsafe code that drives the hardware is in crates of
+It takes seed words and a payment file (PSBT), shows the outputs, totals, fee and any effective lock height,
+and signs only after the user approves the last page. Files come and go on a microSD card or as QR codes.
+The signer uses no USB and no radio, and never stores the words: they are typed in at each use. The unsafe code that drives the hardware is in crates of
 its own.
 
 > ⚠️ **For test coins only.** It works on Bitcoin's test networks, has run in emulators but **on no real
@@ -17,8 +17,8 @@ its own.
 | Coldcard Q | Firmware with its own updater. Rehearsed in an emulator, with the way back to the official firmware |
 | Specter DIY board (STM32F469I-DISCO) | Firmware used by touch. Rehearsed in an emulator |
 | Desktop | A simulator of the screens, and a command line |
-| Payments | One key, addresses that start with `tb1q` (BIP-84). Bitcoin Core and Sparrow accept the signed files |
-| Not there yet | Taproot, multisig, making new words, real money |
+| Payments | Single-key SegWit (`tb1q`, BIP-84) and Taproot (`tb1p`, BIP-86), including mixed payments. Bitcoin Core and Sparrow accept the signed files |
+| Not there yet | Multisig, making new words, real money |
 
 **Trying it on a device can cost you the device and every key on it.** Use one that you can afford to lose and that holds
 no wallet, and read the first steps to the end before you begin: for the [Coldcard Q](signer/docs/first-device.md) and
@@ -33,8 +33,10 @@ signatures assume that the elliptic curve library keeps stated laws. In short, f
 - In the translation, every public function of the core comes to an end without a panic or an overflow.
 - A file is read exactly if it is a PSBT of version 0 within the signer's limits, and it has one meaning.
 - A payment gets a review exactly if the specification allows one. Among other things, every input must belong to the wallet
-  and come with its previous transaction, and every output must be of a kind that can be shown.
-- The review's pages hold every output, the totals and the fee, and these are exact.
+  and every output must be of a kind that can be shown. If any input spends from `tb1q`, include every previous
+  transaction. An all-Taproot payment can supply the spent outputs alone.
+- The pages show every output, totals, the fee from the reviewed amounts and any effective lock height.
+  The signer refuses relative delays and effective time locks.
 - What is called change pays a key of the wallet.
 - The session gives a signing request only if each page was its current one at least once and the last key was the approval.
   Whether the page was on the glass, and whether anybody read it, is outside of the proof.
@@ -68,6 +70,7 @@ test network.
 | [signer/REPORT.md](signer/REPORT.md) | The evidence for the Coldcard Q, and what the firmware relies on |
 | [signer/docs/specter-board.md](signer/docs/specter-board.md) | The evidence for the Specter DIY board |
 | [signer/docs/core-report.md](signer/docs/core-report.md) | The evidence for the proven core |
+| [signer/docs/taproot-report.md](signer/docs/taproot-report.md) | Taproot, mixed payments and the fee rule |
 | [signer/docs/updater-report.md](signer/docs/updater-report.md) | The updater of the Coldcard Q, and the way back |
 | [signer/THIRD-PARTY.md](signer/THIRD-PARTY.md) | What comes from others, and its licences |
 
