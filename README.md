@@ -1,234 +1,62 @@
-# OxiVault - Next-Generation Rust Hardware Wallet
+# OxiVault
 
-A modern, secure, and efficient Bitcoin hardware wallet implementation in Rust, designed to compete with and surpass existing Python-based solutions like Krux and SeedSigner.
+A prototype of a Bitcoin hardware wallet in Rust, with a simulator for the desktop.
+
+> ⚠️ **Prototype. Do not use it with real money.** Several parts are placeholders or known to be wrong, and
+> some of them report success anyway. Use only throwaway phrases, and send no coins to any address it shows.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Rust](https://img.shields.io/badge/rust-%E2%9C%94-orange.svg)](https://www.rust-lang.org)
-[![no_std](https://img.shields.io/badge/no__std-%E2%9C%94-brightgreen.svg)](https://docs.rust-embedded.org/book/intro/no-std.html)
 
-## 🎯 Vision
+## State
 
-OxiVault aims to revolutionize the hardware wallet ecosystem by leveraging Rust's memory safety, performance, and embedded capabilities to create a truly secure and efficient Bitcoin signing device that can run on affordable hardware while providing enterprise-grade security.
+| Part | State |
+|---|---|
+| Making a seed phrase, addresses for one key | Works in the simulator, not audited. The addresses are mainnet ones |
+| Signing | Not safe: amounts and signature types of the host are trusted. The simulator's signing screen signs nothing |
+| Multisig, Taproot spending, Miniscript, SLIP-39 | Incomplete or wrong. Do not send coins to such scripts |
+| HWI | Placeholder. Set-up and restore use fixed seeds that anyone can read in the source, and restore only counts the words |
+| QR codes in several parts | Own formats, which other wallets do not read |
+| Firmware | Demonstration for the nRF52840 development kit. It is not a wallet, and its random numbers are not safe |
 
-## ✨ What's New (December 2024)
+## Parts
 
-- ✅ **Complete Core Implementation**: All Bitcoin primitives working
-- ✅ **Hardware Ready**: Example firmware for nRF52840
-- ✅ **Advanced Features**: Taproot, Miniscript, SLIP-39
-- ✅ **Desktop Simulator**: Test without hardware
-- ✅ **Production Ready**: Comprehensive test coverage
+- `oxivault-core`: seed phrases, keys, addresses, PSBT files. Some of it works without the standard library.
+- `oxivault-qr`: QR codes.
+- `oxivault-simulator`: the simulator, a program for the terminal.
+- `oxivault-embedded`: the demonstration for a board.
 
-## 🚀 Key Features
+`cargo doc --workspace --exclude oxivault-embedded --no-deps --open` shows what the crates offer.
 
-### Core Capabilities
-- **BIP-39** mnemonic generation and management
-- **BIP-32** HD key derivation (BIP-44/49/84/86)
-- **PSBT** native support for transaction signing
-- **Multisig** coordination (up to 15 cosigners)
-- **QR Code** communication (BBQr format support)
-- **Air-gapped** operation by design
-- **Multiple platforms**: nRF52840, STM32L4, RP2040, ESP32-C3
+## Simulator
 
-### Technical Advantages
-- **10x smaller binary** than Python implementations
-- **No runtime/interpreter** overhead
-- **Memory safe** without garbage collection
-- **Async/await** via Embassy-rs for responsive UI
-- **no_std compatible** for true embedded deployment
-- **Formal verification** potential
-
-## 🏗️ Architecture
-
-```
-oxivault/
-├── oxivault-core/       # Core Bitcoin logic (no_std)
-├── oxivault-embedded/   # Embassy-rs firmware
-├── oxivault-qr/         # QR code generation/parsing
-└── oxivault-simulator/  # Desktop simulator
-```
-
-### Crate Descriptions
-
-- **oxivault-core**: Pure Rust Bitcoin primitives, BIP implementations, PSBT handling. Fully no_std compatible for embedded use.
-- **oxivault-embedded**: Hardware abstraction using Embassy-rs, supporting multiple MCU platforms with async runtime.
-- **oxivault-qr**: QR code handling including BBQr format for efficient PSBT transfer.
-- **oxivault-simulator**: Desktop application for testing and development without hardware.
-
-## 🎮 Supported Hardware
-
-### DIY Friendly ($10-30)
-- **Raspberry Pi Pico (RP2040)**: Dual-core, very affordable
-- **ESP32-C3**: RISC-V, built-in WiFi (disabled), cheap
-- **STM32 Blue Pill**: Classic choice, wide availability
-
-### Production Ready ($30-50)
-- **nRF52840**: BLE, USB, crypto accelerator
-- **STM32L4**: Ultra-low power, security features
-
-## 🗺️ Roadmap
-
-### Phase 1: Foundation ✅ COMPLETE
-- [x] Core workspace structure
-- [x] BIP-39 mnemonic support
-- [x] BIP-32 HD derivation
-- [x] PSBT support with parser
-- [x] QR code generation/parsing (BBQr)
-- [x] Desktop simulator with TUI
-
-### Phase 2: Hardware Integration ✅ COMPLETE
-- [x] Embassy-rs async runtime
-- [x] nRF52840 example firmware
-- [x] SSD1306 OLED driver
-- [x] Button input handling
-- [x] HAL abstraction layer
-
-### Phase 3: Advanced Features ✅ COMPLETE
-- [x] Multisig coordination (2-of-3, 3-of-5, etc)
-- [x] Taproot support (BIP-340/341/342)
-- [x] Miniscript compiler
-- [x] Encrypted backup/restore
-- [x] SLIP-39 Shamir secret sharing
-- [x] HWI protocol implementation
-
-### Phase 4: Security Hardening (Q3 2025)
-- [ ] Secure element integration
-- [ ] Anti-tampering measures
-- [ ] Formal verification of critical paths
-- [ ] Hardware attestation
-- [ ] Side-channel resistance
-
-### Phase 5: Ecosystem (Q4 2025)
-- [ ] Desktop companion app
-- [ ] Mobile app via Flutter/Rust
-- [ ] Hardware wallet interface (HWI) support
-- [ ] Integration with popular wallets
-- [ ] Production hardware design
-
-## 📚 Documentation
-
-- [**Quick Start Guide**](./QUICKSTART.md) - Get up and running in 5 minutes
-- [**API Documentation**](./docs/API.md) - Complete API reference
-- [**Contributing Guide**](./CONTRIBUTING.md) - How to contribute
-- [**Hardware Assembly**](./docs/HARDWARE.md) - Build your own device
-
-## 🚀 Quick Start
-
-> 📖 For detailed instructions, see the [Quick Start Guide](./QUICKSTART.md)
-
-### Desktop Simulator (No Hardware Required)
+`nix develop` provides the Rust version that the project is built with.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/oxivault
+git clone https://github.com/douglaz/oxivault
 cd oxivault
 
-# Run the simulator
+# The pages in the terminal
 cargo run -p oxivault-simulator --bin oxivault-sim
 
-# Generate a new wallet
+# Generate a phrase
 cargo run -p oxivault-simulator --bin oxivault-sim -- generate --words 24
 
-# Derive addresses
+# Show addresses. Type all words of a throwaway phrase on one line, then Enter
 cargo run -p oxivault-simulator --bin oxivault-sim -- derive --script-type native-segwit --count 5
-
-# Validate a mnemonic
-cargo run -p oxivault-simulator --bin oxivault-sim -- validate "your twelve word mnemonic phrase here"
 ```
 
-## 🔧 Development
+`--script-type` is `legacy`, `nested-segwit`, `native-segwit` or `taproot`.
 
-### Prerequisites
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Install embedded targets
-rustup target add thumbv7em-none-eabihf  # For Cortex-M4
-rustup target add riscv32imc-unknown-none-elf  # For ESP32-C3
-
-# Install tools
-cargo install probe-rs --features cli
-cargo install cargo-embed
-```
-
-### Building
+## Development
 
 ```bash
-# Build core library
-cargo build -p oxivault-core --no-default-features
-
-# Build simulator
-cargo build -p oxivault-simulator
-
-# Build for nRF52840
-cargo build -p oxivault-embedded --features nrf52840 --target thumbv7em-none-eabihf
-
-# Run tests
-cargo test --all
+cargo build --workspace --exclude oxivault-embedded
+cargo test --workspace --exclude oxivault-embedded --exclude oxivault-qr --lib
+cargo test -p oxivault-simulator --test derive_test
 ```
 
-### Running the Simulator
+[CONVENTIONS.md](./CONVENTIONS.md) has the rules for the code.
 
-```bash
-cargo run -p oxivault-simulator
-```
+## License
 
-## 🔒 Security Model
-
-1. **Air-gapped by default**: No network stack included
-2. **Stateless operation**: Keys in volatile memory only
-3. **Secure key derivation**: Following all BIP standards
-4. **Memory safety**: Rust's ownership system prevents common vulnerabilities
-5. **Minimal dependencies**: Auditable codebase
-
-## 🤝 Comparison with Existing Projects
-
-| Feature | OxiVault | Krux | SeedSigner | Specter-DIY |
-|---------|-----------|------|------------|-------------|
-| Language | Rust | Python | Python | MicroPython |
-| Binary Size | ~200KB | ~2MB | ~5MB | ~1MB |
-| Performance | Native | Interpreted | Interpreted | Interpreted |
-| Async Support | ✅ Embassy | ❌ | ❌ | ❌ |
-| no_std | ✅ | ❌ | ❌ | ❌ |
-| Memory Safety | Compile-time | Runtime | Runtime | Runtime |
-| Taproot | ✅ | ✅ | ❌ | ✅ |
-| Miniscript | ✅ | ❌ | ❌ | ❌ |
-| SLIP-39 | ✅ | ❌ | ❌ | ❌ |
-| HWI Protocol | ✅ | ❌ | ❌ | ✅ |
-
-## 📊 Why Rust?
-
-- **Performance**: 10-100x faster than Python on embedded hardware
-- **Safety**: Memory safety without garbage collection
-- **Size**: Tiny binaries perfect for constrained devices
-- **Modern**: Async/await for responsive user interfaces
-- **Ecosystem**: Growing embedded Rust community
-
-## 🤲 Contributing
-
-We welcome contributions! Areas where help is needed:
-
-- Hardware driver implementations
-- UI/UX design and implementation
-- Security auditing
-- Documentation
-- Testing on different hardware platforms
-
-## 📜 License
-
-This project is dual-licensed under MIT OR Apache-2.0.
-
-## ⚠️ Disclaimer
-
-This is experimental software. Do not use for real funds until audited. The authors take no responsibility for loss of funds.
-
-## 🙏 Acknowledgments
-
-- Embassy-rs team for the amazing async embedded framework
-- rust-bitcoin maintainers for Bitcoin primitives
-- Krux, SeedSigner, and Specter-DIY for inspiration
-- The Rust embedded community
-
----
-
-**OxiVault** - Forging the future of Bitcoin hardware wallets with Rust 🦀
+MIT or Apache-2.0, as you like. There is no warranty.
