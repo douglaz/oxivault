@@ -29,6 +29,10 @@ def audit : CommandElabM Unit := do
 
 #eval audit
 
+#print axioms Theorems.g1_tagged_hash
+#print axioms Theorems.g1_tweak
+#print axioms Theorems.g1_script
+
 #print axioms Theorems.h1_sha256
 #print axioms Theorems.h1_ripemd160
 #print axioms Theorems.h1_hash256

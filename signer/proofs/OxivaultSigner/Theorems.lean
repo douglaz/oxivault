@@ -1,3 +1,4 @@
+import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Derive
@@ -33,6 +34,26 @@ open core_rs.splitting (Splitter)
 open core.result.Result (Ok Err)
 
 namespace Theorems
+
+/-! ## G1. Single-key Taproot, by private derivation (BIP-341) -/
+
+theorem g1_tagged_hash (tag message : Slice U8) :
+    ∃ h, core_rs.taproot.tagged_hash tag message = ok h ∧
+      Meaning.bytes h.val = Spec.Taproot.taggedHash (Meaning.bytes tag.val) (Meaning.bytes message.val) :=
+  Proofs.comes_back (Proofs.Taproot.tagged_hash_spec tag message)
+
+theorem g1_tweak {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
+    (laws : Meaning.CurveLaws inst curve) (secret : Array U8 32#usize) :
+    ∃ q, core_rs.taproot.tweak_secret inst curve secret = ok q ∧
+      q.map Meaning.number = Spec.Taproot.tweakSecret (Meaning.number secret) :=
+  Proofs.comes_back (Proofs.Taproot.tweak_secret_spec laws secret)
+
+/-- Includes invalid keys. Success gives exactly OP_1, the push length and x(Q). -/
+theorem g1_script {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
+    (laws : Meaning.CurveLaws inst curve) (secret : Array U8 32#usize) :
+    ∃ s, core_rs.taproot.taproot_script inst curve secret = ok s ∧
+      s.map (fun a => Meaning.bytes a.val) = Spec.Taproot.script (Meaning.number secret) :=
+  Proofs.comes_back (Proofs.Taproot.script_spec laws secret)
 
 /-- The call comes back with a value. It does not panic, overflow or run forever. -/
 def Returns {α : Type} (call : Result α) : Prop := ∃ value, call = ok value

@@ -25,6 +25,16 @@ from pathlib import Path
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    # BIP-340 tagged hashes and BIP-341 key-only outputs.
+    ("G1", "single-tag-prefix", "taproot", "    state.update(&prefix);\n    state.update(message);",
+     "    state.update(message);"),
+    ("G1", "wrong-tweak-tag", "taproot", 'b"TapTweak"', 'b"TapTweAk"'),
+    ("G1", "hashes-parity", "taproot", "&public[1..]", "&public[..]"),
+    ("G1", "ignores-odd-key", "taproot", "public[0] == 2", "public[0] != 0"),
+    ("G1", "negates-even-key", "taproot", "public[0] == 2", "public[0] == 3"),
+    ("G1", "untweaked-output", "taproot", "curve.public_key(&tweaked)", "curve.public_key(secret)"),
+    ("G1", "wrong-witness-version", "taproot", "script[0] = 0x51", "script[0] = 0x00"),
+    ("G1", "includes-output-parity", "taproot", "&output[1..]", "&output[..32]"),
     # Hashes
     ("hashes", "wrong-sha-constant", "sha256", "0x428a_2f98", "0x428a_2f99"),
     ("hashes", "wrong-sha-rotation", "sha256", "x.rotate_right(6) ^", "x.rotate_right(5) ^"),

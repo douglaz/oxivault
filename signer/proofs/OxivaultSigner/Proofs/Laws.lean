@@ -75,6 +75,7 @@ noncomputable def library : core_rs.curve.Curve Unit where
     let sum := (Meaning.number tweak + Meaning.number secret) % n
     ok (if n ≤ Meaning.number tweak ∨ sum = 0 then none
       else answer 32#usize (some (Spec.bigEndian 32 sum)))
+  negate _ secret := ok (answer 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret))))
   sign _ secret digest := ok (answer 64#usize (if h : ∃ signature key,
     publicKey (Meaning.number secret) = some key ∧ Signed key (Meaning.bytes digest.val) signature
     then some h.choose else none))
@@ -97,6 +98,15 @@ theorem library_laws : Meaning.CurveLaws library () where
       simp only [Option.map_map, Option.map_some] at this
       rw [of_bigEndian _ _ small] at this
       exact this
+  negate secret _ _ := by
+    simp only [library, WP.spec_ok]
+    have small : n - Meaning.number secret < 256 ^ 32 :=
+      lt_of_le_of_lt (Nat.sub_le _ _) (by decide)
+    have h := answer_bytes 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret)))
+      (fun l e => by obtain rfl := Option.some.inj e; simp)
+    have := congrArg (Option.map Spec.ofBigEndian) h
+    simp only [Option.map_map, Option.map_some, of_bigEndian _ _ small] at this
+    exact this
   sign _ _ := by simp [library]
   verify key digest signature := by simp [library]
 

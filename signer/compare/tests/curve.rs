@@ -52,6 +52,10 @@ fn law_of_addition() {
     let (zero, order) = (BigUint::ZERO, order());
     let (mut sums, mut refused) = (0, 0);
     for secret in numbers.iter().filter(|s| **s > zero && **s < order) {
+        assert_eq!(
+            Secp256k1.negate(&bytes(secret)),
+            Some(bytes(&(&order - secret)))
+        );
         // Its negative is a tweak that gives 0.
         for tweak in numbers.iter().chain([&(&order - secret)]) {
             let sum = (secret + tweak) % &order;

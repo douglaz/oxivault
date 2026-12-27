@@ -22,7 +22,7 @@ fi
 find OxivaultSigner -name '*.lean' | sed 's/\.lean$//; s|/|.|g; s/^/import /' | LC_ALL=C sort >"$LOGS/modules"
 LC_ALL=C sort OxivaultSigner.lean | diff - "$LOGS/modules" || { echo "a module is not listed" >&2; exit 1; }
 lake env lean Audit.lean >"$LOGS/audit"
-echo "Public functions, all covered by T1 or U1:" >>"$LOGS/audit"
+echo "Public functions, all covered by T1, G1 or U1:" >>"$LOGS/audit"
 cat OxivaultSigner/Generated/*.lean | grep -B3 'Visibility: public' | grep -o '\[oxivault_signer_core::.*\]:' |
   LC_ALL=C sort >>"$LOGS/audit"
 diff -u audit.expected "$LOGS/audit"

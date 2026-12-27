@@ -11,6 +11,9 @@ pub trait Curve {
     /// if the sum is 0.
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]>;
 
+    /// For a valid secret d, return the secret n - d of the opposite point.
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]>;
+
     /// An ECDSA signature: r and s, in 32 bytes each. The core does not trust it before `verify` has
     /// accepted it.
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;

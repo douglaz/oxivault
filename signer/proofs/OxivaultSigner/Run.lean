@@ -49,6 +49,7 @@ def curve : core_rs.curve.Curve Unit where
     let sum := (Meaning.number tweak + Meaning.number secret) % n
     ok (if n ≤ Meaning.number tweak ∨ sum = 0 then none
       else Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 sum)))
+  negate _ secret := ok (Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret))))
   sign _ secret digest := ok (Proofs.Laws.answer 64#usize
     (some (signWith (Meaning.number secret) (Meaning.bytes digest.val))))
   verify _ key digest signature := ok (signedBy (privateKey 1) (Meaning.bytes key.val)

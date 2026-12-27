@@ -9,6 +9,13 @@
 | `bip32.json` | The four test vectors printed in BIP 32, `bip-0032.mediawiki` in `bitcoin/bips` at the same commit, BSD-2-Clause (see `COPYING.bips`) | `e5e00a8289db2f681052cf24a745320afc225e66b25d1e489a7c884d2fc7f11f` |
 | `bip39.json` | The English vectors that BIP 39 names, without their last column, `trezor/python-mnemonic` at `b57a5ad77a981e743f4167ab2f7927a55c1e82a8`, `vectors.json`, MIT (see `COPYING.python-mnemonic`) | `fa3b937b7cff9c9b8ecd3aa011faeb8d6dd67993174b72326e83f4de8fdb30f8` |
 
+The two parts of `outputs.json` are extracts from the same revision of `bitcoin/bips`.
+
+| Part | Source | SHA-256 of the source file |
+|---|---|---|
+| bip86 | The three output scripts in `bip-0086.mediawiki`, BSD-2-Clause (see `COPYING.bips`) | `d8d01dee331da07c2562615bc1f064c1868ec3fce61184973da76d1196c7f5b0` |
+| bip341 | The first script and corresponding spending key in `bip-0341/wallet-test-vectors.json`, BSD-3-Clause (see `COPYING.bip341`) | `403e19fb81dd1f31e745699216308f61fb403774b2aafa87b631b8f7c042d37f` |
+
 Smaller examples are written into the source, in `core/src/tests/` and in
 `proofs/OxivaultSigner/Vectors.lean`:
 

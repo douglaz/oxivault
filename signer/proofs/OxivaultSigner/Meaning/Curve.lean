@@ -29,6 +29,9 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
     inst.add curve secret tweak ⦃ answer => answer.map number =
       if n ≤ number tweak ∨ (number tweak + number secret) % n = 0 then none
       else some ((number tweak + number secret) % n) ⦄
+  /-- Only used after the public key has established that d is valid. -/
+  negate : ∀ secret, 1 ≤ number secret → number secret < n →
+    inst.negate curve secret ⦃ answer => answer.map number = some (n - number secret) ⦄
   /-- Nothing is assumed about signatures. The core has each of them verified. -/
   sign : ∀ secret digest, inst.sign curve secret digest ⦃ _ => True ⦄
   /-- What is accepted is a signature of the digest by the owner of the key. That every signature is

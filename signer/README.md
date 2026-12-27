@@ -13,6 +13,9 @@ the desktop too. Files come and go on a card, or as series of QR codes in the BB
 **For test coins only.** It works on the test networks, has run in an emulator but on no device, and
 nobody else has reviewed it. [REPORT.md](REPORT.md) has the verdict.
 
+**Taproot recipients only.** You can pay a `tb1p` address. The signer cannot yet spend from one.
+The [Taproot report](docs/taproot-report.md) explains which key calculations have been checked.
+
 ## Try it
 
 ```sh
@@ -21,7 +24,7 @@ cd signer/simulator
 cargo run --release -- CARD                         # a folder takes the place of the card
 ```
 
-The keyboard is the device's: Escape cancels, `y` signs on the last page. With **Sparrow** 2.5.7:
+Escape cancels. Press `y` on the last page to sign. With **Sparrow** 2.5.7:
 
 1. *Show the account*, *Save to the card*. In Sparrow, import the file as an *Output Descriptor*, not as
    a Coldcard: for that Sparrow leaves out the previous transactions, and the signer needs them.
@@ -29,8 +32,8 @@ The keyboard is the device's: Escape cancels, `y` signs on the last page. With *
    QR* leaves them out too.
 3. *Sign a file*, read the pages, `y`, *Save to the card*. Load the signed file in Sparrow.
 
-The window has no camera: F2 takes the texts of QR codes from the file `scan.txt` in the folder. The
-command line in `cli/` (`sign IN OUT` and `descriptor`) shows the same pages.
+F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same pages with
+`sign IN OUT` and `descriptor`.
 
 ## Firmware for the Coldcard Q
 
@@ -38,13 +41,12 @@ command line in `cli/` (`sign IN OUT` and `descriptor`) shows the same pages.
 sh signer/scripts/twice.sh      # signer.dfu and trial.dfu in signer/.work/images, signed with the public key
 ```
 
-At every start the boot program warns for about 20 seconds, because the key is public. Then the updater
-comes first. It stays if you hold Cancel until its page is there, if you chose *Update* before, or if the
-firmware stopped by a mistake last time. It checks all of a `.dfu` file from the upper slot, says who signed it
-and which version it is, takes the PIN, asks once more, and has the boot program install it.
+The boot program warns about the public key for about 20 seconds. Hold Cancel at startup for the
+updater, or choose *Update*. It also opens after a crash. It checks the image on the upper card,
+shows the signer and version, asks for a PIN and confirms before installation.
 
-Otherwise the signer runs, under a watchdog, and cannot install anything. Its memory is wiped by *Forget the
-words*, by five minutes without a key, by *Update* and by *Switch off*. It never writes over a file.
+The signer cannot install firmware or overwrite a file. *Forget the words*, five minutes idle,
+*Update* and *Switch off* wipe its memory.
 
 `trial.dfu` is for a first try on a device, and has no signer. It tests the hardware, and has a second way
 back over USB: `oxivault-signer-image send /dev/hidrawN FILE`. There you type the PIN on the computer, which then knows it: use a PIN
@@ -72,10 +74,11 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | S1 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
 | W1 | The signed file is the approved file with one signature more for each input, in DER, and nothing else is different. |
 | H1, H2 | SHA-256, RIPEMD-160, SHA-512, HMAC and PBKDF2 equal their standards. |
+| G1 | Tagged hashes agree with BIP-340. For any 32 bytes, the private tweak and script agree with BIP-341 and BIP-86 under the curve laws. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
-| T4, T6 | The fee is exact, from previous transactions whose IDs the core computes itself. Every output is shown, and the sums add up. |
+| T4, T6 | The signer checks the previous transaction of every input against its ID. The fee is the sum of those spent amounts minus all outputs. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays a key of the wallet on the change branch, in the one account that all inputs use, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
 | T7, D1 | Only an approval gives a signing request. Each digest is the BIP-143 digest of the approved transaction. |
@@ -144,10 +147,10 @@ sh signer/scripts/full.sh         # everything below
 |---|---|
 | `quick.sh` | Format, Clippy, Rust tests, a fresh translation compared with the committed one, the proofs, the axioms |
 | `translate.sh` | Writes `Generated/` again after the Rust changed, and `split.py` cuts it into one file for each topic. Never edit those files |
-| `faults.sh` | Puts 196 deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
+| `faults.sh` | Puts 204 deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
 | `regtest.sh` | Has Bitcoin Core mine what the command line signs, on a private chain, and looks for secrets in its memory |
 | `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making two payments with it |
-| `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys |
+| `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot calculation |
 | `builds.sh` | Compiles the core for the five targets and the whole signer for Cortex-M4, measures them, and fails above the stack limits |
 | `twice.sh` | Builds the images in two folders, compares every byte, and checks their size, their stack and that only the trial image has USB |
 | `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind, `journeys.sh all` every one |
@@ -156,19 +159,9 @@ sh signer/scripts/full.sh         # everything below
 
 ## Layout
 
-- `core/`: the proven Rust. Start at `src/review.rs`, `src/pages.rs` and `src/session.rs`.
-- `screen/`: the screens, for any hardware behind its trait `Device`. `simulator/`: the desktop as such
-  hardware, and [pictures of the screens](simulator/frames), which its tests compare.
-- `curve/`: the curve operations, with [HACL\*'s files](curve/hacl/README.md) unchanged.
-- `firmware/`: the program of the Q. `updater/`: its updater, for any hardware. `q/`: the hardware.
-  `image/`: makes, checks and sends images. `journeys/`: drives the emulator.
-- `specter/`: the program of the Specter DIY board. `touch/`: its pages. `disco/`: the hardware, and the trial.
-  `journeys/disco/`: drives its emulator.
-- `files/`: the files on a card. `card/`: what both devices do with them.
-- `cli/`: the command-line signer. `device/`: the calls that firmware would make, to measure them.
-- `compare/`: tests against the `bitcoin`, `bip39`, `miniscript` and `k256` crates, on
-  [official data](compare/data/README.md) and random input.
-- `proofs/`: the specification, the theorems, the proofs, and [examples](proofs/OxivaultSigner/Run.lean).
-- `scripts/`: the gates.
+Start with [review](core/src/review.rs), [pages](core/src/pages.rs) and [session](core/src/session.rs).
+[The screen](screen/) runs on the [simulator](simulator/), the [Q](firmware/) and the
+[Specter board](specter/). See also the [curve](curve/), [comparisons](compare/),
+[test data](compare/data/README.md), [journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists what comes from others, with the licences.

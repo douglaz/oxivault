@@ -43,6 +43,11 @@ impl Curve for Secp256k1 {
         Some(key.add_tweak(&tweak).ok()?.to_secret_bytes())
     }
 
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        let key = SecretKey::from_secret_bytes(*secret).ok()?;
+        Some(key.negate().to_secret_bytes())
+    }
+
     /// With the nonce of RFC 6979 and a low S.
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
         let key = SecretKey::from_secret_bytes(*secret).ok()?;
@@ -66,6 +71,10 @@ impl<F: Fn()> Curve for Telling<F> {
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
         self.0();
         Secp256k1.add(secret, tweak)
+    }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        self.0();
+        Secp256k1.negate(secret)
     }
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
         self.0();

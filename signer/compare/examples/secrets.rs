@@ -41,12 +41,44 @@ fn show(what: &str, mut result: [u8; 64]) {
     println!("{what}: {:02x}{:02x}...", result[0], result[1]);
 }
 
+/// Keep both scalars and the tweak tainted across the curve boundary. The parity
+/// byte is public. This tests control flow in the core, independently of the C library.
+struct Parity(u8);
+
+impl core::Curve for Parity {
+    fn public_key(&self, scalar: &[u8; 32]) -> Option<[u8; 33]> {
+        let mut point = [self.0; 33];
+        point[1..].copy_from_slice(black_box(scalar));
+        Some(point)
+    }
+
+    fn negate(&self, scalar: &[u8; 32]) -> Option<[u8; 32]> {
+        Some(black_box(*scalar))
+    }
+
+    fn add(&self, scalar: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
+        black_box(tweak);
+        Some(black_box(*scalar))
+    }
+
+    fn sign(&self, _: &[u8; 32], _: &[u8; 32]) -> Option<[u8; 64]> {
+        unreachable!()
+    }
+
+    fn verify(&self, _: &[u8; 33], _: &[u8; 32], _: &[u8; 64]) -> bool {
+        unreachable!()
+    }
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("leak") {
         let table = black_box([7u8; 256]);
         let index = secret::<1>(9)[0];
         println!("{}", table[index as usize]);
         return;
+    }
+    for parity in [2, 3] {
+        black_box(core::taproot_script(&Parity(black_box(parity)), &secret(9)).unwrap());
     }
     show("SHA-512", core::sha512(&secret::<200>(1)));
     show(

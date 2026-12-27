@@ -39,6 +39,7 @@ mod sha512;
 mod signed;
 mod signing;
 mod splitting;
+mod taproot;
 #[cfg(test)]
 mod tests;
 mod texts;
@@ -67,6 +68,7 @@ pub use review::{Destination, Review, Shown, SigningRequest, ToSign};
 pub use session::{Answer, Key, Session};
 pub use signed::Signature;
 pub use splitting::Splitter;
+pub use taproot::{tagged_hash, taproot_script};
 pub use texts::{amount_text, path_text};
 pub use transactions::{Input, Output, MAX_INPUTS, MAX_OUTPUTS};
 pub use unsigned::UnsignedTransaction;

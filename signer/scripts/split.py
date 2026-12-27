@@ -16,6 +16,7 @@ TOPICS = [
     ("WordList", ["word_list"], []),
     ("Words", ["words"], ["Common", "Hash", "WordList"]),
     ("Derive", ["curve", "derive"], ["Common", "Hash", "Words"]),
+    ("Taproot", ["taproot"], ["Hash", "Derive"]),
     ("Address", ["address"], ["Common", "Hash"]),
     ("File", ["digest", "keys", "psbt", "transactions", "unsigned", "wire"],
      ["Common", "Hash", "Derive"]),
