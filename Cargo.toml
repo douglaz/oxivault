@@ -12,7 +12,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["OxiVault Contributors"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/yourusername/oxivault"
+repository = "https://github.com/douglaz/oxivault"
 
 [workspace.dependencies]
 # Bitcoin libraries

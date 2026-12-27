@@ -6,6 +6,7 @@ use oxivault_core::{
     wallet::{ScriptType, Wallet},
     Network,
 };
+use std::io::{IsTerminal, Read};
 
 mod cli;
 mod qr_import;
@@ -33,7 +34,7 @@ enum Commands {
     },
     /// Derive addresses from a mnemonic
     Derive {
-        /// Mnemonic phrase (or use test mnemonic if not provided)
+        /// Mnemonic phrase. Without it, the phrase is read from the input
         #[arg(short, long)]
         mnemonic: Option<String>,
         /// BIP39 passphrase
@@ -75,9 +76,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 script_type,
                 count,
             } => {
-                let mnemonic = mnemonic.unwrap_or_else(|| {
-                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about".to_string()
-            });
+                let mnemonic = match mnemonic {
+                    Some(mnemonic) => mnemonic,
+                    None => read_phrase()?,
+                };
                 derive_addresses(&mnemonic, &passphrase, &script_type, count)?;
             }
             Commands::Validate { mnemonic } => {
@@ -95,6 +97,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+/// Reads the phrase from the input. The first words of a phrase can be a valid phrase too, so a pipe or a file must
+/// have exactly one line of words. At a terminal only the first line counts.
+fn read_phrase() -> Result<String, Box<dyn std::error::Error>> {
+    let input = std::io::stdin();
+    let mut text = String::new();
+    if input.is_terminal() {
+        eprintln!("Type all words on one line, then Enter:");
+        input.read_line(&mut text)?;
+    } else {
+        input.lock().read_to_string(&mut text)?;
+    }
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    match (lines.next(), lines.next()) {
+        (Some(phrase), None) => Ok(phrase.to_string()),
+        (None, _) => Err("No phrase given. Type it, pipe it in, or use --mnemonic.".into()),
+        _ => Err("The phrase must be on one line.".into()),
+    }
 }
 
 fn generate_mnemonic(words: usize) -> Result<(), Box<dyn std::error::Error>> {
@@ -127,6 +148,7 @@ fn derive_addresses(
     let wallet = Wallet::from_mnemonic(mnemonic, passphrase, Network::Bitcoin)?;
 
     println!("Deriving {} addresses for {}", count, script_type_str);
+    println!("Phrase: {} words", mnemonic.split_whitespace().count());
     println!("Network: Bitcoin Mainnet");
     println!("Derivation: BIP-{}", script_type.bip_number());
     println!();
