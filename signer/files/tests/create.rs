@@ -170,6 +170,31 @@ impl Card {
         contents.collect()
     }
 
+    /// What can be read of each file, however damaged the card is.
+    fn readable(&mut self) -> Vec<Vec<u8>> {
+        let volume = Volume::open(self).unwrap();
+        let mut files = vec![];
+        volume
+            .each(self, |entry| {
+                files.push(entry.file());
+                false
+            })
+            .unwrap();
+        let mut block = [0; BLOCK];
+        let mut read = |file: oxivault_signer_files::File| {
+            let mut reader = volume.read(&file);
+            let mut content = vec![];
+            while content.len() < file.size as usize
+                && reader.next(&volume, self, &mut block).unwrap()
+            {
+                content.extend(block);
+            }
+            content.truncate(file.size as usize);
+            content
+        };
+        files.into_iter().map(&mut read).collect()
+    }
+
     /// The number of free clusters as the card notes it, and as it is.
     fn free(&self) -> (u32, u32) {
         let mut bytes = self.bytes.clone();
@@ -400,6 +425,39 @@ fn a_full_folder() {
     assert_eq!(noted, counted);
 }
 
+/// A card that was pulled out too early: its table calls a cluster free that something still uses.
+#[test]
+fn free_clusters_that_are_in_use() {
+    for mut card in cards() {
+        let fat32 = card.bytes[17..19] == [0, 0];
+        let half = |at: usize| u16::from_le_bytes([card.bytes[at], card.bytes[at + 1]]) as usize;
+        let table = half(14) * BLOCK;
+        let width = if fat32 { 4 } else { 2 };
+        // The folder of FAT32 has the first cluster, and goes on in one behind the files.
+        for i in 0..if fat32 { 9 } else { 0 } {
+            card.put(&format!("F{i}"), b"");
+        }
+        let old = card.ours();
+        let clean = card.bytes.clone();
+        let used = (2..40).filter(|i| clean[table + i * width..][..width] != [0, 0, 0, 0][..width]);
+        let used: Vec<_> = used.collect();
+        assert!(used.len() > 10);
+        for cluster in used {
+            card.bytes = clean.clone();
+            card.bytes[table + cluster * width..][..width].fill(0);
+            // Some lose the rest of their chain by that. What is left must stay.
+            let before = card.readable();
+            card.create("new.psbt", &content(100)).unwrap();
+            let mut after = card.readable();
+            assert!(after.pop() == Some(content(100)));
+            assert!(after == before, "{cluster}");
+        }
+        card.bytes = clean;
+        card.create("new.psbt", &content(100)).unwrap();
+        assert_eq!(card.ours().len(), old.len() + 1);
+    }
+}
+
 #[test]
 fn cards_that_are_not_for_writing() {
     let mut small = Card::new(FatType::Fat12, 2000);
@@ -414,7 +472,14 @@ fn cards_that_are_not_for_writing() {
     wrong.bytes[22..24].copy_from_slice(&(size - 1).to_le_bytes());
     let result = wrong.create("a", b"a");
     assert_eq!(result, Err(WriteError::Card(CardError::Format)));
-    assert!([small, other, wrong].iter().all(|c| c.written.is_empty()));
+    // The first table is where the first block of the volume is, and would be written over it.
+    let mut over = Card::new(FatType::Fat16, 6000);
+    over.bytes[14..16].fill(0);
+    let result = over.create("a", b"a");
+    assert_eq!(result, Err(WriteError::Card(CardError::Format)));
+    assert!([small, other, wrong, over]
+        .iter()
+        .all(|c| c.written.is_empty()));
 }
 
 /// A part of a card that ends just before the last block with a number.
@@ -428,15 +493,16 @@ fn notes_beyond_the_last_number() {
         }
     }
     const CLUSTERS: u32 = 65_525;
-    let start = u32::MAX - CLUSTERS;
+    let start = u32::MAX - CLUSTERS - 1;
     let [mut parts, mut first] = [[0; BLOCK]; 2];
     parts[450] = 0x0c;
     parts[454..458].copy_from_slice(&start.to_le_bytes());
     // Blocks of 512 bytes, one in a cluster, and a table without a size. The notes are at the end.
     first[12] = 2;
     first[13] = 1;
+    first[14] = 1;
     first[16] = 1;
-    first[32..36].copy_from_slice(&CLUSTERS.to_le_bytes());
+    first[32..36].copy_from_slice(&(CLUSTERS + 1).to_le_bytes());
     first[48..50].copy_from_slice(&[0xff; 2]);
     for block in [&mut parts, &mut first] {
         block[510..].copy_from_slice(&[0x55, 0xaa]);

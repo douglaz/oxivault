@@ -3,10 +3,12 @@
 //! The order of the writes is what counts. First the content goes to clusters that no file has, then the
 //! tables join these clusters, and all of it is read back. Until then no reader sees a difference. The
 //! file appears with a single block at the end: the one in the folder that has its short entry, or that
-//! opens the way to it. Nothing here writes to a block with the content of another file.
+//! opens the way to it. Nothing here writes to a block with the content of another file, also
+//! if a damaged table calls it free.
 
 use crate::read::{check_sum, Kind};
-use crate::{word, Block, Blocks, CardError, Volume, BLOCK, ENTRIES, ENTRY};
+use crate::{word, Block, Blocks, CardError, File, Volume, BLOCK, ENTRIES, ENTRY};
+use core::ops::Range;
 
 /// A card that can be written to.
 pub trait Store: Blocks {
@@ -20,7 +22,7 @@ pub enum WriteError {
     Exists,
     /// There is no place in one piece for the content, or none for the name.
     Full,
-    /// FAT12, or tables that are not copies of each other.
+    /// FAT12, tables that are not copies of each other, or one that is wrong about too much.
     Unsupported,
     /// The card has other bytes than those that were written.
     Different,
@@ -37,6 +39,8 @@ impl From<CardError> for WriteError {
 const PER_BLOCK: usize = BLOCK / ENTRY;
 const LETTERS: usize = 13;
 const MOST: usize = 6;
+/// How often the table may be wrong about a free place. Each time takes a look at all of it.
+const TRIES: usize = 8;
 /// The longest name of a new file.
 pub(crate) const LONGEST: usize = (MOST - 1) * LETTERS;
 
@@ -148,6 +152,19 @@ impl Volume {
 
     /// The first of so many clusters in one piece that no file has, from this one on.
     fn run<S: Store>(&self, card: &mut S, from: u32, count: u32) -> Result<u32, WriteError> {
+        let mut from = from;
+        for _ in 0..TRIES {
+            let first = self.free(card, from, count)?;
+            match self.claimed(card, first..first + count)? {
+                None => return Ok(first),
+                Some(last) => from = last + 1,
+            }
+        }
+        Err(WriteError::Unsupported)
+    }
+
+    /// The same, but as the table says it.
+    fn free<S: Store>(&self, card: &mut S, from: u32, count: u32) -> Result<u32, WriteError> {
         let mut block = [0; BLOCK];
         let per_block = self.per_table_block();
         let mut free = 0;
@@ -168,6 +185,34 @@ impl Volume {
             }
         }
         Err(WriteError::Full)
+    }
+
+    /// The last of these clusters that something still has, although the table calls them free, as after a
+    /// card was pulled out too early. Only a file in another folder that begins in one of them is not seen.
+    fn claimed<S: Store>(&self, card: &mut S, run: Range<u32>) -> Result<Option<u32>, CardError> {
+        let mut last = None;
+        let mut look = |cluster: u32| {
+            if run.contains(&cluster) {
+                last = last.max(Some(cluster));
+            }
+        };
+        self.each_entry(card, |entry| {
+            let File { size, first } = entry.file();
+            // A folder has no size.
+            if size > 0 || entry.raw[11] & 0x10 != 0 {
+                look(first);
+            }
+            false
+        })?;
+        let mut block = [0; BLOCK];
+        let per_block = self.per_table_block();
+        for cluster in 0..self.clusters + 2 {
+            if cluster % per_block == 0 {
+                card.block(self.table + cluster / per_block, &mut block)?;
+            }
+            look(self.get(&block, cluster));
+        }
+        Ok(last)
     }
 
     fn per_table_block(&self) -> u32 {
