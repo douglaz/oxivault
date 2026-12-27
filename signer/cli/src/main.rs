@@ -6,7 +6,7 @@ use oxivault_signer_core::{
     MAX_INPUTS, MAX_OUTPUTS,
 };
 use oxivault_signer_curve::Secp256k1;
-use oxivault_signer_screen::{descriptor, reason, wipe_stack, Secret};
+use oxivault_signer_screen::{descriptor_for, reason, wipe_stack, Secret};
 use rustix::process::{setrlimit, Resource, Rlimit};
 use rustix::termios::{
     isatty, tcgetattr, tcsetattr, LocalModes, OptionalActions, SpecialCodeIndex, Termios,
@@ -22,7 +22,7 @@ const HELP: &str = "\
 For test coins only. Never give it the words of a wallet with real money.
 
   oxivault-signer sign IN.psbt OUT.psbt   review a file, and sign it after a yes
-  oxivault-signer descriptor [ACCOUNT]    print an account for a wallet that watches it
+  oxivault-signer descriptor [--taproot] [ACCOUNT]   print a watch-only descriptor
 
 Standard input has the seed words in the first line and the passphrase, which may be empty, in the
 second. To sign, the lines behind them go through the review, one page at a time: an empty line goes
@@ -42,8 +42,10 @@ fn main() -> ExitCode {
     let arguments: Option<Vec<_>> = arguments.iter().map(|a| a.to_str()).collect();
     let done = match arguments.as_deref() {
         Some(["sign", from, to]) => sign(from, to),
-        Some(["descriptor"]) => export("0"),
-        Some(["descriptor", account]) => export(account),
+        Some(["descriptor"]) => export(false, "0"),
+        Some(["descriptor", "--taproot"]) => export(true, "0"),
+        Some(["descriptor", "--taproot", account]) => export(true, account),
+        Some(["descriptor", account]) => export(false, account),
         // The arguments are not repeated. They could be words that belong elsewhere.
         _ => Err(HELP.into()),
     };
@@ -60,12 +62,12 @@ fn why(refusal: Refusal) -> String {
     reason(refusal).into()
 }
 
-fn export(account: &str) -> Result<(), String> {
+fn export(taproot: bool, account: &str) -> Result<(), String> {
     let account = account.parse().map_err(|_| HELP)?;
     let mut input = Input::open()?;
     let master = wallet(&mut input);
     wipe_stack(STACK);
-    let text = descriptor(&Secp256k1, &master?.0, account);
+    let text = descriptor_for(&Secp256k1, &master?.0, taproot, account);
     wipe_stack(STACK);
     let text = text.map_err(why)?;
     println!("{}", string(text.as_bytes()));

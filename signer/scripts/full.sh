@@ -14,6 +14,8 @@ echo "commit $(git -C "$SIGNER" rev-parse HEAD)"
 git -C "$SIGNER" status --short -- "$SIGNER"
 
 compare() {
+  (cd "$SIGNER/curve" && cargo test --quiet --locked --lib -- --nocapture)
+  python3 "$S/schnorr-fault.py"
   (cd "$SIGNER/curve/hacl" && sha256sum --quiet -c SHA256SUMS)
   for crate in curve screen cli device simulator files journeys compare; do
     cd "$SIGNER/$crate"
@@ -40,10 +42,15 @@ recheck() {
 # The images of the firmware, and then the journeys, which use them.
 device() {
   sh "$S/twice.sh"
-  sh "$S/journeys.sh"
+  JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys.sh" ${Q_JOURNEYS:-}
 }
 
 rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"
+# Cargo makes a missing target folder under a passing name first. Another Cargo that lists the same crate at
+# that moment fails, so all of these folders exist before the parts start.
+for manifest in "$SIGNER"/*/Cargo.toml; do
+  mkdir -p "$(dirname "$manifest")/target"
+done
 # This takes the longest and needs nothing from the others, so only the last "finish" waits for it.
 start device device
 start disco sh "$S/disco.sh"
@@ -61,7 +68,7 @@ grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log"
 
 # Both read the proofs that were just built.
 start recheck recheck
-start faults sh "$S/faults.sh"
+start faults env JOBS="${FAULT_JOBS:-${JOBS:-8}}" sh "$S/faults.sh"
 PARTS="$PARTS device disco"
 finish
 cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log"

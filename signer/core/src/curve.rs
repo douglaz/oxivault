@@ -11,6 +11,9 @@ pub trait Curve {
     /// if the sum is 0.
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]>;
 
+    /// For a valid secret d, return the secret n - d of the opposite point.
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]>;
+
     /// An ECDSA signature: r and s, in 32 bytes each. The core does not trust it before `verify` has
     /// accepted it.
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
@@ -18,4 +21,10 @@ pub trait Curve {
     /// Whether `signature` is one of `digest` by the owner of `public_key`, and has the lower of the two
     /// possible values of s (BIP-146).
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
+
+    /// BIP-340, Default Signing, with 32 zero auxiliary bytes.
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
+
+    /// BIP-340, Verification, using the x-only output key.
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
 }

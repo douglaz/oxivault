@@ -44,11 +44,14 @@ end
 
 open Spec.Secp256k1 (n) in
 def curve : core_rs.curve.Curve Unit where
+  sign_schnorr _ _ _ := ok none
+  verify_schnorr _ _ _ _ := ok false
   public_key _ secret := ok (Proofs.Laws.answer 33#usize (Spec.Secp256k1.publicKey (Meaning.number secret)))
   add _ secret tweak :=
     let sum := (Meaning.number tweak + Meaning.number secret) % n
     ok (if n ≤ Meaning.number tweak ∨ sum = 0 then none
       else Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 sum)))
+  negate _ secret := ok (Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret))))
   sign _ secret digest := ok (Proofs.Laws.answer 64#usize
     (some (signWith (Meaning.number secret) (Meaning.bytes digest.val))))
   verify _ key digest signature := ok (signedBy (privateKey 1) (Meaning.bytes key.val)
@@ -115,7 +118,7 @@ def signs (library : core_rs.curve.Curve Unit) (space : Nat) :=
     ok (Ok (answer, Meaning.bytes after.val))
 
 /-- The signed file, by the specification. -/
-def realSigned : Spec.Psbt := realFile.sign [realKey 1] [Spec.der (signWith (privateKey 1)
+def realSigned : Spec.Psbt := realFile.sign [⟨path 1, realKey 1, Spec.p2wpkh (realKey 1)⟩] [Spec.der (signWith (privateKey 1)
   (realPayment.digest (coin realCoins.id 0) (Spec.hash160 (realKey 1)) 60000))]
 
 /-- Signing refuses for this reason, and has not touched the memory. -/

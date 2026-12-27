@@ -85,10 +85,22 @@ fn output_at(path: KeyPath, second_account: u32) -> (std::string::String, [u64; 
 #[test]
 fn change_stays_close_to_the_inputs() {
     let at = |account, change, index| KeyPath {
+        taproot: false,
         account,
         change,
         index,
     };
+    let legacy = at(0, true, 0);
+    let taproot = KeyPath {
+        taproot: true,
+        ..legacy
+    };
+    let limit = crate::change::ChangeLimit::new().with_input(taproot);
+    assert!(limit.allows(taproot));
+    assert!(!limit.allows(legacy));
+    let mixed = limit.with_input(legacy);
+    assert!(!mixed.allows(legacy) && !mixed.allows(taproot));
+
     for index in [0, 2, 101, 102] {
         let (kind, sums) = output_at(at(0, true, index), 0);
         assert_eq!(kind, std::format!("change {index}"));
@@ -172,7 +184,7 @@ fn a_false_claim_refuses_the_file() {
 
     // The numbers of the path start behind the fingerprint. The last byte of each one is its highest.
     let path = |at: usize, byte: u8| refusal(|c| c.maps[3][0].1[at] = byte);
-    for (at, byte) in [(4, 44), (8, 0), (15, 0), (16, 2), (23, 0x80)] {
+    for (at, byte) in [(4, 44), (4, 86), (8, 0), (15, 0), (16, 2), (23, 0x80)] {
         assert_eq!(path(at, byte), Some(Refusal::UnexpectedPath), "{at}");
     }
     // Somebody else's claim is not about this wallet.
@@ -219,4 +231,50 @@ fn refuses_wrong_amounts() {
         c.maps[1][0].1 = tx;
     });
     assert_eq!(rich, Some(Refusal::AmountTooLarge));
+}
+
+#[test]
+fn one_origin_across_both_field_types() {
+    let mut case = Case::new();
+    let key = &mut case.keys[3];
+    key.path.taproot = true;
+    key.tap_script = [7; 34];
+    key.tap_script[..2].copy_from_slice(&[0x51, 32]);
+    case.outputs[1].1 = key.tap_script.to_vec();
+    let mut path = derivation(14);
+    path[4] = 86;
+    path.insert(0, 0);
+    let x = &key.public_key[1..];
+    case.maps[3] = vec![([&[7][..], x].concat(), path), (vec![5], x.to_vec())];
+    case.check(|r| {
+        let review = r.ok().unwrap();
+        assert!(shown(&review)[1].1.starts_with("own 14 tb1p"));
+    });
+    for extra in [claim(2, 14), (vec![6], vec![])] {
+        case.maps[3].push(extra);
+        case.check(|r| assert!(r.is_err()));
+        case.maps[3].pop();
+    }
+    for (field, byte) in [(0, 0), (0, 5), (1, 31)] {
+        case.maps[3][field].1[byte] ^= 1;
+        case.check(|r| assert!(r.is_err()));
+        case.maps[3][field].1[byte] ^= 1;
+    }
+    case.outputs[1].1[33] ^= 1;
+    case.check(|r| assert!(r.is_err()));
+}
+
+/// Neither approval may rely on the other input's witness amount. A valid
+/// signature for just the accurately valued input would be enough to keep.
+#[test]
+fn previous_transactions_cover_the_whole_payment() {
+    for i in [0, 1] {
+        let denied = refusal(|c| {
+            let mut value = [59_500u64, 49_500][i].to_le_bytes().to_vec();
+            value.push(22);
+            value.extend(own(i as u8 + 1));
+            c.maps[i][0] = (vec![1], value);
+        });
+        assert_eq!(denied, Some(Refusal::NoPreviousTransaction));
+    }
 }

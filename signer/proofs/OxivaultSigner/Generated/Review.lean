@@ -8,6 +8,7 @@ public import OxivaultSigner.Generated.Derive
 public import OxivaultSigner.Generated.Address
 public import OxivaultSigner.Generated.File
 public import OxivaultSigner.Generated.Claims
+public import OxivaultSigner.Generated.Taproot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,7 +36,7 @@ namespace core_rs
 @[discriminant isize]
 inductive change.Accounts where
 | Unknown : change.Accounts
-| One : Std.U32 → change.Accounts
+| One : Std.U32 → Bool → change.Accounts
 | Several : change.Accounts
 
 /-- [oxivault_signer_core::change::{impl core::clone::Clone for oxivault_signer_core::change::Accounts}::clone]:
@@ -95,21 +96,32 @@ def change.ChangeLimit.Insts.CoreMarkerCopy : core.marker.Copy
 def change.ChangeLimit.new : Result change.ChangeLimit := do
   ok { accounts := change.Accounts.Unknown, highest_index := 0#u32 }
 
+/-- [oxivault_signer_core::change::same_account]:
+    Source: 'src/change.rs', lines 69:0-71:1 -/
+def change.same_account
+  (path : derive.KeyPath) (account : Std.U32) (taproot : Bool) :
+  Result Bool
+  := do
+  if path.account = account
+  then ok (path.taproot = taproot)
+  else ok false
+
 /-- [oxivault_signer_core::change::{oxivault_signer_core::change::ChangeLimit}::with_input]:
-    Source: 'src/change.rs', lines 37:4-52:5 -/
+    Source: 'src/change.rs', lines 37:4-54:5 -/
 def change.ChangeLimit.with_input
   (self : change.ChangeLimit) (path : derive.KeyPath) :
   Result change.ChangeLimit
   := do
   let (path1, accounts) ←
     match self.accounts with
-    | change.Accounts.Unknown => ok (path, change.Accounts.One path.account)
-    | change.Accounts.One account =>
+    | change.Accounts.Unknown =>
+      ok (path, change.Accounts.One path.account path.taproot)
+    | change.Accounts.One account taproot =>
       do
-      let a ←
-        if account = path.account
-        then ok self.accounts
-        else ok change.Accounts.Several
+      let b ← change.same_account path account taproot
+      let a ← if b
+                then ok self.accounts
+                else ok change.Accounts.Several
       ok (path, a)
     | change.Accounts.Several => ok (path, change.Accounts.Several)
   if path1.index > self.highest_index
@@ -117,15 +129,16 @@ def change.ChangeLimit.with_input
   else ok { self with accounts }
 
 /-- [oxivault_signer_core::change::{oxivault_signer_core::change::ChangeLimit}::allows]:
-    Source: 'src/change.rs', lines 55:4-64:5 -/
+    Source: 'src/change.rs', lines 57:4-66:5 -/
 def change.ChangeLimit.allows
   (self : change.ChangeLimit) (path : derive.KeyPath) : Result Bool := do
   match self.accounts with
   | change.Accounts.Unknown => ok false
-  | change.Accounts.One account =>
+  | change.Accounts.One account taproot =>
     if path.change
     then
-      if path.account = account
+      let b ← change.same_account path account taproot
+      if b
       then
         let i ← lift (UScalar.cast .U64 path.index)
         let i1 ← lift (UScalar.cast .U64 self.highest_index)
@@ -156,7 +169,7 @@ def money.add
     else ok (core.result.Result.Ok i)
 
 /-- [oxivault_signer_core::review::Destination]
-    Source: 'src/review.rs', lines 43:0-52:1
+    Source: 'src/review.rs', lines 44:0-53:1
     Visibility: public -/
 @[discriminant isize]
 inductive review.Destination where
@@ -166,14 +179,14 @@ inductive review.Destination where
 | Data : Slice Std.U8 → review.Destination
 
 /-- [oxivault_signer_core::review::Shown]
-    Source: 'src/review.rs', lines 36:0-39:1
+    Source: 'src/review.rs', lines 37:0-40:1
     Visibility: public -/
 structure review.Shown where
   amount : Std.U64
   destination : review.Destination
 
 /-- [oxivault_signer_core::review::Facts]
-    Source: 'src/review.rs', lines 154:0-161:1 -/
+    Source: 'src/review.rs', lines 159:0-166:1 -/
 structure review.Facts where
   file : psbt.Psbt
   wallet : keys.Wallet
@@ -183,7 +196,7 @@ structure review.Facts where
   to_ourselves : Std.U64
 
 /-- [oxivault_signer_core::review::Review]
-    Source: 'src/review.rs', lines 57:0-64:1
+    Source: 'src/review.rs', lines 58:0-66:1
     Visibility: public -/
 structure review.Review where
   file : psbt.Psbt
@@ -192,9 +205,10 @@ structure review.Review where
   fee : Std.U64
   to_others : Std.U64
   to_ourselves : Std.U64
+  hashes : digest.SpentHashes
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::facts]:
-    Source: 'src/review.rs', lines 128:4-137:5 -/
+    Source: 'src/review.rs', lines 132:4-141:5 -/
 def review.Review.facts (self : review.Review) : Result review.Facts := do
   ok
     {
@@ -207,11 +221,11 @@ def review.Review.facts (self : review.Review) : Result review.Facts := do
     }
 
 /-- [oxivault_signer_core::review::OP_RETURN]
-    Source: 'src/review.rs', lines 24:0-24:27 -/
+    Source: 'src/review.rs', lines 25:0-25:27 -/
 @[global_simps, irreducible] def review.OP_RETURN : Std.U8 := 106#u8
 
 /-- [oxivault_signer_core::review::is_data]:
-    Source: 'src/review.rs', lines 295:0-297:1 -/
+    Source: 'src/review.rs', lines 362:0-364:1 -/
 def review.is_data (script : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty script
   if b
@@ -220,7 +234,7 @@ def review.is_data (script : Slice Std.U8) : Result Bool := do
        ok (i = review.OP_RETURN)
 
 /-- [oxivault_signer_core::review::shown]:
-    Source: 'src/review.rs', lines 275:0-293:1 -/
+    Source: 'src/review.rs', lines 342:0-360:1 -/
 def review.shown
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit)
   (i : Std.Usize) :
@@ -296,55 +310,59 @@ def review.shown
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       review.Shown (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::review::TAP_INTERNAL_KEY]
+    Source: 'src/review.rs', lines 20:0-20:35 -/
+@[global_simps, irreducible] def review.TAP_INTERNAL_KEY : Std.U64 := 23#u64
+
 /-- [oxivault_signer_core::review::PREVIOUS_TRANSACTION]
-    Source: 'src/review.rs', lines 20:0-20:39 -/
+    Source: 'src/review.rs', lines 21:0-21:39 -/
 @[global_simps, irreducible] def review.PREVIOUS_TRANSACTION : Std.U64 := 0#u64
 
 /-- [oxivault_signer_core::review::WITNESS_UTXO]
-    Source: 'src/review.rs', lines 21:0-21:31 -/
+    Source: 'src/review.rs', lines 22:0-22:31 -/
 @[global_simps, irreducible] def review.WITNESS_UTXO : Std.U64 := 1#u64
 
 /-- [oxivault_signer_core::review::SIGHASH_TYPE]
-    Source: 'src/review.rs', lines 22:0-22:31 -/
+    Source: 'src/review.rs', lines 23:0-23:31 -/
 @[global_simps, irreducible] def review.SIGHASH_TYPE : Std.U64 := 3#u64
 
 /-- [oxivault_signer_core::review::Decision]
-    Source: 'src/review.rs', lines 27:0-32:1 -/
+    Source: 'src/review.rs', lines 28:0-33:1 -/
 @[discriminant isize]
 inductive review.Decision where
 | Approve : review.Decision
 | Reject : review.Decision
 
 /-- [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Shown<'a>}::clone]:
-    Source: 'src/review.rs', lines 35:9-35:14
+    Source: 'src/review.rs', lines 36:9-36:14
     Visibility: public -/
 def review.Shown.Insts.CoreCloneClone.clone
   (self : review.Shown) : Result review.Shown := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Shown<'a>}]
-    Source: 'src/review.rs', lines 35:9-35:14 -/
+    Source: 'src/review.rs', lines 36:9-36:14 -/
 @[reducible]
 def review.Shown.Insts.CoreCloneClone : core.clone.Clone review.Shown := {
   clone := review.Shown.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::marker::Copy for oxivault_signer_core::review::Shown<'a>}]
-    Source: 'src/review.rs', lines 35:16-35:20 -/
+    Source: 'src/review.rs', lines 36:16-36:20 -/
 @[reducible]
 def review.Shown.Insts.CoreMarkerCopy : core.marker.Copy review.Shown := {
   cloneInst := review.Shown.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Destination<'a>}::clone]:
-    Source: 'src/review.rs', lines 42:9-42:14
+    Source: 'src/review.rs', lines 43:9-43:14
     Visibility: public -/
 def review.Destination.Insts.CoreCloneClone.clone
   (self : review.Destination) : Result review.Destination := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Destination<'a>}]
-    Source: 'src/review.rs', lines 42:9-42:14 -/
+    Source: 'src/review.rs', lines 43:9-43:14 -/
 @[reducible]
 def review.Destination.Insts.CoreCloneClone : core.clone.Clone
   review.Destination := {
@@ -352,7 +370,7 @@ def review.Destination.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::marker::Copy for oxivault_signer_core::review::Destination<'a>}]
-    Source: 'src/review.rs', lines 42:16-42:20 -/
+    Source: 'src/review.rs', lines 43:16-43:20 -/
 @[reducible]
 def review.Destination.Insts.CoreMarkerCopy : core.marker.Copy
   review.Destination := {
@@ -360,14 +378,14 @@ def review.Destination.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::review::Totals]
-    Source: 'src/review.rs', lines 340:0-344:1 -/
+    Source: 'src/review.rs', lines 412:0-416:1 -/
 structure review.Totals where
   all : Std.U64
   to_others : Std.U64
   to_ourselves : Std.U64
 
 /-- [oxivault_signer_core::review::total_outputs]: loop 0:
-    Source: 'src/review.rs', lines 355:4-369:1 -/
+    Source: 'src/review.rs', lines 427:4-441:1 -/
 @[rust_loop]
 def review.total_outputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -431,7 +449,7 @@ def review.total_outputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_outputs]:
-    Source: 'src/review.rs', lines 347:0-369:1 -/
+    Source: 'src/review.rs', lines 419:0-441:1 -/
 def review.total_outputs
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit) :
   Result (core.result.Result review.Totals refusal.Refusal)
@@ -446,9 +464,9 @@ def review.total_outputs
     0#u64
 
 /-- [oxivault_signer_core::review::check_sighash_type]:
-    Source: 'src/review.rs', lines 259:0-272:1 -/
+    Source: 'src/review.rs', lines 326:0-339:1 -/
 def review.check_sighash_type
-  (value : Option (Slice Std.U8)) :
+  (value : Option (Slice Std.U8)) (expected : Std.U32) :
   Result (core.result.Result Unit refusal.Refusal)
   := do
   match value with
@@ -463,7 +481,7 @@ def review.check_sighash_type
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        if val != digest.SIGHASH_ALL
+        if val != expected
         then ok (core.result.Result.Err refusal.Refusal.UnexpectedSighashType)
         else ok (core.result.Result.Ok ())
       | core.ops.control_flow.ControlFlow.Break residual =>
@@ -473,8 +491,15 @@ def review.check_sighash_type
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::review::expected_type]:
+    Source: 'src/review.rs', lines 317:0-323:1 -/
+def review.expected_type (taproot : Bool) : Result Std.U32 := do
+  if taproot
+  then ok 0#u32
+  else ok digest.SIGHASH_ALL
+
 /-- [oxivault_signer_core::review::check_witness_utxo]:
-    Source: 'src/review.rs', lines 243:0-256:1 -/
+    Source: 'src/review.rs', lines 301:0-314:1 -/
 def review.check_witness_utxo
   (value : Option (Slice Std.U8)) (spent : transactions.Output) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -508,14 +533,93 @@ def review.check_witness_utxo
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::review::funding]:
+    Source: 'src/review.rs', lines 277:0-297:1 -/
+def review.funding
+  (map : Slice Std.U8) (input : transactions.Input) :
+  Result (core.result.Result transactions.Output refusal.Refusal)
+  := do
+  let r ← psbt.find map review.PREVIOUS_TRANSACTION
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none =>
+      let r1 ← psbt.find map review.WITNESS_UTXO
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        match val1 with
+        | none =>
+          ok (core.result.Result.Err refusal.Refusal.NoPreviousTransaction)
+        | some bytes =>
+          let reader ← wire.Reader.new bytes
+          let (r2, reader1) ← transactions.read_output reader
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue o =>
+            let r3 ← wire.Reader.finish reader1
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok o)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                transactions.Output (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              transactions.Output (core.convert.FromSame refusal.Refusal)
+              residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+    | some previous =>
+      let r1 ← transactions.previous_output previous input.vout
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue p =>
+        let (txid, o) := p
+        let b ←
+          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 txid
+            input.txid
+        if b
+        then
+          ok (core.result.Result.Err
+            refusal.Refusal.PreviousTransactionMismatch)
+        else
+          let r2 ← psbt.find map review.WITNESS_UTXO
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let r3 ← review.check_witness_utxo val1 o
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok o)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                transactions.Output (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              transactions.Output (core.convert.FromSame refusal.Refusal)
+              residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      transactions.Output (core.convert.FromSame refusal.Refusal) residual
+
 /-- [oxivault_signer_core::review::Spent]
-    Source: 'src/review.rs', lines 213:0-216:1 -/
+    Source: 'src/review.rs', lines 232:0-235:1 -/
 structure review.Spent where
   amount : Std.U64
   key : keys.WalletKey
 
 /-- [oxivault_signer_core::review::spent]:
-    Source: 'src/review.rs', lines 219:0-239:1 -/
+    Source: 'src/review.rs', lines 238:0-253:1 -/
 def review.spent
   (file : psbt.Psbt) (wallet : keys.Wallet) (i : Std.Usize) :
   Result (core.result.Result review.Spent refusal.Refusal)
@@ -529,76 +633,36 @@ def review.spent
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ← psbt.find val1 review.PREVIOUS_TRANSACTION
+      let r2 ← review.funding val1 val
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        match val2 with
-        | none =>
-          ok (core.result.Result.Err refusal.Refusal.NoPreviousTransaction)
-        | some previous =>
-          let r3 ← transactions.previous_output previous val.vout
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue p =>
-            let (txid, o) := p
-            let b ←
-              core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 txid
-                val.txid
-            if b
-            then
-              ok (core.result.Result.Err
-                refusal.Refusal.PreviousTransactionMismatch)
-            else
-              let r4 ← psbt.find val1 review.WITNESS_UTXO
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let r5 ← review.check_witness_utxo val3 o
-                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r6 ← psbt.find val1 review.SIGHASH_TYPE
-                  let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                  match cf6 with
-                  | core.ops.control_flow.ControlFlow.Continue val4 =>
-                    let r7 ← review.check_sighash_type val4
-                    let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                    match cf7 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r8 ← keys.owner val1 keys.INPUT_KEY o.script wallet
-                      let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
-                      match cf8 with
-                      | core.ops.control_flow.ControlFlow.Continue val5 =>
-                        match val5 with
-                        | none =>
-                          ok (core.result.Result.Err
-                            refusal.Refusal.InputNotOurs)
-                        | some key =>
-                          ok (core.result.Result.Ok
-                            { amount := o.amount, key })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          review.Spent (core.convert.FromSame refusal.Refusal)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        review.Spent (core.convert.FromSame refusal.Refusal)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      review.Spent (core.convert.FromSame refusal.Refusal)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    review.Spent (core.convert.FromSame refusal.Refusal)
-                    residual
+      | core.ops.control_flow.ControlFlow.Continue o =>
+        let r3 ← psbt.find val1 review.SIGHASH_TYPE
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let r4 ← keys.owner val1 keys.INPUT_KEY o.script wallet
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            match val3 with
+            | none => ok (core.result.Result.Err refusal.Refusal.InputNotOurs)
+            | some key =>
+              let i1 ← review.expected_type key.path.taproot
+              let r5 ← review.check_sighash_type val2 i1
+              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+              match cf5 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                ok (core.result.Result.Ok { amount := o.amount, key })
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   review.Spent (core.convert.FromSame refusal.Refusal) residual
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               review.Spent (core.convert.FromSame refusal.Refusal) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            review.Spent (core.convert.FromSame refusal.Refusal) residual
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           review.Spent (core.convert.FromSame refusal.Refusal) residual
@@ -610,20 +674,23 @@ def review.spent
       review.Spent (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::total_spent]: loop 0:
-    Source: 'src/review.rs', lines 331:4-337:1 -/
+    Source: 'src/review.rs', lines 402:4-409:1 -/
 @[rust_loop]
 def review.total_spent_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
   (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
   (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey) (total : Std.U64)
-  (limit : change.ChangeLimit) :
-  Result (core.result.Result (Std.U64 × change.ChangeLimit) refusal.Refusal)
+  (limit : change.ChangeLimit) (writer : digest.SpentWriter) :
+  Result (core.result.Result (Std.U64 × change.ChangeLimit ×
+    digest.SpentHashes) refusal.Refusal)
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
-  | none => ok (core.result.Result.Ok (total, limit))
+  | none =>
+    let sh ← digest.SpentWriter.finish writer
+    ok (core.result.Result.Ok (total, limit, sh))
   | some i4 =>
     let r ←
       review.spent
@@ -649,25 +716,28 @@ def review.total_spent_loop
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
         let limit1 ← change.ChangeLimit.with_input limit val.key.path
+        let writer1 ← digest.SpentWriter.add writer val.amount val.key
         review.total_spent_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 val1
-          limit1
+          limit1 writer1
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Std.U64 × change.ChangeLimit) (core.convert.FromSame
-          refusal.Refusal) residual
+          (Std.U64 × change.ChangeLimit × digest.SpentHashes)
+          (core.convert.FromSame refusal.Refusal) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Std.U64 × change.ChangeLimit) (core.convert.FromSame refusal.Refusal)
-        residual
+        (Std.U64 × change.ChangeLimit × digest.SpentHashes)
+        (core.convert.FromSame refusal.Refusal) residual
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_spent]:
-    Source: 'src/review.rs', lines 328:0-337:1 -/
+    Source: 'src/review.rs', lines 395:0-409:1 -/
 def review.total_spent
   (file : psbt.Psbt) (wallet : keys.Wallet) :
-  Result (core.result.Result (Std.U64 × change.ChangeLimit) refusal.Refusal)
+  Result (core.result.Result (Std.U64 × change.ChangeLimit ×
+    digest.SpentHashes) refusal.Refusal)
   := do
   let limit ← change.ChangeLimit.new
+  let writer ← digest.SpentWriter.new
   let ut ← psbt.Psbt.impl.transaction file
   let i ← unsigned.UnsignedTransaction.impl.input_count ut
   review.total_spent_loop { start := 0#usize, «end» := i } file.head
@@ -675,9 +745,10 @@ def review.total_spent
     file.transaction.inputs file.transaction.output_count
     file.transaction.outputs file.transaction.lock_time file.inputs
     file.outputs wallet.master wallet.fingerprint wallet.keys 0#u64 limit
+    writer
 
 /-- [oxivault_signer_core::review::same_output]:
-    Source: 'src/review.rs', lines 323:0-325:1 -/
+    Source: 'src/review.rs', lines 390:0-392:1 -/
 def review.same_output
   (one : transactions.Input) (other : transactions.Input) : Result Bool := do
   let b ←
@@ -688,7 +759,7 @@ def review.same_output
   else ok false
 
 /-- [oxivault_signer_core::review::spent_before]: loop 0:
-    Source: 'src/review.rs', lines 315:4-321:1 -/
+    Source: 'src/review.rs', lines 382:4-388:1 -/
 @[rust_loop]
 def review.spent_before_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -724,7 +795,7 @@ def review.spent_before_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::spent_before]:
-    Source: 'src/review.rs', lines 310:0-321:1 -/
+    Source: 'src/review.rs', lines 377:0-388:1 -/
 @[reducible]
 def review.spent_before
   (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
@@ -736,7 +807,7 @@ def review.spent_before
     transaction.output_count transaction.outputs transaction.lock_time input
 
 /-- [oxivault_signer_core::review::refuse_duplicates]: loop 0:
-    Source: 'src/review.rs', lines 301:4-307:1 -/
+    Source: 'src/review.rs', lines 368:4-374:1 -/
 @[rust_loop]
 def review.refuse_duplicates_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -786,7 +857,7 @@ def review.refuse_duplicates_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::refuse_duplicates]:
-    Source: 'src/review.rs', lines 300:0-307:1 -/
+    Source: 'src/review.rs', lines 367:0-374:1 -/
 def review.refuse_duplicates
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -796,8 +867,80 @@ def review.refuse_duplicates
     transaction.version transaction.input_count transaction.inputs
     transaction.output_count transaction.outputs transaction.lock_time
 
+/-- [oxivault_signer_core::review::require_all]: loop 0:
+    Source: 'src/review.rs', lines 266:4-273:1 -/
+@[rust_loop]
+def review.require_all_loop
+  (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
+  (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
+  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (core.result.Result.Ok ())
+  | some i4 =>
+    let r ←
+      psbt.Psbt.input_map
+        {
+          head := s,
+          transaction :=
+            {
+              version := i,
+              input_count := i1,
+              inputs := s1,
+              output_count := i2,
+              outputs := s2,
+              lock_time := i3
+            },
+          inputs := s3,
+          outputs := s4
+        } i4
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let r1 ← psbt.find val kind
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        match val1 with
+        | none =>
+          ok (core.result.Result.Err refusal.Refusal.NoPreviousTransaction)
+        | some _ => review.require_all_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 kind
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::review::require_all]:
+    Source: 'src/review.rs', lines 265:0-273:1 -/
+def review.require_all
+  (file : psbt.Psbt) (kind : Std.U64) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let ut ← psbt.Psbt.impl.transaction file
+  let i ← unsigned.UnsignedTransaction.impl.input_count ut
+  review.require_all_loop { start := 0#usize, «end» := i } file.head
+    file.transaction.version file.transaction.input_count
+    file.transaction.inputs file.transaction.output_count
+    file.transaction.outputs file.transaction.lock_time file.inputs
+    file.outputs kind
+
+/-- [oxivault_signer_core::review::check_funding]:
+    Source: 'src/review.rs', lines 258:0-263:1 -/
+def review.check_funding
+  (file : psbt.Psbt) : Result (core.result.Result Unit refusal.Refusal) := do
+  let r ← review.require_all file review.PREVIOUS_TRANSACTION
+  match r with
+  | core.result.Result.Ok _ => ok (core.result.Result.Ok ())
+  | core.result.Result.Err _ => review.require_all file review.TAP_INTERNAL_KEY
+
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::check]:
-    Source: 'src/review.rs', lines 82:4-100:5 -/
+    Source: 'src/review.rs', lines 84:4-104:5 -/
 def review.Review.check
   (file : psbt.Psbt) (wallet : keys.Wallet) :
   Result (core.result.Result review.Review refusal.Refusal)
@@ -811,28 +954,37 @@ def review.Review.check
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r1 ← review.total_spent file wallet
+      let r1 ← review.check_funding file
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let (total_in, limit) := val
-        let r2 ← review.total_outputs file wallet limit
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r2 ← review.total_spent file wallet
         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          if val1.all > total_in
-          then ok (core.result.Result.Err refusal.Refusal.OutputsExceedInputs)
-          else
-            let i1 ← total_in - val1.all
-            ok (core.result.Result.Ok
-              {
-                file,
-                wallet,
-                limit,
-                fee := i1,
-                to_others := val1.to_others,
-                to_ourselves := val1.to_ourselves
-              })
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let (total_in, limit, hashes) := val
+          let r3 ← review.total_outputs file wallet limit
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            if val1.all > total_in
+            then
+              ok (core.result.Result.Err refusal.Refusal.OutputsExceedInputs)
+            else
+              let i1 ← total_in - val1.all
+              ok (core.result.Result.Ok
+                {
+                  file,
+                  wallet,
+                  limit,
+                  fee := i1,
+                  to_others := val1.to_others,
+                  to_ourselves := val1.to_ourselves,
+                  hashes
+                })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              review.Review (core.convert.FromSame refusal.Refusal) residual
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             review.Review (core.convert.FromSame refusal.Refusal) residual
@@ -844,7 +996,7 @@ def review.Review.check
         review.Review (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::new]:
-    Source: 'src/review.rs', lines 72:4-80:5
+    Source: 'src/review.rs', lines 74:4-82:5
     Visibility: public -/
 def review.Review.new
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -866,14 +1018,14 @@ def review.Review.new
     ok (r1, space1)
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output_count]:
-    Source: 'src/review.rs', lines 102:4-104:5
+    Source: 'src/review.rs', lines 106:4-108:5
     Visibility: public -/
 def review.Review.output_count (self : review.Review) : Result Std.Usize := do
   let ut ← psbt.Psbt.impl.transaction self.file
   unsigned.UnsignedTransaction.impl.output_count ut
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output]:
-    Source: 'src/review.rs', lines 108:4-110:5
+    Source: 'src/review.rs', lines 112:4-114:5
     Visibility: public -/
 def review.Review.output
   (self : review.Review) (i : Std.Usize) :
@@ -882,73 +1034,75 @@ def review.Review.output
   review.shown self.file self.wallet self.limit i
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::fee]:
-    Source: 'src/review.rs', lines 112:4-114:5
+    Source: 'src/review.rs', lines 116:4-118:5
     Visibility: public -/
 def review.Review.impl.fee (self : review.Review) : Result Std.U64 := do
   ok self.fee
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_others]:
-    Source: 'src/review.rs', lines 118:4-120:5
+    Source: 'src/review.rs', lines 122:4-124:5
     Visibility: public -/
 def review.Review.total_to_others (self : review.Review) : Result Std.U64 := do
   ok self.to_others
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_ourselves]:
-    Source: 'src/review.rs', lines 123:4-125:5
+    Source: 'src/review.rs', lines 127:4-129:5
     Visibility: public -/
 def review.Review.total_to_ourselves
   (self : review.Review) : Result Std.U64 := do
   ok self.to_ourselves
 
 /-- [oxivault_signer_core::review::SigningRequest]
-    Source: 'src/review.rs', lines 164:0-167:1
+    Source: 'src/review.rs', lines 169:0-173:1
     Visibility: public -/
 structure review.SigningRequest where
+  hashes : digest.SpentHashes
   file : psbt.Psbt
   wallet : keys.Wallet
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::decide]:
-    Source: 'src/review.rs', lines 141:4-149:5 -/
+    Source: 'src/review.rs', lines 145:4-154:5 -/
 def review.Review.decide
   (self : review.Review) (decision : review.Decision) :
   Result (core.result.Result review.SigningRequest refusal.Refusal)
   := do
   match decision with
   | review.Decision.Approve =>
-    ok (core.result.Result.Ok { file := self.file, wallet := self.wallet })
+    ok (core.result.Result.Ok
+      { hashes := self.hashes, file := self.file, wallet := self.wallet })
   | review.Decision.Reject =>
     ok (core.result.Result.Err refusal.Refusal.Rejected)
 
 /-- [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Facts<'a>}::clone]:
-    Source: 'src/review.rs', lines 153:9-153:14
+    Source: 'src/review.rs', lines 158:9-158:14
     Visibility: public -/
 def review.Facts.Insts.CoreCloneClone.clone
   (self : review.Facts) : Result review.Facts := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Facts<'a>}]
-    Source: 'src/review.rs', lines 153:9-153:14 -/
+    Source: 'src/review.rs', lines 158:9-158:14 -/
 @[reducible]
 def review.Facts.Insts.CoreCloneClone : core.clone.Clone review.Facts := {
   clone := review.Facts.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::marker::Copy for oxivault_signer_core::review::Facts<'a>}]
-    Source: 'src/review.rs', lines 153:16-153:20 -/
+    Source: 'src/review.rs', lines 158:16-158:20 -/
 @[reducible]
 def review.Facts.Insts.CoreMarkerCopy : core.marker.Copy review.Facts := {
   cloneInst := review.Facts.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::review::ToSign]
-    Source: 'src/review.rs', lines 170:0-173:1
+    Source: 'src/review.rs', lines 176:0-179:1
     Visibility: public -/
 structure review.ToSign where
   key : keys.WalletKey
   digest : Array Std.U8 32#usize
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::input_count]:
-    Source: 'src/review.rs', lines 176:4-178:5
+    Source: 'src/review.rs', lines 182:4-184:5
     Visibility: public -/
 def review.SigningRequest.input_count
   (self : review.SigningRequest) : Result Std.Usize := do
@@ -956,42 +1110,56 @@ def review.SigningRequest.input_count
   unsigned.UnsignedTransaction.impl.input_count ut
 
 /-- [oxivault_signer_core::review::to_sign]:
-    Source: 'src/review.rs', lines 203:0-210:1 -/
+    Source: 'src/review.rs', lines 211:0-229:1 -/
 def review.to_sign
-  (file : psbt.Psbt) (wallet : keys.Wallet) (i : Std.Usize) :
+  (file : psbt.Psbt) (wallet : keys.Wallet) (hashes : digest.SpentHashes)
+  (i : Std.Usize) :
   Result (core.result.Result review.ToSign refusal.Refusal)
   := do
   let r ← review.spent file wallet i
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let s ← lift (Array.to_slice val.key.public_key)
-    let key_hash ← hash.hash160 s
-    let ut ← psbt.Psbt.impl.transaction file
-    let s1 ← lift (Array.to_slice key_hash)
-    let r1 ← digest.digest ut i s1 val.amount
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { key := val.key, digest := val1 })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        review.ToSign (core.convert.FromSame refusal.Refusal) residual
+    if val.key.path.taproot
+    then
+      let ut ← psbt.Psbt.impl.transaction file
+      let i1 ← lift (UScalar.cast .U32 i)
+      let r1 ← digest.tap_digest ut i1 hashes
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (core.result.Result.Ok { key := val.key, digest := val1 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          review.ToSign (core.convert.FromSame refusal.Refusal) residual
+    else
+      let s ← lift (Array.to_slice val.key.public_key)
+      let key_hash ← hash.hash160 s
+      let ut ← psbt.Psbt.impl.transaction file
+      let s1 ← lift (Array.to_slice key_hash)
+      let r1 ← digest.digest ut i s1 val.amount
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        ok (core.result.Result.Ok { key := val.key, digest := val1 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          review.ToSign (core.convert.FromSame refusal.Refusal) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       review.ToSign (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::to_sign]:
-    Source: 'src/review.rs', lines 181:4-183:5
+    Source: 'src/review.rs', lines 187:4-189:5
     Visibility: public -/
 def review.SigningRequest.to_sign
   (self : review.SigningRequest) (i : Std.Usize) :
   Result (core.result.Result review.ToSign refusal.Refusal)
   := do
-  review.to_sign self.file self.wallet i
+  review.to_sign self.file self.wallet self.hashes i
 
 /-- [oxivault_signer_core::signing::needless]: loop 0:
-    Source: 'src/signing.rs', lines 68:4-70:5 -/
+    Source: 'src/signing.rs', lines 102:4-104:5 -/
 @[rust_loop]
 def signing.needless_loop
   (number : Array Std.U8 33#usize) (i : Std.Usize) : Result Std.Usize := do
@@ -1010,13 +1178,13 @@ def signing.needless_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::signing::needless]:
-    Source: 'src/signing.rs', lines 66:0-72:1 -/
+    Source: 'src/signing.rs', lines 100:0-106:1 -/
 @[reducible]
 def signing.needless (number : Array Std.U8 33#usize) : Result Std.Usize := do
   signing.needless_loop number 0#usize
 
 /-- [oxivault_signer_core::signing::put_integer]:
-    Source: 'src/signing.rs', lines 56:0-63:1 -/
+    Source: 'src/signing.rs', lines 90:0-97:1 -/
 def signing.put_integer
   (der : Array Std.U8 72#usize) («at» : Std.Usize)
   (number : Array Std.U8 33#usize) :
@@ -1046,11 +1214,11 @@ def signing.put_integer
     Source: 'src/signed.rs', lines 23:0-27:1
     Visibility: public -/
 structure signed.Signature where
-  der : Array Std.U8 72#usize
+  encoded : Array Std.U8 72#usize
   length : Std.Usize
 
 /-- [oxivault_signer_core::signing::encode]:
-    Source: 'src/signing.rs', lines 44:0-52:1 -/
+    Source: 'src/signing.rs', lines 75:0-86:1 -/
 def signing.encode
   (signature : Array Std.U8 64#usize) : Result signed.Signature := do
   let (r, s) ← derive.halves signature
@@ -1063,16 +1231,49 @@ def signing.encode
   let i ← «end» - 2#usize
   let i1 ← lift (UScalar.cast .U8 i)
   let der4 ← Array.update der3 1#usize i1
-  ok { der := der4, length := «end» }
+  ok { encoded := der4, length := «end» }
+
+/-- [oxivault_signer_core::signing::checked_schnorr]:
+    Source: 'src/signing.rs', lines 56:0-72:1 -/
+def signing.checked_schnorr
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (secret : Array Std.U8 32#usize) (script : Array Std.U8 34#usize)
+  (digest : Array Std.U8 32#usize) :
+  Result (core.result.Result (Array Std.U8 64#usize) refusal.Refusal)
+  := do
+  let o ← taproot.tweak_secret curveCurveInst curve secret
+  match o with
+  | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+  | some tweaked =>
+    let o1 ← curveCurveInst.sign_schnorr curve tweaked digest
+    match o1 with
+    | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+    | some raw =>
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script
+          { start := 2#usize }
+      let b ← curveCurveInst.verify_schnorr curve s digest raw
+      if b
+      then ok (core.result.Result.Ok raw)
+      else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+
+/-- [oxivault_signer_core::signed::{oxivault_signer_core::signed::Signature}::EMPTY]
+    Source: 'src/signed.rs', lines 32:4-35:6
+    Visibility: public -/
+@[global_simps, irreducible]
+def signed.Signature.EMPTY : signed.Signature :=
+  let a := Array.repeat 72#usize 0#u8
+  { encoded := a, length := 0#usize }
 
 /-- [oxivault_signer_core::signing::sign_one]:
-    Source: 'src/signing.rs', lines 29:0-41:1 -/
+    Source: 'src/signing.rs', lines 31:0-52:1 -/
 def signing.sign_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
-  (wallet : keys.Wallet) (i : Std.Usize) :
+  (wallet : keys.Wallet) (hashes : digest.SpentHashes) (i : Std.Usize) :
   Result (core.result.Result signed.Signature refusal.Refusal)
   := do
-  let r ← review.to_sign file wallet i
+  let r ← review.to_sign file wallet hashes i
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
@@ -1081,19 +1282,39 @@ def signing.sign_one
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ← derive.PrivateKey.sign curveCurveInst val1 curve val.digest
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let b ←
-          curveCurveInst.verify curve val.key.public_key val.digest val2
-        if b
-        then let s ← signing.encode val2
-             ok (core.result.Result.Ok s)
-        else ok (core.result.Result.Err refusal.Refusal.BadSignature)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      if val.key.path.taproot
+      then
+        let r2 ←
+          signing.checked_schnorr curveCurveInst curve val1.secret
+            val.key.tap_script val.digest
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let (s, index_mut_back) ←
+            core.array.Array.index_mut (core.ops.index.IndexMutSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+              signed.Signature.EMPTY.encoded { «end» := 64#usize }
+          let s1 ← lift (Array.to_slice val2)
+          let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+          let a := index_mut_back s2
+          ok (core.result.Result.Ok { encoded := a, length := 64#usize })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      else
+        let r2 ← derive.PrivateKey.sign curveCurveInst val1 curve val.digest
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let b ←
+            curveCurveInst.verify curve val.key.public_key val.digest val2
+          if b
+          then let s ← signing.encode val2
+               ok (core.result.Result.Ok s)
+          else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signed.Signature (core.convert.FromSame refusal.Refusal) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         signed.Signature (core.convert.FromSame refusal.Refusal) residual
@@ -1102,7 +1323,7 @@ def signing.sign_one
       signed.Signature (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::signing::sign_all]: loop 0:
-    Source: 'src/signing.rs', lines 19:4-26:1 -/
+    Source: 'src/signing.rs', lines 21:4-28:1 -/
 @[rust_loop]
 def signing.sign_all_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
@@ -1110,7 +1331,7 @@ def signing.sign_all_loop
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
   (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
   (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
-  (space : Slice signed.Signature) :
+  (hashes : digest.SpentHashes) (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
     signed.Signature))
   := do
@@ -1139,13 +1360,13 @@ def signing.sign_all_loop
               },
             inputs := s3,
             outputs := s4
-          } { master := m, fingerprint := a, keys := s5 } i4
+          } { master := m, fingerprint := a, keys := s5 } hashes i4
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
         let s6 ← Slice.update space i4 val
         signing.sign_all_loop curveCurveInst iter1 curve s i i1 s1 i2 s2 i3 s3
-          s4 m a s5 s6
+          s4 m a s5 hashes s6
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1154,10 +1375,11 @@ def signing.sign_all_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::signing::sign_all]:
-    Source: 'src/signing.rs', lines 13:0-26:1 -/
+    Source: 'src/signing.rs', lines 14:0-28:1 -/
 def signing.sign_all
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
-  (wallet : keys.Wallet) (space : Slice signed.Signature) :
+  (wallet : keys.Wallet) (hashes : digest.SpentHashes)
+  (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
     signed.Signature))
   := do
@@ -1167,10 +1389,10 @@ def signing.sign_all
     file.head file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
     file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs wallet.master wallet.fingerprint wallet.keys space
+    file.outputs wallet.master wallet.fingerprint wallet.keys hashes space
 
 /-- [oxivault_signer_core::signed::put]:
-    Source: 'src/signed.rs', lines 102:0-109:1 -/
+    Source: 'src/signed.rs', lines 122:0-129:1 -/
 def signed.put
   (out : Slice Std.U8) («at» : Std.Usize) (bytes : Slice Std.U8) :
   Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice Std.U8))
@@ -1196,7 +1418,7 @@ def signed.put
 @[global_simps, irreducible] def signed.PARTIAL_SIGNATURE : Std.U8 := 2#u8
 
 /-- [oxivault_signer_core::signed::signature_key]:
-    Source: 'src/signed.rs', lines 95:0-99:1 -/
+    Source: 'src/signed.rs', lines 115:0-119:1 -/
 def signed.signature_key
   (public_key : Slice Std.U8) : Result (Array Std.U8 34#usize) := do
   let key := Array.repeat 34#usize signed.PARTIAL_SIGNATURE
@@ -1207,6 +1429,102 @@ def signed.signature_key
   let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s public_key
   ok (index_mut_back s1)
 
+/-- [oxivault_signer_core::signed::write_field]:
+    Source: 'src/signed.rs', lines 94:0-112:1 -/
+def signed.write_field
+  (map : Slice Std.U8) (field_key : Slice Std.U8) (encoded : Slice Std.U8)
+  (suffix : Slice Std.U8) (out : Slice Std.U8) (start : Std.Usize) :
+  Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice Std.U8))
+  := do
+  let r ← psbt.has_key map field_key
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if val
+    then ok (core.result.Result.Err refusal.Refusal.AlreadySigned, out)
+    else
+      let r1 ← psbt.fields map
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let (r2, out1) ← signed.put out start val1
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let i := Slice.len field_key
+          let i1 ← lift (UScalar.cast .U8 i)
+          let s ← lift (Array.to_slice (Array.make 1#usize [ i1 ]))
+          let (r3, out2) ← signed.put out1 val2 s
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            let (r4, out3) ← signed.put out2 val3 field_key
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val4 =>
+              let i2 := Slice.len encoded
+              let i3 := Slice.len suffix
+              let i4 ← i2 + i3
+              let i5 ← lift (UScalar.cast .U8 i4)
+              let s1 ← lift (Array.to_slice (Array.make 1#usize [ i5 ]))
+              let (r5, out4) ← signed.put out3 val4 s1
+              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+              match cf5 with
+              | core.ops.control_flow.ControlFlow.Continue val5 =>
+                let (r6, out5) ← signed.put out4 val5 encoded
+                let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                match cf6 with
+                | core.ops.control_flow.ControlFlow.Continue val6 =>
+                  let (r7, out6) ← signed.put out5 val6 suffix
+                  let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                  match cf7 with
+                  | core.ops.control_flow.ControlFlow.Continue val7 =>
+                    let s2 ←
+                      lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+                    signed.put out6 val7 s2
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r8 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        Std.Usize (core.convert.FromSame refusal.Refusal)
+                        residual
+                    ok (r8, out6)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r7 ←
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      Std.Usize (core.convert.FromSame refusal.Refusal)
+                      residual
+                  ok (r7, out5)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r6 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Std.Usize (core.convert.FromSame refusal.Refusal) residual
+                ok (r6, out4)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r5 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Std.Usize (core.convert.FromSame refusal.Refusal) residual
+              ok (r5, out3)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Std.Usize (core.convert.FromSame refusal.Refusal) residual
+            ok (r4, out2)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Std.Usize (core.convert.FromSame refusal.Refusal) residual
+          ok (r3, out1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.Usize (core.convert.FromSame refusal.Refusal) residual
+        ok (r2, out)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame refusal.Refusal) residual
+    ok (r1, out)
+
 /-- [oxivault_signer_core::signed::LONGEST]
     Source: 'src/signed.rs', lines 19:0-19:37 -/
 @[global_simps, irreducible] def signed.LONGEST : Std.Usize := 72#usize
@@ -1216,7 +1534,7 @@ def signed.signature_key
 @[global_simps, irreducible] def signed.SHORTEST : Std.Usize := 8#usize
 
 /-- [oxivault_signer_core::signed::write_input]:
-    Source: 'src/signed.rs', lines 68:0-92:1 -/
+    Source: 'src/signed.rs', lines 68:0-90:1 -/
 def signed.write_input
   (file : psbt.Psbt) (wallet : keys.Wallet) (i : Std.Usize)
   (signatures : Slice signed.Signature) (out : Slice Std.U8)
@@ -1234,103 +1552,26 @@ def signed.write_input
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice val.key.public_key)
-        let field_key ← signed.signature_key s1
         let r1 ← psbt.Psbt.input_map file i
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← lift (Array.to_slice field_key)
-          let r2 ← psbt.has_key val1 s2
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            if val2
-            then ok (core.result.Result.Err refusal.Refusal.AlreadySigned, out)
-            else
-              let r3 ← psbt.fields val1
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let (r4, out1) ← signed.put out start val3
-                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue val4 =>
-                  let s3 ← lift (Array.to_slice field_key)
-                  let i1 := Slice.len s3
-                  let i2 ← lift (UScalar.cast .U8 i1)
-                  let s4 ← lift (Array.to_slice (Array.make 1#usize [ i2 ]))
-                  let (r5, out2) ← signed.put out1 val4 s4
-                  let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue val5 =>
-                    let s5 ← lift (Array.to_slice field_key)
-                    let (r6, out3) ← signed.put out2 val5 s5
-                    let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                    match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue val6 =>
-                      let i3 ← lift (UScalar.cast .U8 s.length)
-                      let i4 ← i3 + 1#u8
-                      let s6 ←
-                        lift (Array.to_slice (Array.make 1#usize [ i4 ]))
-                      let (r7, out4) ← signed.put out3 val6 s6
-                      let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf7 with
-                      | core.ops.control_flow.ControlFlow.Continue val7 =>
-                        let s7 ←
-                          core.array.Array.index (core.ops.index.IndexSlice
-                            (core.slice.index.SliceIndexRangeToUsizeSlice
-                            Std.U8)) s.der { «end» := s.length }
-                        let (r8, out5) ← signed.put out4 val7 s7
-                        let cf8 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf8 with
-                        | core.ops.control_flow.ControlFlow.Continue val8 =>
-                          let i5 ← lift (UScalar.cast .U8 digest.SIGHASH_ALL)
-                          let s8 ←
-                            lift (Array.to_slice
-                              (Array.make 2#usize [ i5, 0#u8 ]))
-                          signed.put out5 val8 s8
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r9 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              Std.Usize (core.convert.FromSame refusal.Refusal)
-                              residual
-                          ok (r9, out5)
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r8 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            Std.Usize (core.convert.FromSame refusal.Refusal)
-                            residual
-                        ok (r8, out4)
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r7 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Std.Usize (core.convert.FromSame refusal.Refusal)
-                          residual
-                      ok (r7, out3)
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r6 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Std.Usize (core.convert.FromSame refusal.Refusal)
-                        residual
-                    ok (r6, out2)
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r5 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Std.Usize (core.convert.FromSame refusal.Refusal)
-                      residual
-                  ok (r5, out1)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Std.Usize (core.convert.FromSame refusal.Refusal) residual
-                ok (r4, out)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r3 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Std.Usize (core.convert.FromSame refusal.Refusal) residual
-            ok (r3, out)
+          let encoded ←
+            core.array.Array.index (core.ops.index.IndexSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) 
+              s.encoded { «end» := s.length }
+          if val.key.path.taproot
+          then
+            let s1 ← lift (Array.to_slice (Array.make 1#usize [ 19#u8 ]))
+            let s2 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+            signed.write_field val1 s1 encoded s2 out start
+          else
+            let s1 ← lift (Array.to_slice val.key.public_key)
+            let field_key ← signed.signature_key s1
+            let s2 ← lift (Array.to_slice field_key)
+            let i1 ← lift (UScalar.cast .U8 digest.SIGHASH_ALL)
+            let s3 ← lift (Array.to_slice (Array.make 1#usize [ i1 ]))
+            signed.write_field val1 s2 encoded s3 out start
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1438,7 +1679,7 @@ def signed.write
       ok (r1, out1)
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::sign]:
-    Source: 'src/review.rs', lines 192:4-200:5
+    Source: 'src/review.rs', lines 200:4-208:5
     Visibility: public -/
 def review.SigningRequest.sign
   {C : Type _} (curveCurveInst : curve.Curve C) (self : review.SigningRequest)
@@ -1447,7 +1688,8 @@ def review.SigningRequest.sign
     signed.Signature) × (Slice Std.U8))
   := do
   let (r, space1) ←
-    signing.sign_all curveCurveInst curve self.file self.wallet space
+    signing.sign_all curveCurveInst curve self.file self.wallet self.hashes
+      space
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -1486,13 +1728,5 @@ def signed.Signature.Insts.CoreMarkerCopy : core.marker.Copy signed.Signature
   := {
   cloneInst := signed.Signature.Insts.CoreCloneClone
 }
-
-/-- [oxivault_signer_core::signed::{oxivault_signer_core::signed::Signature}::EMPTY]
-    Source: 'src/signed.rs', lines 32:4-35:6
-    Visibility: public -/
-@[global_simps, irreducible]
-def signed.Signature.EMPTY : signed.Signature :=
-  let a := Array.repeat 72#usize 0#u8
-  { der := a, length := 0#usize }
 
 end core_rs

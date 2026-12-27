@@ -7,7 +7,9 @@ cd "$SIGNER/compare"
 cargo build --quiet --release --locked --example secrets \
   --target-dir "$SIGNER/.work/secrets"
 check() { valgrind --quiet --error-exitcode=9 "$SIGNER/.work/secrets/release/examples/secrets" "$@"; }
-check
+(cd "$SIGNER/simulator" && cargo run --quiet --release --locked --example files \
+  --target-dir "$SIGNER/.work/secrets" -- "$LOGS")
+check "$LOGS/tap-1.psbt"
 echo "no branch and no memory index depends on a secret"
 code=0
 check leak >"$LOGS/leak" 2>&1 || code=$?

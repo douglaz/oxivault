@@ -68,11 +68,13 @@ const FINGERPRINT: [u8; 4] = [0xd3, 0x4d, 0xb3, 0x3f];
 fn wallet_key(n: u8) -> WalletKey {
     WalletKey {
         path: KeyPath {
+            taproot: false,
             account: 0,
             change: n >= 10,
             index: n as u32,
         },
         public_key: [n; 33],
+        tap_script: [0; 34],
     }
 }
 
@@ -114,6 +116,9 @@ impl Curve for Pretends {
     fn public_key(&self, secret: &[u8; 32]) -> Option<[u8; 33]> {
         Some(core::array::from_fn(|i| secret[i % 32]))
     }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        Some(*secret)
+    }
     fn add(&self, _: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
         Some(*tweak)
     }
@@ -121,6 +126,14 @@ impl Curve for Pretends {
         self.signature
     }
     fn verify(&self, _: &[u8; 33], _: &[u8; 32], signature: &[u8; 64]) -> bool {
+        assert_eq!(Some(*signature), self.signature);
+        self.accepts
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.sign(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        let _ = (key, digest);
         assert_eq!(Some(*signature), self.signature);
         self.accepts
     }

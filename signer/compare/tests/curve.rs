@@ -52,6 +52,10 @@ fn law_of_addition() {
     let (zero, order) = (BigUint::ZERO, order());
     let (mut sums, mut refused) = (0, 0);
     for secret in numbers.iter().filter(|s| **s > zero && **s < order) {
+        assert_eq!(
+            Secp256k1.negate(&bytes(secret)),
+            Some(bytes(&(&order - secret)))
+        );
         // Its negative is a tweak that gives 0.
         for tweak in numbers.iter().chain([&(&order - secret)]) {
             let sum = (secret + tweak) % &order;
@@ -176,4 +180,30 @@ fn verifiers_agree() {
         refused += 1;
     }
     println!("random signatures of images: {{accepted: 200, refused: {refused}}}");
+}
+
+#[test]
+fn random_schnorr() {
+    use bitcoin::secp256k1::{Keypair, Message, Secp256k1 as Context, SecretKey};
+    let mut random = Random(340);
+    let secp = Context::new();
+    for _ in 0..500 {
+        let secret = random.bytes();
+        let pair = Keypair::from_secret_key(&secp, &SecretKey::from_slice(&secret).unwrap());
+        let mut key = pair.x_only_public_key().0.serialize();
+        let mut digest = random.bytes();
+        let mut sig = Secp256k1.sign_schnorr(&secret, &digest).unwrap();
+        let expected =
+            secp.sign_schnorr_with_aux_rand(&Message::from_digest(digest), &pair, &[0; 32]);
+        assert_eq!(sig, *expected.as_ref());
+        assert!(Secp256k1.verify_schnorr(&key, &digest, &sig));
+        let bit = random.below(8 * 128);
+        *key.iter_mut()
+            .chain(&mut digest)
+            .chain(&mut sig)
+            .nth(bit / 8)
+            .unwrap() ^= 1 << (bit % 8);
+        assert!(!Secp256k1.verify_schnorr(&key, &digest, &sig));
+    }
+    println!("random schnorr: {{accepted: 500, refused: 500}}");
 }

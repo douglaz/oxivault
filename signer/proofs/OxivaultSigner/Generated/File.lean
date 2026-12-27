@@ -44,14 +44,15 @@ structure psbt.Psbt where
   outputs : Slice Std.U8
 
 /-- [oxivault_signer_core::keys::WalletKey]
-    Source: 'src/keys.rs', lines 18:0-22:1
+    Source: 'src/keys.rs', lines 18:0-24:1
     Visibility: public -/
 structure keys.WalletKey where
   path : derive.KeyPath
   public_key : Array Std.U8 33#usize
+  tap_script : Array Std.U8 34#usize
 
 /-- [oxivault_signer_core::keys::Wallet]
-    Source: 'src/keys.rs', lines 38:0-44:1 -/
+    Source: 'src/keys.rs', lines 42:0-48:1 -/
 structure keys.Wallet where
   master : derive.Master
   fingerprint : Array Std.U8 4#usize
@@ -493,10 +494,17 @@ def wire.Reader.finish
   then ok (core.result.Result.Ok ())
   else ok (core.result.Result.Err refusal.Refusal.TrailingBytes)
 
+/-- [oxivault_signer_core::keys::purpose_number]:
+    Source: 'src/keys.rs', lines 203:0-209:1 -/
+def keys.purpose_number (taproot : Bool) : Result Std.U32 := do
+  if taproot
+  then ok 86#u32
+  else ok 84#u32
+
 /-- [oxivault_signer_core::keys::read_path]:
-    Source: 'src/keys.rs', lines 119:0-141:1 -/
+    Source: 'src/keys.rs', lines 212:0-235:1 -/
 def keys.read_path
-  (value : Slice Std.U8) :
+  (value : Slice Std.U8) (taproot : Bool) :
   Result (core.result.Result derive.KeyPath refusal.Refusal)
   := do
   let reader ← wire.Reader.new value
@@ -528,12 +536,13 @@ def keys.read_path
               let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
               match cf6 with
               | core.ops.control_flow.ControlFlow.Continue _ =>
-                let i ← derive.HARDENED + 84#u32
-                if val != i
+                let i ← keys.purpose_number taproot
+                let i1 ← derive.HARDENED + i
+                if val != i1
                 then ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
                 else
-                  let i1 ← derive.HARDENED + 1#u32
-                  if val1 != i1
+                  let i2 ← derive.HARDENED + 1#u32
+                  if val1 != i2
                   then
                     ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
                   else
@@ -552,12 +561,13 @@ def keys.read_path
                           ok (core.result.Result.Err
                             refusal.Refusal.UnexpectedPath)
                         else
-                          let i2 ← val2 - derive.HARDENED
+                          let i3 ← val2 - derive.HARDENED
                           ok (core.result.Result.Ok
                             {
-                              account := i2,
+                              account := i3,
                               change := (val3 = 1#u32),
-                              index := val4
+                              index := val4,
+                              taproot
                             })
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -583,7 +593,7 @@ def keys.read_path
       derive.KeyPath (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::keys::starts_with]:
-    Source: 'src/keys.rs', lines 114:0-116:1 -/
+    Source: 'src/keys.rs', lines 198:0-200:1 -/
 def keys.starts_with
   (value : Slice Std.U8) (fingerprint : Slice Std.U8) : Result Bool := do
   let i := Slice.len value
@@ -596,13 +606,53 @@ def keys.starts_with
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s fingerprint
   else ok false
 
+/-- [oxivault_signer_core::keys::INPUT_KEY]
+    Source: 'src/keys.rs', lines 13:0-13:39 -/
+@[global_simps, irreducible] def keys.INPUT_KEY : Std.U64 := 6#u64
+
+/-- [oxivault_signer_core::keys::tap_derivation]:
+    Source: 'src/keys.rs', lines 97:0-103:1 -/
+def keys.tap_derivation (kind : Std.U64) : Result Std.U64 := do
+  if kind = keys.INPUT_KEY
+  then ok 22#u64
+  else ok 7#u64
+
+/-- [oxivault_signer_core::keys::Claim]
+    Source: 'src/keys.rs', lines 90:0-94:1 -/
+structure keys.Claim where
+  taproot : Bool
+  data : Slice Std.U8
+  origin : Slice Std.U8
+
+/-- [oxivault_signer_core::keys::as_claim]:
+    Source: 'src/keys.rs', lines 106:0-127:1 -/
+def keys.as_claim
+  (pair : psbt.Pair) (kind : Std.U64) : Result (Option keys.Claim) := do
+  if pair.kind = kind
+  then ok (some { taproot := false, data := pair.data, origin := pair.value })
+  else
+    let i ← keys.tap_derivation kind
+    if pair.kind != i
+    then ok none
+    else
+      let b ← core.slice.Slice.is_empty pair.value
+      if b
+      then
+        ok (some { taproot := true, data := pair.data, origin := pair.value })
+      else
+        let origin ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) pair.value
+            { start := 1#usize }
+        ok (some { taproot := true, data := pair.data, origin })
+
 /-- [oxivault_signer_core::keys::next_claim]: loop 0:
-    Source: 'src/keys.rs', lines 106:4-112:1 -/
+    Source: 'src/keys.rs', lines 188:4-196:1 -/
 @[rust_loop]
 def keys.next_claim_loop
   (reader : wire.Reader) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize)
   :
-  Result ((core.result.Result (Option psbt.Pair) refusal.Refusal) ×
+  Result ((core.result.Result (Option keys.Claim) refusal.Refusal) ×
     wire.Reader)
   := do
   let (r, reader1) ← psbt.read_pair reader
@@ -612,37 +662,38 @@ def keys.next_claim_loop
     match val with
     | none => ok (core.result.Result.Ok none, reader1)
     | some p =>
-      if p.kind = kind
-      then
+      let o ← keys.as_claim p kind
+      match o with
+      | none => keys.next_claim_loop reader1 kind fingerprint
+      | some c =>
         let s ← lift (Array.to_slice fingerprint)
-        let b ← keys.starts_with p.value s
+        let b ← keys.starts_with c.origin s
         if b
-        then ok (core.result.Result.Ok val, reader1)
+        then ok (core.result.Result.Ok o, reader1)
         else keys.next_claim_loop reader1 kind fingerprint
-      else keys.next_claim_loop reader1 kind fingerprint
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Option psbt.Pair) (core.convert.FromSame refusal.Refusal) residual
+        (Option keys.Claim) (core.convert.FromSame refusal.Refusal) residual
     ok (r1, reader1)
 partial_fixpoint
 
 /-- [oxivault_signer_core::keys::next_claim]:
-    Source: 'src/keys.rs', lines 101:0-112:1 -/
+    Source: 'src/keys.rs', lines 183:0-196:1 -/
 @[reducible]
 def keys.next_claim
   (reader : wire.Reader) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize)
   :
-  Result ((core.result.Result (Option psbt.Pair) refusal.Refusal) ×
+  Result ((core.result.Result (Option keys.Claim) refusal.Refusal) ×
     wire.Reader)
   := do
   keys.next_claim_loop reader kind fingerprint
 
 /-- [oxivault_signer_core::keys::find_claim]:
-    Source: 'src/keys.rs', lines 88:0-99:1 -/
+    Source: 'src/keys.rs', lines 170:0-181:1 -/
 def keys.find_claim
   (map : Slice Std.U8) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize) :
-  Result (core.result.Result (Option psbt.Pair) refusal.Refusal)
+  Result (core.result.Result (Option keys.Claim) refusal.Refusal)
   := do
   let reader ← wire.Reader.new map
   let (r, reader1) ← keys.next_claim reader kind fingerprint
@@ -662,13 +713,13 @@ def keys.find_claim
         else ok (core.result.Result.Ok val)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Option psbt.Pair) (core.convert.FromSame refusal.Refusal) residual
+          (Option keys.Claim) (core.convert.FromSame refusal.Refusal) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Option psbt.Pair) (core.convert.FromSame refusal.Refusal) residual
+      (Option keys.Claim) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::keys::claimed_path]:
-    Source: 'src/keys.rs', lines 68:0-77:1 -/
+    Source: 'src/keys.rs', lines 71:0-80:1 -/
 def keys.claimed_path
   (map : Slice Std.U8) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize) :
   Result (core.result.Result (Option derive.KeyPath) refusal.Refusal)
@@ -679,8 +730,8 @@ def keys.claimed_path
   | core.ops.control_flow.ControlFlow.Continue val =>
     match val with
     | none => ok (core.result.Result.Ok none)
-    | some p =>
-      let r1 ← keys.read_path p.value
+    | some c =>
+      let r1 ← keys.read_path c.origin c.taproot
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -696,10 +747,6 @@ def keys.claimed_path
 /-- [oxivault_signer_core::keys::OUTPUT_KEY]
     Source: 'src/keys.rs', lines 14:0-14:40 -/
 @[global_simps, irreducible] def keys.OUTPUT_KEY : Std.U64 := 2#u64
-
-/-- [oxivault_signer_core::keys::INPUT_KEY]
-    Source: 'src/keys.rs', lines 13:0-13:39 -/
-@[global_simps, irreducible] def keys.INPUT_KEY : Std.U64 := 6#u64
 
 /-- [oxivault_signer_core::wire::{oxivault_signer_core::wire::Reader<'a>}::txid]:
     Source: 'src/wire.rs', lines 57:4-61:5 -/
@@ -865,7 +912,7 @@ def unsigned.UnsignedTransaction.impl.version
   ok self.version
 
 /-- [oxivault_signer_core::digest::hash_sequence]: loop 0:
-    Source: 'src/digest.rs', lines 52:4-56:1 -/
+    Source: 'src/digest.rs', lines 53:4-57:1 -/
 @[rust_loop]
 def digest.hash_sequence_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -877,7 +924,7 @@ def digest.hash_sequence_loop
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none =>
-    let a ← hash.HasherSha25664.finish_twice hasher
+    let a ← hash.HasherSha25664.finish hasher
     ok (core.result.Result.Ok a)
   | some i4 =>
     let r ←
@@ -906,7 +953,7 @@ def digest.hash_sequence_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_sequence]:
-    Source: 'src/digest.rs', lines 50:0-56:1 -/
+    Source: 'src/digest.rs', lines 51:0-57:1 -/
 def digest.hash_sequence
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -920,7 +967,7 @@ def digest.hash_sequence
     transaction.output_count transaction.outputs transaction.lock_time hasher
 
 /-- [oxivault_signer_core::digest::hash_prevouts]: loop 0:
-    Source: 'src/digest.rs', lines 41:4-47:1 -/
+    Source: 'src/digest.rs', lines 42:4-48:1 -/
 @[rust_loop]
 def digest.hash_prevouts_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -932,7 +979,7 @@ def digest.hash_prevouts_loop
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none =>
-    let a ← hash.HasherSha25664.finish_twice hasher
+    let a ← hash.HasherSha25664.finish hasher
     ok (core.result.Result.Ok a)
   | some i4 =>
     let r ←
@@ -965,7 +1012,7 @@ def digest.hash_prevouts_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_prevouts]:
-    Source: 'src/digest.rs', lines 39:0-47:1 -/
+    Source: 'src/digest.rs', lines 40:0-48:1 -/
 def digest.hash_prevouts
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -979,11 +1026,11 @@ def digest.hash_prevouts
     transaction.output_count transaction.outputs transaction.lock_time hasher
 
 /-- [oxivault_signer_core::digest::SIGHASH_ALL]
-    Source: 'src/digest.rs', lines 36:0-36:38 -/
+    Source: 'src/digest.rs', lines 37:0-37:38 -/
 @[global_simps, irreducible] def digest.SIGHASH_ALL : Std.U32 := 1#u32
 
 /-- [oxivault_signer_core::digest::digest]:
-    Source: 'src/digest.rs', lines 10:0-33:1 -/
+    Source: 'src/digest.rs', lines 11:0-34:1 -/
 def digest.digest
   (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
   (key_hash : Slice Std.U8) (amount : Std.U64) :
@@ -1007,74 +1054,258 @@ def digest.digest
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let s2 ← lift (Array.to_slice val1)
+      let a1 ← hash.sha256 s2
+      let s3 ← lift (Array.to_slice a1)
       let hasher2 ←
         hash.Hasher.update
-          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s2
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s3
       let r2 ← digest.hash_sequence transaction
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let s3 ← lift (Array.to_slice val2)
+        let s4 ← lift (Array.to_slice val2)
+        let a2 ← hash.sha256 s4
+        let s5 ← lift (Array.to_slice a2)
         let hasher3 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher2 s3
-        let s4 ← lift (Array.to_slice val.txid)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher2 s5
+        let s6 ← lift (Array.to_slice val.txid)
         let hasher4 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher3 s4
-        let a1 ← lift (core.num.U32.to_le_bytes val.vout)
-        let s5 ← lift (Array.to_slice a1)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher3 s6
+        let a3 ← lift (core.num.U32.to_le_bytes val.vout)
+        let s7 ← lift (Array.to_slice a3)
         let hasher5 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher4 s5
-        let s6 ←
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher4 s7
+        let s8 ←
           lift (Array.to_slice
             (Array.make 4#usize [ 25#u8, 118#u8, 169#u8, 20#u8 ]))
         let hasher6 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher5 s6
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher5 s8
         let hasher7 ←
           hash.Hasher.update
             sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher6
             key_hash
-        let s7 ←
+        let s9 ←
           lift (Array.to_slice (Array.make 2#usize [ 136#u8, 172#u8 ]))
         let hasher8 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher7 s7
-        let a2 ← lift (core.num.U64.to_le_bytes amount)
-        let s8 ← lift (Array.to_slice a2)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher7 s9
+        let a4 ← lift (core.num.U64.to_le_bytes amount)
+        let s10 ← lift (Array.to_slice a4)
         let hasher9 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher8 s8
-        let a3 ← lift (core.num.U32.to_le_bytes val.sequence)
-        let s9 ← lift (Array.to_slice a3)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher8 s10
+        let a5 ← lift (core.num.U32.to_le_bytes val.sequence)
+        let s11 ← lift (Array.to_slice a5)
         let hasher10 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher9 s9
-        let s10 ← unsigned.UnsignedTransaction.output_bytes transaction
-        let a4 ← hash.hash256 s10
-        let s11 ← lift (Array.to_slice a4)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher9 s11
+        let s12 ← unsigned.UnsignedTransaction.output_bytes transaction
+        let a6 ← hash.hash256 s12
+        let s13 ← lift (Array.to_slice a6)
         let hasher11 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10 s11
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10 s13
         let i2 ← unsigned.UnsignedTransaction.impl.lock_time transaction
-        let a5 ← lift (core.num.U32.to_le_bytes i2)
-        let s12 ← lift (Array.to_slice a5)
+        let a7 ← lift (core.num.U32.to_le_bytes i2)
+        let s14 ← lift (Array.to_slice a7)
         let hasher12 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11 s12
-        let a6 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
-        let s13 ← lift (Array.to_slice a6)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11 s14
+        let a8 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
+        let s15 ← lift (Array.to_slice a8)
         let hasher13 ←
           hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12 s13
-        let a7 ← hash.HasherSha25664.finish_twice hasher13
-        ok (core.result.Result.Ok a7)
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12 s15
+        let a9 ← hash.HasherSha25664.finish_twice hasher13
+        ok (core.result.Result.Ok a9)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
           residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
+        residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::digest::SpentHashes]
+    Source: 'src/digest.rs', lines 62:0-65:1 -/
+structure digest.SpentHashes where
+  amounts : Array Std.U8 32#usize
+  scripts : Array Std.U8 32#usize
+
+/-- [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
+    Source: 'src/digest.rs', lines 61:9-61:14
+    Visibility: public -/
+def digest.SpentHashes.Insts.CoreCloneClone.clone
+  (self : digest.SpentHashes) : Result digest.SpentHashes := do
+  ok self
+
+/-- Trait implementation: [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}]
+    Source: 'src/digest.rs', lines 61:9-61:14 -/
+@[reducible]
+def digest.SpentHashes.Insts.CoreCloneClone : core.clone.Clone
+  digest.SpentHashes := {
+  clone := digest.SpentHashes.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [oxivault_signer_core::digest::{impl core::marker::Copy for oxivault_signer_core::digest::SpentHashes}]
+    Source: 'src/digest.rs', lines 61:16-61:20 -/
+@[reducible]
+def digest.SpentHashes.Insts.CoreMarkerCopy : core.marker.Copy
+  digest.SpentHashes := {
+  cloneInst := digest.SpentHashes.Insts.CoreCloneClone
+}
+
+/-- [oxivault_signer_core::digest::SpentWriter]
+    Source: 'src/digest.rs', lines 67:0-70:1 -/
+structure digest.SpentWriter where
+  amounts : hash.Hasher sha256.Sha256 64#usize
+  scripts : hash.Hasher sha256.Sha256 64#usize
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::new]:
+    Source: 'src/digest.rs', lines 73:4-78:5 -/
+def digest.SpentWriter.new : Result digest.SpentWriter := do
+  let s ← sha256.Sha256.new
+  let h ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s
+  let h1 ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s
+  ok { amounts := h, scripts := h1 }
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::add]:
+    Source: 'src/digest.rs', lines 82:4-91:5 -/
+def digest.SpentWriter.add
+  (self : digest.SpentWriter) (amount : Std.U64) (key : keys.WalletKey) :
+  Result digest.SpentWriter
+  := do
+  let a ← lift (core.num.U64.to_le_bytes amount)
+  let s ← lift (Array.to_slice a)
+  let h ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      self.amounts s
+  if key.path.taproot
+  then
+    let s1 ← lift (Array.to_slice (Array.make 1#usize [ 34#u8 ]))
+    let h1 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        self.scripts s1
+    let s2 ← lift (Array.to_slice key.tap_script)
+    let h2 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        h1 s2
+    ok { amounts := h, scripts := h2 }
+  else
+    let s1 ←
+      lift (Array.to_slice (Array.make 3#usize [ 22#u8, 0#u8, 20#u8 ]))
+    let h1 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        self.scripts s1
+    let s2 ← lift (Array.to_slice key.public_key)
+    let a1 ← hash.hash160 s2
+    let s3 ← lift (Array.to_slice a1)
+    let h2 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        h1 s3
+    ok { amounts := h, scripts := h2 }
+
+/-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::finish]:
+    Source: 'src/digest.rs', lines 93:4-98:5 -/
+def digest.SpentWriter.finish
+  (self : digest.SpentWriter) : Result digest.SpentHashes := do
+  let a ← hash.HasherSha25664.finish self.amounts
+  let a1 ← hash.HasherSha25664.finish self.scripts
+  ok { amounts := a, scripts := a1 }
+
+/-- [oxivault_signer_core::digest::tap_digest]:
+    Source: 'src/digest.rs', lines 103:0-123:1 -/
+def digest.tap_digest
+  (transaction : unsigned.UnsignedTransaction) (index : Std.U32)
+  (spent : digest.SpentHashes) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  let s ←
+    lift (Array.to_slice
+      (Array.make 10#usize [
+        84#u8, 97#u8, 112#u8, 83#u8, 105#u8, 103#u8, 104#u8, 97#u8, 115#u8,
+        104#u8
+        ]))
+  let «prefix» ← hash.sha256 s
+  let s1 ← sha256.Sha256.new
+  let msg ←
+    hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s1
+  let s2 ← lift (Array.to_slice «prefix»)
+  let msg1 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg s2
+  let s3 ← lift (Array.to_slice «prefix»)
+  let msg2 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg1 s3
+  let a := Array.repeat 2#usize 0#u8
+  let s4 ← lift (Array.to_slice a)
+  let msg3 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg2 s4
+  let i ← unsigned.UnsignedTransaction.impl.version transaction
+  let a1 ← lift (core.num.U32.to_le_bytes i)
+  let s5 ← lift (Array.to_slice a1)
+  let msg4 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg3 s5
+  let i1 ← unsigned.UnsignedTransaction.impl.lock_time transaction
+  let a2 ← lift (core.num.U32.to_le_bytes i1)
+  let s6 ← lift (Array.to_slice a2)
+  let msg5 ←
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      msg4 s6
+  let r ← digest.hash_prevouts transaction
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s7 ← lift (Array.to_slice val)
+    let msg6 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg5 s7
+    let s8 ← lift (Array.to_slice spent.amounts)
+    let msg7 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg6 s8
+    let s9 ← lift (Array.to_slice spent.scripts)
+    let msg8 ←
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        msg7 s9
+    let r1 ← digest.hash_sequence transaction
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let s10 ← lift (Array.to_slice val1)
+      let msg9 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg8 s10
+      let s11 ← unsigned.UnsignedTransaction.output_bytes transaction
+      let a3 ← hash.sha256 s11
+      let s12 ← lift (Array.to_slice a3)
+      let msg10 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg9 s12
+      let s13 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+      let msg11 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg10 s13
+      let a4 ← lift (core.num.U32.to_le_bytes index)
+      let s14 ← lift (Array.to_slice a4)
+      let msg12 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg11 s14
+      let a5 ← hash.HasherSha25664.finish msg12
+      ok (core.result.Result.Ok a5)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
@@ -1105,75 +1336,42 @@ def keys.WalletKey.Insts.CoreMarkerCopy : core.marker.Copy keys.WalletKey := {
 }
 
 /-- [oxivault_signer_core::keys::{oxivault_signer_core::keys::WalletKey}::EMPTY]
-    Source: 'src/keys.rs', lines 26:4-33:6
+    Source: 'src/keys.rs', lines 28:4-37:6
     Visibility: public -/
 @[global_simps, irreducible]
 def keys.WalletKey.EMPTY : keys.WalletKey :=
   let a := Array.repeat 33#usize 0#u8
+  let a1 := Array.repeat 34#usize 0#u8
   {
-    path := { account := 0#u32, change := false, index := 0#u32 },
-    public_key := a
+    path :=
+      { account := 0#u32, change := false, index := 0#u32, taproot := false },
+    public_key := a,
+    tap_script := a1
   }
 
 /-- [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}::clone]:
-    Source: 'src/keys.rs', lines 37:9-37:14
+    Source: 'src/keys.rs', lines 41:9-41:14
     Visibility: public -/
 def keys.Wallet.Insts.CoreCloneClone.clone
   (self : keys.Wallet) : Result keys.Wallet := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}]
-    Source: 'src/keys.rs', lines 37:9-37:14 -/
+    Source: 'src/keys.rs', lines 41:9-41:14 -/
 @[reducible]
 def keys.Wallet.Insts.CoreCloneClone : core.clone.Clone keys.Wallet := {
   clone := keys.Wallet.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::keys::{impl core::marker::Copy for oxivault_signer_core::keys::Wallet<'a>}]
-    Source: 'src/keys.rs', lines 37:16-37:20 -/
+    Source: 'src/keys.rs', lines 41:16-41:20 -/
 @[reducible]
 def keys.Wallet.Insts.CoreMarkerCopy : core.marker.Copy keys.Wallet := {
   cloneInst := keys.Wallet.Insts.CoreCloneClone
 }
 
-/-- [oxivault_signer_core::keys::own_key]: loop 0:
-    Source: 'src/keys.rs', lines 145:4-151:1 -/
-@[rust_loop]
-def keys.own_key_loop
-  (iter : core.slice.iter.Iter keys.WalletKey) (path : derive.KeyPath)
-  (public_key : Slice Std.U8) :
-  Result (core.result.Result keys.WalletKey refusal.Refusal)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
-  | some key =>
-    let b ← derive.KeyPath.Insts.CoreCmpPartialEqKeyPath.eq key.path path
-    if b
-    then
-      let s ← lift (Array.to_slice key.public_key)
-      let b1 ←
-        core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s public_key
-      if b1
-      then ok (core.result.Result.Ok key)
-      else keys.own_key_loop iter1 path public_key
-    else keys.own_key_loop iter1 path public_key
-partial_fixpoint
-
-/-- [oxivault_signer_core::keys::own_key]:
-    Source: 'src/keys.rs', lines 144:0-151:1 -/
-def keys.own_key
-  (known : Slice keys.WalletKey) (path : derive.KeyPath)
-  (public_key : Slice Std.U8) :
-  Result (core.result.Result keys.WalletKey refusal.Refusal)
-  := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      known
-  keys.own_key_loop iter path public_key
-
 /-- [oxivault_signer_core::keys::pay_to]:
-    Source: 'src/keys.rs', lines 80:0-85:1 -/
+    Source: 'src/keys.rs', lines 83:0-88:1 -/
 def keys.pay_to
   (public_key : Slice Std.U8) : Result (Array Std.U8 22#usize) := do
   let script := Array.repeat 22#usize 0#u8
@@ -1187,46 +1385,298 @@ def keys.pay_to
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
   ok (index_mut_back s2)
 
-/-- [oxivault_signer_core::keys::owner]:
-    Source: 'src/keys.rs', lines 48:0-65:1 -/
-def keys.owner
-  (map : Slice Std.U8) (kind : Std.U64) (script : Slice Std.U8)
-  (wallet : keys.Wallet) :
-  Result (core.result.Result (Option keys.WalletKey) refusal.Refusal)
+/-- [oxivault_signer_core::keys::same_script]:
+    Source: 'src/keys.rs', lines 245:0-251:1 -/
+def keys.same_script
+  (key : keys.WalletKey) (script : Slice Std.U8) : Result Bool := do
+  if key.path.taproot
+  then
+    let s ← lift (Array.to_slice key.tap_script)
+    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 script s
+  else
+    let s ← lift (Array.to_slice key.public_key)
+    let a ← keys.pay_to s
+    let s1 ← lift (Array.to_slice a)
+    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 script s1
+
+/-- [oxivault_signer_core::keys::same_origin]:
+    Source: 'src/keys.rs', lines 237:0-243:1 -/
+def keys.same_origin
+  (key : keys.WalletKey) (public_key : Slice Std.U8) : Result Bool := do
+  if key.path.taproot
+  then
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) key.public_key
+        { start := 1#usize }
+    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s public_key
+  else
+    let s ← lift (Array.to_slice key.public_key)
+    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s public_key
+
+/-- [oxivault_signer_core::keys::own_key]: loop 0:
+    Source: 'src/keys.rs', lines 261:4-270:1 -/
+@[rust_loop]
+def keys.own_key_loop
+  (iter : core.slice.iter.Iter keys.WalletKey) (path : derive.KeyPath)
+  (public_key : Slice Std.U8) (script : Slice Std.U8)
+  (reason : refusal.Refusal) :
+  Result (core.result.Result keys.WalletKey refusal.Refusal)
   := do
-  let r ← keys.find_claim map kind wallet.fingerprint
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (core.result.Result.Err reason)
+  | some key =>
+    let b ← derive.KeyPath.Insts.CoreCmpPartialEqKeyPath.eq key.path path
+    if b
+    then
+      let b1 ← keys.same_origin key public_key
+      if b1
+      then
+        let b2 ← keys.same_script key script
+        if b2
+        then ok (core.result.Result.Ok key)
+        else
+          keys.own_key_loop iter1 path public_key script
+            refusal.Refusal.ScriptMismatch
+      else keys.own_key_loop iter1 path public_key script reason
+    else keys.own_key_loop iter1 path public_key script reason
+partial_fixpoint
+
+/-- [oxivault_signer_core::keys::own_key]:
+    Source: 'src/keys.rs', lines 254:0-270:1 -/
+def keys.own_key
+  (known : Slice keys.WalletKey) (path : derive.KeyPath)
+  (public_key : Slice Std.U8) (script : Slice Std.U8) :
+  Result (core.result.Result keys.WalletKey refusal.Refusal)
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      known
+  keys.own_key_loop iter path public_key script refusal.Refusal.KeyMismatch
+
+/-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
+    Source: 'src/psbt.rs', lines 183:4-189:1 -/
+@[rust_loop]
+def psbt.refuse_key_data_loop
+  (kind : Std.U64) (reader : wire.Reader) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let (r, reader1) ← psbt.read_pair reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok ())
+    | some p =>
+      if p.kind = kind
+      then
+        let b ← core.slice.Slice.is_empty p.data
+        if b
+        then psbt.refuse_key_data_loop kind reader1
+        else ok (core.result.Result.Err refusal.Refusal.UnexpectedKeyData)
+      else psbt.refuse_key_data_loop kind reader1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::refuse_key_data]:
+    Source: 'src/psbt.rs', lines 181:0-189:1 -/
+def psbt.refuse_key_data
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new map
+  psbt.refuse_key_data_loop kind reader
+
+/-- [oxivault_signer_core::psbt::find]: loop 0:
+    Source: 'src/psbt.rs', lines 173:4-179:1 -/
+@[rust_loop]
+def psbt.find_loop
+  (kind : Std.U64) (reader : wire.Reader) :
+  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
+  := do
+  let (r, reader1) ← psbt.read_pair reader
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     match val with
     | none => ok (core.result.Result.Ok none)
     | some p =>
-      let r1 ← keys.read_path p.value
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let r2 ← keys.own_key wallet.keys val1 p.data
+      if p.kind = kind
+      then ok (core.result.Result.Ok (some p.value))
+      else psbt.find_loop kind reader1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::find]:
+    Source: 'src/psbt.rs', lines 170:0-179:1 -/
+def psbt.find
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
+  := do
+  let r ← psbt.refuse_key_data map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let reader ← wire.Reader.new map
+    psbt.find_loop kind reader
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::keys::internal_key]:
+    Source: 'src/keys.rs', lines 153:0-159:1 -/
+def keys.internal_key (kind : Std.U64) : Result Std.U64 := do
+  if kind = keys.INPUT_KEY
+  then ok 23#u64
+  else ok 5#u64
+
+/-- [oxivault_signer_core::keys::check_internal]:
+    Source: 'src/keys.rs', lines 161:0-167:1 -/
+def keys.check_internal
+  (map : Slice Std.U8) (kind : Std.U64) (taproot : Bool) (data : Slice Std.U8)
+  :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let i ← keys.internal_key kind
+  let r ← psbt.find map i
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none =>
+      if taproot
+      then ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
+      else ok (core.result.Result.Ok ())
+    | some key =>
+      if taproot
+      then
+        let b ←
+          core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 key data
+        if b
+        then ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
+      else ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::keys::key_only]:
+    Source: 'src/keys.rs', lines 131:0-140:1 -/
+def keys.key_only (pair : psbt.Pair) (kind : Std.U64) : Result Bool := do
+  let i ← keys.tap_derivation kind
+  if pair.kind = i
+  then
+    let b ← core.slice.Slice.is_empty pair.value
+    if b
+    then ok false
+    else
+      let i1 ← Slice.index_usize pair.value 0#usize
+      if i1 != 0#u8
+      then ok false
+      else
+        if kind = keys.INPUT_KEY
+        then
+          if pair.kind != 20#u64
+          then
+            if pair.kind != 21#u64
+            then ok (pair.kind != 24#u64)
+            else ok false
+          else ok false
+        else ok (pair.kind != 6#u64)
+  else
+    if kind = keys.INPUT_KEY
+    then
+      if pair.kind != 20#u64
+      then if pair.kind != 21#u64
+           then ok (pair.kind != 24#u64)
+           else ok false
+      else ok false
+    else ok (pair.kind != 6#u64)
+
+/-- [oxivault_signer_core::keys::check_fields]: loop 0:
+    Source: 'src/keys.rs', lines 144:4-150:1 -/
+@[rust_loop]
+def keys.check_fields_loop
+  (kind : Std.U64) (reader : wire.Reader) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let (r, reader1) ← psbt.read_pair reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok ())
+    | some p =>
+      let b ← keys.key_only p kind
+      if b
+      then keys.check_fields_loop kind reader1
+      else ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::keys::check_fields]:
+    Source: 'src/keys.rs', lines 142:0-150:1 -/
+def keys.check_fields
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new map
+  keys.check_fields_loop kind reader
+
+/-- [oxivault_signer_core::keys::owner]:
+    Source: 'src/keys.rs', lines 52:0-68:1 -/
+def keys.owner
+  (map : Slice Std.U8) (kind : Std.U64) (script : Slice Std.U8)
+  (wallet : keys.Wallet) :
+  Result (core.result.Result (Option keys.WalletKey) refusal.Refusal)
+  := do
+  let r ← keys.check_fields map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← keys.find_claim map kind wallet.fingerprint
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none => ok (core.result.Result.Ok none)
+      | some c =>
+        let r2 ← keys.read_path c.origin c.taproot
         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let s ← lift (Array.to_slice val2.public_key)
-          let a ← keys.pay_to s
-          let s1 ← lift (Array.to_slice a)
-          let b ←
-            core.cmp.impls.PartialEqShared.ne
-              (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) script
-              s1
-          if b
-          then ok (core.result.Result.Err refusal.Refusal.ScriptMismatch)
-          else ok (core.result.Result.Ok (some val2))
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let r3 ← keys.check_internal map kind c.taproot c.data
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let r4 ← keys.own_key wallet.keys val1 c.data script
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val2 =>
+              ok (core.result.Result.Ok (some val2))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal)
+              residual
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal)
             residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal)
-          residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal)
+        residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal) residual
@@ -1523,79 +1973,6 @@ def unsigned.UnsignedTransaction.parse
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       unsigned.UnsignedTransaction (core.convert.FromSame refusal.Refusal)
       residual
-
-/-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
-    Source: 'src/psbt.rs', lines 183:4-189:1 -/
-@[rust_loop]
-def psbt.refuse_key_data_loop
-  (kind : Std.U64) (reader : wire.Reader) :
-  Result (core.result.Result Unit refusal.Refusal)
-  := do
-  let (r, reader1) ← psbt.read_pair reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
-    | none => ok (core.result.Result.Ok ())
-    | some p =>
-      if p.kind = kind
-      then
-        let b ← core.slice.Slice.is_empty p.data
-        if b
-        then psbt.refuse_key_data_loop kind reader1
-        else ok (core.result.Result.Err refusal.Refusal.UnexpectedKeyData)
-      else psbt.refuse_key_data_loop kind reader1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame refusal.Refusal) residual
-partial_fixpoint
-
-/-- [oxivault_signer_core::psbt::refuse_key_data]:
-    Source: 'src/psbt.rs', lines 181:0-189:1 -/
-def psbt.refuse_key_data
-  (map : Slice Std.U8) (kind : Std.U64) :
-  Result (core.result.Result Unit refusal.Refusal)
-  := do
-  let reader ← wire.Reader.new map
-  psbt.refuse_key_data_loop kind reader
-
-/-- [oxivault_signer_core::psbt::find]: loop 0:
-    Source: 'src/psbt.rs', lines 173:4-179:1 -/
-@[rust_loop]
-def psbt.find_loop
-  (kind : Std.U64) (reader : wire.Reader) :
-  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
-  := do
-  let (r, reader1) ← psbt.read_pair reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
-    | none => ok (core.result.Result.Ok none)
-    | some p =>
-      if p.kind = kind
-      then ok (core.result.Result.Ok (some p.value))
-      else psbt.find_loop kind reader1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
-partial_fixpoint
-
-/-- [oxivault_signer_core::psbt::find]:
-    Source: 'src/psbt.rs', lines 170:0-179:1 -/
-def psbt.find
-  (map : Slice Std.U8) (kind : Std.U64) :
-  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
-  := do
-  let r ← psbt.refuse_key_data map kind
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let reader ← wire.Reader.new map
-    psbt.find_loop kind reader
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::check_version]:
     Source: 'src/psbt.rs', lines 83:0-97:1 -/

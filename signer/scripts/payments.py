@@ -10,6 +10,7 @@ and joined by the reference implementation of BBQr.
 import base64, os, pathlib, subprocess, sys, tempfile, types
 
 from node import Node
+from taproot import payments as taproot_payments, refusals
 
 SIGNER, OUT, *JOURNEY = sys.argv[1:]
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow"
@@ -71,11 +72,21 @@ def run(node, out):
                     wallet="watch")
         (todo / f"{name}.psbt").write_bytes(base64.b64decode(made["psbt"]))
 
+    counts = {name: len(amounts) for name, (amounts, _) in payments.items()}
+    for name, size, file, _ in taproot_payments(node, signer("descriptor", "--taproot").strip()):
+        (todo / f"{name}.psbt").write_bytes(file)
+        counts[name] = size
+
+    bad = todo / "bad"
+    bad.mkdir()
+    for name, file in refusals((todo / "cardtap-card.psbt").read_bytes(), (todo / "cardmix-card.psbt").read_bytes()):
+        (bad / f"{name}.psbt").write_bytes(file)
+
     # The node waits meanwhile.
     subprocess.run([*JOURNEY, f"payments-{todo}"], check=True)
 
     device = pathlib.Path(JOURNEY[-1])
-    for name in payments:
+    for name in counts:
         if name.endswith("card"):
             saved = [f for f in (device / name).glob("*-signed.psbt")]
             assert len(saved) == 1, saved
@@ -100,7 +111,7 @@ def run(node, out):
         txid = node("sendrawtransaction", final["hex"])
         mine(1)
         assert node("gettransaction", txid, wallet="miner")["confirmations"] == 1
-        print(f"mined    {name}: {len(payments[name][0])} inputs, {len(signed)} bytes {way}")
+        print(f"mined    {name}: {counts[name]} inputs, {len(signed)} bytes {way}")
 
 
 sys.stdout.reconfigure(line_buffering=True)

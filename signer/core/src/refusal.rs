@@ -40,7 +40,7 @@ pub enum Refusal {
     InputNotOurs,
     /// The file claims one input or output for two keys of this wallet.
     TwoClaims,
-    /// A claim for this wallet has a path that is not BIP-84 on the test networks.
+    /// A claim uses an unsupported path or a field for a Taproot script tree.
     UnexpectedPath,
     /// A claim for this wallet names another key than the wallet has at the claim's path.
     KeyMismatch,

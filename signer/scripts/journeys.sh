@@ -2,7 +2,7 @@
 # journeys.sh [all | JOURNEY...]: takes the images in .work/images there and back on an emulated Coldcard
 # Q, with the official firmware and its boot program. Pictures and logs are left in .work/journeys.
 #
-# Without a name it is one journey of each kind, and some of the faults, for the full gate. `all` has all
+# Without a name it is one journey of each kind and some of the faults, for the full gate. `all` has all
 # of them and takes more than two hours.
 # Needs emulator.sh, twice.sh, and a unit with a PIN, which factory.sh makes in .deps/states or where
 # STATES says. JOBS says how many run at once.
@@ -20,7 +20,7 @@ go=$SIGNER/.work/journeys-build/release/journeys
 faults="spoiled-watchdog spoiled-bytes spoiled-address"
 back="$faults usb broken-stack refused cut-10 wrong-0 back cut-1 off deep"
 # The signer. These need the unit with an open wallet, which the journey `signer` leaves.
-signer="scenes-journey+codes+refusals+no-previous+other-wallet+too-large+cancelled payments secrets
+signer="times-64 times-20 times-1 scenes-account+taproot-account scenes-journey+codes+refusals+no-previous+other-wallet+too-large+cancelled payments secrets
   pulled dark scanner noise many-20 way-typing-cancel way-signing-crash way-writing-hang"
 # Images with a fault in what the signer does, each in a unit of its own.
 broken="fault-page fault-twice fault-over fault-outer fault-dark fault-busy fault-unread fault-order
@@ -35,14 +35,14 @@ case "$*" in
     done
     # The longest one first, so that it does not run alone at the end.
     signer="many-200 $signer scenes-words+wrong-words+passphrase+outputs+no-payment+files+no-file+start
-      scenes-account+wrong-codes+bad-scanner scenes-locked times
+      scenes-wrong-codes+bad-scanner scenes-locked times
       way-reviewing-cancel way-signing-cancel way-scanning-cancel way-typing-crash way-reviewing-crash
       way-writing-crash way-scanning-crash way-typing-hang way-signing-hang" ;;
   *)
     back= signer= broken=
     for name; do
       case $name in
-        scenes-* | payments | secrets | pulled | dark | scanner | noise | many-* | way-* | times) signer="$signer $name" ;;
+        scenes-* | payments | secrets | pulled | dark | scanner | noise | many-* | way-* | times | times-*) signer="$signer $name" ;;
         *) back="$back $name" ;;
       esac
     done ;;

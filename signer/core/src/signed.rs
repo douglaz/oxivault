@@ -18,11 +18,11 @@ const PARTIAL_SIGNATURE: u8 = 0x02;
 const SHORTEST: usize = 8;
 pub(crate) const LONGEST: usize = 72;
 
-/// An ECDSA signature in DER.
+/// A DER-encoded ECDSA signature or a 64-byte BIP-340 signature.
 #[derive(Clone, Copy)]
 pub struct Signature {
     /// The signature is at the front. What follows it does not matter.
-    pub(crate) der: [u8; LONGEST],
+    pub(crate) encoded: [u8; LONGEST],
     pub(crate) length: usize,
 }
 
@@ -30,7 +30,7 @@ impl Signature {
     /// What to fill memory with that is lent to [`SigningRequest::sign`](crate::SigningRequest::sign).
     /// It is no signature.
     pub const EMPTY: Self = Signature {
-        der: [0; LONGEST],
+        encoded: [0; LONGEST],
         length: 0,
     };
 }
@@ -77,18 +77,38 @@ fn write_input(
     if length < SHORTEST || length > LONGEST {
         return Err(Refusal::SignatureLength);
     }
-    let field_key = signature_key(&spent(file, wallet, i)?.key.public_key);
+    let key = spent(file, wallet, i)?.key;
     let map = file.input_map(i)?;
-    if has_key(map, &field_key)? {
+    let encoded = &signatures[i].encoded[..length];
+    if key.path.taproot {
+        // BIP-371 PSBT_IN_TAP_KEY_SIG. DEFAULT has no type byte.
+        write_field(map, &[0x13], encoded, &[], out, start)
+    } else {
+        let field_key = signature_key(&key.public_key);
+        write_field(map, &field_key, encoded, &[SIGHASH_ALL as u8], out, start)
+    }
+}
+
+/// Each length here fits in one CompactSize byte. The type byte, when
+/// present, belongs to the value. The last zero ends the input map.
+fn write_field(
+    map: &[u8],
+    field_key: &[u8],
+    encoded: &[u8],
+    suffix: &[u8],
+    out: &mut [u8],
+    start: usize,
+) -> Result<usize, Refusal> {
+    if has_key(map, field_key)? {
         return Err(Refusal::AlreadySigned);
     }
     let at = put(out, start, fields(map)?)?;
     let at = put(out, at, &[field_key.len() as u8])?;
-    let at = put(out, at, &field_key)?;
-    let at = put(out, at, &[length as u8 + 1])?;
-    let at = put(out, at, &signatures[i].der[..length])?;
-    // The signature's type, and the end of the map.
-    put(out, at, &[SIGHASH_ALL as u8, 0])
+    let at = put(out, at, field_key)?;
+    let at = put(out, at, &[(encoded.len() + suffix.len()) as u8])?;
+    let at = put(out, at, encoded)?;
+    let at = put(out, at, suffix)?;
+    put(out, at, &[0])
 }
 
 /// The key of the field that holds the signature of `public_key`.

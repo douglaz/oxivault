@@ -84,7 +84,7 @@ fn writes_nothing_before_every_signature_is_checked() {
 #[test]
 fn writes_the_file_back_with_signatures() {
     let signature = |byte: u8, length: usize| Signature {
-        der: [byte; 72],
+        encoded: [byte; 72],
         length,
     };
     let signatures = [signature(0x30, 71), signature(0x31, 8)];
@@ -100,7 +100,10 @@ fn writes_the_file_back_with_signatures() {
     let mut expected = Case::new();
     let field = |key: u8, signature: Signature| {
         let name = [&[2][..], &[key; 33]].concat();
-        (name, [&signature.der[..signature.length], &[1]].concat())
+        (
+            name,
+            [&signature.encoded[..signature.length], &[1]].concat(),
+        )
     };
     expected.maps[0].push(field(1, signatures[0]));
     expected.maps[1].push(field(2, signatures[1]));

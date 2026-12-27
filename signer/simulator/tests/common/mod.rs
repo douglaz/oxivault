@@ -54,6 +54,7 @@ pub fn master() -> Master {
 
 pub fn at(change: bool, index: u32) -> KeyPath {
     KeyPath {
+        taproot: false,
         account: 0,
         change,
         index,
@@ -113,10 +114,23 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
         let key = master.key(&Secp256k1, path).ok().unwrap();
         key.public_key(&Secp256k1).ok().unwrap()
     };
-    let script = |path| [&[0, 20][..], &hash160(&key(path))].concat();
+    let script = |path: KeyPath| {
+        let public = key(path);
+        if path.taproot {
+            let secp = bitcoin::secp256k1::Secp256k1::verification_only();
+            let internal = bitcoin::XOnlyPublicKey::from_slice(&public[1..]).unwrap();
+            bitcoin::ScriptBuf::new_p2tr(&secp, internal, None).into_bytes()
+        } else {
+            [&[0, 20][..], &hash160(&public)].concat()
+        }
+    };
     let claim = |kind: u8, path: KeyPath| {
         let hard = 1u32 << 31;
-        let path_numbers = [hard + 84, hard + 1, hard + path.account];
+        let path_numbers = [
+            hard + if path.taproot { 86 } else { 84 },
+            hard + 1,
+            hard + path.account,
+        ];
         let numbers = path_numbers
             .into_iter()
             .chain([path.change as u32, path.index]);
@@ -125,7 +139,15 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
             .into_iter()
             .chain(numbers.flat_map(u32::to_le_bytes))
             .collect();
-        field(&[&[kind][..], &key(path)].concat(), &value)
+        let public = key(path);
+        if path.taproot {
+            let (origin, internal) = if kind == 6 { (0x16, 0x17) } else { (7, 5) };
+            let x = &public[1..];
+            let claim = field(&[&[origin][..], x].concat(), &[&[0][..], &value].concat());
+            [claim, field(&[internal], x)].concat()
+        } else {
+            field(&[&[kind][..], &public].concat(), &value)
+        }
     };
     let mut inputs = vec![];
     let mut maps = vec![];
@@ -149,6 +171,24 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
     }
     let tx = field(&[0], &transaction(&inputs, &paid));
     [b"psbt\xff", &tx[..], &[0], &maps].concat()
+}
+
+/// BIP-86 receiving addresses and change, for timing and memory checks.
+pub fn tap_payment(n: usize) -> Vec<u8> {
+    let path = |change, index| KeyPath {
+        taproot: true,
+        ..at(change, index)
+    };
+    let coins: Vec<_> = (0..n as u32)
+        .map(|i| (path(false, i), 10_000_000))
+        .collect();
+    psbt(
+        &coins,
+        &[
+            (7_000_000, taproot(1)),
+            (10_000_000 * n as u64 - 7_010_000, To::Own(path(true, 4))),
+        ],
+    )
 }
 
 /// A payment of 0.7 with change.

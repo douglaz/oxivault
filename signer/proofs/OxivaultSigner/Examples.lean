@@ -41,7 +41,8 @@ def publicKey (n : Nat) : List UInt8 := List.replicate 33 (UInt8.ofNat n)
 def fingerprint : List UInt8 := [0xd3, 0x4d, 0xb3, 0x3f]
 
 def walletKey (n : U32) : WalletKey where
-  path := { account := 0#u32, change := 10 ≤ n.val, index := n }
+  path := { account := 0#u32, taproot := false, change := 10 ≤ n.val, index := n }
+  tap_script := Array.repeat 34#usize 0#u8
   public_key := Array.make 33#usize (u8s (publicKey n.val)) (by simp [u8s, publicKey])
 
 def wallet : Wallet where
@@ -51,11 +52,11 @@ def wallet : Wallet where
   fingerprint := Array.make 4#usize (u8s fingerprint) (by simp [u8s, fingerprint])
   keys := slice [walletKey 1#u32, walletKey 2#u32, walletKey 14#u32]
 
-def key (n : Nat) : Spec.Key := { path := path n, publicKey := publicKey n }
+def key (n : Nat) : Spec.Key := { path := path n, publicKey := publicKey n, script := Spec.p2wpkh (publicKey n) }
 
 theorem wallet_means : Meaning.wallet wallet =
     { fingerprint := fingerprint, HasKey := (· ∈ [key 1, key 2, key 14]) } := by
-  simp [Meaning.wallet, wallet, meaning_u8s, slice, Meaning.key, walletKey, key, Meaning.path, path]
+  simp [Meaning.wallet, wallet, meaning_u8s, slice, Meaning.key, walletKey, key, Meaning.path, path, Spec.originKey]
 
 def own (n : Nat) : List UInt8 := Spec.p2wpkh (publicKey n)
 
@@ -112,19 +113,20 @@ theorem file_for_payment (back : Spec.Map) (fits : back.Fits) : (file back).For 
 /-- Key `n` owns its script, if the map claims it. -/
 theorem owns (m : Spec.Map) (type n : Nat) (mem : key n ∈ [key 1, key 2, key 14]) (small : n < 100)
     (one : ({ fingerprint, HasKey := (· ∈ [key 1, key 2, key 14]) } : Spec.Wallet).claims m type =
-      [claim type n]) :
+      [⟨false, publicKey n, Spec.derivation fingerprint (path n)⟩])
+    (fields : m.KeyOnly type) (internal : m.Internal type false (publicKey n)) :
     (Meaning.wallet wallet).Owner m type (own n) (some (key n)) := by
   rw [wallet_means]
-  exact ⟨ mem, by simp [Spec.KeyPath.Valid, key, path]; omega, one, rfl ⟩
+  exact ⟨ mem, by simp [Spec.KeyPath.Valid, key, path]; omega, one, rfl, fields, internal ⟩
 
 theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
     (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (mem : key n ∈ [key 1, key 2, key 14])
     (small : n < 100) : Spec.SpendsOwn (Meaning.wallet wallet)
       [previous t, claim Spec.inBip32Derivation n] (coin t.id vout) ⟨ amount, own n ⟩ (key n) where
-  previous := ⟨ t.bytes, rfl, t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩
-  witnessUtxo := .inl rfl
+  funding := .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩
   sighashType := .inl rfl
-  owner := owns _ _ n mem small rfl
+  owner := owns _ _ n mem small rfl (by simp [Spec.Map.KeyOnly, Spec.Pair.KeyOnly,
+    Spec.tapDerivation, previous, claim, Spec.inBip32Derivation, Spec.inNonWitnessUtxo]) rfl
 
 theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
     (h : bytes = (file back).bytes) (d : Spec.Destination)
@@ -135,16 +137,23 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
   encoded := ⟨ file_for_payment back fits, h.symm ⟩
   hasOutputs := by simp [payment, pays]
   distinctInputs := by simp [payment, pays, coin]
+  funded := by
+    left
+    intro m hm
+    simp only [file, List.mem_cons, List.not_mem_nil, or_false] at hm
+    rcases hm with rfl | rfl
+    · exact ⟨first.bytes, rfl⟩
+    · exact ⟨second.bytes, rfl⟩
   spends := .cons (spends first 1 1 60000 (by lengths) rfl (by simp) (by decide))
     (.cons (spends second 2 0 50000 (by lengths) rfl (by simp) (by decide)) .nil)
-  goesTo := .cons ⟨ by rw [wallet_means]; rfl, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,
+  goesTo := .cons ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,
     rfl ⟩) ⟩ (.cons goes .nil)
   possible := by simp [Spec.total, Spec.maxMoney]
   covered := by simp [Spec.total, payment, pays]
 
 /-- Key 14 is near enough to the keys 1 and 2 of the inputs. -/
 theorem near : Spec.MayBeChange [path 1, path 2] (path 14) :=
-  ⟨ rfl, by simp [path], path 2, by simp, by simp [path] ⟩
+  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], path 2, by simp, by simp [path] ⟩
 
 /-- With a claim for the output that goes back, the file may be reviewed, and that output is change. -/
 theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).bytes
@@ -152,7 +161,8 @@ theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).
     [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), .change (path 14)] :=
   reviewable _ _ ⟨ by simp only [List.mem_singleton, forall_eq]; lengths, by simp ⟩ rfl _
-    ⟨ key 14, owns _ _ 14 (by simp) (by decide) rfl, rfl, near ⟩
+    ⟨ key 14, owns _ _ 14 (by simp) (by decide) rfl (by simp [Spec.Map.KeyOnly,
+      Spec.Pair.KeyOnly, Spec.tapDerivation, claim, Spec.outBip32Derivation]) rfl, rfl, near ⟩
 
 /-- Without the claim too, and the output is an address like any other. -/
 theorem without_change : Spec.Reviewable (file []).bytes (Meaning.wallet wallet) (file []) payment
@@ -160,7 +170,7 @@ theorem without_change : Spec.Reviewable (file []).bytes (Meaning.wallet wallet)
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)),
       .address (Spec.segwitAddress 0 (Spec.hash160 (publicKey 14)))] :=
   reviewable _ [] (by simp [Spec.Map.Fits]) rfl _
-    ⟨ by rw [wallet_means]; rfl, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], by
+    ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], by
       simp [own, Spec.p2wpkh, Spec.witnessScript], rfl ⟩) ⟩
 
 /-! ## One refusal for each reason -/
@@ -259,7 +269,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 the signatures already, only copies them. -/
 
 def signature (byte length : Nat) : Signature where
-  der := Array.make 72#usize (List.replicate 72 ⟨ BitVec.ofNat 8 byte ⟩) (by simp)
+  encoded := Array.make 72#usize (List.replicate 72 ⟨ BitVec.ofNat 8 byte ⟩) (by simp)
   length := if h : length < 2 ^ 32 then .ofNatCore length (by scalar_tac) else 0#usize
 
 /-- Reviews and approves the file, writes it with the signatures into memory of this size, and gives
@@ -272,7 +282,7 @@ def write (p : Spec.Psbt) (signatures : List Signature) (size : Nat) :=
     next (ok answer) fun length => ok (Ok ((Meaning.bytes after.val).take length.val))
 
 def two : List Signature := [signature 0x30 71, signature 0x31 8]
-def signed : Spec.Psbt := usual.sign [publicKey 1, publicKey 2]
+def signed : Spec.Psbt := usual.sign [key 1, key 2]
   [List.replicate 71 0x30, List.replicate 8 0x31]
 
 #guard (write usual two signed.bytes.length).match matches .ok (Ok _)

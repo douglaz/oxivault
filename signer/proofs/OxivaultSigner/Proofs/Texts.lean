@@ -242,7 +242,8 @@ theorem path_length (path : core_rs.derive.KeyPath) :
   have h1 := decimal_length (UScalar.cast .U64 path.account)
   have h2 := decimal_length (UScalar.cast .U64 path.index)
   rw [U32.cast_U64_val_eq] at h1 h2
-  rcases change : path.change <;> simp [pathText, Meaning.path, change, ascii] <;> omega
+  cases kind : path.taproot <;> cases change : path.change <;>
+    simp [pathText, Meaning.path, change, kind, ascii] <;> omega
 
 @[step]
 theorem path_text_spec (path : core_rs.derive.KeyPath) :
@@ -252,23 +253,26 @@ theorem path_text_spec (path : core_rs.derive.KeyPath) :
   have l2 := decimal_length (UScalar.cast .U64 path.index)
   step as ⟨ text, h0 ⟩
   simp only [lift, Std.bind_ok]
-  refine then_words (ascii "m/84h/1h/") h0 (by rfl) (by simp [ascii]) fun text1 h1 => ?_
-  step with push_number_spec text1 _ _ h1 (by simp [ascii]) as ⟨ text2, h2 ⟩
-  split
-  · rename_i change
-    refine then_words (ascii "h/1/") h2 (by rfl) (by simp [ascii]; simp at l1; omega)
-      fun text3 h3 => ?_
-    apply WP.spec_mono (push_number_spec text3 _ _ h3 (by simp [ascii]; simp at l1; omega))
-    intro r h
-    rw [U32.cast_U64_val_eq, U32.cast_U64_val_eq] at h
-    simpa [pathText, Meaning.path, change, ascii] using h
-  · rename_i change
-    refine then_words (ascii "h/0/") h2 (by rfl) (by simp [ascii]; simp at l1; omega)
-      fun text3 h3 => ?_
-    apply WP.spec_mono (push_number_spec text3 _ _ h3 (by simp [ascii]; simp at l1; omega))
-    intro r h
-    rw [U32.cast_U64_val_eq, U32.cast_U64_val_eq] at h
-    simpa [pathText, Meaning.path, change, ascii] using h
+  split <;> rename_i kind
+  case' isTrue => refine then_words (ascii "m/86h/1h/") h0 (by rfl) (by simp [ascii]) fun text1 h1 => ?_
+  case' isFalse => refine then_words (ascii "m/84h/1h/") h0 (by rfl) (by simp [ascii]) fun text1 h1 => ?_
+  all_goals
+    step with push_number_spec text1 _ _ h1 (by simp [ascii]) as ⟨ text2, h2 ⟩
+    split
+    · rename_i change
+      refine then_words (ascii "h/1/") h2 (by rfl) (by simp [ascii]; simp at l1; omega)
+        fun text3 h3 => ?_
+      apply WP.spec_mono (push_number_spec text3 _ _ h3 (by simp [ascii]; simp at l1; omega))
+      intro r h
+      rw [U32.cast_U64_val_eq, U32.cast_U64_val_eq] at h
+      simpa [pathText, Meaning.path, change, kind, ascii] using h
+    · rename_i change
+      refine then_words (ascii "h/0/") h2 (by rfl) (by simp [ascii]; simp at l1; omega)
+        fun text3 h3 => ?_
+      apply WP.spec_mono (push_number_spec text3 _ _ h3 (by simp [ascii]; simp at l1; omega))
+      intro r h
+      rw [U32.cast_U64_val_eq, U32.cast_U64_val_eq] at h
+      simpa [pathText, Meaning.path, change, kind, ascii] using h
 
 /-! ## Rows -/
 

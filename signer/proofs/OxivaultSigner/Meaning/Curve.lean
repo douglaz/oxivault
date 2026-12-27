@@ -2,6 +2,7 @@ import OxivaultSigner.Generated.Derive
 import OxivaultSigner.Meaning.Bytes
 import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Wallet
+import OxivaultSigner.Spec.Schnorr
 
 /-!
 # What is assumed about the curve library
@@ -29,6 +30,9 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
     inst.add curve secret tweak ⦃ answer => answer.map number =
       if n ≤ number tweak ∨ (number tweak + number secret) % n = 0 then none
       else some ((number tweak + number secret) % n) ⦄
+  /-- Only used after the public key has established that d is valid. -/
+  negate : ∀ secret, 1 ≤ number secret → number secret < n →
+    inst.negate curve secret ⦃ answer => answer.map number = some (n - number secret) ⦄
   /-- Nothing is assumed about signatures. The core has each of them verified. -/
   sign : ∀ secret digest, inst.sign curve secret digest ⦃ _ => True ⦄
   /-- What is accepted is a signature of the digest by the owner of the key. That every signature is
@@ -36,10 +40,16 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
   verify : ∀ key digest signature, inst.verify curve key digest signature ⦃ accepted =>
     accepted = true → Signed (bytes key.val) (bytes digest.val) (bytes signature.val) ⦄
 
+  /-- The signing library may fail or return arbitrary bytes. -/
+  sign_schnorr : ∀ secret digest, inst.sign_schnorr curve secret digest ⦃ _ => True ⦄
+  /-- Only soundness of an acceptance is required. -/
+  verify_schnorr : ∀ key digest signature, inst.verify_schnorr curve key digest signature ⦃ accepted =>
+    accepted = true → Spec.Schnorr.Signed (bytes key.val) (bytes digest.val) (bytes signature.val) ⦄
+
 /-! ## Paths and keys -/
 
 def path (p : core_rs.derive.KeyPath) : Spec.KeyPath :=
-  { account := p.account.val, change := p.change, index := p.index.val }
+  { account := p.account.val, change := p.change, index := p.index.val, taproot := p.taproot }
 
 def privateKey (key : core_rs.derive.PrivateKey) : Spec.Bip32.PrivateKey where
   k := number key.secret

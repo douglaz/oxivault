@@ -86,6 +86,27 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
         }
         b.pictures_to(out);
     }
+    // Non-key-path fields, wrong claims and unsafe mixtures. Compare
+    // refusal pages pixel for pixel and check the card is unchanged.
+    for entry in folder.join("bad").read_dir().expect("refusals") {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        let file = std::fs::read(&path).unwrap();
+        let mut script = String::from("enter 2\n");
+        if name == "signed" {
+            let next = crate::common::pages(&file).len() - 1;
+            script += &format!("enter {next}\ntype y\n");
+        }
+        let scene = Scene {
+            files: vec![("bad.psbt".into(), file)],
+            script,
+            locked: false,
+        };
+        b.load(&files.state("wallet"));
+        twin::play(b, name, &scene);
+        assert!(b.says("Refused"), "{name}");
+        assert_eq!(b.names().len(), 1);
+    }
 }
 
 /// Everything secret that belongs to the test words, and to the keys of [`payment`], in all the ways that
@@ -184,9 +205,10 @@ fn something_secret(b: &Bench, when: &str) {
         "{when}: outside of the chip"
     );
     assert!(
-        !found
-            .iter()
-            .any(|f| f.contains("the words") || f.contains("passphrase") || f.contains("seed")),
+        !found.iter().any(|f| f.contains("the words")
+            || f.contains("passphrase")
+            || f.contains("seed")
+            || f.contains("tweak")),
         "{when}: more than the wallet needs"
     );
 }
@@ -194,26 +216,28 @@ fn something_secret(b: &Bench, when: &str) {
 /// S6: what is left of the secrets, and where.
 pub fn secrets(b: &mut Bench, files: &Files) {
     let wallet = files.state("wallet");
-    b.load(&wallet);
-    something_secret(b, "with a wallet");
-    b.card(0, &[("a.psbt", &payment())]);
-    signed(b);
-    something_secret(b, "after signing");
-    b.press("enter");
-    b.wait("Saved", 60);
-    b.press("enter");
-    b.wait("Save to the card", 60);
-    b.press("down");
-    b.press("down");
-    b.press("enter");
-    b.wait("Forget the words", 60);
-    something_secret(b, "after saving");
-    for _ in 0..3 {
+    for file in [payment(), crate::common::tap_payment(1)] {
+        b.load(&wallet);
+        something_secret(b, "with a wallet");
+        b.card(0, &[("a.psbt", &file)]);
+        signed(b);
+        something_secret(b, "after signing");
+        b.press("enter");
+        b.wait("Saved", 60);
+        b.press("enter");
+        b.wait("Save to the card", 60);
         b.press("down");
+        b.press("down");
+        b.press("enter");
+        b.wait("Forget the words", 60);
+        something_secret(b, "after saving");
+        for _ in 0..3 {
+            b.press("down");
+        }
+        b.press("enter");
+        b.wait("For test coins only", 60);
+        nothing_secret(b, "after Forget the words");
     }
-    b.press("enter");
-    b.wait("For test coins only", 60);
-    nothing_secret(b, "after Forget the words");
 
     b.load(&wallet);
     // The state may have a card in it, with a firmware file or without.
@@ -653,7 +677,7 @@ pub fn no_noise(b: &mut Bench, files: &Files) {
 
 /// How long somebody waits, from the key to the page, in milliseconds and in cycles of the core. The
 /// emulated core reads the flash without waiting, as the real one does as long as its cache helps.
-pub fn times(b: &mut Bench, files: &Files) {
+pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
     let measure = |b: &mut Bench, what: &str, key: &str, page: &str| {
         let cycles = |b: &Bench| b.d.wallet().core().expect("a core").cycles();
         let before = (b.d.now_ns(), cycles(b));
@@ -671,25 +695,34 @@ pub fn times(b: &mut Bench, files: &Files) {
         b.run(200);
     };
     watch::HUNGRY.store(0, Ordering::Relaxed);
-    b.load(&files.state("signer"));
-    b.unlock_but_for_enter();
-    measure(b, "making the keys", "enter", "Wallet 1ddb040f");
-    // The last one is as large as a file for this device can be.
-    for (inputs, outputs, others) in [
-        (2, 2, 0),
-        (20, 2, 0),
-        (MAX_INPUTS, 2, 0),
-        (MAX_INPUTS, MAX_OUTPUTS, 0),
-        (5, 2, 1000),
-    ] {
-        let coins: Vec<_> = (0..inputs as u32)
-            .map(|i| (at(i % 2 == 1, i), 10_000_000))
-            .collect();
-        let paid = 9_000_000 / outputs as u64;
-        let mut to: Vec<_> = (1..outputs as u32).map(|_| (paid, shop())).collect();
-        to.push((paid, To::Own(at(true, 9))));
-        let file = psbt_among(others, &coins, &to);
-        let what = format!("{inputs} inputs, {outputs} outputs, {} bytes", file.len());
+    let mut cases = Vec::new();
+    if let Some(n) = tap {
+        assert!([1, 20, MAX_INPUTS].contains(&n));
+        cases.push((format!("{n} Taproot inputs"), crate::common::tap_payment(n)));
+    } else {
+        b.load(&files.state("signer"));
+        b.unlock_but_for_enter();
+        measure(b, "making the keys", "enter", "Wallet 1ddb040f");
+        // The last one is as large as a file for this device can be.
+        for (inputs, outputs, others) in [
+            (2, 2, 0),
+            (20, 2, 0),
+            (MAX_INPUTS, 2, 0),
+            (MAX_INPUTS, MAX_OUTPUTS, 0),
+            (5, 2, 1000),
+        ] {
+            let coins: Vec<_> = (0..inputs as u32)
+                .map(|i| (at(i % 2 == 1, i), 10_000_000))
+                .collect();
+            let paid = 9_000_000 / outputs as u64;
+            let mut to: Vec<_> = (1..outputs as u32).map(|_| (paid, shop())).collect();
+            to.push((paid, To::Own(at(true, 9))));
+            let file = psbt_among(others, &coins, &to);
+            cases.push((format!("{inputs} inputs, {outputs} outputs"), file));
+        }
+    }
+    for (name, file) in cases {
+        let what = format!("{name}, {} bytes", file.len());
         b.load(&files.state("wallet"));
         b.card(0, &[("a.psbt", &file)]);
         b.press("enter");
@@ -704,6 +737,7 @@ pub fn times(b: &mut Bench, files: &Files) {
             b.press("enter");
         }
         measure(b, &format!("signing {what}"), "y", "Save to the card");
+        println!("stack after signing {what}: {} bytes", stack_used(b));
         measure(b, &format!("saving {what}"), "enter", "Saved");
     }
     let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;

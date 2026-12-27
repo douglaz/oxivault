@@ -25,7 +25,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::texts::piece_count]:
-    Source: 'src/texts.rs', lines 71:0-77:1 -/
+    Source: 'src/texts.rs', lines 78:0-84:1 -/
 def texts.piece_count
   (length : Std.Usize) (size : Std.Usize) : Result Std.Usize := do
   let i ← length % size
@@ -35,7 +35,7 @@ def texts.piece_count
        i1 + 1#usize
 
 /-- [oxivault_signer_core::texts::digit_count]: loop 0:
-    Source: 'src/texts.rs', lines 63:4-66:5 -/
+    Source: 'src/texts.rs', lines 70:4-73:5 -/
 @[rust_loop]
 def texts.digit_count_loop
   (count : Std.Usize) (rest : Std.U64) : Result Std.Usize := do
@@ -48,13 +48,13 @@ def texts.digit_count_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::digit_count]:
-    Source: 'src/texts.rs', lines 60:0-68:1 -/
+    Source: 'src/texts.rs', lines 67:0-75:1 -/
 def texts.digit_count (number : Std.U64) : Result Std.Usize := do
   let rest ← number / 10#u64
   texts.digit_count_loop 1#usize rest
 
 /-- [oxivault_signer_core::texts::digit]: loop 0:
-    Source: 'src/texts.rs', lines 54:4-56:5 -/
+    Source: 'src/texts.rs', lines 61:4-63:5 -/
 @[rust_loop]
 def texts.digit_loop
   (iter : core.ops.range.Range Std.Usize) (rest : Std.U64) :
@@ -69,7 +69,7 @@ def texts.digit_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::digit]:
-    Source: 'src/texts.rs', lines 52:0-58:1 -/
+    Source: 'src/texts.rs', lines 59:0-65:1 -/
 def texts.digit (number : Std.U64) (place : Std.Usize) : Result Std.U8 := do
   let rest ← texts.digit_loop { start := 0#usize, «end» := place } number
   let i ← rest % 10#u64
@@ -77,7 +77,7 @@ def texts.digit (number : Std.U64) (place : Std.Usize) : Result Std.U8 := do
   48#u8 + i1
 
 /-- [oxivault_signer_core::texts::push_digits]: loop 0:
-    Source: 'src/texts.rs', lines 46:4-48:5 -/
+    Source: 'src/texts.rs', lines 53:4-55:5 -/
 @[rust_loop]
 def texts.push_digits_loop
   (iter : core.ops.range.Range Std.Usize) (text : address.Text)
@@ -97,7 +97,7 @@ def texts.push_digits_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::push_digits]:
-    Source: 'src/texts.rs', lines 45:0-49:1 -/
+    Source: 'src/texts.rs', lines 52:0-56:1 -/
 @[reducible]
 def texts.push_digits
   (text : address.Text) (number : Std.U64) (count : Std.Usize) :
@@ -107,14 +107,14 @@ def texts.push_digits
     count
 
 /-- [oxivault_signer_core::texts::push_number]:
-    Source: 'src/texts.rs', lines 40:0-42:1 -/
+    Source: 'src/texts.rs', lines 47:0-49:1 -/
 def texts.push_number
   (text : address.Text) (number : Std.U64) : Result address.Text := do
   let i ← texts.digit_count number
   texts.push_digits text number i
 
 /-- [oxivault_signer_core::texts::push_all]: loop 0:
-    Source: 'src/texts.rs', lines 34:4-36:5 -/
+    Source: 'src/texts.rs', lines 41:4-43:5 -/
 @[rust_loop]
 def texts.push_all_loop
   (iter : core.slice.iter.Iter Std.U8) (text : address.Text) :
@@ -129,7 +129,7 @@ def texts.push_all_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::push_all]:
-    Source: 'src/texts.rs', lines 33:0-37:1 -/
+    Source: 'src/texts.rs', lines 40:0-44:1 -/
 def texts.push_all
   (text : address.Text) (letters : Slice Std.U8) : Result address.Text := do
   let iter ←
@@ -138,33 +138,59 @@ def texts.push_all
   texts.push_all_loop iter text
 
 /-- [oxivault_signer_core::texts::path_text]:
-    Source: 'src/texts.rs', lines 23:0-30:1
+    Source: 'src/texts.rs', lines 23:0-37:1
     Visibility: public -/
 def texts.path_text (path : derive.KeyPath) : Result address.Text := do
   let text ← address.Text.new
-  let s ←
-    lift (Array.to_slice
-      (Array.make 9#usize [
-        109#u8, 47#u8, 56#u8, 52#u8, 104#u8, 47#u8, 49#u8, 104#u8, 47#u8
-        ]))
-  let text1 ← texts.push_all text s
-  let i ← lift (UScalar.cast .U64 path.account)
-  let text2 ← texts.push_number text1 i
-  if path.change
+  if path.taproot
   then
-    let s1 ←
+    let s ←
       lift (Array.to_slice
-        (Array.make 4#usize [ 104#u8, 47#u8, 49#u8, 47#u8 ]))
-    let text3 ← texts.push_all text2 s1
-    let i1 ← lift (UScalar.cast .U64 path.index)
-    texts.push_number text3 i1
+        (Array.make 9#usize [
+          109#u8, 47#u8, 56#u8, 54#u8, 104#u8, 47#u8, 49#u8, 104#u8, 47#u8
+          ]))
+    let text1 ← texts.push_all text s
+    let i ← lift (UScalar.cast .U64 path.account)
+    let text2 ← texts.push_number text1 i
+    if path.change
+    then
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 104#u8, 47#u8, 49#u8, 47#u8 ]))
+      let text3 ← texts.push_all text2 s1
+      let i1 ← lift (UScalar.cast .U64 path.index)
+      texts.push_number text3 i1
+    else
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 104#u8, 47#u8, 48#u8, 47#u8 ]))
+      let text3 ← texts.push_all text2 s1
+      let i1 ← lift (UScalar.cast .U64 path.index)
+      texts.push_number text3 i1
   else
-    let s1 ←
+    let s ←
       lift (Array.to_slice
-        (Array.make 4#usize [ 104#u8, 47#u8, 48#u8, 47#u8 ]))
-    let text3 ← texts.push_all text2 s1
-    let i1 ← lift (UScalar.cast .U64 path.index)
-    texts.push_number text3 i1
+        (Array.make 9#usize [
+          109#u8, 47#u8, 56#u8, 52#u8, 104#u8, 47#u8, 49#u8, 104#u8, 47#u8
+          ]))
+    let text1 ← texts.push_all text s
+    let i ← lift (UScalar.cast .U64 path.account)
+    let text2 ← texts.push_number text1 i
+    if path.change
+    then
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 104#u8, 47#u8, 49#u8, 47#u8 ]))
+      let text3 ← texts.push_all text2 s1
+      let i1 ← lift (UScalar.cast .U64 path.index)
+      texts.push_number text3 i1
+    else
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 104#u8, 47#u8, 48#u8, 47#u8 ]))
+      let text3 ← texts.push_all text2 s1
+      let i1 ← lift (UScalar.cast .U64 path.index)
+      texts.push_number text3 i1
 
 /-- [oxivault_signer_core::texts::SATOSHIS]
     Source: 'src/texts.rs', lines 9:0-9:34 -/
@@ -193,7 +219,7 @@ def texts.HEX : Array Std.U8 16#usize :=
     ]
 
 /-- [oxivault_signer_core::texts::hex_piece]: loop 0:
-    Source: 'src/texts.rs', lines 107:4-113:5 -/
+    Source: 'src/texts.rs', lines 114:4-120:5 -/
 @[rust_loop]
 def texts.hex_piece_loop
   (iter : core.ops.range.Range Std.Usize) (data : Slice Std.U8)
@@ -224,7 +250,7 @@ def texts.hex_piece_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::hex_piece]:
-    Source: 'src/texts.rs', lines 104:0-115:1 -/
+    Source: 'src/texts.rs', lines 111:0-122:1 -/
 def texts.hex_piece
   (data : Slice Std.U8) (n : Std.Usize) : Result address.Text := do
   let start ← 8#usize * n
@@ -232,7 +258,7 @@ def texts.hex_piece
   texts.hex_piece_loop { start := 0#usize, «end» := 8#usize } data start text
 
 /-- [oxivault_signer_core::texts::spaced]: loop 0:
-    Source: 'src/texts.rs', lines 94:4-99:5 -/
+    Source: 'src/texts.rs', lines 101:4-106:5 -/
 @[rust_loop]
 def texts.spaced_loop
   (iter : core.ops.range.Range Std.Usize) (text : Slice Std.U8)
@@ -261,14 +287,14 @@ def texts.spaced_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::spaced]:
-    Source: 'src/texts.rs', lines 92:0-101:1 -/
+    Source: 'src/texts.rs', lines 99:0-108:1 -/
 def texts.spaced (text : Slice Std.U8) : Result address.Text := do
   let spaced ← address.Text.new
   let i := Slice.len text
   texts.spaced_loop { start := 0#usize, «end» := i } text spaced
 
 /-- [oxivault_signer_core::texts::piece]: loop 0:
-    Source: 'src/texts.rs', lines 83:4-87:5 -/
+    Source: 'src/texts.rs', lines 90:4-94:5 -/
 @[rust_loop]
 def texts.piece_loop
   (iter : core.ops.range.Range Std.Usize) (text : Slice Std.U8)
@@ -292,7 +318,7 @@ def texts.piece_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::texts::piece]:
-    Source: 'src/texts.rs', lines 80:0-89:1 -/
+    Source: 'src/texts.rs', lines 87:0-96:1 -/
 def texts.piece
   (text : Slice Std.U8) (size : Std.Usize) (n : Std.Usize) :
   Result address.Text

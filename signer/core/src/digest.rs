@@ -1,7 +1,8 @@
 //! What a signature commits to: the digests of BIP-143, for inputs that pay to a key hash (P2WPKH)
-//! and signatures of type ALL.
+//! and signatures of type ALL, and of BIP-341 for key path DEFAULT.
 
-use crate::hash::{hash256, Hasher};
+use crate::hash::{hash160, hash256, sha256, Hasher};
+use crate::keys::WalletKey;
 use crate::sha256::Sha256;
 use crate::unsigned::UnsignedTransaction;
 use crate::Refusal;
@@ -16,8 +17,8 @@ pub(crate) fn digest(
     let input = transaction.input(i)?;
     let mut hasher = Hasher::new(Sha256::new());
     hasher.update(&transaction.version().to_le_bytes());
-    hasher.update(&hash_prevouts(transaction)?);
-    hasher.update(&hash_sequence(transaction)?);
+    hasher.update(&sha256(&hash_prevouts(transaction)?));
+    hasher.update(&sha256(&hash_sequence(transaction)?));
     hasher.update(&input.txid);
     hasher.update(&input.vout.to_le_bytes());
     // The script that BIP-143 puts in the place of the witness program, after its length.
@@ -43,7 +44,7 @@ fn hash_prevouts(transaction: UnsignedTransaction<'_>) -> Result<[u8; 32], Refus
         hasher.update(&input.txid);
         hasher.update(&input.vout.to_le_bytes());
     }
-    Ok(hasher.finish_twice())
+    Ok(hasher.finish())
 }
 
 /// The hash of the sequence numbers.
@@ -52,5 +53,71 @@ fn hash_sequence(transaction: UnsignedTransaction<'_>) -> Result<[u8; 32], Refus
     for i in 0..transaction.input_count() {
         hasher.update(&transaction.input(i)?.sequence.to_le_bytes());
     }
-    Ok(hasher.finish_twice())
+    Ok(hasher.finish())
+}
+
+/// BIP-341, Common signature message. The two components that need the spent
+/// outputs are computed once while the review checks them.
+#[derive(Clone, Copy)]
+pub(crate) struct SpentHashes {
+    pub(crate) amounts: [u8; 32],
+    pub(crate) scripts: [u8; 32],
+}
+
+pub(crate) struct SpentWriter {
+    amounts: Hasher<Sha256, 64>,
+    scripts: Hasher<Sha256, 64>,
+}
+
+impl SpentWriter {
+    pub(crate) fn new() -> Self {
+        Self {
+            amounts: Hasher::new(Sha256::new()),
+            scripts: Hasher::new(Sha256::new()),
+        }
+    }
+
+    /// BIP-341, sha_amounts and sha_scriptpubkeys. Both supported scripts
+    /// have one-byte CompactSize lengths. The owner check fixed their bytes.
+    pub(crate) fn add(&mut self, amount: u64, key: &WalletKey) {
+        self.amounts.update(&amount.to_le_bytes());
+        if key.path.taproot {
+            self.scripts.update(&[34]);
+            self.scripts.update(&key.tap_script);
+        } else {
+            self.scripts.update(&[22, 0, 20]);
+            self.scripts.update(&hash160(&key.public_key));
+        }
+    }
+
+    pub(crate) fn finish(self) -> SpentHashes {
+        SpentHashes {
+            amounts: self.amounts.finish(),
+            scripts: self.scripts.finish(),
+        }
+    }
+}
+
+/// BIP-341, Taproot key path spending signature validation. Epoch zero,
+/// SIGHASH_DEFAULT, ext_flag zero and no annex.
+pub(crate) fn tap_digest(
+    transaction: UnsignedTransaction<'_>,
+    index: u32,
+    spent: &SpentHashes,
+) -> Result<[u8; 32], Refusal> {
+    let prefix = sha256(b"TapSighash");
+    let mut msg = Hasher::new(Sha256::new());
+    msg.update(&prefix);
+    msg.update(&prefix);
+    msg.update(&[0, 0]); // epoch, hash_type
+    msg.update(&transaction.version().to_le_bytes());
+    msg.update(&transaction.lock_time().to_le_bytes());
+    msg.update(&hash_prevouts(transaction)?);
+    msg.update(&spent.amounts);
+    msg.update(&spent.scripts);
+    msg.update(&hash_sequence(transaction)?);
+    msg.update(&sha256(transaction.output_bytes()));
+    msg.update(&[0]); // spend_type
+    msg.update(&index.to_le_bytes());
+    Ok(msg.finish())
 }

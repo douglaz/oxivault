@@ -38,9 +38,9 @@ class Run:
         self.devices.append(Device(self.folder, self.panel, self.image, card, **options))
         return self.devices[-1]
 
-    def descriptor(self, account):
+    def descriptor(self, account, *options):
         lines = " ".join(WORDS) + "\n" + PASSPHRASE + "\n"
-        done = subprocess.run([self.tool, "descriptor", account], input=lines, capture_output=True, text=True,
+        done = subprocess.run([self.tool, "descriptor", *options, account], input=lines, capture_output=True, text=True,
                               check=True)
         return done.stdout.strip()
 
@@ -74,7 +74,7 @@ def sign(device):
 def save(device):
     """The name of the new file. Then the choice again."""
     device.tap("Save to the card", "Saved")
-    name = device.page.text[1]
+    name = "".join(device.page.text[1:-1])
     device.tap("Go on", "Save to the card")
     return name
 
@@ -141,6 +141,18 @@ def card(run):
     require(save(device) == "payment-signed.psbt", "Another name")
     device.close()
     require(device.files() == {**OTHERS, "payment.psbt": PAYMENT, "payment-signed.psbt": signed}, "The card differs")
+    device = run.device({})
+    device.unlock()
+    device.tap("Show the account", "Address type")
+    device.tap("Taproot (tb1p)", "Account for watching")
+    device.tap("Go on", "Save to the card")
+    name = save(device)
+    device.tap("Show as QR codes", "Done")
+    text = read_code(device.keep("taproot-account"))
+    device.close()
+    require(text == run.descriptor("0", "--taproot"), "Wrong Taproot QR code")
+    require(name == f"tr-{FINGERPRINT}-0.txt" and device.files()[name] == text.encode(),
+            "Wrong Taproot account on the card")
 
 
 def codes(run):
@@ -162,7 +174,8 @@ def codes(run):
         device.tap("Done", "Sign a file")
         print(f"{name}: {len(content)} bytes in {len(texts)} codes, {len(signed)} bytes back")
     # The account goes out the same way, as one code with plain text.
-    device.tap("Show the account", "Account for watching")
+    device.tap("Show the account", "Address type")
+    device.tap("SegWit (tb1q)", "Account for watching")
     device.keep("account")
     device.tap("Go on", "Save to the card")
     device.tap("Show as QR codes", "Done")
@@ -441,7 +454,7 @@ OPEN = ("a private key", "a chain code")
 def secrets(run):
     """B6: what is left of the secrets, and where, until when."""
     secret = Secrets(WORDS, PASSPHRASE)
-    device = run.device({"payment.psbt": PAYMENT})
+    device = run.device({"payment.psbt": PAYMENT, "tap.psbt": run.file("tap-1")})
     device.start()
     first = device.page.rows
     search(device, secret, "at the first page")
@@ -469,6 +482,13 @@ def secrets(run):
     save(device)
     device.tap("Done", "Sign a file")
     is_open("after saving")
+    device.open("tap.psbt")
+    is_open("after the Taproot review")
+    sign(device)
+    is_open("after signing with a tweaked key")
+    save(device)
+    device.tap("Done", "Sign a file")
+    is_open("after saving the Taproot payment")
     device.tap("Forget the words", "Oxivault signer")
     require(device.page.rows == first, "The first page has other pixels than before")
     search(device, secret, "after Forget the words")
@@ -851,7 +871,7 @@ def payments(run, folder):
         make_card(card, {f"{name}.psbt": content})
         device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
         pages = run.expected(content)[0]
-        if put == "card":
+        if put.startswith("card"):
             device.open(f"{name}.psbt")
         else:
             scan(device, split(content, "Z", 300))
@@ -867,6 +887,22 @@ def payments(run, folder):
             for picture in run.folder.glob(f"*-{name}-*.png"):
                 picture.rename(out / f"{picture.stem}-code.png")
         device.tap("Done", "Sign a file")
+
+
+    for path in sorted((Path(folder) / "bad").glob("*.psbt")):
+        content = path.read_bytes()
+        card = run.folder / "bad.img"
+        device.command("sysbus.sd Remove")
+        make_card(card, {"bad.psbt": content})
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.open("bad.psbt")
+        if path.stem == "signed":
+            device.read_through()
+            device.tap("Sign", "Refused")
+        why = device.said("Refused")
+        require(why and card_files(card) == {"bad.psbt": content}, f"{path.stem}: changed the card")
+        print(f"{path.stem}: {why}")
+        device.tap("Go on", "Sign a file")
 
 
 def times(run, name):

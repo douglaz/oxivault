@@ -17,11 +17,22 @@ pub fn descriptor<C: Curve>(
     master: &Master,
     account: u32,
 ) -> Result<Descriptor, Refusal> {
-    let key = public_key(curve, master, account)?;
+    descriptor_for(curve, master, false, account)
+}
+
+/// BIP-386 uses tr(KEY) with the BIP-86 internal key. Both the key's
+/// parent fingerprint and the origin must follow the selected purpose.
+pub fn descriptor_for<C: Curve>(
+    curve: &C,
+    master: &Master,
+    taproot: bool,
+    account: u32,
+) -> Result<Descriptor, Refusal> {
+    let key = public_key(curve, master, taproot, account)?;
     let text = Descriptor::of(&[
-        b"wpkh([",
+        if taproot { b"tr([" } else { b"wpkh([" },
         &hex(&master.fingerprint()),
-        b"/84h/1h/",
+        if taproot { b"/86h/1h/" } else { b"/84h/1h/" },
         decimal(account).as_bytes(),
         b"h]",
         key.as_bytes(),
@@ -33,9 +44,14 @@ pub fn descriptor<C: Curve>(
 }
 
 /// The extended public key of an account, `tpub...`.
-fn public_key<C: Curve>(curve: &C, master: &Master, account: u32) -> Result<Line<112>, Refusal> {
-    let key = Secret(master.account(curve, account)?);
-    let parent = Secret(master.coin(curve)?).0.fingerprint(curve)?;
+fn public_key<C: Curve>(
+    curve: &C,
+    master: &Master,
+    taproot: bool,
+    account: u32,
+) -> Result<Line<112>, Refusal> {
+    let key = Secret(master.account(curve, taproot, account)?);
+    let parent = Secret(master.coin(curve, taproot)?).0.fingerprint(curve)?;
     // BIP-32, "Serialization format": version, depth, the parent's fingerprint, the number of this
     // child, the chain code and the public key.
     let mut public = [0; 78];

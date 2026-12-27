@@ -51,6 +51,9 @@ impl core::Curve for Remembers {
             .entry(*secret)
             .or_insert_with(|| curve::Secp256k1.public_key(secret))
     }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        curve::Secp256k1.negate(secret)
+    }
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
         curve::Secp256k1.add(secret, tweak)
     }
@@ -59,6 +62,12 @@ impl core::Curve for Remembers {
     }
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         curve::Secp256k1.verify(public_key, digest, signature)
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        curve::Secp256k1.sign_schnorr(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        curve::Secp256k1.verify_schnorr(key, digest, signature)
     }
 }
 
@@ -110,7 +119,11 @@ impl OurWallet {
                     .public_key(&Secp256k1::new())
                     .serialize()
             });
-        core::WalletKey { path, public_key }
+        core::WalletKey {
+            path,
+            public_key,
+            tap_script: [0; 34],
+        }
     }
 
     /// The field that says that something belongs to this key.
@@ -137,7 +150,11 @@ impl OurWallet {
         for map in split(file).unwrap_or_default() {
             for (name, value) in map {
                 if let (Ok(public_key), Some(path)) = (name[1..].try_into(), path(&value)) {
-                    space.push(core::WalletKey { path, public_key });
+                    space.push(core::WalletKey {
+                        path,
+                        public_key,
+                        tap_script: [0; 34],
+                    });
                 }
             }
         }
@@ -162,6 +179,7 @@ fn path(value: &[u8]) -> Option<core::KeyPath> {
         && branch < 2
         && index < HARDENED;
     good.then(|| core::KeyPath {
+        taproot: false,
         account: account - HARDENED,
         change: branch == 1,
         index,
@@ -190,6 +208,18 @@ fn owner(
     kind: u8,
     script: &ScriptBuf,
 ) -> Option<Option<core::WalletKey>> {
+    // The random extra field can also be a BIP-371 field. This suite generates
+    // BIP-84 wallet claims, so any internal key on one of them is inconsistent.
+    let input = kind == INPUT_KEY;
+    let (tap, internal) = if input { (0x16, 0x17) } else { (7, 5) };
+    for (key, value) in map {
+        if matches!((input, key[0]), (true, 0x14 | 0x15 | 0x18) | (false, 6))
+            || (key[0] == tap
+                && (value.first() != Some(&0) || value[1..].starts_with(&wallet.fingerprint)))
+        {
+            return None;
+        }
+    }
     let mine = |(key, value): &&(Vec<u8>, Vec<u8>)| {
         key[0] == kind && value.starts_with(&wallet.fingerprint)
     };
@@ -199,6 +229,9 @@ fn owner(
         [one] => one,
         _ => return None,
     };
+    if plain(map, internal)?.is_some() {
+        return None;
+    }
     let key = wallet.key(path(value)?);
     let good = claimed[1..] == key.public_key && *script == own_script(&key.public_key);
     good.then_some(Some(key))
@@ -553,6 +586,7 @@ fn official_previous_transactions() {
 impl Random {
     fn path(&mut self) -> core::KeyPath {
         core::KeyPath {
+            taproot: false,
             account: self.one_in(12) as u32,
             change: self.one_in(2),
             index: match self.below(8) {
@@ -578,7 +612,7 @@ impl Random {
         })
     }
 
-    /// A field that the core does not know, or keeps unread.
+    /// An extra field, sometimes a BIP-371 field.
     fn unknown(&mut self) -> (Vec<u8>, Vec<u8>) {
         let key = [
             &[0x10 + self.below(100) as u8][..],
@@ -762,6 +796,7 @@ fn the_crate_accepts_the_signatures() {
     let secp = Secp256k1::new();
     let wallet = OurWallet::new();
     let paths = [0, 1].map(|index| core::KeyPath {
+        taproot: false,
         account: 0,
         change: false,
         index,
@@ -919,4 +954,183 @@ fn random_reviews_3() {
 #[test]
 fn random_reviews_4() {
     random_reviews(4);
+}
+
+/// Alternate witness-only, full and mixed files. Derive the expected keys
+/// and signature bytes entirely in the other library.
+#[test]
+fn random_key_path_payments() {
+    use bitcoin::key::TapTweak;
+    use bitcoin::secp256k1::Keypair;
+    use bitcoin::sighash::{Prevouts, TapSighashType};
+    let secp = Secp256k1::new();
+    let wallet = OurWallet::new();
+    let mut rng = Random(371);
+    let mut checked = 0;
+    for round in 0..150 {
+        let mixed = round % 3 == 2;
+        let count = 1 + usize::from(mixed) + rng.below(4);
+        let legacy = mixed.then(|| rng.below(count));
+        let (mut inputs, mut coins, mut keys, mut maps) = (vec![], vec![], vec![], vec![vec![]]);
+        for i in 0..count {
+            let tap = Some(i) != legacy;
+            let purpose = if tap { 86 } else { 84 };
+            let path: DerivationPath = format!("m/{purpose}'/1'/0'/0/{}", rng.below(500))
+                .parse()
+                .unwrap();
+            let private = wallet.root.derive_priv(&secp, &path).unwrap().private_key;
+            let key = Keypair::from_secret_key(&secp, &private);
+            let mut origin = wallet.fingerprint.to_vec();
+            for child in &path {
+                origin.extend(u32::from(*child).to_le_bytes());
+            }
+            let mut map = vec![];
+            let script_pubkey = if tap {
+                let x = key.x_only_public_key().0;
+                origin.insert(0, 0);
+                map.push((vec![0x17], x.serialize().to_vec()));
+                map.push(([&[0x16][..], &x.serialize()].concat(), origin));
+                Address::p2tr(&secp, x, None, Network::Testnet).script_pubkey()
+            } else {
+                let pk = key.public_key().serialize();
+                map.push(([&[INPUT_KEY][..], &pk].concat(), origin));
+                own_script(&pk)
+            };
+            let coin = TxOut {
+                value: Amount::from_sat(50_000 + rng.below(10000) as u64),
+                script_pubkey,
+            };
+            let txid = Txid::from_byte_array(rng.bytes());
+            let older = rng.input(OutPoint { txid, vout: 0 });
+            let older = rng.transaction(vec![older], vec![coin.clone()]);
+            inputs.push(rng.input(OutPoint {
+                txid: older.compute_txid(),
+                vout: 0,
+            }));
+            if round % 3 != 0 {
+                map.push((vec![PREVIOUS], serialize(&older)));
+            }
+            if round % 3 == 0 || rng.one_in(2) {
+                map.push((vec![WITNESS_UTXO], serialize(&coin)));
+            }
+            if rng.one_in(2) {
+                map.push((vec![SIGHASH_TYPE], u32::from(!tap).to_le_bytes().to_vec()));
+            }
+            keys.push(key);
+            coins.push(coin);
+            maps.push(map);
+        }
+        let pay = TxOut {
+            value: Amount::from_sat(48_000 * count as u64),
+            script_pubkey: own_script(&rng.bytes::<33>()),
+        };
+        let tx = rng.transaction(inputs, vec![pay]);
+        maps[0].push((vec![UNSIGNED_TX], serialize(&tx)));
+        maps.push(vec![]);
+        // No mixed payment may rely on a standalone output, even for
+        // the Taproot input. A transaction supplied alongside it must agree.
+        let refuses = |maps: &[Map]| {
+            let bytes = join(maps);
+            let mut memory = vec![core::WalletKey::EMPTY; count + 1];
+            assert!(core::Review::new(
+                &wallet.curve,
+                &wallet.core,
+                accepted(core::Psbt::parse(&bytes)),
+                &mut memory
+            )
+            .is_err());
+        };
+        if let Some(old) = legacy {
+            for i in [old, (old + 1) % count] {
+                let mut missing = maps.clone();
+                missing[i + 1].retain(|(k, _)| k[0] != PREVIOUS && k[0] != WITNESS_UTXO);
+                missing[i + 1].push((vec![WITNESS_UTXO], serialize(&coins[i])));
+                refuses(&missing);
+            }
+        } else {
+            for field in [0x14, 0x15, 0x18, SIGHASH_TYPE] {
+                let mut invalid = maps.clone();
+                invalid[1].retain(|(k, _)| k[0] != field);
+                invalid[1].push((vec![field], 1u32.to_le_bytes().to_vec()));
+                refuses(&invalid);
+            }
+            if round % 3 == 1 {
+                let mut lie = maps.clone();
+                lie[1].retain(|(k, _)| k[0] != WITNESS_UTXO);
+                let mut coin = serialize(&coins[0]);
+                coin[0] ^= 1;
+                lie[1].push((vec![WITNESS_UTXO], coin));
+                refuses(&lie);
+            }
+        }
+        let file = join(&maps);
+        let mut memory = vec![core::WalletKey::EMPTY; count + 1];
+        let review = accepted(core::Review::new(
+            &wallet.curve,
+            &wallet.core,
+            accepted(core::Psbt::parse(&file)),
+            &mut memory,
+        ));
+        let request = approve(review);
+        let mut cache = SighashCache::new(&tx);
+        for (i, key) in keys.iter().enumerate() {
+            let got = accepted(request.to_sign(i));
+            let pair = if legacy == Some(i) {
+                let coin = &coins[i];
+                let d = cache
+                    .p2wpkh_signature_hash(
+                        i,
+                        &coin.script_pubkey,
+                        coin.value,
+                        EcdsaSighashType::All,
+                    )
+                    .unwrap()
+                    .to_byte_array();
+                assert_eq!(got.digest, d);
+                let sig = secp.sign_ecdsa(&Message::from_digest(d), &key.secret_key());
+                let mut bytes = sig.serialize_der().to_vec();
+                bytes.push(1);
+                (
+                    [&[SIGNATURE][..], &key.public_key().serialize()].concat(),
+                    bytes,
+                )
+            } else {
+                let d = cache
+                    .taproot_key_spend_signature_hash(
+                        i,
+                        &Prevouts::All(&coins),
+                        TapSighashType::Default,
+                    )
+                    .unwrap()
+                    .to_byte_array();
+                assert_eq!(got.digest, d);
+                let tweaked = key.tap_tweak(&secp, None).to_keypair();
+                let sig =
+                    secp.sign_schnorr_with_aux_rand(&Message::from_digest(d), &tweaked, &[0; 32]);
+                (vec![0x13], sig.as_ref().to_vec())
+            };
+            maps[i + 1].push(pair);
+            checked += 1;
+        }
+        let expected = join(&maps);
+        let mut out = vec![0; expected.len()];
+        let mut space = vec![core::Signature::EMPTY; count];
+        assert_eq!(
+            accepted(request.sign(&wallet.curve, &mut space, &mut out)),
+            out.len()
+        );
+        assert_eq!(out, expected);
+        assert!(Psbt::deserialize(&out).is_ok());
+        let again = accepted(core::Review::new(
+            &wallet.curve,
+            &wallet.core,
+            accepted(core::Psbt::parse(&out)),
+            &mut memory,
+        ));
+        assert!(matches!(
+            approve(again).sign(&wallet.curve, &mut space, &mut vec![0; 2 * out.len()]),
+            Err(core::Refusal::AlreadySigned)
+        ));
+    }
+    println!("random key path payments: {{files: 150, inputs: {checked}}}");
 }

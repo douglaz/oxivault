@@ -16,7 +16,8 @@ def input (i : core_rs.transactions.Input) : Spec.Input :=
   { txid := bytes i.txid.val, vout := i.vout.val, script := [], sequence := i.sequence.val }
 
 def key (k : core_rs.keys.WalletKey) : Spec.Key :=
-  { path := path k.path, publicKey := bytes k.public_key.val }
+  { path := path k.path, publicKey := Spec.originKey k.path.taproot (bytes k.public_key.val),
+    script := if k.path.taproot then bytes k.tap_script.val else Spec.p2wpkh (bytes k.public_key.val) }
 
 /-- The Rust code holds a list of keys. `Proofs/Claims.lean` shows that for the file at hand this is as
 good as the wallet of the master key. -/

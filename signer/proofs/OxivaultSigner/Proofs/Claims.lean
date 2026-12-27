@@ -1,3 +1,4 @@
+import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Generated.Claims
 import OxivaultSigner.Generated.Review
 import OxivaultSigner.Proofs.Derive
@@ -30,7 +31,7 @@ def SameOwner (a b : Wallet) (p : Psbt) : Prop :=
 /-- What the map says is claimed for the wallet with this fingerprint: one key, at this path. -/
 def Claims (fingerprint : List UInt8) (row : Map × Nat) (path : KeyPath) : Prop :=
   path.Valid ∧ ∃ key, claimsIn fingerprint row.2 row.1 =
-    [{ type := row.2, data := key, value := derivation fingerprint path }]
+    [⟨path.taproot, key, derivation fingerprint path⟩]
 
 @[step]
 theorem path_at_spec (file : core_rs.psbt.Psbt) (i : Usize) (fingerprint : Array U8 4#usize)
@@ -107,13 +108,13 @@ theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
       match r with
       | Ok key => key.path = path ∧ (walletOf m).HasKey (Meaning.key key)
       | Err _ => (Meaning.path path).Valid →
-          ∀ K, ¬ (walletOf m).HasKey { path := Meaning.path path, publicKey := K } ⦄ := by
+          ∀ K S, ¬ (walletOf m).HasKey { path := Meaning.path path, publicKey := K, script := S } ⦄ := by
   unfold core_rs.claims.derive_one
   step with Derive.key_spec laws w m is path as ⟨ r, h ⟩
   rcases r with key | e
   swap
   · question_mark
-    rintro v K ⟨ k, hk, - ⟩
+    rintro v K S ⟨ k, P, hk, - ⟩
     rcases h with h | h
     · exact h v
     · rw [show Bip32.derive m (Meaning.path path).numbers = some k from hk] at h; simp at h
@@ -122,14 +123,30 @@ theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
   unfold core_rs.derive.PrivateKey.public_key
   step with Derive.public_key_spec laws key.secret as ⟨ r, h ⟩
   rcases r with K | e
+  swap
   · question_mark
-    exact ⟨ trivial, _, hk, h ⟩
-  · question_mark
-    rintro - K ⟨ k, hk', e ⟩
+    rintro - _ _ ⟨ k, P, hk', e, - ⟩
     rw [show Bip32.derive m (Meaning.path path).numbers = some k from hk'] at hk
     rw [Option.some.inj hk] at e
     rw [show publicKey (Meaning.privateKey key).k = none from h] at e
     simp at e
+  question_mark
+  split
+  · rename_i tap
+    step with Taproot.script_spec laws key.secret as ⟨ script, hs ⟩
+    rcases script with _ | script
+    · simp only [WP.spec_ok]
+      rintro - _ _ ⟨ k, P, hk', -, -, eq ⟩
+      rw [show Bip32.derive m (Meaning.path path).numbers = some k from hk'] at hk
+      have none : Spec.Taproot.script (Meaning.privateKey key).k = none := hs.symm
+      simp [spendingScript, Meaning.path, tap, Option.some.inj hk, none] at eq
+    · simp only [WP.spec_ok]
+      refine ⟨trivial, _, _, hk, h, rfl, ?_⟩
+      simp [spendingScript, Meaning.key, Meaning.path, tap, Meaning.privateKey, ← hs]
+  · rename_i legacy
+    simp only [WP.spec_ok]
+    refine ⟨trivial, _, _, hk, h, rfl, ?_⟩
+    simp [spendingScript, Meaning.key, Meaning.path, legacy]
 
 /-! ## All of them -/
 
@@ -139,14 +156,14 @@ theorem fingerprint_is {w : core_rs.derive.Master} {m : Bip32.PrivateKey}
   obtain ⟨ K, h, e ⟩ := is.fingerprint
   simp [walletOf, h, e]
 
-/-- Without a claim that BIP-32 and BIP-84 allow, nobody owns the script. -/
+/-- Without a claim that BIP-32 and the purpose allow, nobody owns the script. -/
 theorem no_owner {w : Wallet} {row : Map × Nat} (some_claim : claimsIn w.fingerprint row.2 row.1 ≠ [])
-    (h : ∀ path, Claims w.fingerprint row path → ∀ K, ¬ w.HasKey { path, publicKey := K })
+    (h : ∀ path, Claims w.fingerprint row path → ∀ K S, ¬ w.HasKey { path, publicKey := K, script := S })
     (script : List UInt8) (key : Option Key) : ¬ w.Owner row.1 row.2 script key := by
   rcases key with _ | key
-  · exact some_claim
+  · exact fun o => some_claim o.1
   · rintro ⟨ has, valid, claims, - ⟩
-    exact h key.path ⟨ valid, _, claims ⟩ key.publicKey has
+    exact h key.path ⟨ valid, _, claims ⟩ key.publicKey key.script has
 
 theorem derive_all_loop_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
     (m : Bip32.PrivateKey) (is : Derive.IsMaster w m) (file : core_rs.psbt.Psbt) (p : Psbt)
@@ -214,16 +231,16 @@ theorem derive_all_loop_spec (laws : CurveLaws inst c) (w : core_rs.derive.Maste
     rintro path' ⟨ v', key', e' ⟩
     obtain ⟨ v, key, e ⟩ := h1
     rw [fp, e] at e'
-    simp only [List.cons.injEq, Pair.mk.injEq, and_true, true_and] at e'
-    exact (derivation_unique v v' e'.2).symm
+    simp only [List.cons.injEq, Claim.mk.injEq, and_true] at e'
+    exact (derivation_unique ⟨v, e'.1⟩ ⟨v', rfl⟩ e'.2.2).symm
   rcases r with key | e
   swap
   · question_mark
-    refine ⟨ rfl, .inr ⟨ _, row_in, no_owner ?_ fun path' claims K has => ?_ ⟩ ⟩
+    refine ⟨ rfl, .inr ⟨ _, row_in, no_owner ?_ fun path' claims K S has => ?_ ⟩ ⟩
     · obtain ⟨ -, key, e ⟩ := h1
       rw [fp, e]; simp
     · rw [unique path' claims] at has
-      exact h2 h1.1 K has
+      exact h2 h1.1 K S has
   question_mark
   obtain ⟨ same_path, has ⟩ := h2
   step as ⟨ space1, h3 ⟩
@@ -292,8 +309,7 @@ theorem derive_claimed_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master
   step as ⟨ s, h3 ⟩
   have known : s.val = added := by rw [h3]; simpa using h2
   rintro row mem script (_ | key)
-  · show claimsIn _ _ _ = [] ↔ claimsIn _ _ _ = []
-    rw [fp]; rfl
+  · simp only [Wallet.Owner, Wallet.claims, fp, Meaning.wallet]
   · have claims : ∀ l, (Meaning.wallet { master := w, fingerprint := w.fingerprint, keys := s }).claims row.1
         row.2 = l ↔ (walletOf m).claims row.1 row.2 = l := by
       intro l; simp only [Spec.Wallet.claims, fp, Meaning.wallet]
@@ -305,13 +321,18 @@ theorem derive_claimed_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master
     · rintro ⟨ has, valid, c1, script_is ⟩
       obtain ⟨ k, k_in, same_path ⟩ := complete row (by simpa using mem) key.path ⟨ valid, _, c1 ⟩
       have : Meaning.key k = key := by
-        obtain ⟨ a, ha, ha' ⟩ := sound k k_in
-        obtain ⟨ b, hb, hb' ⟩ := has
-        rw [show (Meaning.key k).path = key.path from same_path, hb] at ha
+        obtain ⟨ a, P, ha, ha', ka, sa ⟩ := sound k k_in
+        obtain ⟨ b, Q, hb, hb', kb, sb ⟩ := has
+        have hp : (Meaning.key k).path = key.path := same_path
+        rw [hp, hb] at ha
         obtain rfl := Option.some.inj ha
-        have := Option.some.inj (ha'.symm.trans hb')
-        cases key
-        simp_all [Meaning.key]
+        obtain rfl := Option.some.inj (ha'.symm.trans hb')
+        rw [hp] at ka sa
+        have hs := Option.some.inj (sa.symm.trans sb)
+        have hd := ka.trans kb.symm
+        generalize Meaning.key k = x at *
+        cases x; cases key
+        exact Key.mk.injEq _ _ _ _ _ _ |>.mpr ⟨hp, hd, hs⟩
       refine ⟨ List.mem_map.mpr ⟨ k, known ▸ k_in, this ⟩, valid, (claims _).mpr ?_, script_is ⟩
       rw [c1, fp]; rfl
 

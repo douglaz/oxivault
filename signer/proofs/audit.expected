@@ -1,3 +1,6 @@
+'Theorems.g1_tagged_hash' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g1_tweak' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g1_script' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_sha256' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_ripemd160' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_hash256' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -28,12 +31,14 @@
 'Theorems.t1_derived' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t3_review' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t4_fee' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g3_fee' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.o1_change' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.o1_no_false_claim' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.l1_change_is_near' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t6_nothing_hidden' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t7_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t7_approved' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g2_tap_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.d1_digests' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.w1_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.s1_checked_signatures' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -60,7 +65,7 @@
 'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u4_login' depends on axioms: [propext, Classical.choice, Quot.sound]
-Public functions, all covered by T1 or U1:
+Public functions, all covered by T1, G1 or U1:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
@@ -84,6 +89,7 @@ Public functions, all covered by T1 or U1:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
 [oxivault_signer_core::hash::hash160]:
 [oxivault_signer_core::hash::hash256]:
 [oxivault_signer_core::hash::ripemd160]:
@@ -143,6 +149,8 @@ Public functions, all covered by T1 or U1:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::new]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::part]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::total]:
+[oxivault_signer_core::taproot::tagged_hash]:
+[oxivault_signer_core::taproot::taproot_script]:
 [oxivault_signer_core::texts::amount_text]:
 [oxivault_signer_core::texts::path_text]:
 [oxivault_signer_core::transactions::{impl core::clone::Clone for oxivault_signer_core::transactions::Input}::clone]:

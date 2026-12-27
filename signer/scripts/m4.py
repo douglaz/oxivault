@@ -68,7 +68,7 @@ for part, size in sizes.items():
     print(f"  {part:14} {size:6} bytes of named code and constants")
 
 operations = {}
-for what in "public_key", "add", "sign", "verify":
+for what in "public_key", "add", "negate", "sign", "verify", "sign_schnorr", "verify_schnorr":
     operations[what], = [f for f in frames if "oxivault_signer_curve" in f and "5curve5Curve" in f
                          and f.endswith(f"{len(what)}{what}")]
 entries = [f for f in frames if f.startswith("device_")]

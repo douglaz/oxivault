@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="window.") as folder:
     (folder / "card").mkdir()
     # The words, no passphrase, the account 0 to the card, and the account's file name on the screen.
     steps = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter",
-             "enter", "down", "down", "enter", "enter", "enter"]
+             "enter", "down", "down", "enter", "enter", "enter", "enter"]
     (folder / "script").write_text("\n".join(steps) + "\n")
     subprocess.run([SIMULATOR, folder / "card", folder / "script", folder / "frames"], check=True,
                    stdout=subprocess.DEVNULL)

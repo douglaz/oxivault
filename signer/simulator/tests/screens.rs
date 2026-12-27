@@ -251,15 +251,28 @@ fn a_card_that_does_not_work() {
 
 #[test]
 fn the_account_for_a_watching_wallet() {
-    let (card, done, seen) = play(&scene("account"));
-    let home = seen
-        .iter()
-        .position(|s| s.title.starts_with("Wallet"))
-        .unwrap();
-    same_picture("account", &done.frames[home..]);
-    let text = String::from_utf8(card.read("watch-1ddb040f-0.txt")).unwrap();
-    assert!(text.starts_with("wpkh([1ddb040f/84h/1h/0h]tpub"), "{text}");
-    assert_eq!(seen.iter().filter(|s| s.title == QR_CODE).count(), 1);
+    for (name, file, prefix) in [
+        (
+            "account",
+            "watch-1ddb040f-0.txt",
+            "wpkh([1ddb040f/84h/1h/0h]tpub",
+        ),
+        (
+            "taproot-account",
+            "tr-1ddb040f-0.txt",
+            "tr([1ddb040f/86h/1h/0h]tpub",
+        ),
+    ] {
+        let (card, done, seen) = play(&scene(name));
+        let home = seen
+            .iter()
+            .position(|s| s.title.starts_with("Wallet"))
+            .unwrap();
+        same_picture(name, &done.frames[home..]);
+        let text = String::from_utf8(card.read(file)).unwrap();
+        assert!(text.starts_with(prefix), "{text}");
+        assert_eq!(seen.iter().filter(|s| s.title == QR_CODE).count(), 1);
+    }
 }
 
 #[test]

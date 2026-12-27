@@ -1,5 +1,5 @@
 //! The curve operations of the signing core. `libsecp256k1` makes keys and signatures, and HACL*'s
-//! verifier checks the signatures. The two share no code.
+//! operations check them independently.
 //!
 //! That this crate keeps the laws is not proven. The proofs assume the laws in
 //! `../proofs/OxivaultSigner/Meaning/Curve.lean`, and `../compare/tests/curve.rs` tests them on this
@@ -8,6 +8,8 @@
 #![deny(unsafe_code)]
 
 mod hacl;
+#[cfg(test)]
+mod vectors;
 
 use oxivault_signer_core::{Curve, Verifier};
 use secp256k1::ecdsa::Signature;
@@ -43,6 +45,11 @@ impl Curve for Secp256k1 {
         Some(key.add_tweak(&tweak).ok()?.to_secret_bytes())
     }
 
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        let key = SecretKey::from_secret_bytes(*secret).ok()?;
+        Some(key.negate().to_secret_bytes())
+    }
+
     /// With the nonce of RFC 6979 and a low S.
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
         let key = SecretKey::from_secret_bytes(*secret).ok()?;
@@ -52,6 +59,21 @@ impl Curve for Secp256k1 {
 
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         hacl::verify(public_key, digest, signature)
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        let pair = secp256k1::Keypair::from_secret_bytes(*secret).ok()?;
+        Some(secp256k1::schnorr::sign_with_aux_rand(digest, &pair, &[0; 32]).to_byte_array())
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        let Ok(key) = <&[u8; 32]>::try_from(key) else {
+            return false;
+        };
+        let mut bytes = [0; 96];
+        bytes[..32].copy_from_slice(&signature[..32]);
+        bytes[32..64].copy_from_slice(key);
+        bytes[64..].copy_from_slice(digest);
+        let challenge = oxivault_signer_core::tagged_hash(b"BIP0340/challenge", &bytes);
+        hacl::schnorr(key, &challenge, signature)
     }
 }
 
@@ -67,6 +89,10 @@ impl<F: Fn()> Curve for Telling<F> {
         self.0();
         Secp256k1.add(secret, tweak)
     }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        self.0();
+        Secp256k1.negate(secret)
+    }
     fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
         self.0();
         Secp256k1.sign(secret, digest)
@@ -74,6 +100,14 @@ impl<F: Fn()> Curve for Telling<F> {
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         self.0();
         Curve::verify(&Secp256k1, public_key, digest, signature)
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.0();
+        Secp256k1.sign_schnorr(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        self.0();
+        Secp256k1.verify_schnorr(key, digest, signature)
     }
 }
 

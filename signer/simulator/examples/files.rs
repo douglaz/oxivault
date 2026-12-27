@@ -49,6 +49,9 @@ fn main() {
     let coins: Vec<_> = (0..12).map(|i| (at(false, i), 40_000_000)).collect();
     write("twelve.psbt", &psbt(&coins, &[(479_990_000, shop())]));
 
+    for n in [1, 20, MAX_INPUTS] {
+        write(&format!("tap-{n}.psbt"), &common::tap_payment(n));
+    }
     // For the time. The last ones are as large as a file for the signer can be.
     for (inputs, outputs, others) in [
         (2, 2, 0),

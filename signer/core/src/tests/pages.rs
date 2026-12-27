@@ -63,17 +63,22 @@ fn writes_amounts_with_every_digit() {
 
 #[test]
 fn writes_paths() {
-    let at = |account, change, index| {
+    let at = |taproot, account, change, index| {
         string(path_text(KeyPath {
+            taproot,
             account,
             change,
             index,
         }))
     };
-    assert_eq!(at(0, false, 0), "m/84h/1h/0h/0/0");
-    assert_eq!(at(7, true, 102), "m/84h/1h/7h/1/102");
+    assert_eq!(at(false, 0, false, 0), "m/84h/1h/0h/0/0");
+    assert_eq!(at(false, 7, true, 102), "m/84h/1h/7h/1/102");
     let last = HARDENED - 1;
-    assert_eq!(at(last, true, last), "m/84h/1h/2147483647h/1/2147483647");
+    assert_eq!(at(true, 7, true, 102), "m/86h/1h/7h/1/102");
+    assert_eq!(
+        at(false, last, true, last),
+        "m/84h/1h/2147483647h/1/2147483647"
+    );
 }
 
 #[test]
