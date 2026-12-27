@@ -1,0 +1,67 @@
+"""Private-chain payments shared by the CLI and both emulators."""
+import base64
+from io import BytesIO
+
+
+def maps(file):
+    """The small PSBTv0 maps from Core, preserving field order."""
+    stream = BytesIO(file)
+    assert stream.read(5) == b"psbt\xff"
+
+    def read():
+        n = stream.read(1)[0]
+        assert n <= 253
+        if n == 253:
+            n = int.from_bytes(stream.read(2), "little")
+        return stream.read(n)
+
+    result = []
+    while stream.tell() < len(file):
+        fields = {}
+        while key := read():
+            assert key not in fields
+            fields[key] = read()
+        result.append(fields)
+    return result
+
+
+def encode(parts):
+    def string(s):
+        n = len(s)
+        return (bytes([n]) if n < 253 else b"\xfd" + n.to_bytes(2, "little")) + s
+    return b"psbt\xff" + b"".join(b"".join(string(k) + string(v) for k, v in m.items()) + b"\0"
+                                   for m in parts)
+
+
+def payments(node, exported):
+    """Import the exported tr account alongside wpkh. Core may omit a
+    previous transaction for Taproot. Supply it if any input uses BIP-143."""
+    request = [{"desc": exported, "active": True, "timestamp": "now", "range": 100}]
+    assert all(r["success"] for r in node("importdescriptors", request, wallet="watch"))
+    for name, kinds in [("cardtap-card", "p"), ("codestap-codes", "ppp"), ("cardmix-card", "qp")]:
+        txids = []
+        for kind in kinds:
+            address = node("getnewaddress", "", "bech32m" if kind == "p" else "bech32", wallet="watch")
+            assert address.startswith("bcrt1" + kind)
+            txids.append(node("sendtoaddress", address, 1, wallet="miner"))
+        node("generatetodescriptor", 1, "raw(51)")
+        inputs = [{"txid": c["txid"], "vout": c["vout"]} for c in node("listunspent", wallet="watch")
+                  if c["txid"] in txids]
+        assert len(inputs) == len(kinds)
+        shop = node("getnewaddress", "", "bech32m", wallet="miner")
+        options = {"add_inputs": False, "fee_rate": 5, "change_type": "bech32m"}
+        made = node("walletcreatefundedpsbt", inputs, [{shop: len(inputs) - 0.25}], 0, options, True, 2, 0,
+                    wallet="watch")
+        assert made["changepos"] >= 0
+        file = base64.b64decode(made["psbt"])
+        parts = maps(file)
+        assert encode(parts) == file
+        tx = node("decodepsbt", made["psbt"])["tx"]
+        for vin, fields in zip(tx["vin"], parts[1:]):
+            if "q" in kinds:
+                if b"\0" not in fields:
+                    raw = node("gettransaction", vin["txid"], wallet="miner")["hex"]
+                    fields[b"\0"] = bytes.fromhex(raw)
+            else:
+                fields.pop(b"\0", None)
+        yield name, len(inputs), encode(parts), shop

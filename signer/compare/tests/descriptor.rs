@@ -6,7 +6,7 @@ use bitcoin::secp256k1::Secp256k1;
 use bitcoin::{CompressedPublicKey, Network, ScriptBuf};
 use miniscript::{Descriptor, DescriptorPublicKey};
 use oxivault_signer_core::Master;
-use oxivault_signer_screen::{checksum, descriptor};
+use oxivault_signer_screen::{checksum, descriptor, descriptor_for};
 
 mod common;
 use common::*;
@@ -44,26 +44,34 @@ fn random_accounts() {
             words.to_string().as_bytes(),
             passphrase.as_bytes(),
         ));
-        let text = accepted(descriptor(curve, &master, account));
-        let text = String::from_utf8(text.as_bytes().to_vec()).unwrap();
+        for (tap, kind, purpose) in [(false, "wpkh", 84), (true, "tr", 86)] {
+            let text = accepted(descriptor_for(curve, &master, tap, account));
+            let text = String::from_utf8(text.as_bytes().to_vec()).unwrap();
 
-        let root = Xpriv::new_master(Network::Testnet, &words.to_seed(passphrase)).unwrap();
-        let hardened = |n| ChildNumber::from_hardened_idx(n).unwrap();
-        let path = DerivationPath::from(vec![hardened(84), hardened(1), hardened(account)]);
-        let key = Xpub::from_priv(&secp, &root.derive_priv(&secp, &path).unwrap());
-        let origin = format!("{}/84h/1h/{account}h", root.fingerprint(&secp));
-        assert!(text.starts_with(&format!("wpkh([{origin}]{key}/<0;1>/*)#")));
+            let root = Xpriv::new_master(Network::Testnet, &words.to_seed(passphrase)).unwrap();
+            let hardened = |n| ChildNumber::from_hardened_idx(n).unwrap();
+            let path =
+                DerivationPath::from(vec![hardened(purpose), hardened(1), hardened(account)]);
+            let key = Xpub::from_priv(&secp, &root.derive_priv(&secp, &path).unwrap());
+            let origin = format!("{}/{purpose}h/1h/{account}h", root.fingerprint(&secp));
+            assert!(text.starts_with(&format!("{kind}([{origin}]{key}/<0;1>/*)#")));
 
-        // The crate checks the checksum, and finds the same scripts in both branches.
-        let parsed: Descriptor<DescriptorPublicKey> = text.parse().unwrap();
-        let branches = parsed.into_single_descriptors().unwrap();
-        assert_eq!(branches.len(), 2);
-        for (branch, change) in branches.iter().zip(0..) {
-            let index = random.next() as u32 >> 1;
-            let steps = [change, index].map(|n| ChildNumber::from_normal_idx(n).unwrap());
-            let ours = CompressedPublicKey(key.derive_pub(&secp, &steps).unwrap().public_key);
-            let theirs = branch.at_derivation_index(index).unwrap().script_pubkey();
-            assert_eq!(theirs, ScriptBuf::new_p2wpkh(&ours.wpubkey_hash()));
+            // The crate checks the checksum, and finds the same scripts in both branches.
+            let parsed: Descriptor<DescriptorPublicKey> = text.parse().unwrap();
+            let branches = parsed.into_single_descriptors().unwrap();
+            assert_eq!(branches.len(), 2);
+            for (branch, change) in branches.iter().zip(0..) {
+                let index = random.next() as u32 >> 1;
+                let steps = [change, index].map(|n| ChildNumber::from_normal_idx(n).unwrap());
+                let ours = CompressedPublicKey(key.derive_pub(&secp, &steps).unwrap().public_key);
+                let theirs = branch.at_derivation_index(index).unwrap().script_pubkey();
+                let expected = if tap {
+                    ScriptBuf::new_p2tr(&secp, ours.0.x_only_public_key().0, None)
+                } else {
+                    ScriptBuf::new_p2wpkh(&ours.wpubkey_hash())
+                };
+                assert_eq!(theirs, expected);
+            }
         }
     }
 }

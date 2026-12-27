@@ -103,7 +103,7 @@ def pictures(folder):
                  "enter", "enter", "down", "enter", "tick 40"]
         if name == "small":
             # And the account.
-            steps += ["enter", "down 2", "enter", "down 2", "enter", "enter", "enter", "enter",
+            steps += ["enter", "down 2", "enter", "down 2", "enter", *(["down"] if encoding == "2" else []), "enter 4",
                       "down", "enter", "shot account"]
         (here / "script").write_text("\n".join(steps) + "\n")
         done = subprocess.run([SIMULATOR, here / "card", here / "script", here / "frames"],
@@ -119,8 +119,9 @@ def pictures(folder):
               f"{len(saved)} bytes read from {len(set(signed))} codes of {len(signed[0])} letters")
         if name == "small":
             # This is one code with the plain text.
-            [account] = (here / "card").glob("watch-*.txt")
+            [account] = (here / "card").glob("*.txt")
             assert read(here / "frames/account.png") == account.read_text()
+            assert account.read_text().startswith("tr(" if encoding == "2" else "wpkh(")
 
 
 compare(int.from_bytes(os.urandom(4)))

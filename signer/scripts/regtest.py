@@ -7,6 +7,7 @@ account that the signer exports, receives coins, makes PSBT files, and must acce
 import base64, os, pathlib, re, resource, subprocess, sys, tempfile
 
 from node import Node, program
+from taproot import encode, maps, payments
 
 SIGNER = sys.argv[1]
 # From the test vectors of BIP-39. Everybody knows these words.
@@ -135,6 +136,52 @@ def run(node, folder):
     accepted("one input, no change", receive(3 * COIN), 3 * COIN, sweep=True)
     accepted("one input and change", receive(3 * COIN), COIN)
     accepted("three inputs and change", receive(COIN, 2 * COIN, 70_000), 2 * COIN)
+
+    exported = signer(["descriptor", "--taproot"]).stdout.strip()
+    for name, size, file, shop in payments(node, exported):
+        signed, review, error = approve(file)
+        assert signed, error
+        [paid] = [rows for title, rows in review if title.endswith(": payment")]
+        assert program("".join(paid[1:]).replace(" ", "")) == program(shop), review
+        kind = ": yourself" if name == "cardmix-card" else ": change"
+        [own] = [rows for title, rows in review if title.endswith(kind)]
+        assert any(row.startswith("m/86h/1h/0h/1/") for row in own), review
+        if size == 3:
+            # Two reviews of the same transaction. In each, understate a different
+            # amount. Keep only signatures whose own input was reported honestly.
+            joined = maps(signed)
+            for lie in (1, 2):
+                parts = maps(file)
+                spent = parts[lie][b"\x01"]
+                assert int.from_bytes(spent[:8], "little") == COIN
+                parts[lie][b"\x01"] = (COIN - 100).to_bytes(8, "little") + spent[8:]
+                wrong, shown, _ = approve(encode(parts))
+                assert wrong and shown != review
+                for i in range(1, size + 1):
+                    if i != lie:
+                        joined[i][b"\x13"] = maps(wrong)[i][b"\x13"]
+            forged = node("finalizepsbt", base64.b64encode(encode(joined)).decode())
+            assert not forged["complete"]
+            # The finalizer already refused. Supply the three witnesses directly
+            # and check consensus against the coins on the private chain too.
+            def raw(parts):
+                tx = parts[0][b"\0"]
+                witnesses = b"".join(b"\x01\x40" + m[b"\x13"] for m in parts[1:1 + size])
+                return (tx[:4] + b"\x00\x01" + tx[4:-4] + witnesses + tx[-4:]).hex()
+            assert raw(maps(signed)) == node("finalizepsbt", base64.b64encode(signed).decode())["hex"]
+            [rejected] = node("testmempoolaccept", [raw(joined)])
+            assert not rejected["allowed"] and "schnorr" in str(rejected).lower(), rejected
+            print("refused  Core rejected the joined signatures from two false totals")
+        final = node("finalizepsbt", base64.b64encode(signed).decode())
+        assert final["complete"]
+        [verdict] = node("testmempoolaccept", [final["hex"]])
+        assert verdict["allowed"], verdict
+        [sums] = [rows for title, rows in review if title == "Totals"]
+        assert sums[4:] == ["Fee", f'{verdict["fees"]["base"]:.8f} BTC'], review
+        txid = node("sendrawtransaction", final["hex"])
+        mine(1)
+        assert node("gettransaction", txid, wallet="miner")["confirmations"] == 1
+        print(f"mined    {name}, {size} inputs with change")
 
     coins = receive(2 * COIN)
     file, _ = pay(coins, COIN)

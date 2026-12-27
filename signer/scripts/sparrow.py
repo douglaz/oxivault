@@ -188,7 +188,7 @@ class Sparrow:
         self.log.close()
 
 
-def main(folder, display):
+def main(folder, display, taproot):
     (folder / "node").mkdir()
     node = Node(folder / "node")
     sparrow = None
@@ -198,7 +198,7 @@ def main(folder, display):
         node("generatetoaddress", 10, mined)
         node("generatetodescriptor", 100, "raw(51)")
         sparrow = Sparrow(folder, display, node)
-        run(folder, node, sparrow)
+        run(folder, node, sparrow, taproot)
     finally:
         if sparrow:
             sparrow.close()
@@ -228,11 +228,13 @@ def signed_by_simulator(folder, name, load, file, amount, shop):
     return signed, sorted({text for picture in pictures for text in codes(picture)})
 
 
-def run(folder, node, sparrow):
+def run(folder, node, sparrow, taproot):
     # ---- Import ----
-    card, frames, said = simulator(folder, "export", ["down 2", "enter", "enter", "enter", "enter", "down",
-                                                      "enter", "shot code"])
-    [export] = card.glob("watch-*.txt")
+    choice = ["down"] if taproot else []
+    card, frames, _ = simulator(folder, "export", ["down 2", "enter", *choice, "enter 4", "down",
+                                                   "enter", "shot code"])
+    [export] = card.glob("*.txt")
+    assert export.read_text().startswith("tr(" if taproot else "wpkh(")
     sparrow.click("File", seconds=90)
     sparrow.click("Import Wallet...")
     sparrow.scroll("Import File...|Output Descriptor", 600)
@@ -314,14 +316,18 @@ def run(folder, node, sparrow):
     # The button leaves the previous transactions out, and this cannot be changed.
     sparrow.click("Show QR")
     short = sparrow.codes(folder)
-    (folder / "codes").write_text("\n".join(short))
-    said = simulator(folder, "short", ["down", "enter", "scan codes"], folder / "codes")[2]
-    assert shown(said, "Refused")[0][1][:3] == ["The file lacks the", "previous transaction",
-                                                "of an input."]
-    print("refused    the codes behind the button Show QR, which lack the previous transactions")
-    sparrow.click("File")
-    sparrow.click("Show PSBT as QR...")
-    full = sparrow.codes(folder)
+    if taproot:
+        # DEFAULT binds all spent outputs. The short codes suffice.
+        full = short
+    else:
+        (folder / "codes").write_text("\n".join(short))
+        said = simulator(folder, "short", ["down", "enter", "scan codes"], folder / "codes")[2]
+        assert shown(said, "Refused")[0][1][:3] == ["The file lacks the", "previous transaction",
+                                                    "of an input."]
+        print("refused    the codes behind the button Show QR, which lack the previous transactions")
+        sparrow.click("File")
+        sparrow.click("Show PSBT as QR...")
+        full = sparrow.codes(folder)
     (folder / "codes").write_text("\n".join(full))
     signed, texts = signed_by_simulator(folder, "scanned", ["down", "enter", "scan codes"],
                                         folder / "codes", 0.3, shop)
@@ -334,13 +340,18 @@ def run(folder, node, sparrow):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(line_buffering=True)
-    if PICTURES:
-        PICTURES.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="sparrow.") as folder:
-        folder = pathlib.Path(folder)
-        display = Display(1280, 960)
-        try:
-            display.manage(folder)
-            main(folder, display)
-        finally:
-            display.close()
+    base = PICTURES
+    for taproot in (False, True):
+        kind = "taproot" if taproot else "segwit"
+        print(f"Sparrow {kind}")
+        if base:
+            PICTURES = base / kind
+            PICTURES.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="sparrow.") as folder:
+            folder = pathlib.Path(folder)
+            display = Display(1280, 960)
+            try:
+                display.manage(folder)
+                main(folder, display, taproot)
+            finally:
+                display.close()

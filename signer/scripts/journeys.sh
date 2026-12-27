@@ -35,7 +35,7 @@ case "$*" in
     done
     # The longest one first, so that it does not run alone at the end.
     signer="many-200 $signer scenes-words+wrong-words+passphrase+outputs+no-payment+files+no-file+start
-      scenes-account+wrong-codes+bad-scanner scenes-locked times
+      scenes-account+taproot-account+wrong-codes+bad-scanner scenes-locked times
       way-reviewing-cancel way-signing-cancel way-scanning-cancel way-typing-crash way-reviewing-crash
       way-writing-crash way-scanning-crash way-typing-hang way-signing-hang" ;;
   *)

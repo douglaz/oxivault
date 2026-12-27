@@ -26,10 +26,11 @@ cargo run --release -- CARD                         # a folder takes the place o
 
 Escape cancels. Press `y` on the last page to sign. With **Sparrow** 2.5.7:
 
-1. *Show the account*, *Save to the card*. In Sparrow, import the file as an *Output Descriptor*, not as
-   a Coldcard: for that Sparrow leaves out the previous transactions, and the signer needs them.
-2. Make a payment, and save the PSBT into the folder. Or use *File > Show PSBT as QR*. The button *Show
-   QR* leaves them out too.
+1. *Show the account*, choose *SegWit (tb1q)* or *Taproot (tb1p)*, then the account number.
+   Use *Save to the card* or *Show as QR codes*. The CLI equivalent for Taproot is
+   `descriptor --taproot 0`. In Sparrow, import the file as an *Output Descriptor*.
+2. Save the PSBT into the folder or use *File > Show PSBT as QR*. The shorter *Show QR* omits
+   previous transactions. It works only for a Taproot-only payment.
 3. *Sign a file*, read the pages, `y`, *Save to the card*. Load the signed file in Sparrow.
 
 F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same pages with

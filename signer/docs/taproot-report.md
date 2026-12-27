@@ -34,7 +34,9 @@ for 86. There can be at most one such claim per map across both field types.
 The x-only origin and internal key must agree with the derived key, and the
 output script must match the private tweak. All maps exclude nonzero leaf
 counts and tree fields, including those on foreign outputs. An unclaimed
-output is shown at its address. Account export still selects 84.
+output is shown at its address. The account page exports either
+a BIP-84 wpkh descriptor or a BIP-86 tr descriptor. For 200 accounts,
+Miniscript checks both checksums and the scripts on both branches.
 
 The change rule uses both
 the purpose and the account number. If either differs among the inputs, no output
@@ -78,7 +80,9 @@ whether the coins exist or remain unspent.
 The curve trait now asks libsecp256k1 for BIP-340 signatures with zero
 auxiliary bytes. The signer checks each against the output key from the
 spent script. [Verification](../curve/src/schnorr.c) uses the unchanged
-HACL* operations for lifting the even point and computing sG − eP. It
+HACL* operations for lifting the even point and computing sG − eP.
+A loop over the public challenge uses double and add to avoid a large
+table on the stack. It
 accepts only finite R with even y and the exact canonical x. The small
 C layer, its interface and its composition with the challenge hash are
 outside the HACL* proof. The laws require termination and soundness of
@@ -98,6 +102,15 @@ signature. BIP-174 adds the compressed key and the DER signature with
 its ALL byte. Both reject duplicate keys. A comparison of 150 random
 payments with 418 inputs checks the individual digests and every byte of
 the signed files against the Bitcoin library, including mixed payments.
+
+## Wallets
+
+Bitcoin Core mined one and three Taproot inputs and a mixed payment
+using the exported descriptors. The fee and the payment address matched
+the pages. In two further reviews, a different input was understated by
+100 satoshis each time. Only signatures for inputs with correct individual
+amounts were kept. Core refused to finalize that combination and rejected
+the raw transaction with a Schnorr signature error.
 
 ## Stack
 

@@ -18,7 +18,19 @@ bool oxivault_schnorr(uint8_t *pk, uint8_t *challenge, uint8_t *signature)
         return false;
     load_qelem_modq(e, challenge);
     point_negate_conditional_vartime(point, true);
-    point_mul_g_double_split_lambda_vartime(result, s, e, point);
+    // The combined multiplication uses a large table on the stack.
+    // Keep the two single products separate on small devices.
+    uint64_t left[15], right[15];
+    point_mul_g(left, s);
+    // HACL* represents e in four little-endian limbs. Double and add
+    // from the high bit. The branch here is on the public challenge.
+    Hacl_Impl_K256_Point_make_point_at_inf(right);
+    for (int i = 255; i >= 0; --i) {
+        Hacl_Impl_K256_PointDouble_point_double(right, right);
+        if ((e[i / 64] >> (i % 64)) & 1)
+            Hacl_Impl_K256_PointAdd_point_add(right, right, point);
+    }
+    Hacl_Impl_K256_PointAdd_point_add(result, left, right);
 
     Hacl_K256_Field_fnormalize(z, result + 10);
     if (Hacl_K256_Field_is_felem_zero_vartime(z))

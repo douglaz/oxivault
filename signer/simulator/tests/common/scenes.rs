@@ -13,7 +13,7 @@ pub struct Scene {
 }
 
 /// Those with a stored picture.
-pub const ALL: [&str; 19] = [
+pub const ALL: [&str; 20] = [
     "journey",
     "words",
     "wrong-words",
@@ -27,6 +27,7 @@ pub const ALL: [&str; 19] = [
     "no-file",
     "too-large",
     "account",
+    "taproot-account",
     "codes",
     "wrong-codes",
     "bad-scanner",
@@ -191,9 +192,10 @@ cancel",
         }
         "no-file" => unlocked(&[], "enter\nenter\n"),
         "too-large" => unlocked(&[("large.psbt", &vec![0; LARGEST + 1])], "enter\nenter\n"),
+        "taproot-account" => unlocked(&[], "down 2\nenter\ndown\nenter 4\ndown\nenter\nenter\n"),
         "account" => unlocked(
             &[],
-            "down 2\nenter\ntype 21\ndelete 2\nenter\nenter\nenter\ndown\nenter\nenter\n",
+            "down 2\nenter 2\ntype 21\ndelete 2\nenter\nenter\nenter\ndown\nenter\nenter\n",
         ),
         // The last part first, and one of them twice. Then the same file from the card.
         "codes" => {

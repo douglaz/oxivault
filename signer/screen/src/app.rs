@@ -1,6 +1,6 @@
 //! From the seed words to the signed file.
 
-use crate::account::descriptor;
+use crate::account::descriptor_for;
 use crate::codes::{joined, Painter, Unpacker, SIZES};
 use crate::device::{stem, File, Files};
 use crate::face::{Choice, Face, Heard, Progress};
@@ -319,11 +319,19 @@ impl<C: Curve, F: Face> App<'_, C, F> {
 
     /// The user chooses the number of an account, for a wallet that watches it.
     fn show_account(&mut self, master: &Master) -> Result<(), Off> {
+        let taproot = match self
+            .face
+            .choose(b"Address type", &[b"SegWit (tb1q)", b"Taproot (tb1p)"])?
+        {
+            Choice::Row(0) => false,
+            Choice::Row(1) => true,
+            _ => return Ok(()),
+        };
         let Some(account) = self.face.enter_account()? else {
             return Ok(());
         };
         self.face.wait_for("Making the keys.");
-        let text = descriptor(self.curve, master, account);
+        let text = descriptor_for(self.curve, master, taproot, account);
         wipe_stack(self.stack);
         let text = match text {
             Ok(text) => text,
@@ -333,7 +341,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         self.joiner.lend()[..bytes.len()].copy_from_slice(bytes);
         let fingerprint = hex(&master.fingerprint());
         let number = decimal(account);
-        let name: [&[u8]; 4] = [b"watch-", &fingerprint, b"-", number.as_bytes()];
+        let prefix: &[u8] = if taproot { b"tr-" } else { b"watch-" };
+        let name: [&[u8]; 4] = [prefix, &fingerprint, b"-", number.as_bytes()];
         self.hand_over(b"Account", bytes.len(), &name, Output::Account)
     }
 

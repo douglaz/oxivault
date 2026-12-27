@@ -24,7 +24,7 @@ mod tests;
 mod ui;
 mod words;
 
-pub use account::{checksum, descriptor};
+pub use account::{checksum, descriptor, descriptor_for};
 pub use app::{run, End, Memory, LARGEST};
 pub use codes::{joined, Code, Painter, Size, Unpacker, SIZES};
 pub use device::{psbt_name, Device, Event, File, FileError, Files, Name, Off, Panel, Press};
