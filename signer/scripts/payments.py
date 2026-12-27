@@ -10,7 +10,7 @@ and joined by the reference implementation of BBQr.
 import base64, os, pathlib, subprocess, sys, tempfile, types
 
 from node import Node
-from taproot import payments as taproot_payments
+from taproot import payments as taproot_payments, refusals
 
 SIGNER, OUT, *JOURNEY = sys.argv[1:]
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow"
@@ -76,6 +76,11 @@ def run(node, out):
     for name, size, file, _ in taproot_payments(node, signer("descriptor", "--taproot").strip()):
         (todo / f"{name}.psbt").write_bytes(file)
         counts[name] = size
+
+    bad = todo / "bad"
+    bad.mkdir()
+    for name, file in refusals((todo / "cardtap-card.psbt").read_bytes(), (todo / "cardmix-card.psbt").read_bytes()):
+        (bad / f"{name}.psbt").write_bytes(file)
 
     # The node waits meanwhile.
     subprocess.run([*JOURNEY, f"payments-{todo}"], check=True)

@@ -45,6 +45,9 @@ cp "$LOGS/cli/release/oxivault-signer" "$DISCO_TOOLS"
 # at about the same time. One that fails does not stop the others, but the gate.
 xargs -P "${JOBS:-$(nproc)}" -L 1 sh "$SIGNER/scripts/disco-journey.sh" <<'LIST'
 faults signer nt35510
+otm8009a signer times-tap-64
+otm8009a signer times-tap-20
+otm8009a signer times-tap-1
 faults trial
 otm8009a signer texts
 otm8009a signer hundred

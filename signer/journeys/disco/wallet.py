@@ -62,11 +62,22 @@ class Secrets:
         self.parts, self.passphrase = {}, passphrase.encode()
         self.add("the words", " ".join(words).encode(), False)
         self.add("the letters", "".join(words).encode(), False)
-        _, seed, pairs = keys(words, passphrase)
+        paths = ("84h/1h/0h/0/3", "84h/1h/0h/1/1", "84h/1h/0h/1/4",
+                 "86h/1h/0h/0/0", "86h/1h/0h/1/4")
+        _, seed, pairs = keys(words, passphrase, paths)
         self.add("the seed", seed)
         for secret, chain in pairs:
             self.add("a private key", secret)
             self.add("a chain code", chain)
+        # BIP-341, Computing the output script. Check each endpoint independently.
+        tag = hashlib.sha256(b"TapTweak").digest()
+        for path in paths[-2:]:
+            secret = int.from_bytes(keys(words, passphrase, [path])[2][-1][0], "big")
+            point = public(secret)
+            tweak = hashlib.sha256(tag + tag + point[1:]).digest()
+            even = secret if point[0] == 2 else N - secret
+            self.add("a Taproot tweak", tweak)
+            self.add("a tweaked key", ((even + int.from_bytes(tweak, "big")) % N).to_bytes(32, "big"))
 
     def add(self, what, value, number=True):
         turned = lambda size: b"".join(value[i:i + size][::-1] for i in range(0, len(value), size))

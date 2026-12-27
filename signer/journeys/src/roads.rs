@@ -108,7 +108,8 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("many", count) => signer::many(&mut b, files, number(count)),
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
-        ("times", "") => signer::times(&mut b, files),
+        ("times", "") => signer::times(&mut b, files, None),
+        ("times", count) => signer::times(&mut b, files, Some(count.parse().expect("input count"))),
         _ => panic!("no journey {name}"),
     }
     b.picture("end");

@@ -74,7 +74,7 @@ def sign(device):
 def save(device):
     """The name of the new file. Then the choice again."""
     device.tap("Save to the card", "Saved")
-    name = device.page.text[1]
+    name = "".join(device.page.text[1:-1])
     device.tap("Go on", "Save to the card")
     return name
 
@@ -454,7 +454,7 @@ OPEN = ("a private key", "a chain code")
 def secrets(run):
     """B6: what is left of the secrets, and where, until when."""
     secret = Secrets(WORDS, PASSPHRASE)
-    device = run.device({"payment.psbt": PAYMENT})
+    device = run.device({"payment.psbt": PAYMENT, "tap.psbt": run.file("tap-1")})
     device.start()
     first = device.page.rows
     search(device, secret, "at the first page")
@@ -482,6 +482,13 @@ def secrets(run):
     save(device)
     device.tap("Done", "Sign a file")
     is_open("after saving")
+    device.open("tap.psbt")
+    is_open("after the Taproot review")
+    sign(device)
+    is_open("after signing with a tweaked key")
+    save(device)
+    device.tap("Done", "Sign a file")
+    is_open("after saving the Taproot payment")
     device.tap("Forget the words", "Oxivault signer")
     require(device.page.rows == first, "The first page has other pixels than before")
     search(device, secret, "after Forget the words")
@@ -880,6 +887,22 @@ def payments(run, folder):
             for picture in run.folder.glob(f"*-{name}-*.png"):
                 picture.rename(out / f"{picture.stem}-code.png")
         device.tap("Done", "Sign a file")
+
+
+    for path in sorted((Path(folder) / "bad").glob("*.psbt")):
+        content = path.read_bytes()
+        card = run.folder / "bad.img"
+        device.command("sysbus.sd Remove")
+        make_card(card, {"bad.psbt": content})
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.open("bad.psbt")
+        if path.stem == "signed":
+            device.read_through()
+            device.tap("Sign", "Refused")
+        why = device.said("Refused")
+        require(why and card_files(card) == {"bad.psbt": content}, f"{path.stem}: changed the card")
+        print(f"{path.stem}: {why}")
+        device.tap("Go on", "Sign a file")
 
 
 def times(run, name):

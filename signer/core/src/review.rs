@@ -195,6 +195,8 @@ impl SigningRequest<'_> {
     /// it refuses one, `out` stays as it was. After another refusal, `out` holds nothing of use.
     ///
     /// `space` holds the signatures. It needs one place for each input.
+    // Keep derived secrets below the caller so its stack wipe reaches them.
+    #[inline(never)]
     pub fn sign<C: Curve>(
         &self,
         curve: &C,

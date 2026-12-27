@@ -65,3 +65,48 @@ def payments(node, exported):
             else:
                 fields.pop(b"\0", None)
         yield name, len(inputs), encode(parts), shop
+
+
+def refusals(single, mixed):
+    """Each example changes a field of a payment that both devices sign."""
+    def change(parts, index, key, value):
+        fields = parts[index].copy()
+        if value is None:
+            del fields[key]
+        else:
+            fields[key] = value
+        return encode([*parts[:index], fields, *parts[index + 1:]])
+
+    one, both = maps(single), maps(mixed)
+    tap = next(i for i in (1, 2) if b"\x17" in both[i])
+    legacy = 3 - tap
+    own = next(i for i in (2, 3) if b"\x05" in one[i])
+    x = one[1][b"\x17"]
+    origin = b"\x16" + x
+    path = one[1][origin]
+    wrong = b"\x42" * 32
+    for name, key, value in [
+        ("root", b"\x18", wrong),
+        ("leaf", b"\x15\xc0" + x, b"\x51\xc0"),
+        ("script-sig", b"\x14" + x + wrong, bytes(64)),
+        ("hashes", origin, b"\x01" + wrong + path[1:]),
+        ("purpose", origin, path[:5] + b"\x54" + path[6:]),
+        ("internal", b"\x17", wrong),
+        ("no-internal", b"\x17", None),
+        ("no-claim", origin, None),
+        ("no-coin", b"\x01", None),
+        ("script", b"\x01", one[1][b"\x01"][:-32] + wrong),
+        ("type", b"\x03", b"\x01\0\0\0"),
+        ("anyone", b"\x03", b"\x81\0\0\0"),
+        ("short", b"\x03", b"\0"),
+        ("signed", b"\x13", bytes(64)),
+    ]:
+        yield name, change(one, 1, key, value)
+    yield "tree", change(one, own, b"\x06", b"\0\xc0\x01\x51")
+    yield "out-key", change(one, own, b"\x05", wrong)
+    yield "out-no-key", change(one, own, b"\x05", None)
+    claim = next(k for k in both[legacy] if k[0] == 6)
+    yield "two", change(one, 1, claim, both[legacy][claim])
+    yield "no-prev-q", change(both, legacy, b"\0", None)
+    yield "no-prev-p", change(both, tap, b"\0", None)
+    yield "mixed-lie", change(both, tap, b"\x01", bytes(8) + both[tap][b"\x01"][8:])

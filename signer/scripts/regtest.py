@@ -7,7 +7,7 @@ account that the signer exports, receives coins, makes PSBT files, and must acce
 import base64, os, pathlib, re, resource, subprocess, sys, tempfile
 
 from node import Node, program
-from taproot import encode, maps, payments
+from taproot import encode, maps, payments, refusals
 
 SIGNER = sys.argv[1]
 # From the test vectors of BIP-39. Everybody knows these words.
@@ -138,7 +138,9 @@ def run(node, folder):
     accepted("three inputs and change", receive(COIN, 2 * COIN, 70_000), 2 * COIN)
 
     exported = signer(["descriptor", "--taproot"]).stdout.strip()
+    examples = {}
     for name, size, file, shop in payments(node, exported):
+        examples[name] = file
         signed, review, error = approve(file)
         assert signed, error
         [paid] = [rows for title, rows in review if title.endswith(": payment")]
@@ -182,6 +184,15 @@ def run(node, folder):
         mine(1)
         assert node("gettransaction", txid, wallet="miner")["confirmations"] == 1
         print(f"mined    {name}, {size} inputs with change")
+
+    for name, bad in refusals(examples["cardtap-card"], examples["cardmix-card"]):
+        if name == "signed":
+            signed, _, error = approve(bad)
+            assert signed is None and "already has a signature" in error, error
+        else:
+            signed, said, error = sign(bad)
+            assert signed is None and not said and "Rejected" not in error, (name, said, error)
+        print(f"refused  {name}: {error.splitlines()[-1]}")
 
     coins = receive(2 * COIN)
     file, _ = pay(coins, COIN)

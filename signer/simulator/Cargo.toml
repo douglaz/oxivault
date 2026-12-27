@@ -13,6 +13,9 @@ oxivault-signer-curve = { path = "../curve" }
 oxivault-signer-screen = { path = "../screen" }
 png = "=0.18.1"
 
+[dev-dependencies]
+bitcoin = { version = "=0.32.7", default-features = false, features = ["std"] }
+
 [profile.release]
 overflow-checks = true
 

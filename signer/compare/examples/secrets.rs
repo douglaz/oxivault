@@ -58,7 +58,9 @@ impl core::Curve for Parity {
 
     fn add(&self, scalar: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
         black_box(tweak);
-        Some(black_box(*scalar))
+        let mut child = *scalar;
+        request(MAKE_UNDEFINED, &mut child);
+        Some(black_box(child))
     }
 
     fn sign(&self, _: &[u8; 32], _: &[u8; 32]) -> Option<[u8; 64]> {
@@ -69,11 +71,47 @@ impl core::Curve for Parity {
         unreachable!()
     }
     fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
-        self.sign(secret, digest)
+        black_box((secret, digest));
+        Some([7; 64])
     }
     fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         let _ = (key, digest, signature);
         true
+    }
+}
+
+/// Review a valid one-input payment with the real library. During signing,
+/// taint every derived scalar and exercise both public parities. The boundary
+/// returns a fixed public signature so this covers only the signing core.
+fn signing(file: &[u8]) {
+    let words = b"legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let curve = oxivault_signer_curve::Secp256k1;
+    let master = core::Master::from_words(&curve, words, b"TREZOR")
+        .ok()
+        .unwrap();
+    let psbt = core::Psbt::parse(file).ok().unwrap();
+    let mut keys = [core::WalletKey::EMPTY; 2];
+    let review = core::Review::new(&curve, &master, psbt, &mut keys)
+        .ok()
+        .unwrap();
+    let mut session = core::Session::new(review).ok().unwrap();
+    for _ in 1..session.page_count() {
+        let core::Answer::Reading(next) = session.press(core::Key::Next) else {
+            panic!()
+        };
+        session = next;
+    }
+    let core::Answer::Approved(request) = session.press(core::Key::Approve) else {
+        panic!()
+    };
+    for parity in [2, 3] {
+        let mut out = vec![0; file.len() + 128];
+        let mut space = [core::Signature::EMPTY];
+        let length = request
+            .sign(&Parity(black_box(parity)), &mut space, &mut out)
+            .ok()
+            .unwrap();
+        assert_eq!(length, file.len() + 67);
     }
 }
 
@@ -87,6 +125,7 @@ fn main() {
     for parity in [2, 3] {
         black_box(core::taproot_script(&Parity(black_box(parity)), &secret(9)).unwrap());
     }
+    signing(&std::fs::read(std::env::args().nth(1).expect("Taproot file")).unwrap());
     show("SHA-512", core::sha512(&secret::<200>(1)));
     show(
         "HMAC",
