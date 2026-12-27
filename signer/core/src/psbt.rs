@@ -7,6 +7,10 @@ use crate::Refusal;
 /// "psbt" and 0xff.
 const MAGIC: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
 
+/// The most fields that a map may have. The format has no such limit. Without one, a file of tiny fields would
+/// keep the signer busy for minutes, because each key is compared with all others of its map.
+const MAX_FIELDS: usize = 100;
+
 // Key types of the global map.
 const UNSIGNED_TX: u64 = 0x00;
 const VERSION: u64 = 0xfb;
@@ -124,7 +128,28 @@ pub(crate) fn read_pair<'a>(reader: &mut Reader<'a>) -> Result<Option<Pair<'a>>,
 
 /// Reads a whole map. Every key may occur once.
 fn read_map(reader: &mut Reader<'_>) -> Result<(), Refusal> {
-    while let Some(pair) = read_pair(reader)? {
+    let map = reader.rest();
+    skip_map(reader)?;
+    refuse_double_keys(map)
+}
+
+/// Reads a whole map, whatever its keys are.
+// The translation has no model of `is_some`.
+#[allow(clippy::redundant_pattern_matching)]
+fn skip_map(reader: &mut Reader<'_>) -> Result<(), Refusal> {
+    let mut count = 0;
+    while let Some(_) = read_pair(reader)? {
+        if count == MAX_FIELDS {
+            return Err(Refusal::TooManyFields);
+        }
+        count += 1;
+    }
+    Ok(())
+}
+
+fn refuse_double_keys(map: &[u8]) -> Result<(), Refusal> {
+    let mut reader = Reader::new(map);
+    while let Some(pair) = read_pair(&mut reader)? {
         if has_key(reader.rest(), pair.key)? {
             return Err(Refusal::DuplicateKey);
         }
@@ -146,7 +171,7 @@ pub(crate) fn has_key(map: &[u8], key: &[u8]) -> Result<bool, Refusal> {
 /// The bytes of the map at the start of `map`, without its end.
 pub(crate) fn fields(map: &[u8]) -> Result<&[u8], Refusal> {
     let mut reader = Reader::new(map);
-    read_map(&mut reader)?;
+    skip_map(&mut reader)?;
     let whole = reader.since(map);
     Ok(&whole[..whole.len() - 1])
 }
@@ -158,11 +183,18 @@ fn read_maps(reader: &mut Reader<'_>, count: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// What follows the first `count` maps.
+/// What follows the first `count` maps. [`Psbt::parse`] has compared their keys.
 fn skip_maps(maps: &[u8], count: usize) -> Result<&[u8], Refusal> {
     let mut reader = Reader::new(maps);
-    read_maps(&mut reader, count)?;
+    skip_map_list(&mut reader, count)?;
     Ok(reader.rest())
+}
+
+fn skip_map_list(reader: &mut Reader<'_>, count: usize) -> Result<(), Refusal> {
+    for _ in 0..count {
+        skip_map(reader)?;
+    }
+    Ok(())
 }
 
 /// The value of the field of type `kind`, in the map at the start of `map`. The type must be one

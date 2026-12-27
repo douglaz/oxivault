@@ -246,61 +246,124 @@ theorem has_key_spec (map key : Slice U8) :
   rw [← h]
   exact has_key_loop_spec key reader
 
-theorem read_map_loop_spec (s : Slice U8) :
-    core_rs.psbt.read_map_loop s ⦃ r after => Skips Map.Fits Map.bytes ⟨ s ⟩ r after ⦄ := by
-  unfold core_rs.psbt.read_map_loop
+/-- What skipping a map accepts, after `count` fields of it: it does not compare the keys. -/
+def Short (count : Nat) (m : Map) : Prop := Fields m ∧ count + m.length ≤ maxFields
+
+theorem unique_short : Unique (Short 0) Map.bytes :=
+  fun a b r s ha hb => unique_fields a b r s ha.1 hb.1
+
+/-- What the signer takes as a map. -/
+def SmallMap (m : Map) : Prop := m.Fits ∧ m.length ≤ maxFields
+
+theorem unique_small : Unique SmallMap Map.bytes :=
+  fun a b r s ha hb => unique_map a b r s ha.1 hb.1
+
+theorem short {m : Map} (f : SmallMap m) : Short 0 m := ⟨ f.1.1, by simpa using f.2 ⟩
+
+theorem skip_map_loop_spec (reader : wire.Reader) (count : Usize) (le : count.val ≤ maxFields) :
+    core_rs.psbt.skip_map_loop reader count ⦃ r after =>
+      Skips (Short count.val) Map.bytes reader r after ⦄ := by
+  have max : core_rs.psbt.MAX_FIELDS.val = maxFields := by simp [core_rs.psbt.MAX_FIELDS, maxFields]
+  unfold core_rs.psbt.skip_map_loop
   step as ⟨ r, r1, h1 ⟩
   rcases r with (_ | p) | e
   · question_mark
-    exact ⟨ [], ⟨ by simp, by simp ⟩, h1 ⟩
+    exact ⟨ [], ⟨ by simp [Fields], by simpa using le ⟩, h1 ⟩
   · question_mark
     obtain ⟨ g1, k1, h1 ⟩ := h1
     have := pair_shorter h1
+    split
+    · rename_i full
+      simp only [WP.spec_ok, WP.uncurry'_pair]
+      intro m tail f e
+      obtain ⟨ m', rfl, - ⟩ := fields_tail g1 h1 f.1 e
+      have h := f.2
+      rw [full, max, List.length_cons] at h
+      omega
+    · rename_i room
+      have room : count.val ≠ core_rs.psbt.MAX_FIELDS.val := fun h => room (by scalar_tac)
+      have small : maxFields < 1000 := by simp [maxFields]
+      step as ⟨ count1, h2 ⟩
+      apply WP.spec_mono (skip_map_loop_spec r1 count1 (by omega))
+      rintro ⟨ r, after ⟩ h3
+      rcases r with u | e
+      · obtain ⟨ m, f, h3 ⟩ := h3
+        refine ⟨ pair p :: m, ⟨ by simpa [Fields] using ⟨ g1, f.1 ⟩, ?_ ⟩, ?_ ⟩
+        · have := f.2; rw [List.length_cons]; omega
+        · rw [h1, map_cons]; exact congrArg _ h3
+      · intro m tail f e
+        obtain ⟨ m', rfl, f', e' ⟩ := fields_tail g1 h1 f.1 e
+        exact h3 m' tail ⟨ f', by have := f.2; rw [List.length_cons] at this; omega ⟩ e'
+  · question_mark
+    exact fun m tail f => no_fields h1.1 h1.2 m tail f.1
+termination_by (left reader).length
+
+@[step]
+theorem skip_map_spec (reader : wire.Reader) :
+    core_rs.psbt.skip_map reader ⦃ r after => Skips (Short 0) Map.bytes reader r after ⦄ :=
+  skip_map_loop_spec reader 0#usize (by simp)
+
+theorem refuse_double_keys_loop_spec (s : Slice U8) (m : Map) (tail : List UInt8) (f : Fields m)
+    (h : Meaning.bytes s.val = Map.bytes m ++ tail) :
+    core_rs.psbt.refuse_double_keys_loop s ⦃ r =>
+      match r with
+      | .Ok _ => (m.map Pair.key).Nodup
+      | .Err _ => ¬ (m.map Pair.key).Nodup ⦄ := by
+  unfold core_rs.psbt.refuse_double_keys_loop
+  step with next_pair_spec ⟨ s ⟩ m tail f h as ⟨ r, r1, h1 ⟩
+  rcases h1 with ⟨ rfl, rfl, - ⟩ | ⟨ p, m, rfl, rfl, k1, f', h1 ⟩
+  · question_mark
+    simp
+  · question_mark
     step as ⟨ rest, h_rest ⟩
     step as ⟨ r, h2 ⟩
     rw [k1, h_rest] at h2
+    rw [List.map_cons, List.nodup_cons]
+    have among : (pair p).key ∈ m.map Pair.key ↔ ∃ q ∈ m, q.key = (pair p).key := List.mem_map
     rcases r with (_ | _) | e
     · question_mark
-      obtain ⟨ m, tail, f, h2, n ⟩ := h2
+      obtain ⟨ m', tail', g, h2, n ⟩ := h2
+      obtain ⟨ rfl, - ⟩ := unique_fields _ _ _ _ f' g (h1.symm.trans h2)
       simp only [Bool.false_eq_true, ite_false]
-      apply WP.spec_mono (read_map_loop_spec r1.rest)
-      rintro ⟨ r, after ⟩ h3
-      rcases r with u | e
-      · obtain ⟨ m', f', h3 ⟩ := h3
-        obtain ⟨ rfl, - ⟩ := unique_fields _ _ _ _ f f'.1 (h2.symm.trans h3)
-        refine ⟨ pair p :: m, ⟨ by simpa using ⟨ g1, f'.1 ⟩, ?_ ⟩, ?_ ⟩
-        · rw [List.map_cons, List.nodup_cons]
-          refine ⟨ fun h => ?_, f'.2 ⟩
-          obtain ⟨ q, hq, k ⟩ := List.mem_map.mp h
-          exact n q hq k
-        · rw [h1, map_cons]; exact congrArg _ h3
-      · intro m' tail' f' e
-        obtain ⟨ m'', rfl, f'', e' ⟩ := fields_tail g1 h1 f'.1 e
-        exact h3 m'' tail' ⟨ f'', (List.nodup_cons.mp f'.2).2 ⟩ e'
+      apply WP.spec_mono (refuse_double_keys_loop_spec r1.rest m tail f' h1)
+      have fresh : (pair p).key ∉ m.map Pair.key := fun h => by
+        obtain ⟨ q, hq, k ⟩ := among.mp h
+        exact n q hq k
+      rintro (u | e) h3
+      · exact ⟨ fresh, h3 ⟩
+      · exact fun h => h3 h.2
     · question_mark
-      simp only [ite_true, WP.spec_ok, WP.uncurry'_pair]
-      intro m tail f e
-      obtain ⟨ m', rfl, f', e' ⟩ := fields_tail g1 h1 f.1 e
-      obtain ⟨ q, hq, k ⟩ := h2 m' tail f' e'
-      exact (List.nodup_cons.mp f.2).1 (List.mem_map.mpr ⟨ q, hq, k ⟩)
+      simp only [ite_true, WP.spec_ok]
+      exact fun h => h.1 (among.mpr (h2 m tail f' h1))
     · question_mark
-      intro m tail f e
-      obtain ⟨ m', rfl, f', e' ⟩ := fields_tail g1 h1 f.1 e
-      exact h2 m' tail f' e'
-  · question_mark
-    exact fun m tail f => no_fields h1.1 h1.2 m tail f.1
-termination_by s.val.length
-decreasing_by simpa [left, bytes_length] using this
+      exact absurd h1 (h2 m tail f')
+termination_by m.length
 
 @[step]
 theorem read_map_spec (reader : wire.Reader) :
-    core_rs.psbt.read_map reader ⦃ r after => Skips Map.Fits Map.bytes reader r after ⦄ :=
-  read_map_loop_spec reader.rest
+    core_rs.psbt.read_map reader ⦃ r after => Skips SmallMap Map.bytes reader r after ⦄ := by
+  unfold core_rs.psbt.read_map
+  step as ⟨ map, h_map ⟩
+  step as ⟨ r, r1, h1 ⟩
+  rcases r with u | e
+  · question_mark
+    obtain ⟨ m, f, h1 ⟩ := h1
+    unfold core_rs.psbt.refuse_double_keys
+    step as ⟨ r2, h2 ⟩
+    step with refuse_double_keys_loop_spec r2.rest m (left r1) f.1 (h2.trans (h_map.trans h1))
+      as ⟨ r, h3 ⟩
+    rcases r with u | e
+    · exact ⟨ m, ⟨ ⟨ f.1, h3 ⟩, by simpa using f.2 ⟩, h1 ⟩
+    · intro m' tail f' e
+      obtain ⟨ rfl, - ⟩ := unique_fields _ _ _ _ f.1 f'.1.1 (h1.symm.trans e)
+      exact h3 f'.1.2
+  · question_mark
+    exact fun m tail f => h1 m tail (short f)
 
 @[step]
 theorem read_maps_loop_spec (iter : core.ops.range.Range Usize) (reader : wire.Reader) :
     core_rs.psbt.read_maps_loop iter reader ⦃ r after =>
-      Skips (Many Map.Fits (iter.end.val - iter.start.val)) (·.flatMap Map.bytes)
+      Skips (Many SmallMap (iter.end.val - iter.start.val)) (·.flatMap Map.bytes)
         reader r after ⦄ := by
   unfold core_rs.psbt.read_maps_loop
   step as ⟨ o, iter', h ⟩
@@ -320,7 +383,7 @@ theorem read_maps_loop_spec (iter : core.ops.range.Range Usize) (reader : wire.R
       · obtain ⟨ l, ⟨ hl, gl ⟩, h2 ⟩ := h2
         refine ⟨ m :: l, ⟨ by simp [hl], by simpa using ⟨ g1, gl ⟩ ⟩, ?_ ⟩
         simp only [h1, h2, List.flatMap_cons, List.append_assoc]
-      · exact fail_later unique_map g1 h1 h2
+      · exact fail_later unique_small g1 h1 h2
     · question_mark
       exact fail_first h1
   · simp only [WP.spec_ok, WP.uncurry'_pair]
@@ -331,9 +394,47 @@ decreasing_by simp_all
 @[step]
 theorem read_maps_spec (reader : wire.Reader) (count : Usize) :
     core_rs.psbt.read_maps reader count ⦃ r after =>
-      Skips (Many Map.Fits count.val) (·.flatMap Map.bytes) reader r after ⦄ := by
+      Skips (Many SmallMap count.val) (·.flatMap Map.bytes) reader r after ⦄ := by
   have h := read_maps_loop_spec { start := 0#usize, «end» := count } reader
   simpa [core_rs.psbt.read_maps] using h
+
+@[step]
+theorem skip_map_list_loop_spec (iter : core.ops.range.Range Usize) (reader : wire.Reader) :
+    core_rs.psbt.skip_map_list_loop iter reader ⦃ r after =>
+      Skips (Many (Short 0) (iter.end.val - iter.start.val)) (·.flatMap Map.bytes)
+        reader r after ⦄ := by
+  unfold core_rs.psbt.skip_map_list_loop
+  step as ⟨ o, iter', h ⟩
+  rcases h with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · obtain ⟨ n, hn ⟩ : ∃ n, iter.end.val - iter.start.val = n + 1 := ⟨ _, (by omega :
+      _ = (iter.end.val - iter.start.val - 1) + 1) ⟩
+    have hn' : iter'.end.val - iter'.start.val = n := by rw [he, hs]; omega
+    simp only
+    rw [hn]
+    step as ⟨ r, r1, h1 ⟩
+    rcases r with u | e
+    · question_mark
+      obtain ⟨ m, g1, h1 ⟩ := h1
+      step as ⟨ r, r2, h2 ⟩
+      rw [hn'] at h2
+      rcases r with u | e
+      · obtain ⟨ l, ⟨ hl, gl ⟩, h2 ⟩ := h2
+        refine ⟨ m :: l, ⟨ by simp [hl], by simpa using ⟨ g1, gl ⟩ ⟩, ?_ ⟩
+        simp only [h1, h2, List.flatMap_cons, List.append_assoc]
+      · exact fail_later unique_short g1 h1 h2
+    · question_mark
+      exact fail_first h1
+  · simp only [WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨ [], ⟨ by simp; omega, by simp ⟩, by simp ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by simp_all
+
+@[step]
+theorem skip_map_list_spec (reader : wire.Reader) (count : Usize) :
+    core_rs.psbt.skip_map_list reader count ⦃ r after =>
+      Skips (Many (Short 0) count.val) (·.flatMap Map.bytes) reader r after ⦄ := by
+  have h := skip_map_list_loop_spec { start := 0#usize, «end» := count } reader
+  simpa [core_rs.psbt.skip_map_list] using h
 
 /-! ## Looking up a field -/
 
@@ -524,12 +625,13 @@ structure IsFile (r : core_rs.psbt.Psbt) (p : Psbt) (t : Spec.Transaction) : Pro
   inputs : Meaning.bytes r.inputs.val = p.inputs.flatMap Map.bytes
   outputs : Meaning.bytes r.outputs.val = p.outputs.flatMap Map.bytes
   valid : p.For t
+  small : p.Small
 
 theorem psbt_parse_spec (file : Slice U8) :
     core_rs.psbt.Psbt.parse file ⦃ r =>
       match r with
       | .Ok r => ∃ p t, IsFile r p t ∧ p.bytes = Meaning.bytes file.val
-      | .Err _ => ∀ (p : Psbt) t, p.For t → p.bytes ≠ Meaning.bytes file.val ⦄ := by
+      | .Err _ => ∀ (p : Psbt) t, p.For t → p.Small → p.bytes ≠ Meaning.bytes file.val ⦄ := by
   unfold core_rs.psbt.Psbt.parse
   step as ⟨ r0, h0 ⟩
   -- `known` follows the reader: what is left of any file that the bytes could be.
@@ -543,7 +645,7 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with u | e
   swap
   · question_mark
-    exact fun p t v e => h1 _ (known p t v e)
+    exact fun p t v small e => h1 _ (known p t v e)
   question_mark
   replace known := fun (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0) =>
     List.append_cancel_left (h1.symm.trans (known p t v e))
@@ -552,9 +654,9 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with u | e
   swap
   · question_mark
-    exact fun p t v e => h2 _ _ v.global (known p t v e)
+    exact fun p t v small e => h2 _ _ ⟨ v.global, small.global ⟩ (known p t v e)
   question_mark
-  obtain ⟨ g, fg, h2 ⟩ := h2
+  obtain ⟨ g, ⟨ fg, sg ⟩, h2 ⟩ := h2
   replace known := fun (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0) =>
     unique_map _ _ _ _ fg v.global (h2.symm.trans (known p t v e))
   have version_is : core_rs.psbt.VERSION.val = globalVersion := by
@@ -576,7 +678,7 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with version | e
   swap
   · question_mark
-    intro p t v e
+    intro p t v _ e
     have hv := v.version
     rw [← (known p t v e).1] at hv
     obtain ⟨ v, h, - ⟩ := version_of hv
@@ -586,7 +688,7 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with u | e
   swap
   · question_mark
-    intro p t v e
+    intro p t v _ e
     have hv := v.version
     rw [← (known p t v e).1] at hv
     obtain ⟨ v, h, hv ⟩ := version_of hv
@@ -602,12 +704,12 @@ theorem psbt_parse_spec (file : Slice U8) :
     rwa [← (known p t v e).1] at h
   rcases r with (_ | bytes) | e
   · question_mark
-    intro p t v e
+    intro p t v _ e
     have := has_unique h5 (has_tx p t v e)
     simp at this
   swap
   · question_mark
-    exact fun p t v e => h5 _ (has_tx p t v e)
+    exact fun p t v small e => h5 _ (has_tx p t v e)
   question_mark
   step as ⟨ r, h6 ⟩
   have same_tx : ∀ (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0),
@@ -618,7 +720,7 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with tx | e
   swap
   · question_mark
-    exact fun p t v e => h6 t v.fits v.unsigned (same_tx p t v e)
+    exact fun p t v small e => h6 t v.fits v.unsigned (same_tx p t v e)
   question_mark
   obtain ⟨ t0, st, h6 ⟩ := h6
   replace same_tx : ∀ (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0),
@@ -633,16 +735,16 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with u | e
   swap
   · question_mark
-    intro p t v e
+    intro p t v small e
     obtain rfl := same_tx p t v e
-    exact h7 _ _ ⟨ v.inputMaps, v.inputs ⟩ (known p _ v e).2
+    exact h7 _ _ ⟨ v.inputMaps, fun m hm => ⟨ v.inputs m hm, small.inputs m hm ⟩ ⟩ (known p _ v e).2
   question_mark
   obtain ⟨ is, gi, h7 ⟩ := h7
   replace known : ∀ (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0),
       left r3 = p.outputs.flatMap Map.bytes := by
     intro p t v e
     obtain rfl := same_tx p t v e
-    exact (unique_many unique_map _ _ _ _ _ gi ⟨ v.inputMaps, v.inputs ⟩
+    exact (unique_many unique_map _ _ _ _ _ ⟨ gi.1, fun m hm => (gi.2 m hm).1 ⟩ ⟨ v.inputMaps, v.inputs ⟩
       (h7.symm.trans (known p _ v e).2)).2
   step with since_spec r3 start _ (h_start.trans h7) as ⟨ inputs, h_inputs ⟩
   step as ⟨ outputs, h_outputs ⟩
@@ -651,35 +753,36 @@ theorem psbt_parse_spec (file : Slice U8) :
   rcases r with u | e
   swap
   · question_mark
-    intro p t v e
+    intro p t v small e
     obtain rfl := same_tx p t v e
-    exact h8 _ [] ⟨ v.outputMaps, v.outputs ⟩ (by rw [List.append_nil]; exact known p _ v e)
+    exact h8 _ [] ⟨ v.outputMaps, fun m hm => ⟨ v.outputs m hm, small.outputs m hm ⟩ ⟩ (by rw [List.append_nil]; exact known p _ v e)
   question_mark
   obtain ⟨ os, go, h8 ⟩ := h8
   step as ⟨ r, h9 ⟩
   rcases r with u | e
   swap
   · question_mark
-    intro p t v e
+    intro p t v small e
     obtain rfl := same_tx p t v e
-    exact h9 (unique_many unique_map _ _ _ _ _ go ⟨ v.outputMaps, v.outputs ⟩
+    exact h9 (unique_many unique_map _ _ _ _ _ ⟨ go.1, fun m hm => (go.2 m hm).1 ⟩ ⟨ v.outputMaps, v.outputs ⟩
       (h8.symm.trans ((known p _ v e).trans (List.append_nil _).symm))).2
   question_mark
-  refine ⟨ ⟨ g, is, os ⟩, t0, ⟨ h_head, st, h_inputs, ?_, ?_ ⟩, ?_ ⟩
+  refine ⟨ ⟨ g, is, os ⟩, t0, ⟨ h_head, st, h_inputs, ?_, ?_,
+    ⟨ sg, fun m hm => (gi.2 m hm).2, fun m hm => (go.2 m hm).2 ⟩ ⟩, ?_ ⟩
   · rw [h_outputs, h8, h9, List.append_nil]
-  · exact ⟨ fg, gi.2, go.2, version_or _ h3 h4, by rw [h6]; exact h5, st.fits, st.unsigned, gi.1,
+  · exact ⟨ fg, fun m hm => (gi.2 m hm).1, fun m hm => (go.2 m hm).1, version_or _ h3 h4, by rw [h6]; exact h5, st.fits, st.unsigned, gi.1,
       go.1 ⟩
   · rw [h1, h2, h7, h8, h9]
     simp only [Psbt.bytes, List.append_assoc, List.append_nil]
 
 /-! ## The map of one input or output -/
 
-theorem skip_maps_spec (maps : Slice U8) (count : Usize) (l : List Map) (f : ∀ m ∈ l, m.Fits)
+theorem skip_maps_spec (maps : Slice U8) (count : Usize) (l : List Map) (f : ∀ m ∈ l, SmallMap m)
     (h : Meaning.bytes maps.val = l.flatMap Map.bytes) (lt : count.val < l.length) :
     core_rs.psbt.skip_maps maps count ⦃ r => ∃ rest tail, r = .Ok rest ∧ (l[count.val]).Fits ∧
       Meaning.bytes rest.val = (l[count.val]).bytes ++ tail ⦄ := by
   unfold core_rs.psbt.skip_maps
-  obtain ⟨ before, behind, e, gb, ga, known ⟩ := known_at unique_map f lt
+  obtain ⟨ before, behind, e, gb, -, known ⟩ := known_at unique_short (fun m hm => short (f m hm)) lt
   step as ⟨ r0, h0 ⟩
   rw [h] at h0
   step as ⟨ r, r1, h1 ⟩
@@ -689,7 +792,7 @@ theorem skip_maps_spec (maps : Slice U8) (count : Usize) (l : List Map) (f : ∀
   question_mark
   obtain ⟨ l', gl, h1 ⟩ := h1
   step as ⟨ rest, h2 ⟩
-  exact ⟨ rest, behind, rfl, ga, h2.trans (known l' _ gl (h0.symm.trans h1)) ⟩
+  exact ⟨ rest, behind, rfl, (f _ (List.getElem_mem _)).1, h2.trans (known l' _ gl (h0.symm.trans h1)) ⟩
 
 @[step]
 theorem input_map_spec (file : core_rs.psbt.Psbt) (i : Usize) (p : Psbt) (t : Spec.Transaction)
@@ -706,7 +809,8 @@ theorem input_map_spec (file : core_rs.psbt.Psbt) (i : Usize) (p : Psbt) (t : Sp
   split
   · simp only [WP.spec_ok]; scalar_tac
   have lt : i.val < p.inputs.length := by scalar_tac
-  apply WP.spec_mono (skip_maps_spec file.inputs i _ h.valid.inputs h.inputs lt)
+  apply WP.spec_mono (skip_maps_spec file.inputs i _ (fun m hm => ⟨ h.valid.inputs m hm, h.small.inputs m hm ⟩)
+    h.inputs lt)
   rintro r ⟨ rest, tail, rfl, f, e ⟩
   exact ⟨ _, tail, List.getElem?_eq_getElem lt, f, e ⟩
 
@@ -725,7 +829,8 @@ theorem output_map_spec (file : core_rs.psbt.Psbt) (i : Usize) (p : Psbt) (t : S
   split
   · simp only [WP.spec_ok]; scalar_tac
   have lt : i.val < p.outputs.length := by scalar_tac
-  apply WP.spec_mono (skip_maps_spec file.outputs i _ h.valid.outputs h.outputs lt)
+  apply WP.spec_mono (skip_maps_spec file.outputs i _ (fun m hm => ⟨ h.valid.outputs m hm, h.small.outputs m hm ⟩)
+    h.outputs lt)
   rintro r ⟨ rest, tail, rfl, f, e ⟩
   exact ⟨ _, tail, List.getElem?_eq_getElem lt, f, e ⟩
 

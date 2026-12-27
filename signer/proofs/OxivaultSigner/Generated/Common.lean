@@ -33,7 +33,7 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
 }
 
 /-- [oxivault_signer_core::refusal::Refusal]
-    Source: 'src/refusal.rs', lines 4:0-101:1
+    Source: 'src/refusal.rs', lines 4:0-103:1
     Visibility: public -/
 @[discriminant isize]
 inductive refusal.Refusal where
@@ -60,6 +60,7 @@ inductive refusal.Refusal where
 | KeyMismatch : refusal.Refusal
 | ScriptMismatch : refusal.Refusal
 | NotAPsbt : refusal.Refusal
+| TooManyFields : refusal.Refusal
 | DuplicateKey : refusal.Refusal
 | UnexpectedKeyData : refusal.Refusal
 | NoUnsignedTransaction : refusal.Refusal

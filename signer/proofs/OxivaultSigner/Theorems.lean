@@ -117,8 +117,8 @@ theorem h2_pbkdf2 (password label salt : Slice U8) (iterations : U32) :
 
 /-! ## P1. PSBT files
 
-A file is accepted exactly if the specification writes it for some maps and some transaction, and
-then the transaction that comes out is that one. -/
+A file is accepted exactly if the specification writes it for some maps and some transaction, and no map
+has more than 100 fields. Then the transaction that comes out is that one. -/
 
 section
 open core_rs.psbt (Psbt)
@@ -154,18 +154,19 @@ theorem p1_returns : Returns (Psbt.parse file) := returns (Proofs.psbt_parse_spe
 
 /-- Accepted bytes are exactly the file that the specification writes for the result. -/
 theorem p1_exact (r : Psbt) (accepted : Psbt.parse file = ok (Ok r)) :
-    ∃ p t, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧
+    ∃ p t, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ p.Small ∧
       ∃ tx, Psbt.impl.transaction r = ok tx ∧ Gives tx t := by
   obtain ⟨ p, t, h, e ⟩ := of_ok (Proofs.psbt_parse_spec file) accepted
-  exact ⟨ p, t, ⟨ h.valid, e ⟩, _, rfl, gives h.transaction ⟩
+  exact ⟨ p, t, ⟨ h.valid, e ⟩, h.small, _, rfl, gives h.transaction ⟩
 
-/-- Every file that the specification allows is accepted. -/
+/-- Every file that the specification allows is accepted, if it is within the signer's own limit. -/
 theorem p1_complete (p : Spec.Psbt) (t : Spec.Transaction)
-    (written : Spec.EncodesPsbt (Meaning.bytes file.val) p t) : ∃ r, Psbt.parse file = ok (Ok r) := by
+    (written : Spec.EncodesPsbt (Meaning.bytes file.val) p t) (small : p.Small) :
+    ∃ r, Psbt.parse file = ok (Ok r) := by
   obtain ⟨ r, e, h ⟩ := Proofs.comes_back (Proofs.psbt_parse_spec file)
   rcases r with r | refusal
   · exact ⟨ r, e ⟩
-  · exact absurd written.2 (h p t written.1)
+  · exact absurd written.2 (h p t written.1 small)
 
 /-- T2. A file has one meaning: no other maps and no other transaction are written as the same bytes. -/
 theorem p1_one_meaning (written : List UInt8) (p p' : Spec.Psbt) (t t' : Spec.Transaction)
@@ -340,7 +341,7 @@ theorem t3_review (laws : Meaning.CurveLaws inst curve) (words passphrase : Slic
       reviewed laws ⟨ words, passphrase, wallet, psbt, space, after, leads, made, read, h ⟩
     exact ⟨ p, t, spent, ds, h.reviewable ⟩
   · rintro ⟨ p, t, spent, ds, h ⟩
-    obtain ⟨ psbt, read ⟩ := p1_complete file p t h.encoded
+    obtain ⟨ psbt, read ⟩ := p1_complete file p t h.encoded h.small
     obtain ⟨ p', t', is_file, e ⟩ := parsed read
     obtain ⟨ rfl, rfl ⟩ := Proofs.psbt_unique h.encoded ⟨ is_file.valid, e ⟩
     obtain ⟨ -, -, m, leads', is ⟩ :=
