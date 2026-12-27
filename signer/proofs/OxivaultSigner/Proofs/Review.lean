@@ -410,8 +410,18 @@ theorem spent_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i : Usi
     have := owner_unique h10 s.owner
     simp at this
   · question_mark
-    exact ⟨ m, _, _, hm, h1, ⟨ ⟨ _, h3, spends ⟩, (repeats_iff h6 _).mpr h7,
-      (repeats_iff h8 _).mpr h9, h10 ⟩, rfl ⟩
+    split
+    · rename_i tap
+      simp only [WP.spec_ok]
+      refine here _ fun o k s => ?_
+      obtain rfl := found o k s
+      obtain rfl := Option.some.inj (owner_unique h10 s.owner)
+      have : key.path.taproot = false := s.legacy
+      simp [tap] at this
+    · rename_i legacy
+      simp only [WP.spec_ok]
+      exact ⟨ m, _, _, hm, h1, ⟨ ⟨ _, h3, spends ⟩, (repeats_iff h6 _).mpr h7,
+        (repeats_iff h8 _).mpr h9, Bool.eq_false_iff.mpr legacy, h10 ⟩, rfl ⟩
   · question_mark
     refine here _ fun o k s => ?_
     obtain rfl := found o k s

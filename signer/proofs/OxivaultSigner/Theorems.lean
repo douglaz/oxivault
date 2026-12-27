@@ -436,7 +436,7 @@ theorem t4_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
   have := h.is.fee
   exact ⟨ p, t, spent, ds, _, h.reviewable, rfl, by omega ⟩
 
-/-- T5, O1. What is shown as change pays the P2WPKH script of the wallet's key at that path, which is on
+/-- T5, O1. What is shown as change pays the BIP-84 or BIP-86 script of the wallet's key at that path, which is on
 the change branch. L1 says how far such a path may go. -/
 theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) (i : Usize) (shown : Shown)
@@ -445,17 +445,19 @@ theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
     ∃ p t o, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ t.outputs[i.val]? = some o ∧
       path.change = true ∧ path.index.val < 2 ^ 31 ∧ path.account.val < 2 ^ 31 ∧
       ∃ k K, Spec.Bip32.derive master (Meaning.path path).numbers = some k ∧
-        Spec.Secp256k1.publicKey k.k = some K ∧ o.script = Spec.p2wpkh K := by
+        Spec.Secp256k1.publicKey k.k = some K ∧
+        Spec.spendingScript path.taproot k.k K = some o.script := by
   obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
   obtain ⟨ answer, e, h' ⟩ := shows h i
   obtain rfl := Result.ok_injective (e.symm.trans is_shown)
   obtain ⟨ m, o, hm, ho, tells ⟩ := h'
   have goes := tells.destination
   rw [as_change] at goes
-  obtain ⟨ key, ⟨ ⟨ k, derived, is_public ⟩, valid, -, script ⟩, same_path, change ⟩ := goes
-  rw [same_path] at derived valid
-  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.1.2, valid.1.1, k, _, derived, is_public,
-    script ⟩
+  obtain ⟨ key, ⟨ ⟨ k, K, derived, is_public, -, pays ⟩, valid, -, script, - ⟩, same_path, change ⟩ := goes
+  rw [same_path] at derived valid pays
+  rw [← script] at pays
+  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.2, valid.1, k, K, derived, is_public,
+    pays ⟩
 
 /-- T5, O1. One false claim, and there is no review: whatever the file claims for this wallet about
 an output is true. -/
@@ -808,7 +810,8 @@ theorem w1_signed_file (laws : Meaning.CurveLaws inst curve) (review : Review)
       obtain ⟨ i, lt, at_i ⟩ := List.getElem_of_mem hr
       have own := (List.forall₂_iff_get.mp h.spends).2 i (by simp [h.encoded.1.inputMaps]; omega) lt
       simp only [List.get_eq_getElem, at_i] at own
-      obtain ⟨ k, -, is_public ⟩ := own.owner.1
+      obtain ⟨ k, P, -, is_public, origin, - ⟩ := own.owner.1
+      rw [origin, own.legacy]
       exact Proofs.Laws.publicKey_length _ _ is_public
     · intro d hd
       obtain ⟨ s, hs, rfl ⟩ := List.mem_map.mp hd
@@ -1239,8 +1242,7 @@ theorem e2_words_to_signed_file (laws : Meaning.CurveLaws inst curve) (words pas
     (signs : SigningRequest.sign inst request curve space out = ok (Ok length, space', after)) :
     decision = .Approve ∧ ∃ master, masterOf words passphrase = some master ∧
       ∃ p t spent destinations, Honest file master review request p t spent destinations ∧
-        (∀ row ∈ spent, ∃ k, Spec.Bip32.derive master row.2.path.numbers = some k ∧
-          Spec.Secp256k1.publicKey k.k = some row.2.publicKey) ∧
+        (∀ row ∈ spent, (Spec.walletOf master).HasKey row.2 ∧ row.1.script = row.2.script) ∧
         length.val ≤ after.val.length ∧
         ∃ signatures,
           IsSigned inst curve p t spent signatures ((Meaning.bytes after.val).take length.val) := by
@@ -1262,7 +1264,7 @@ theorem e2_words_to_signed_file (laws : Meaning.CurveLaws inst curve) (words pas
   obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem mem
   have own := (List.forall₂_iff_get.mp honest.spends).2 i
     (by rw [honest.spends.length_eq]; exact lt) lt
-  exact own.owner.1
+  exact ⟨own.owner.1, own.owner.2.2.2.1⟩
 
 /-- X3 and E2, the headline. If a session on this file ends with an approval and signing gives a file,
 then every page was put up, and what these pages told is what has been signed: the pages are those of

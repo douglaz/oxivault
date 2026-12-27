@@ -192,6 +192,7 @@ theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i
   obtain rfl := Option.some.inj (hm.symm.trans hm')
   obtain rfl := Option.some.inj (hi.symm.trans hi')
   obtain ⟨ -, rfl ⟩ := spendsOwn_unique own own'
+  have legacy : sp.key.path.taproot = false := own.legacy
   clear own own' hm' hi'
   simp only [lift, Std.bind_ok]
   step with signature_key_spec sp.key.public_key.to_slice (by simp [Array.val_to_slice]) as ⟨ field_key, h2 ⟩
@@ -203,7 +204,8 @@ theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i
   question_mark
   obtain ⟨ m', tail, hm', fm, h3 ⟩ := h3
   obtain rfl := Option.some.inj (hm.symm.trans hm')
-  have key_is : (Meaning.key sp.key).publicKey = Meaning.bytes sp.key.public_key.val := rfl
+  have key_is : (Meaning.key sp.key).publicKey = Meaning.bytes sp.key.public_key.val := by
+    simp [Meaning.key, Spec.originKey, legacy]
   rw [key_is]
   step as ⟨ r, h4 ⟩
   rw [Array.val_to_slice, h2] at h4

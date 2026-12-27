@@ -74,6 +74,7 @@ fn wallet_key(n: u8) -> WalletKey {
             index: n as u32,
         },
         public_key: [n; 33],
+        tap_script: [0; 34],
     }
 }
 

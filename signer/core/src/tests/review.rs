@@ -232,3 +232,34 @@ fn refuses_wrong_amounts() {
     });
     assert_eq!(rich, Some(Refusal::AmountTooLarge));
 }
+
+#[test]
+fn one_origin_across_both_field_types() {
+    let mut case = Case::new();
+    let key = &mut case.keys[3];
+    key.path.taproot = true;
+    key.tap_script = [7; 34];
+    key.tap_script[..2].copy_from_slice(&[0x51, 32]);
+    case.outputs[1].1 = key.tap_script.to_vec();
+    let mut path = derivation(14);
+    path[4] = 86;
+    path.insert(0, 0);
+    let x = &key.public_key[1..];
+    case.maps[3] = vec![([&[7][..], x].concat(), path), (vec![5], x.to_vec())];
+    case.check(|r| {
+        let review = r.ok().unwrap();
+        assert!(shown(&review)[1].1.starts_with("own 14 tb1p"));
+    });
+    for extra in [claim(2, 14), (vec![6], vec![])] {
+        case.maps[3].push(extra);
+        case.check(|r| assert!(r.is_err()));
+        case.maps[3].pop();
+    }
+    for (field, byte) in [(0, 0), (0, 5), (1, 31)] {
+        case.maps[3][field].1[byte] ^= 1;
+        case.check(|r| assert!(r.is_err()));
+        case.maps[3][field].1[byte] ^= 1;
+    }
+    case.outputs[1].1[33] ^= 1;
+    case.check(|r| assert!(r.is_err()));
+}

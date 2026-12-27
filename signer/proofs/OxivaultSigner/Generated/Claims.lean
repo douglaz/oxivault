@@ -6,6 +6,7 @@ public import OxivaultSigner.Generated.Common
 public import OxivaultSigner.Generated.Hash
 public import OxivaultSigner.Generated.Derive
 public import OxivaultSigner.Generated.File
+public import OxivaultSigner.Generated.Taproot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +26,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::claims::derive_one]:
-    Source: 'src/claims.rs', lines 58:0-63:1 -/
+    Source: 'src/claims.rs', lines 58:0-74:1 -/
 def claims.derive_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (path : derive.KeyPath) :
@@ -39,7 +40,17 @@ def claims.derive_one
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { path, public_key := val1 })
+      if path.taproot
+      then
+        let o ← taproot.taproot_script curveCurveInst curve val.secret
+        match o with
+        | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+        | some script =>
+          ok (core.result.Result.Ok
+            { path, public_key := val1, tap_script := script })
+      else
+        let tap_script := Array.repeat 34#usize 0#u8
+        ok (core.result.Result.Ok { path, public_key := val1, tap_script })
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         keys.WalletKey (core.convert.FromSame refusal.Refusal) residual

@@ -23,7 +23,7 @@ pub struct KeyPath {
 /// A private key with its chain code, which BIP-32 calls an extended private key.
 #[derive(Clone, Copy)]
 pub struct PrivateKey {
-    secret: [u8; 32],
+    pub(crate) secret: [u8; 32],
     chain_code: [u8; 32],
 }
 

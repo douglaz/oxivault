@@ -223,7 +223,7 @@ def review.Review.facts (self : review.Review) : Result review.Facts := do
 @[global_simps, irreducible] def review.OP_RETURN : Std.U8 := 106#u8
 
 /-- [oxivault_signer_core::review::is_data]:
-    Source: 'src/review.rs', lines 295:0-297:1 -/
+    Source: 'src/review.rs', lines 296:0-298:1 -/
 def review.is_data (script : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty script
   if b
@@ -232,7 +232,7 @@ def review.is_data (script : Slice Std.U8) : Result Bool := do
        ok (i = review.OP_RETURN)
 
 /-- [oxivault_signer_core::review::shown]:
-    Source: 'src/review.rs', lines 275:0-293:1 -/
+    Source: 'src/review.rs', lines 276:0-294:1 -/
 def review.shown
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit)
   (i : Std.Usize) :
@@ -372,14 +372,14 @@ def review.Destination.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::review::Totals]
-    Source: 'src/review.rs', lines 340:0-344:1 -/
+    Source: 'src/review.rs', lines 341:0-345:1 -/
 structure review.Totals where
   all : Std.U64
   to_others : Std.U64
   to_ourselves : Std.U64
 
 /-- [oxivault_signer_core::review::total_outputs]: loop 0:
-    Source: 'src/review.rs', lines 355:4-369:1 -/
+    Source: 'src/review.rs', lines 356:4-370:1 -/
 @[rust_loop]
 def review.total_outputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -443,7 +443,7 @@ def review.total_outputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_outputs]:
-    Source: 'src/review.rs', lines 347:0-369:1 -/
+    Source: 'src/review.rs', lines 348:0-370:1 -/
 def review.total_outputs
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit) :
   Result (core.result.Result review.Totals refusal.Refusal)
@@ -458,7 +458,7 @@ def review.total_outputs
     0#u64
 
 /-- [oxivault_signer_core::review::check_sighash_type]:
-    Source: 'src/review.rs', lines 259:0-272:1 -/
+    Source: 'src/review.rs', lines 260:0-273:1 -/
 def review.check_sighash_type
   (value : Option (Slice Std.U8)) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -486,7 +486,7 @@ def review.check_sighash_type
         Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::check_witness_utxo]:
-    Source: 'src/review.rs', lines 243:0-256:1 -/
+    Source: 'src/review.rs', lines 244:0-257:1 -/
 def review.check_witness_utxo
   (value : Option (Slice Std.U8)) (spent : transactions.Output) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -527,7 +527,7 @@ structure review.Spent where
   key : keys.WalletKey
 
 /-- [oxivault_signer_core::review::spent]:
-    Source: 'src/review.rs', lines 219:0-239:1 -/
+    Source: 'src/review.rs', lines 219:0-240:1 -/
 def review.spent
   (file : psbt.Psbt) (wallet : keys.Wallet) (i : Std.Usize) :
   Result (core.result.Result review.Spent refusal.Refusal)
@@ -587,8 +587,13 @@ def review.spent
                           ok (core.result.Result.Err
                             refusal.Refusal.InputNotOurs)
                         | some key =>
-                          ok (core.result.Result.Ok
-                            { amount := o.amount, key })
+                          if key.path.taproot
+                          then
+                            ok (core.result.Result.Err
+                              refusal.Refusal.UnexpectedPath)
+                          else
+                            ok (core.result.Result.Ok
+                              { amount := o.amount, key })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           review.Spent (core.convert.FromSame refusal.Refusal)
@@ -622,7 +627,7 @@ def review.spent
       review.Spent (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::total_spent]: loop 0:
-    Source: 'src/review.rs', lines 331:4-337:1 -/
+    Source: 'src/review.rs', lines 332:4-338:1 -/
 @[rust_loop]
 def review.total_spent_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -674,7 +679,7 @@ def review.total_spent_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_spent]:
-    Source: 'src/review.rs', lines 328:0-337:1 -/
+    Source: 'src/review.rs', lines 329:0-338:1 -/
 def review.total_spent
   (file : psbt.Psbt) (wallet : keys.Wallet) :
   Result (core.result.Result (Std.U64 × change.ChangeLimit) refusal.Refusal)
@@ -689,7 +694,7 @@ def review.total_spent
     file.outputs wallet.master wallet.fingerprint wallet.keys 0#u64 limit
 
 /-- [oxivault_signer_core::review::same_output]:
-    Source: 'src/review.rs', lines 323:0-325:1 -/
+    Source: 'src/review.rs', lines 324:0-326:1 -/
 def review.same_output
   (one : transactions.Input) (other : transactions.Input) : Result Bool := do
   let b ←
@@ -700,7 +705,7 @@ def review.same_output
   else ok false
 
 /-- [oxivault_signer_core::review::spent_before]: loop 0:
-    Source: 'src/review.rs', lines 315:4-321:1 -/
+    Source: 'src/review.rs', lines 316:4-322:1 -/
 @[rust_loop]
 def review.spent_before_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -736,7 +741,7 @@ def review.spent_before_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::spent_before]:
-    Source: 'src/review.rs', lines 310:0-321:1 -/
+    Source: 'src/review.rs', lines 311:0-322:1 -/
 @[reducible]
 def review.spent_before
   (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
@@ -748,7 +753,7 @@ def review.spent_before
     transaction.output_count transaction.outputs transaction.lock_time input
 
 /-- [oxivault_signer_core::review::refuse_duplicates]: loop 0:
-    Source: 'src/review.rs', lines 301:4-307:1 -/
+    Source: 'src/review.rs', lines 302:4-308:1 -/
 @[rust_loop]
 def review.refuse_duplicates_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -798,7 +803,7 @@ def review.refuse_duplicates_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::refuse_duplicates]:
-    Source: 'src/review.rs', lines 300:0-307:1 -/
+    Source: 'src/review.rs', lines 301:0-308:1 -/
 def review.refuse_duplicates
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result Unit refusal.Refusal)

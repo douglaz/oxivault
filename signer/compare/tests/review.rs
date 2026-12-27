@@ -113,7 +113,11 @@ impl OurWallet {
                     .public_key(&Secp256k1::new())
                     .serialize()
             });
-        core::WalletKey { path, public_key }
+        core::WalletKey {
+            path,
+            public_key,
+            tap_script: [0; 34],
+        }
     }
 
     /// The field that says that something belongs to this key.
@@ -140,7 +144,11 @@ impl OurWallet {
         for map in split(file).unwrap_or_default() {
             for (name, value) in map {
                 if let (Ok(public_key), Some(path)) = (name[1..].try_into(), path(&value)) {
-                    space.push(core::WalletKey { path, public_key });
+                    space.push(core::WalletKey {
+                        path,
+                        public_key,
+                        tap_script: [0; 34],
+                    });
                 }
             }
         }

@@ -56,8 +56,19 @@ fn path_at(file: Psbt<'_>, i: usize, fingerprint: [u8; 4]) -> Result<Option<KeyP
 }
 
 fn derive_one<C: Curve>(curve: &C, master: &Master, path: KeyPath) -> Result<WalletKey, Refusal> {
+    let private = master.key(curve, path)?;
+    let public_key = private.public_key(curve)?;
+    let tap_script = if path.taproot {
+        match crate::taproot::taproot_script(curve, &private.secret) {
+            Some(script) => script,
+            None => return Err(Refusal::InvalidKey),
+        }
+    } else {
+        [0; 34]
+    };
     Ok(WalletKey {
         path,
-        public_key: master.key(curve, path)?.public_key(curve)?,
+        public_key,
+        tap_script,
     })
 }

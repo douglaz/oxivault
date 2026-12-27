@@ -22,6 +22,24 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
+/-- [oxivault_signer_core::taproot::pay_to]:
+    Source: 'src/taproot.rs', lines 49:0-55:1 -/
+def taproot.pay_to
+  (output : Array Std.U8 33#usize) : Result (Array Std.U8 34#usize) := do
+  let script := Array.repeat 34#usize 0#u8
+  let script1 ← Array.update script 0#usize 81#u8
+  let script2 ← Array.update script1 1#usize 32#u8
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script2
+      { start := 2#usize }
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) output
+      { start := 1#usize }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  ok (index_mut_back s2)
+
 /-- [oxivault_signer_core::taproot::tagged_hash]:
     Source: 'src/taproot.rs', lines 11:0-18:1
     Visibility: public -/
@@ -87,24 +105,6 @@ def taproot.tweak_secret
             { start := 1#usize }
         let tweak ← taproot.tagged_hash s s1
         curveCurveInst.add curve opposite tweak
-
-/-- [oxivault_signer_core::taproot::pay_to]:
-    Source: 'src/taproot.rs', lines 49:0-55:1 -/
-def taproot.pay_to
-  (output : Array Std.U8 33#usize) : Result (Array Std.U8 34#usize) := do
-  let script := Array.repeat 34#usize 0#u8
-  let script1 ← Array.update script 0#usize 81#u8
-  let script2 ← Array.update script1 1#usize 32#u8
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script2
-      { start := 2#usize }
-  let s1 ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) output
-      { start := 1#usize }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::taproot::taproot_script]:
     Source: 'src/taproot.rs', lines 39:0-47:1

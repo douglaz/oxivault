@@ -1,3 +1,4 @@
+import OxivaultSigner.Spec.Taproot
 import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Psbt
 import OxivaultSigner.Spec.Ripemd160
@@ -31,8 +32,11 @@ def hardened (n : Nat) : Nat := 2 ^ 31 + n
 
 def KeyPath.Valid (path : KeyPath) : Prop := path.account < 2 ^ 31 ∧ path.index < 2 ^ 31
 
-/-- The derivation field of BIP-174 is only for the BIP-84 branch here. -/
-def KeyPath.Bip84 (path : KeyPath) : Prop := path.Valid ∧ path.taproot = false
+/-- BIP-174 and BIP-371 derivation fields must agree with the path's purpose. -/
+def KeyPath.ForKind (path : KeyPath) (taproot : Bool) : Prop :=
+  path.Valid ∧ path.taproot = taproot
+
+abbrev KeyPath.Bip84 (path : KeyPath) := path.ForKind false
 
 def KeyPath.numbers (path : KeyPath) : List Nat :=
   [hardened (if path.taproot then 86 else 84), hardened 1, hardened path.account, if path.change then 1 else 0, path.index]
@@ -41,6 +45,7 @@ def KeyPath.numbers (path : KeyPath) : List Nat :=
 structure Key where
   path : KeyPath
   publicKey : List UInt8
+  script : List UInt8
 
 /-- What makes something the wallet's own: the fingerprint of the master key, which marks the claims
 that are about this wallet, and which keys the wallet has. -/
@@ -48,15 +53,24 @@ structure Wallet where
   fingerprint : List UInt8
   HasKey : Key → Prop
 
-/-- The wallet of a master key. At each path it has the key that BIP-32 derives there, and no other. -/
-def walletOf (m : Bip32.PrivateKey) : Wallet where
-  fingerprint := ((Secp256k1.publicKey m.k).map Bip32.fingerprint).getD []
-  HasKey key := ∃ k, Bip32.derive m key.path.numbers = some k ∧
-    Secp256k1.publicKey k.k = some key.publicKey
-
 /-- Pay to a witness public key hash: `OP_0 <20-byte-key-hash>`, where the hash is the HASH160 of
 the public key. -/
 def p2wpkh (publicKey : List UInt8) : List UInt8 := [0x00, 0x14] ++ hash160 publicKey
+
+/-- BIP-371, Specification, derivation key data. -/
+def originKey (taproot : Bool) (compressed : List UInt8) : List UInt8 :=
+  if taproot then compressed.drop 1 else compressed
+
+/-- BIP-86, Address derivation, and BIP-84, Address derivation. -/
+def spendingScript (taproot : Bool) (d : Nat) (compressed : List UInt8) : Option (List UInt8) :=
+  if taproot then Taproot.script d else some (p2wpkh compressed)
+
+/-- The wallet of a master key, with both the origin and its script. -/
+def walletOf (m : Bip32.PrivateKey) : Wallet where
+  fingerprint := ((Secp256k1.publicKey m.k).map Bip32.fingerprint).getD []
+  HasKey key := ∃ k P, Bip32.derive m key.path.numbers = some k ∧
+    Secp256k1.publicKey k.k = some P ∧ key.publicKey = originKey key.path.taproot P ∧
+    spendingScript key.path.taproot k.k P = some key.script
 
 /-! ## Claims in the file -/
 
@@ -65,19 +79,52 @@ def p2wpkh (publicKey : List UInt8) : List UInt8 := [0x00, 0x14] ++ hash160 publ
 def derivation (fingerprint : List UInt8) (path : KeyPath) : List UInt8 :=
   fingerprint ++ path.numbers.flatMap (littleEndian 4)
 
-/-- The fields of this type that claim something for this wallet: their value starts with its
-fingerprint. -/
-def Wallet.claims (w : Wallet) (m : Map) (type : Nat) : List Pair :=
-  (m.fields type).filter fun p => p.value.take 4 == w.fingerprint
+/-- BIP-371, Specification, input and output Taproot BIP32 derivations. -/
+def tapDerivation (kind : Nat) : Nat := if kind = 0x06 then 0x16 else 0x07
+
+/-- An origin after separating the leaf count. Data is the compressed key for
+BIP-174 and the x-only internal key for BIP-371. -/
+structure Claim where
+  taproot : Bool
+  data : List UInt8
+  origin : List UInt8
+
+/-- BIP-371, Specification. In the supported subset the CompactSize leaf
+count is one zero byte. The tree check below enforces that constraint. -/
+def Pair.claim (kind : Nat) (p : Pair) : Option Claim :=
+  if p.type = kind then some ⟨false, p.data, p.value⟩
+  else if p.type = tapDerivation kind then some ⟨true, p.data, p.value.drop 1⟩
+  else none
+
+/-- Both derivation types share one allowance per map for this fingerprint. -/
+def claimsFor (fingerprint : List UInt8) (kind : Nat) (m : Map) : List Claim :=
+  (m.filterMap (Pair.claim kind)).filter fun c => c.origin.take 4 == fingerprint
+
+def Wallet.claims (w : Wallet) (m : Map) (kind : Nat) := claimsFor w.fingerprint kind m
+
+/-- BIP-371, Specification, per-input and per-output fields. A leaf count
+of zero is encoded as a single zero. Script trees are outside this subset. -/
+def Pair.KeyOnly (kind : Nat) (p : Pair) : Prop :=
+  (p.type = tapDerivation kind → p.value.take 1 = [0]) ∧
+  (if kind = 0x06 then p.type ≠ 0x14 ∧ p.type ≠ 0x15 ∧ p.type ≠ 0x18
+   else p.type ≠ 0x06)
+
+/-- BIP-371, Specification, TAP_INTERNAL_KEY has no key data. -/
+def internalKey (kind : Nat) : Nat := if kind = 0x06 then 0x17 else 0x05
+
+def Map.KeyOnly (m : Map) (kind : Nat) : Prop := ∀ p ∈ m, p.KeyOnly kind
+
+def Map.Internal (m : Map) (kind : Nat) (taproot : Bool) (data : List UInt8) : Prop :=
+  m.Has (internalKey kind) (if taproot then some data else none)
 
 /-- Whose `script` is, by the fields of this type in the map: nobody claims it for this wallet, or
 the only claim is for this key, and it is true. -/
 def Wallet.Owner (w : Wallet) (m : Map) (type : Nat) (script : List UInt8) : Option Key → Prop
-  | none => w.claims m type = []
+  | none => w.claims m type = [] ∧ m.KeyOnly type
   | some key =>
-    w.HasKey key ∧ key.path.Bip84 ∧
+    w.HasKey key ∧ key.path.Valid ∧
     w.claims m type =
-      [{ type, data := key.publicKey, value := derivation w.fingerprint key.path }] ∧
-    script = p2wpkh key.publicKey
+      [⟨key.path.taproot, key.publicKey, derivation w.fingerprint key.path⟩] ∧
+    script = key.script ∧ m.KeyOnly type ∧ m.Internal type key.path.taproot key.publicKey
 
 end Spec

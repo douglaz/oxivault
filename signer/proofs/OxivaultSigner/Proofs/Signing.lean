@@ -40,13 +40,19 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   question_mark
   obtain ⟨ m', input, o, hm, hi, hs, own, hd ⟩ := h1
   have own := Claims.spendsOwn_same same (List.mem_of_getElem? hm) own
-  obtain ⟨ ⟨ k, at_path, is_public ⟩, valid, - ⟩ := own.owner
+  obtain ⟨ ⟨ k, P, at_path, is_public, origin, - ⟩, valid, - ⟩ := own.owner
+  have legacy : key.path.taproot = false := own.legacy
+  have pk : (Meaning.key key).publicKey = Meaning.bytes key.public_key.val := by
+    simp [Meaning.key, Spec.originKey, legacy]
+  rw [pk, own.legacy] at origin
+  simp only [Spec.originKey, Bool.false_eq_true, ite_false] at origin
+  subst P
   step with Derive.key_spec laws w.master m is key.path as ⟨ r2, h2 ⟩
   rcases r2 with private_key | e
   swap
   · question_mark
     rcases h2 with h2 | h2
-    · exact absurd valid.1 h2
+    · exact absurd valid h2
     · have at_path : Spec.Bip32.derive m (Meaning.path key.path).numbers = some k := at_path
       rw [h2] at at_path; cases at_path
   question_mark
@@ -66,9 +72,11 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     exact ⟨ _, digest, key.public_key, is_public, .inr ⟨ raw, made, asked ⟩ ⟩
   · simp only [if_true]
     step with Der.encode_spec raw as ⟨ s, h4, h5, h6 ⟩
-    refine ⟨ input, _, _, hi, hs, ⟨ ⟨ _, _, _, asked, rfl, hd, rfl ⟩, ?_ ⟩, h4, h5, h6 ⟩
+    have dig : Meaning.bytes digest.val = Meaning.digestFor t input (o, Meaning.key key) := by
+      simp only [Meaning.digestFor, pk, hd]
+    refine ⟨ input, _, _, hi, hs, ⟨ ⟨ _, _, _, asked, pk.symm, dig, rfl ⟩, ?_ ⟩, h4, h5, h6 ⟩
     have signed := h3 rfl
-    rw [hd] at signed
+    rw [dig, ← pk] at signed
     exact signed
 
 /-- For each of the first `n` inputs, the memory holds a good signature. -/

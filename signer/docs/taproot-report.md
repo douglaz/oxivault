@@ -28,8 +28,15 @@ the curve boundary. It says nothing about timing inside the curve library.
 
 ## Paths and change
 
-The key API derives both test-network purposes. The BIP-174 claim reader still
-requires 84, and the account export still selects 84. The change rule uses both
+The key API derives both test-network purposes. A wallet claim uses BIP-174
+for 84 or [BIP-371](https://github.com/bitcoin/bips/blob/master/bip-0371.mediawiki#specification)
+for 86. There can be at most one such claim per map across both field types.
+The x-only origin and internal key must agree with the derived key, and the
+output script must match the private tweak. All maps exclude nonzero leaf
+counts and tree fields, including those on foreign outputs. An unclaimed
+output is shown at its address. Account export still selects 84.
+
+The change rule uses both
 the purpose and the account number. If either differs among the inputs, no output
 qualifies as change. Both path texts include the purpose and have the same size
 bound. K2 covers derivation at both purposes, and X1 distinguishes their texts.

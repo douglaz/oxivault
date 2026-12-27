@@ -230,6 +230,7 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
     check_witness_utxo(find(map, WITNESS_UTXO)?, output)?;
     check_sighash_type(find(map, SIGHASH_TYPE)?)?;
     match owner(map, INPUT_KEY, output.script, wallet)? {
+        Some(key) if key.path.taproot => Err(Refusal::UnexpectedPath),
         Some(key) => Ok(Spent {
             amount: output.amount,
             key,

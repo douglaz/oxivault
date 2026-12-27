@@ -47,6 +47,7 @@ structure SpendsOwn (w : Wallet) (m : Map) (input : Input) (spent : Output) (key
   witnessUtxo : m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes)
   /-- If the file asks for a type of signature, it is ALL. -/
   sighashType : m.Has inSighashType none ∨ m.Has inSighashType (some (littleEndian 4 sighashAll))
+  legacy : key.path.taproot = false
   owner : w.Owner m inBip32Derivation spent.script (some key)
 
 /-! ## Outputs -/
