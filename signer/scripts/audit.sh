@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the axioms behind every declaration, that no proof uses a forbidden shortcut, and that the
-# public functions are the ones that theorems T1 and U1 cover. The lists have the same order on every machine.
+# public functions are the ones that theorems T1, G1 and U1 cover. The lists have the same order on every machine.
 set -eu
 . "$(dirname "$0")/env.sh"
 cd "$SIGNER/proofs"
