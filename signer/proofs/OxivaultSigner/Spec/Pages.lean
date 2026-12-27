@@ -18,7 +18,7 @@ structure Page where
 def pagesOf (title : List UInt8) (rows : List (List UInt8)) : List Page :=
   (cut 6 rows).map fun rows => { title, rows }
 
-/-- What a review tells: what each output is worth and where it goes, and the sums. -/
+/-- What a review tells: what each output is worth and where it goes, the sums and the effective lock. -/
 structure Told where
   outputs : List (Nat × Destination)
   /-- what somebody else receives, and what is attached to data -/
@@ -26,6 +26,7 @@ structure Told where
   /-- what our own addresses receive that are not change -/
   ourselves : Nat
   fee : Nat
+  lockHeight : Nat
 
 /-! ## The outputs -/
 
@@ -98,13 +99,20 @@ noncomputable def Told.warnings (told : Told) : List Page :=
   (if told.HasOwn then notChange else []) ++
   (if told.HasPayment then [] else noPayment)
 
+def heightRows (height : Nat) : List (List UInt8) :=
+  [ascii "The network accepts", ascii "this payment only", ascii "after block", decimal height,
+    ascii "If it has not arrived", ascii "do not pay again."]
+
+def heightPages (height : Nat) : List Page :=
+  if height = 0 then [] else pagesOf (ascii "Block height") (heightRows height)
+
 /-- The last page. Only here can the user approve. -/
 def question : List Page :=
   pagesOf (ascii "Sign this transaction?") [ascii "You have now seen all", ascii "there is to see."]
 
 /-- All pages, in their order. -/
 noncomputable def Told.pages (told : Told) : List Page :=
-  told.outputPages ++ told.sums ++ told.warnings ++ question
+  told.outputPages ++ told.sums ++ told.warnings ++ heightPages told.lockHeight ++ question
 
 /-! ## What the review of a transaction tells -/
 
@@ -114,5 +122,6 @@ def tells (t : Transaction) (spent : List Output) (destinations : List Destinati
   others := totalTo Destination.isOther t.outputs destinations
   ourselves := totalTo Destination.isOwn t.outputs destinations
   fee := total spent - total t.outputs
+  lockHeight := t.effectiveLock
 
 end Spec

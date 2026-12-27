@@ -1,6 +1,6 @@
 //! The review as pages of text. A display shows one page at a time.
 //!
-//! The review has several topics: each output, the totals, the warnings and the question at the end. A
+//! The review has several topics: each output, the totals, the warnings, the lock height and the question at the end. A
 //! topic has a title and rows. Its rows fill as many pages as they need, and each page has the title.
 
 use crate::address::Text;
@@ -50,13 +50,14 @@ pub(crate) enum Topic<'a> {
     },
     OwnAddress,
     NoPayment,
+    Height(u32),
     Question,
-    /// A warning that this file does not need. It has no rows, and so no page.
+    /// A topic that this file does not need. It has no rows, and so no page.
     Nothing,
 }
 
 /// The topics behind the outputs.
-const LAST_TOPICS: usize = 5;
+const LAST_TOPICS: usize = 6;
 
 impl Review<'_> {
     /// How many pages the user has to see. A [`Session`](crate::Session) shows them.
@@ -131,7 +132,8 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
         }),
         2 if has(facts, Kind::OwnAddress)? => Ok(Topic::OwnAddress),
         3 if !has(facts, Kind::Payment)? => Ok(Topic::NoPayment),
-        4 => Ok(Topic::Question),
+        4 if facts.lock_height != 0 => Ok(Topic::Height(facts.lock_height)),
+        5 => Ok(Topic::Question),
         _ => Ok(Topic::Nothing),
     }
 }
@@ -184,6 +186,7 @@ fn title(topic: Topic<'_>) -> Text {
         Topic::HighFee { .. } => push_all(&mut text, b"Warning: high fee"),
         Topic::OwnAddress => push_all(&mut text, b"Warning: not change"),
         Topic::NoPayment => push_all(&mut text, b"Warning: no payment"),
+        Topic::Height(_) => push_all(&mut text, b"Block height"),
         Topic::Question => push_all(&mut text, b"Sign this transaction?"),
         Topic::Nothing => {}
     }
@@ -198,7 +201,7 @@ fn row_count(topic: Topic<'_>) -> usize {
             Destination::Address(to) => 1 + address_rows(to),
             Destination::Data(data) => 2 + piece_count(data.len(), DATA_ROW),
         },
-        Topic::Totals { .. } | Topic::HighFee { .. } => 6,
+        Topic::Totals { .. } | Topic::HighFee { .. } | Topic::Height(_) => 6,
         Topic::OwnAddress => 4,
         Topic::NoPayment | Topic::Question => 2,
         Topic::Nothing => 0,
@@ -249,6 +252,18 @@ fn row(topic: Topic<'_>, i: usize) -> Text {
         Topic::NoPayment => match i {
             0 => fixed(b"No output pays"),
             _ => fixed(b"anybody else."),
+        },
+        Topic::Height(height) => match i {
+            0 => fixed(b"The network accepts"),
+            1 => fixed(b"this payment only"),
+            2 => fixed(b"after block"),
+            3 => {
+                let mut text = Text::new();
+                push_number(&mut text, height as u64);
+                text
+            }
+            4 => fixed(b"If it has not arrived"),
+            _ => fixed(b"do not pay again."),
         },
         Topic::Question => match i {
             0 => fixed(b"You have now seen all"),

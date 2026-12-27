@@ -137,6 +137,8 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
   encoded := ⟨ file_for_payment back fits, h.symm ⟩
   hasOutputs := by simp [payment, pays]
   distinctInputs := by simp [payment, pays, coin]
+  noDelay := by simp [payment, pays, coin, Spec.Input.NoDelay]
+  heightOnly := by decide
   funded := by
     left
     intro m hm

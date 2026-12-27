@@ -117,6 +117,27 @@ fn review(file: &[u8]) -> (Vec<Vec<u8>>, Vec<Seen>) {
 }
 
 #[test]
+fn lock_pages() {
+    let mut file = bitcoin::Psbt::deserialize(&payment()).unwrap();
+    file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(499_999_999);
+    file.unsigned_tx.input[0].sequence = bitcoin::Sequence::MAX;
+    let (frames, seen) = review(&file.serialize());
+    let height = seen.len() - 2;
+    assert_eq!(seen[height].title, "Block height");
+    assert_eq!(seen[height].rows[3], "499999999");
+    let mut pictures = vec![frames[height].clone()];
+    for sequence in [1, 0xfffffffe] {
+        file.unsigned_tx.input[1].sequence = bitcoin::Sequence(sequence);
+        file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(500_000_000);
+        let card = Card::new(&[("a.psbt", &file.serialize())]);
+        let (done, seen) = card.run(&format!("{UNLOCK}enter\nenter\n"));
+        assert_eq!(seen.last().unwrap().title, "Refused");
+        pictures.push(done.frames.last().unwrap().clone());
+    }
+    same_picture("locks", &pictures);
+}
+
+#[test]
 fn every_kind_of_output_and_warning() {
     let file = |name| scene(name).files.remove(0).1;
     let (frames, seen) = review(&file("outputs"));

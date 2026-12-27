@@ -32,7 +32,7 @@ pub fn name(refusal: Refusal) -> String {
         KeySpaceTooSmall SignatureCount SignatureLength AlreadySigned OutputTooSmall
         UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
-        CodesTooLarge
+        CodesTooLarge RelativeLock TimeLock
     )
     .into()
 }

@@ -73,10 +73,11 @@ theorem title_fits {number count : Nat} (d : Destination) (h : number ≤ maxOut
 
 theorem all_fit {told : Told} (few : told.outputs.length ≤ maxOutputs)
     (amounts : ∀ o ∈ told.outputs, o.1 ≤ maxMoney) (payments : told.payments ≤ maxMoney)
-    (fee : told.fee ≤ maxMoney) : ∀ page ∈ told.pages, Fits page := by
+    (fee : told.fee ≤ maxMoney) (height : told.lockHeight < 500000000) :
+    ∀ page ∈ told.pages, Fits page := by
   simp only [Told.payments] at payments
   simp only [Told.pages, List.forall_mem_append]
-  refine ⟨ ⟨ ⟨ ?_, ?_ ⟩, ?_ ⟩, ?_ ⟩
+  refine ⟨ ⟨ ⟨ ⟨ ?_, ?_ ⟩, ?_ ⟩, ?_ ⟩, ?_ ⟩
   · intro page mem
     obtain ⟨ ⟨ ⟨ a, d ⟩, i ⟩, m, mem ⟩ := List.mem_flatMap.mp mem
     have at_i := List.mem_zipIdx_iff_getElem?.mp m
@@ -96,6 +97,13 @@ theorem all_fit {told : Told} (few : told.outputs.length ≤ maxOutputs)
         amount_fits (by simp only [Told.payments]; omega), by simp ⟩
     · exact pagesOf_fits (by decide) (by decide)
     · exact pagesOf_fits (by decide) (by decide)
+  · unfold heightPages
+    split
+    · simp
+    refine pagesOf_fits (by decide) ?_
+    have := decimal_short (k := 8) (n := told.lockHeight) (by omega)
+    simp only [heightRows, List.forall_mem_cons]
+    exact ⟨ by decide, by decide, by decide, by omega, by decide, by decide, by simp ⟩
   · exact pagesOf_fits (by decide) (by decide)
 
 end Proofs.Pages

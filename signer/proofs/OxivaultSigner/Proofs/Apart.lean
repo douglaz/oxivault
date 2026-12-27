@@ -427,12 +427,22 @@ theorem sums_injective {told told' : Told} {rest rest' : List Page}
   simp only [List.cons_append, List.cons.injEq, Page.mk.injEq, true_and, and_true] at h
   exact ⟨ amountText_injective h.1.1, amountText_injective h.1.2.1, amountText_injective h.1.2.2 ⟩
 
+theorem height_injective {n m : Nat} (h : heightPages n = heightPages m) : n = m := by
+  unfold heightPages at h
+  split_ifs at h
+  · simp_all
+  · exact absurd h.symm (pagesOf_ne_nil (by simp [heightRows]))
+  · exact absurd h (pagesOf_ne_nil (by simp [heightRows]))
+  · have rows := (pagesOf_injective (by simp [heightRows]) h).2
+    simp [heightRows] at rows
+    exact decimal_injective rows
+
 /-- Whoever has read the pages knows what they tell. -/
 theorem pages_injective {told told' : Told} (plain : ∀ o ∈ told.outputs, Destination.Plain o.2)
     (plain' : ∀ o ∈ told'.outputs, Destination.Plain o.2) (h : told.pages = told'.pages) :
     told = told' := by
   have is (told : Told) : told.pages = outputsFrom told.outputs.length 0 told.outputs ++
-      (told.sums ++ (told.warnings ++ question)) := by
+      (told.sums ++ (told.warnings ++ (heightPages told.lockHeight ++ question))) := by
     simp only [Told.pages, List.append_assoc]; rfl
   have not_output (told : Told) (rest : List Page) : ∀ page ∈ (told.sums ++ rest).head?,
       ∀ k, ¬ Numbered k page.title := by
@@ -450,6 +460,15 @@ theorem pages_injective {told told' : Told} (plain : ∀ o ∈ told.outputs, Des
   obtain ⟨ outputs, h ⟩ := outputsFrom_injective plain plain' (not_output told _)
     (not_output told' _) h
   obtain ⟨ others, ourselves, fee ⟩ := sums_injective h
+  have sums : told.sums = told'.sums := by simp [Told.sums, others, ourselves, fee]
+  have warnings : told.warnings = told'.warnings := by
+    cases told; cases told'
+    simp only at outputs others ourselves fee
+    subst_vars
+    rfl
+  rw [sums, warnings] at h
+  have lock := height_injective (List.append_cancel_right
+    (List.append_cancel_left (List.append_cancel_left h)))
   cases told; cases told'
   simp_all
 

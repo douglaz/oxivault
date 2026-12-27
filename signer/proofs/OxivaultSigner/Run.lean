@@ -173,10 +173,16 @@ def codeText (text : String) : Slice U8 := bytesOf text.toUTF8.toList
 #guard refuses (core_rs.splitting.Splitter.new (bytesOf (List.replicate 6476 7)) 16#usize)
   .CodesTooLarge
 
+#guard refuses (review (fileFor { payment with
+  version := 1, inputs := [coin first.id 1, { coin second.id 0 with sequence := 1 }] }
+  usual.inputs)) .RelativeLock
+#guard refuses (review (fileFor { payment with lockTime := 500000000 } usual.inputs)) .TimeLock
+
 /-- Every reason is used above. A new reason makes this fail until it has an example. -/
 def reasons : refusal.Refusal → Unit
   | .Truncated | .TrailingBytes | .NonMinimalCompactSize | .NoInputs | .EmptyWitness
   | .TooManyInputs | .TooManyOutputs | .InputScriptNotEmpty | .NoOutputs | .DuplicateInput
+  | .RelativeLock | .TimeLock
   | .NoPreviousTransaction | .PreviousTransactionMismatch | .PreviousOutputMissing
   | .AmountTooLarge | .OutputsExceedInputs | .WitnessUtxoMismatch | .UnexpectedSighashType
   | .InputNotOurs | .TwoClaims | .UnexpectedPath | .KeyMismatch | .ScriptMismatch | .NotAPsbt

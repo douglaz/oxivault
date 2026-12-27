@@ -194,6 +194,40 @@ def run(node, folder):
             assert signed is None and not said and "Rejected" not in error, (name, said, error)
         print(f"refused  {name}: {error.splitlines()[-1]}")
 
+    file, _ = pay(receive(2 * COIN), COIN)
+
+    # One input, no scriptSig. Mutate only the unsigned transaction in the global map.
+    def locked(lock, sequence, version=2):
+        parts = maps(file)
+        tx = bytearray(parts[0][b"\0"])
+        assert tx[4] == 1 and tx[41] == 0
+        tx[:4] = version.to_bytes(4, "little")
+        tx[42:46] = sequence.to_bytes(4, "little")
+        tx[-4:] = lock.to_bytes(4, "little")
+        parts[0][b"\0"] = bytes(tx)
+        return encode(parts)
+
+    refused("relative height", "Remove that delay", locked(0, 1, version=1))
+    refused("relative time", "Remove that delay", locked(0, 0x00400001))
+    refused("absolute time", "Remove the time lock", locked(500_000_000, 0xfffffffe))
+    for inactive in (locked(500_000_000, 0xffffffff), locked(0, 0x00400000)):
+        signed, review, error = approve(inactive)
+        assert signed and all(title != "Block height" for title, _ in review), error
+    height = node("getblockcount") + 3
+    signed, review, error = approve(locked(height, 0xfffffffd))
+    assert signed and review[-2][0] == "Block height" and review[-2][1][3] == str(height), (review, error)
+    final = node("finalizepsbt", base64.b64encode(signed).decode())
+    assert final["complete"]
+    for _ in range(3):
+        [verdict] = node("testmempoolaccept", [final["hex"]])
+        assert not verdict["allowed"] and verdict["reject-reason"] == "non-final", verdict
+        mine(1)
+    assert node("getblockcount") == height
+    txid = node("sendrawtransaction", final["hex"])
+    mine(1)
+    assert node("gettransaction", txid, wallet="miner")["confirmations"] == 1
+    print(f"mined    shown height {height}, non-final until then, mined in block {height + 1}")
+
     coins = receive(2 * COIN)
     file, _ = pay(coins, COIN)
     [coin] = coins.values()

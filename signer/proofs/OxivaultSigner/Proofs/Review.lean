@@ -146,6 +146,74 @@ theorem refuse_duplicates_spec (tx : core_rs.unsigned.UnsignedTransaction)
   exact refuse_duplicates_loop_spec tx t st { start := 0#usize, «end» := tx.input_count }
     st.input_count (by simp) (by simp)
 
+/-! ## Lock times -/
+
+theorem relative_spec (input : core_rs.transactions.Input) :
+    core_rs.review.relative input.sequence ⦃ b => b = true ↔ ¬ (Meaning.input input).NoDelay ⦄ := by
+  unfold core_rs.review.relative
+  have low : (UScalar.cast .U16 input.sequence).val = input.sequence.val % 65536 :=
+    UScalar.cast_val_eq _ _
+  split <;> simp only [lift, Std.bind_ok, WP.spec_ok, bne_iff_ne, ne_eq, UScalar.eq_equiv,
+    low, UScalar.ofNatCore_val_eq, Bool.false_eq_true, Input.NoDelay, Meaning.input] <;> scalar_tac
+
+theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (active : Bool)
+    (last : iter.end.val = t.inputs.length)
+    (before : ∀ i ∈ t.inputs.take iter.start.val, i.NoDelay)
+    (seen : active = (t.inputs.take iter.start.val).any (fun i => i.sequence != 0xffffffff)) :
+    core_rs.review.check_locks_loop iter tx.version tx.input_count tx.inputs
+      tx.output_count tx.outputs tx.lock_time active ⦃ r =>
+      match r with
+      | .Ok height => (∀ i ∈ t.inputs, i.NoDelay) ∧ t.effectiveLock < 500000000 ∧
+          height.val = t.effectiveLock
+      | .Err _ => ¬ ((∀ i ∈ t.inputs, i.NoDelay) ∧ t.effectiveLock < 500000000) ⦄ := by
+  unfold core_rs.review.check_locks_loop
+  step as ⟨ o, iter', h ⟩
+  rcases h with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    step with input_spec tx iter.start t st as ⟨ r, at_i ⟩
+    rcases r with input | e
+    swap
+    · exfalso; omega
+    question_mark
+    step with relative_spec input as ⟨ b, rel ⟩
+    split
+    · rename_i yes
+      simp only [WP.spec_ok]
+      exact fun h => rel.mp yes (h.1 _ (List.mem_of_getElem? at_i))
+    rename_i no
+    have next : ∀ i ∈ t.inputs.take iter'.start.val, i.NoDelay := by
+      rw [hs, List.take_add_one, at_i]
+      exact List.forall_mem_append.mpr ⟨ before, by simpa using not_not.mp (mt rel.mpr no) ⟩
+    have more : (t.inputs.take iter'.start.val).any (fun i => i.sequence != 0xffffffff) =
+        (active || (input.sequence.val != 0xffffffff)) := by
+      rw [hs, List.take_add_one, at_i, List.any_append, ← seen]
+      simp [Meaning.input]
+    split
+    · rename_i nonfinal
+      refine check_locks_loop_spec tx t st iter' true (by rw [he, last]) next ?_
+      have ne : input.sequence.val ≠ 0xffffffff :=
+        fun e => bne_iff_ne.mp nonfinal (UScalar.eq_of_val_eq e)
+      simp [more, ne]
+    · rename_i final
+      refine check_locks_loop_spec tx t st iter' active (by rw [he, last]) next ?_
+      have eq : input.sequence = 4294967295#u32 := not_not.mp (mt bne_iff_ne.mpr final)
+      simp [more, eq]
+  · rw [List.take_of_length_le (by omega)] at before seen
+    simp only [Transaction.effectiveLock, ← seen]
+    cases active
+    · simpa using before
+    · simp only [core_rs.unsigned.UnsignedTransaction.impl.lock_time, Std.bind_ok, ite_true]
+      split
+      · simp only [WP.spec_ok]
+        rintro ⟨ _, lt ⟩
+        rw [← st.lock_time] at lt
+        scalar_tac
+      · simp only [WP.spec_ok]
+        exact ⟨ before, by rw [← st.lock_time]; scalar_tac, st.lock_time ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by all_goals rw [he, hs]; omega
+
 /-! ## What an input spends -/
 
 /-- A field that the map may leave out, and that must be `value` if it is there. -/
@@ -950,6 +1018,7 @@ theorem rows_unique {α β : Type} {R : α → β → Prop} (one : ∀ a b c, R 
 structure IsReview (review : core_rs.review.Review) (p : Psbt) (t : Spec.Transaction)
     (spent : List (Spec.Output × Key)) (destinations : List Spec.Destination) : Prop where
   file : IsFile review.file p t
+  height : review.lock_height.val = t.effectiveLock
   committed : Committed review.hashes (spent.map (·.1))
   fee : review.fee.val + total t.outputs = total (spent.map (·.1))
   others : review.to_others.val = totalTo Spec.Destination.isOther t.outputs destinations
@@ -982,6 +1051,17 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   · question_mark
     exact fun spent ds r => h1 r.distinctInputs
   question_mark
+  unfold core_rs.review.check_locks
+  simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
+  step with check_locks_loop_spec file.transaction t h.transaction
+    { start := 0#usize, «end» := file.transaction.input_count } false h.transaction.input_count
+    (by simp) (by simp) as ⟨ r, locks ⟩
+  rcases r with height | e
+  swap
+  · question_mark
+    exact fun _ _ r => locks ⟨ r.noDelay, r.heightOnly ⟩
+  question_mark
+  obtain ⟨ delays, heightOnly, lock ⟩ := locks
   step with check_funding_spec file p t h as ⟨ r, funded ⟩
   rcases r with u | e
   swap
@@ -1045,13 +1125,16 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
     encoded := ⟨ h.valid, e ⟩
     hasOutputs := fun n => some_outputs (UScalar.eq_of_val_eq (by rw [count, n]; rfl))
     distinctInputs := h1
+    noDelay := delays
+    heightOnly := heightOnly
     funded := funded
     spends := spends
     goesTo := goes
     possible := by omega
     covered := by omega }
-  have shows : IsReview ⟨ file, w, limit, fee, others, ours, hashes ⟩ p t spent ds := {
+  have shows : IsReview ⟨ file, w, limit, fee, others, ours, height, hashes ⟩ p t spent ds := {
     file := h
+    height := lock
     committed := by simpa using committed
     fee := by simp only; omega
     others := h4

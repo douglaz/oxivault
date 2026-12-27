@@ -77,12 +77,13 @@ noncomputable def last (told : Told) : List Topic :=
       amountText told.payments] ⟩ else nothing,
     if told.HasOwn then meaning .OwnAddress else nothing,
     if told.HasPayment then nothing else meaning .NoPayment,
+    if told.lockHeight = 0 then nothing else ⟨ ascii "Block height", heightRows told.lockHeight ⟩,
     meaning .Question]
 
 noncomputable def topics (told : Told) : List Topic :=
   told.outputs.zipIdx.map (outputTopic told.outputs.length) ++ last told
 
-theorem topics_length (told : Told) : (topics told).length = told.outputs.length + 5 := by
+theorem topics_length (told : Told) : (topics told).length = told.outputs.length + 6 := by
   simp [topics, last]
 
 theorem nothing_pages : nothing.pages = [] := rfl
@@ -91,8 +92,8 @@ theorem pages_are (told : Told) : told.pages = (topics told).flatMap Topic.pages
   simp only [Told.pages, topics, last, List.flatMap_append, List.flatMap_map, List.flatMap_cons,
     List.flatMap_nil, List.append_nil, List.append_assoc]
   refine congrArg₂ _ rfl (congrArg₂ _ rfl ?_)
-  simp only [Told.warnings, List.append_assoc]
-  refine congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ rfl)) <;> split <;> rfl
+  simp only [Told.warnings, heightPages, List.append_assoc]
+  refine congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ rfl))) <;> split <;> rfl
 
 /-- What a Rust review holds is what it tells. -/
 structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
@@ -105,6 +106,7 @@ structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
   others : facts.to_others.val = told.others
   ourselves : facts.to_ourselves.val = told.ourselves
   fee : facts.fee.val = told.fee
+  height : facts.lock_height.val = told.lockHeight
   possible : told.payments ≤ maxMoney ∧ told.fee ≤ maxMoney
   few : told.outputs.length ≤ maxOutputs
   countable : told.pages.length ≤ Usize.max
@@ -175,7 +177,7 @@ theorem has_spec (h : About facts told) (kind : core_rs.pages.Kind) :
     core_rs.unsigned.UnsignedTransaction.impl.output_count] using
     has_loop_spec h { start := 0#usize, «end» := facts.file.transaction.output_count } kind h.count
 
-theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 5) :
+theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 6) :
     core_rs.pages.topic facts i ⦃ r => ∃ topic, r = .Ok topic ∧ Good topic ∧
       (topics told)[i.val]? = some (meaning topic) ⦄ := by
   have max : maxMoney = 2100000000000000 := rfl
@@ -210,8 +212,8 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
     rw [topics, List.getElem?_append_right (by simpa using ge)]
     simp [h2]
   rw [there]
-  have small : k.val < 5 := by omega
-  rcases e : k.val with _ | _ | _ | _ | _ | n
+  have small : k.val < 6 := by omega
+  rcases e : k.val with _ | _ | _ | _ | _ | _ | n
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last, meaning, e1, e2, e3] ⟩
   · simp only
@@ -251,6 +253,17 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
     · rename_i no
       simp only [WP.spec_ok]
       exact ⟨ _, rfl, trivial, by simp [last, show ¬ told.HasPayment from mt h3.mpr no] ⟩
+  · simp only
+    split
+    · rename_i nonzero
+      have ne : told.lockHeight ≠ 0 := fun eq =>
+        bne_iff_ne.mp nonzero (UScalar.eq_of_val_eq (h.height.trans eq))
+      simp only [WP.spec_ok]
+      exact ⟨ _, rfl, trivial, by simp [last, ne, meaning, h.height] ⟩
+    · rename_i zero
+      have eq : facts.lock_height = 0#u32 := not_not.mp (mt bne_iff_ne.mpr zero)
+      simp only [WP.spec_ok]
+      exact ⟨ _, rfl, trivial, by simp [last, ← h.height, eq, meaning] ⟩
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last] ⟩
   · omega
@@ -270,14 +283,14 @@ theorem pages_of_rows (topic : Topic) : topic.pages.length = (topic.rows.length 
   simp [Topic.pages, pagesOf, cut_length]
 
 theorem page_count_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
-    (count : Usize) (last : iter.end.val = told.outputs.length + 5)
+    (count : Usize) (last : iter.end.val = told.outputs.length + 6)
     (small : count.val + (from' told iter.start.val).length ≤ Usize.max) :
     core_rs.pages.page_count_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
       facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
-      facts.to_ourselves count ⦃ r => ∃ n, r = .Ok n ∧
+      facts.to_ourselves facts.lock_height count ⦃ r => ∃ n, r = .Ok n ∧
         n.val = count.val + (from' told iter.start.val).length ⦄ := by
   unfold core_rs.pages.page_count_loop
   step as ⟨ o, iter', hi ⟩
@@ -308,7 +321,7 @@ theorem from_zero (told : Told) : from' told 0 = told.pages := by rw [pages_are]
 theorem page_count_spec (h : About facts told) :
     core_rs.pages.page_count facts ⦃ r => ∃ n, r = .Ok n ∧ n.val = told.pages.length ⦄ := by
   unfold core_rs.pages.page_count
-  have five : core_rs.pages.LAST_TOPICS.val = 5 := by simp [core_rs.pages.LAST_TOPICS]
+  have six_topics : core_rs.pages.LAST_TOPICS.val = 6 := by simp [core_rs.pages.LAST_TOPICS]
   have count := h.count
   have few := h.few
   have limit : maxOutputs = 64 := rfl
@@ -320,14 +333,14 @@ theorem page_count_spec (h : About facts told) :
   simpa [from_zero] using this
 
 theorem page_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
-    (n before : Usize) (last : iter.end.val = told.outputs.length + 5)
+    (n before : Usize) (last : iter.end.val = told.outputs.length + 6)
     (le : before.val ≤ n.val) :
     core_rs.pages.page_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
       facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
-      facts.to_ourselves n before ⦃ r =>
+      facts.to_ourselves facts.lock_height n before ⦃ r =>
         match r with
         | .Ok rust => ∃ page, (from' told iter.start.val)[n.val - before.val]? = some page ∧
             Meaning.Says rust page
@@ -372,7 +385,7 @@ theorem page_spec (h : About facts told) (n : Usize) :
       | .Ok rust => ∃ page, told.pages[n.val]? = some page ∧ Meaning.Says rust page
       | .Err _ => told.pages.length ≤ n.val ⦄ := by
   unfold core_rs.pages.page
-  have five : core_rs.pages.LAST_TOPICS.val = 5 := by simp [core_rs.pages.LAST_TOPICS]
+  have six_topics : core_rs.pages.LAST_TOPICS.val = 6 := by simp [core_rs.pages.LAST_TOPICS]
   have count := h.count
   have few := h.few
   have limit : maxOutputs = 64 := rfl

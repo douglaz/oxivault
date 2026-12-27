@@ -13,6 +13,8 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::InputScriptNotEmpty => "An input of the transaction already has a script.",
         Refusal::NoOutputs => "The transaction has no outputs.",
         Refusal::DuplicateInput => "The transaction spends the same coin twice.",
+        Refusal::RelativeLock => "An input makes you wait after its coins arrive. Remove that delay.",
+        Refusal::TimeLock => "This payment must wait until a set time. Remove the time lock.",
         Refusal::NoPreviousTransaction => "The file lacks the previous transaction of an input.",
         Refusal::PreviousTransactionMismatch => {
             "The file is not honest: a previous transaction is not the one that the input names."

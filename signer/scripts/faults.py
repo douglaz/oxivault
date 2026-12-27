@@ -400,6 +400,10 @@ FAULTS = [
     ("X1", "last-character-lost", "texts", "if i < text.len() - start {",
      "if i + 1 < text.len() - start {"),
     # The pages
+    ("T3", "relative-delay-accepted", "review", "if relative(sequence) {", "if false {"),
+    ("T3", "absolute-time-accepted", "review", "if lock >= 500_000_000 {", "if false {"),
+    ("X2", "height-page-omitted", "pages", "4 if facts.lock_height != 0", "4 if false"),
+    ("X2", "wrong-block-height", "pages", "height as u64", "height as u64 + 1"),
     ("X2", "address-cut-at-the-edge", "pages", "piece_count(to.as_bytes().len(), ADDRESS_ROW)",
      "to.as_bytes().len() / ADDRESS_ROW"),
     ("X2", "second-page-repeats-the-first", "pages", "let first = n * ROWS;", "let first = n * 0;"),

@@ -116,6 +116,17 @@ def totalTo (kind : Destination → Bool) (outputs : List Output) (destinations 
     Nat :=
   total (((outputs.zip destinations).filter fun (_, d) => kind d).map fun (o, _) => o)
 
+/-! ## Lock times -/
+
+/-- BIP-68, Specification. Apply the disable flag and 16-bit mask even to version 1. -/
+def Input.NoDelay (i : Input) : Prop :=
+  2 ^ 31 ≤ i.sequence ∨ i.sequence % 65536 = 0
+
+/-- BIP-65, Detailed Specification (nLockTime and final sequences).
+Zero denotes no delay, including when every sequence is final. -/
+def Transaction.effectiveLock (t : Transaction) : Nat :=
+  if t.inputs.any (fun i => i.sequence != 0xffffffff) then t.lockTime else 0
+
 /-! ## The whole file -/
 
 /-- `file` is the PSBT `p` for the transaction `t`. Its inputs spend the outputs and need the keys
@@ -128,6 +139,10 @@ structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transactio
   hasOutputs : t.outputs ≠ []
   /-- No output is spent twice. -/
   distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
+  /-- BIP-68, Specification. No relative lock in either unit. -/
+  noDelay : ∀ i ∈ t.inputs, i.NoDelay
+  /-- BIP-65, Detailed Specification. Only heights can take effect. -/
+  heightOnly : t.effectiveLock < 500000000
   funded : p.Funded
   /-- One after the other, each input with its map spends what is listed. -/
   spends : List.Forall₂ (fun (m, input) (output, key) => SpendsOwn w m input output key)

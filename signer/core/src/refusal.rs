@@ -22,6 +22,10 @@ pub enum Refusal {
     NoOutputs,
     /// Two inputs spend the same output.
     DuplicateInput,
+    /// An input asks for a delay after its coin confirms.
+    RelativeLock,
+    /// The payment has an effective lock by time instead of block height.
+    TimeLock,
     /// The file has no previous transaction for an input.
     NoPreviousTransaction,
     /// A previous transaction does not hash to the ID that its input names.

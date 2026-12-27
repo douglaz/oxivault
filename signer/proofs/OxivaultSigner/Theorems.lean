@@ -703,7 +703,7 @@ theorem x2_pages (laws : Meaning.CurveLaws inst curve) (review : Review)
     exact ⟨ ⟨ _, rfl, follows.count ⟩, _, page, stands ⟩
 
 /-- X2. Nothing is missing: two files with the same pages tell the same, every amount, every address,
-path and piece of data, in the same order, the totals and the fee. -/
+path and piece of data, in the same order, the totals, the fee and the effective lock. -/
 theorem x2_nothing_missing (file file' : List UInt8) (w w' : Spec.Wallet) (p p' : Spec.Psbt)
     (t t' : Spec.Transaction) (spent spent' : List (Spec.Output × Spec.Key))
     (destinations destinations' : List Spec.Destination)
@@ -711,8 +711,10 @@ theorem x2_nothing_missing (file file' : List UInt8) (w w' : Spec.Wallet) (p p' 
     (h' : Spec.Reviewable file' w' p' t' spent' destinations')
     (same : (Spec.tells t (spent.map (·.1)) destinations).pages =
       (Spec.tells t' (spent'.map (·.1)) destinations').pages) :
-    Spec.tells t (spent.map (·.1)) destinations = Spec.tells t' (spent'.map (·.1)) destinations' :=
-  Proofs.Pages.pages_injective (Proofs.Pages.told_plain h) (Proofs.Pages.told_plain h') same
+    Spec.tells t (spent.map (·.1)) destinations = Spec.tells t' (spent'.map (·.1)) destinations' ∧
+      t.effectiveLock = t'.effectiveLock := by
+  have equal := Proofs.Pages.pages_injective (Proofs.Pages.told_plain h) (Proofs.Pages.told_plain h') same
+  exact ⟨ equal, congrArg Spec.Told.lockHeight equal ⟩
 
 /-! ## X3. Approved means every page was put up
 
@@ -1233,6 +1235,8 @@ structure Honest (master : Spec.Bip32.PrivateKey) (review : Review) (request : S
   /-- Each output belongs to a key of the wallet, and none is spent twice. -/
   spends : List.Forall₂ (fun (m, input) (output, key) =>
     Spec.SpendsOwn (Spec.walletOf master) m input output key) (p.inputs.zip t.inputs) spent
+  noDelay : ∀ i ∈ t.inputs, i.NoDelay
+  heightOnly : t.effectiveLock < 500000000
   distinct : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
   /-- T6. The user can ask for every output, and is told the truth about each. -/
   output_count : ∃ n, Review.output_count review = ok n ∧ n.val = t.outputs.length
@@ -1274,6 +1278,8 @@ theorem e1_end_to_end (laws : Meaning.CurveLaws inst curve) (words passphrase : 
     one_meaning := h.reviewable.encoded
     funding := evidence h.reviewable
     spends := h.reviewable.spends
+    noDelay := h.reviewable.noDelay
+    heightOnly := h.reviewable.heightOnly
     distinct := h.reviewable.distinctInputs
     output_count := ⟨ _, output_count_is _, h.is.file.transaction.output_count ⟩
     outputs := shows h

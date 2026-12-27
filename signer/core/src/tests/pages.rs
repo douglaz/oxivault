@@ -113,6 +113,17 @@ fn the_pages_of_a_payment() {
             ],
         ),
         page(
+            "Block height",
+            &[
+                "The network accepts",
+                "this payment only",
+                "after block",
+                "800000",
+                "If it has not arrived",
+                "do not pay again.",
+            ],
+        ),
+        page(
             "Sign this transaction?",
             &["You have now seen all", "there is to see."],
         ),
@@ -212,18 +223,18 @@ fn warns_about_our_own_addresses_and_files_without_a_payment() {
 fn approving_needs_the_last_page() {
     Case::new().check(|review| {
         let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-        for i in 0..3 {
+        for i in 0..4 {
             session = press(session, Key::Approve);
             assert_eq!(session.position(), i);
             session = press(session, Key::Next);
         }
         // Back and forth. The first page has none before it.
-        for position in [2, 1, 0, 0] {
+        for position in [3, 2, 1, 0, 0] {
             session = press(session, Key::Back);
             assert_eq!(session.position(), position);
             session = press(session, Key::Approve);
         }
-        for _ in 0..3 {
+        for _ in 0..4 {
             session = press(session, Key::Next);
         }
         assert!(matches!(session.press(Key::Approve), Answer::Approved(_)));
@@ -232,7 +243,7 @@ fn approving_needs_the_last_page() {
 
 #[test]
 fn cancels_on_every_page() {
-    for page in 0..4 {
+    for page in 0..5 {
         Case::new().check(|review| {
             let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
             for _ in 0..page {
@@ -249,7 +260,7 @@ fn a_new_file_starts_at_its_first_page() {
     other.outputs[0].0 = 69_000;
     Case::new().check(|review| {
         let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-        for _ in 0..3 {
+        for _ in 0..4 {
             session = press(session, Key::Next);
         }
         other.check(|review| {

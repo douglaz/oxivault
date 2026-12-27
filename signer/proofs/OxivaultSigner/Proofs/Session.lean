@@ -37,10 +37,10 @@ theorem few_output_pages (count : Nat) (os : List Spec.Output) (ds : List Destin
     simp only [Small] at h
     omega
 
-theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 5 := by
+theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 6 := by
   simp only [last, List.flatMap_cons, List.flatMap_nil, List.length_append, List.length_nil,
     pages_of_rows]
-  split_ifs <;> simp [nothing, meaning]
+  split_ifs <;> simp [nothing, meaning, heightRows]
 
 /-! ## What a review holds -/
 
@@ -91,7 +91,8 @@ theorem shown_told (h : IsReview review p t spent ds)
 theorem about (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
     About { file := review.file, wallet := review.wallet, limit := review.limit, fee := review.fee,
-            to_others := review.to_others, to_ourselves := review.to_ourselves }
+            to_others := review.to_others, to_ourselves := review.to_ourselves,
+            lock_height := review.lock_height }
       (tells t (spent.map (·.1)) ds) := by
   have len := told_length r
   have outputs : (tells t (spent.map (·.1)) ds).outputs.length = t.outputs.length := by
@@ -103,6 +104,7 @@ theorem about (h : IsReview review p t spent ds)
   refine {
     count := by rw [outputs]; exact h.file.transaction.output_count
     shown := fun i => WP.spec_mono (shown_told h r i) ?_
+    height := h.height
     others := h.others
     ourselves := h.ourselves
     fee := by simp only [tells]; omega
@@ -134,7 +136,7 @@ theorem about (h : IsReview review p t spent ds)
     have region : (t.outputs.flatMap Output.bytes).length ≤ Usize.max := by
       rw [← h.file.transaction.outputs, bytes_length]
       exact review.file.transaction.outputs.property
-    have five := last_pages (tells t (spent.map (·.1)) ds)
+    have lastBound := last_pages (tells t (spent.map (·.1)) ds)
     have max : 4294967295 ≤ Usize.max := by scalar_tac
     rw [pages_are, topics, List.flatMap_append, List.length_append, List.flatMap_map]
     have same : (tells t (spent.map (·.1)) ds).outputs = (t.outputs.map Output.amount).zip ds := rfl
