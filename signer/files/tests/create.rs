@@ -509,3 +509,51 @@ fn notes_beyond_the_last_number() {
     }
     assert!(Volume::open(&mut Far([parts, first])).is_ok());
 }
+
+/// A card with almost nothing on it, of any size.
+struct Large {
+    blocks: BTreeMap<u32, Block>,
+    reads: usize,
+}
+
+impl Blocks for Large {
+    fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError> {
+        self.reads += 1;
+        *bytes = self.blocks.get(&number).copied().unwrap_or([0; BLOCK]);
+        Ok(())
+    }
+}
+
+impl Store for Large {
+    fn write(&mut self, number: u32, bytes: &Block) -> Result<(), CardError> {
+        self.blocks.insert(number, *bytes);
+        Ok(())
+    }
+}
+
+/// The devices let the watchdog bite after 400,000 blocks without a sign of the user.
+#[test]
+fn large_cards() {
+    let clusters_of_32_kb = |gigabytes: u32| gigabytes << 15;
+    for (gigabytes, expected) in [(256, Ok(())), (2000, Err(WriteError::Unsupported))] {
+        let clusters = clusters_of_32_kb(gigabytes);
+        let table = clusters / 128 + 1;
+        let mut boot = [0; BLOCK];
+        boot[..3].copy_from_slice(&[0xeb, 0x58, 0x90]);
+        // 512 bytes in a block, 64 blocks in a cluster, 32 blocks before two tables.
+        boot[11..17].copy_from_slice(&[0, 2, 64, 32, 0, 2]);
+        boot[32..36].copy_from_slice(&(32 + 2 * table + 64 * clusters).to_le_bytes());
+        boot[36..40].copy_from_slice(&table.to_le_bytes());
+        boot[44] = 2;
+        boot[510..].copy_from_slice(&[0x55, 0xaa]);
+        let used = [0xff; BLOCK];
+        let mut start = [0; BLOCK];
+        start[..12].copy_from_slice(&used[..12]);
+        let blocks = [(0, boot), (32, start), (32 + table, start)].into();
+        let mut card = Large { blocks, reads: 0 };
+        let volume = Volume::open(&mut card).unwrap();
+        let result = volume.create(&mut card, b"new.psbt", &content(300_000));
+        assert_eq!(result, expected, "{gigabytes} GB");
+        assert!(card.reads < 400_000, "{} blocks were read", card.reads);
+    }
+}

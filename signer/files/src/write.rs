@@ -22,7 +22,7 @@ pub enum WriteError {
     Exists,
     /// There is no place in one piece for the content, or none for the name.
     Full,
-    /// FAT12, tables that are not copies of each other, or one that is wrong about too much.
+    /// FAT12, tables that are not copies of each other, or one that is too large or wrong about too much.
     Unsupported,
     /// The card has other bytes than those that were written.
     Different,
@@ -39,8 +39,11 @@ impl From<CardError> for WriteError {
 const PER_BLOCK: usize = BLOCK / ENTRY;
 const LETTERS: usize = 13;
 const MOST: usize = 6;
-/// How often the table may be wrong about a free place. Each time takes a look at all of it.
-const TRIES: usize = 8;
+/// How often the table may be wrong about a free place. Each time takes two looks at all of it.
+const TRIES: u32 = 8;
+/// So many blocks of the table may be read to find a place. Whoever runs this has to feed a watchdog, and
+/// does so only for some hundred thousand blocks. The table of a card of 256 GB has 65,536.
+const MOST_READ: u32 = 150_000;
 /// The longest name of a new file.
 pub(crate) const LONGEST: usize = (MOST - 1) * LETTERS;
 
@@ -153,7 +156,8 @@ impl Volume {
     /// The first of so many clusters in one piece that no file has, from this one on.
     fn run<S: Store>(&self, card: &mut S, from: u32, count: u32) -> Result<u32, WriteError> {
         let mut from = from;
-        for _ in 0..TRIES {
+        let blocks = (self.clusters + 2).div_ceil(self.per_table_block());
+        for _ in 0..TRIES.min(MOST_READ / (2 * blocks)) {
             let first = self.free(card, from, count)?;
             match self.claimed(card, first..first + count)? {
                 None => return Ok(first),
