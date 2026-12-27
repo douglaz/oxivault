@@ -42,7 +42,7 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
 /-! ## Paths and keys -/
 
 def path (p : core_rs.derive.KeyPath) : Spec.KeyPath :=
-  { account := p.account.val, change := p.change, index := p.index.val }
+  { account := p.account.val, change := p.change, index := p.index.val, taproot := p.taproot }
 
 def privateKey (key : core_rs.derive.PrivateKey) : Spec.Bip32.PrivateKey where
   k := number key.secret

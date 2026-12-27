@@ -1,4 +1,4 @@
-//! The wallet's keys, from its seed words (BIP-32 and BIP-84).
+//! The wallet's keys, from its seed words (BIP-32, BIP-84 and BIP-86).
 
 use crate::curve::Curve;
 use crate::hash::hash160;
@@ -9,13 +9,15 @@ use crate::words::seed_from_words;
 /// Path numbers from here on are hardened.
 pub(crate) const HARDENED: u32 = 0x8000_0000;
 
-/// The path `m/84'/1'/account'/change/index` of a key: BIP-84 on the test networks.
+/// The path `m/purpose'/1'/account'/change/index` of a key on the test networks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct KeyPath {
     pub account: u32,
     /// Whether this is the branch for change. The other branch is for receiving.
     pub change: bool,
     pub index: u32,
+    /// Purpose 86 for Taproot, 84 for P2WPKH.
+    pub taproot: bool,
 }
 
 /// A private key with its chain code, which BIP-32 calls an extended private key.
@@ -102,19 +104,25 @@ impl Master {
         self.fingerprint
     }
 
-    /// The key `m/84'/1'`, from which all accounts come.
-    pub fn coin<C: Curve>(&self, curve: &C) -> Result<PrivateKey, Refusal> {
+    /// The key `m/purpose'/1'`, for the chosen purpose.
+    pub fn coin<C: Curve>(&self, curve: &C, taproot: bool) -> Result<PrivateKey, Refusal> {
+        let purpose = if taproot { 86 } else { 84 };
         self.key
-            .child(curve, HARDENED + 84)?
+            .child(curve, HARDENED + purpose)?
             .child(curve, HARDENED + 1)
     }
 
-    /// The key `m/84'/1'/account'`, from which all keys of an account come.
-    pub fn account<C: Curve>(&self, curve: &C, account: u32) -> Result<PrivateKey, Refusal> {
+    /// The key `m/purpose'/1'/account'`, from which all keys of an account come.
+    pub fn account<C: Curve>(
+        &self,
+        curve: &C,
+        taproot: bool,
+        account: u32,
+    ) -> Result<PrivateKey, Refusal> {
         if account >= HARDENED {
             return Err(Refusal::UnexpectedPath);
         }
-        self.coin(curve)?.child(curve, HARDENED + account)
+        self.coin(curve, taproot)?.child(curve, HARDENED + account)
     }
 
     /// The key at a path.
@@ -122,7 +130,7 @@ impl Master {
         if path.index >= HARDENED {
             return Err(Refusal::UnexpectedPath);
         }
-        self.account(curve, path.account)?
+        self.account(curve, path.taproot, path.account)?
             .child(curve, path.change as u32)?
             .child(curve, path.index)
     }

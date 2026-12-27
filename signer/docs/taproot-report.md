@@ -26,6 +26,16 @@ addresses. Each random key and its negative must agree. The branch check exercis
 both public parities with the remaining bytes marked secret, using stand-ins at
 the curve boundary. It says nothing about timing inside the curve library.
 
+## Paths and change
+
+The key API derives both test-network purposes. The BIP-174 claim reader still
+requires 84, and the account export still selects 84. The change rule uses both
+the purpose and the account number. If either differs among the inputs, no output
+qualifies as change. Both path texts include the purpose and have the same size
+bound. K2 covers derivation at both purposes, and X1 distinguishes their texts.
+The change calculation is checked for arbitrary lists of paths. L1 applies to
+accepted files, which still have only BIP-84 inputs. No mixed file can yet be signed.
+
 ## Fee policy
 
 Today every input needs a previous transaction. The signer checks the transaction ID

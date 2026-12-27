@@ -66,12 +66,13 @@ fn random_keys() {
         );
         for _ in 0..4 {
             let path = KeyPath {
+                taproot: random.one_in(2),
                 account: random.next() as u32 >> (1 + random.below(31)),
                 change: random.below(2) == 1,
                 index: random.next() as u32 >> (1 + random.below(31)),
             };
             let steps: DerivationPath = vec![
-                ChildNumber::from_hardened_idx(84).unwrap(),
+                ChildNumber::from_hardened_idx(if path.taproot { 86 } else { 84 }).unwrap(),
                 ChildNumber::from_hardened_idx(1).unwrap(),
                 ChildNumber::from_hardened_idx(path.account).unwrap(),
                 ChildNumber::from_normal_idx(path.change as u32).unwrap(),
@@ -97,6 +98,7 @@ fn hardened_numbers_are_refused() {
                  abandon about";
     let master = accepted(Master::from_words(&Secp256k1, words.as_bytes(), b""));
     let path = |account, index| KeyPath {
+        taproot: false,
         account,
         change: false,
         index,

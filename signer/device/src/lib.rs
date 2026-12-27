@@ -51,7 +51,7 @@ pub fn device_wallet(words: &[u8], passphrase: &[u8]) -> Result<Master, Refusal>
 
 #[no_mangle]
 pub fn device_account(master: &Master, number: u32) -> Result<PrivateKey, Refusal> {
-    master.account(&Library, number)
+    master.account(&Library, false, number)
 }
 
 #[cfg(not(feature = "whole"))]

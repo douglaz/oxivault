@@ -46,7 +46,7 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   swap
   · question_mark
     rcases h2 with h2 | h2
-    · exact absurd valid h2
+    · exact absurd valid.1 h2
     · have at_path : Spec.Bip32.derive m (Meaning.path key.path).numbers = some k := at_path
       rw [h2] at at_path; cases at_path
   question_mark

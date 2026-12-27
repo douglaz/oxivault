@@ -242,7 +242,7 @@ theorem k2_master (laws : Meaning.CurveLaws inst curve) (words passphrase : Slic
   · exact h
 
 /-- Each key that comes from these words is the one of BIP-32 at its path, and so is its public key.
-A refusal means that the path is not one of BIP-84, or that there is no valid key at it. -/
+A refusal means that the path is outside BIP-84 and BIP-86, or that there is no valid key at it. -/
 theorem k2_keys (laws : Meaning.CurveLaws inst curve) (words passphrase : Slice U8)
     (master : Master) (made : Master.from_words inst curve words passphrase = ok (Ok master))
     (path : KeyPath) :
@@ -454,7 +454,7 @@ theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
   rw [as_change] at goes
   obtain ⟨ key, ⟨ ⟨ k, derived, is_public ⟩, valid, -, script ⟩, same_path, change ⟩ := goes
   rw [same_path] at derived valid
-  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.2, valid.1, k, _, derived, is_public,
+  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.1.2, valid.1.1, k, _, derived, is_public,
     script ⟩
 
 /-- T5, O1. One false claim, and there is no review: whatever the file claims for this wallet about
@@ -989,12 +989,12 @@ inductive Made {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : PrivateKe
   | master (seed key) : PrivateKey.master inst curve seed = ok (Ok key) → Made inst curve key
   | child (parent i key) : Made inst curve parent →
       PrivateKey.child inst parent curve i = ok (Ok key) → Made inst curve key
-  | coin (words passphrase master key) :
+  | coin (words passphrase master taproot key) :
       Master.from_words inst curve words passphrase = ok (Ok master) →
-      Master.coin inst master curve = ok (Ok key) → Made inst curve key
-  | account (words passphrase master i key) :
+      Master.coin inst master curve taproot = ok (Ok key) → Made inst curve key
+  | account (words passphrase master taproot i key) :
       Master.from_words inst curve words passphrase = ok (Ok master) →
-      Master.account inst master curve i = ok (Ok key) → Made inst curve key
+      Master.account inst master curve taproot i = ok (Ok key) → Made inst curve key
   | path (words passphrase master path key) :
       Master.from_words inst curve words passphrase = ok (Ok master) →
       Master.impl.key inst master curve path = ok (Ok key) → Made inst curve key
@@ -1012,14 +1012,14 @@ theorem t1_private_keys {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
     | master seed key made => exact (of_ok (Proofs.Derive.master_spec laws seed) made).1
     | child parent i key _ made valid =>
       exact (of_ok (Proofs.Derive.child_spec laws parent valid i) made).1
-    | coin words passphrase master key from_words made =>
+    | coin words passphrase master taproot key from_words made =>
       obtain ⟨ -, -, m, -, is ⟩ :=
         of_ok (Proofs.Derive.from_words_spec laws words passphrase) from_words
-      exact (of_ok (Proofs.Derive.coin_spec laws master m is) made).1
-    | account words passphrase master i key from_words made =>
+      exact (of_ok (Proofs.Derive.coin_spec laws master m is taproot) made).1
+    | account words passphrase master taproot i key from_words made =>
       obtain ⟨ -, -, m, -, is ⟩ :=
         of_ok (Proofs.Derive.from_words_spec laws words passphrase) from_words
-      exact (of_ok (Proofs.Derive.account_spec laws master m is i) made).2.1
+      exact (of_ok (Proofs.Derive.account_spec laws master m is taproot i) made).2.1
     | path words passphrase master path key from_words made =>
       obtain ⟨ -, -, m, -, is ⟩ :=
         of_ok (Proofs.Derive.from_words_spec laws words passphrase) from_words
@@ -1030,11 +1030,11 @@ theorem t1_private_keys {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
 
 theorem t1_account {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
     (laws : Meaning.CurveLaws inst curve) (words passphrase : Slice U8) (master : Master)
-    (made : Master.from_words inst curve words passphrase = ok (Ok master)) (account : U32) :
-    Returns (Master.account inst master curve account) ∧ Returns (Master.coin inst master curve) := by
+    (made : Master.from_words inst curve words passphrase = ok (Ok master)) (taproot : Bool) (account : U32) :
+    Returns (Master.account inst master curve taproot account) ∧ Returns (Master.coin inst master curve taproot) := by
   obtain ⟨ -, -, m, -, is ⟩ := of_ok (Proofs.Derive.from_words_spec laws words passphrase) made
-  exact ⟨ returns (Proofs.Derive.account_spec laws master m is account),
-    returns (Proofs.Derive.coin_spec laws master m is) ⟩
+  exact ⟨ returns (Proofs.Derive.account_spec laws master m is taproot account),
+    returns (Proofs.Derive.coin_spec laws master m is taproot) ⟩
 
 theorem t1_new (laws : Meaning.CurveLaws inst curve) (words passphrase : Slice U8)
     (wallet : Master) (made : Master.from_words inst curve words passphrase = ok (Ok wallet))

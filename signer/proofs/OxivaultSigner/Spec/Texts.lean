@@ -28,9 +28,9 @@ def lastDigits : (count n : Nat) → List UInt8
 def amountText (satoshis : Nat) : List UInt8 :=
   decimal (satoshis / 100000000) ++ ascii "." ++ lastDigits 8 satoshis ++ ascii " BTC"
 
-/-- A path of BIP-84 on the test networks, with "h" for the hardened steps. -/
+/-- A path of BIP-84 or BIP-86 on the test networks, with "h" for the hardened steps. -/
 def pathText (path : KeyPath) : List UInt8 :=
-  ascii "m/84h/1h/" ++ decimal path.account ++ ascii "h/" ++
+  (if path.taproot then ascii "m/86h/1h/" else ascii "m/84h/1h/") ++ decimal path.account ++ ascii "h/" ++
     (if path.change then ascii "1/" else ascii "0/") ++ decimal path.index
 
 /-- Two digits for each byte. -/

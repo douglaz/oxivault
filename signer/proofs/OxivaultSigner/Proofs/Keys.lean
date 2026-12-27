@@ -104,25 +104,27 @@ theorem find_claim_spec (map : Slice U8) (kind : U64) (fingerprint : Array U8 4#
 
 /-! ## The path in a claim -/
 
-theorem derivation_eq (fingerprint : List UInt8) (path : Spec.KeyPath) :
+theorem derivation_eq (fingerprint : List UInt8) (path : Spec.KeyPath) (v : path.Bip84) :
     derivation fingerprint path = fingerprint ++ (littleEndian 4 (hardened 84) ++
       (littleEndian 4 (hardened 1) ++ (littleEndian 4 (hardened path.account) ++
         (littleEndian 4 (if path.change then 1 else 0) ++ littleEndian 4 path.index)))) := by
-  simp [derivation, KeyPath.numbers]
+  simp [derivation, KeyPath.numbers, v.2]
 
 /-- A path is written in one way only. -/
-theorem derivation_unique {fingerprint : List UInt8} {a b : Spec.KeyPath} (ha : a.Valid)
-    (hb : b.Valid) (h : derivation fingerprint a = derivation fingerprint b) : a = b := by
+theorem derivation_unique {fingerprint : List UInt8} {a b : Spec.KeyPath} (ha : a.Bip84)
+    (hb : b.Bip84) (h : derivation fingerprint a = derivation fingerprint b) : a = b := by
   have small : ∀ c : Bool, (if c then 1 else 0 : Nat) < 256 ^ 4 := by decide
-  rw [derivation_eq, derivation_eq] at h
+  rw [derivation_eq _ _ ha, derivation_eq _ _ hb] at h
   have h := List.append_cancel_left (List.append_cancel_left (List.append_cancel_left h))
   obtain ⟨ h1, h ⟩ := unique_littleEndian 4 _ _ _ _
-    (by have := ha.1; simp only [hardened]; omega) (by have := hb.1; simp only [hardened]; omega) h
+    (by have := ha.1.1; simp only [hardened]; omega) (by have := hb.1.1; simp only [hardened]; omega) h
   obtain ⟨ h2, h ⟩ := unique_littleEndian 4 _ _ _ _ (small _) (small _) h
-  have h3 := littleEndian_inj (by have := ha.2; omega) (by have := hb.2; omega) h
-  obtain ⟨ a1, a2, a3 ⟩ := a
-  obtain ⟨ b1, b2, b3 ⟩ := b
+  have h3 := littleEndian_inj (by have := ha.1.2; omega) (by have := hb.1.2; omega) h
+  obtain ⟨ a1, a2, a3, a4 ⟩ := a
+  obtain ⟨ b1, b2, b3, b4 ⟩ := b
   simp only [hardened, Nat.add_left_cancel_iff] at h1 h2 h3
+  have ea : a4 = false := ha.2
+  have eb : b4 = false := hb.2
   subst h1 h3
   cases a2 <;> cases b2 <;> simp_all
 
@@ -131,9 +133,9 @@ theorem read_path_spec (value : Slice U8) :
     core_rs.keys.read_path value ⦃ r =>
       let fingerprint := (Meaning.bytes value.val).take 4
       match r with
-      | .Ok path => (Meaning.path path).Valid ∧
+      | .Ok path => (Meaning.path path).Bip84 ∧
           Meaning.bytes value.val = derivation fingerprint (Meaning.path path)
-      | .Err _ => ∀ path : Spec.KeyPath, path.Valid → fingerprint.length = 4 →
+      | .Err _ => ∀ path : Spec.KeyPath, path.Bip84 → fingerprint.length = 4 →
           Meaning.bytes value.val ≠ derivation fingerprint path ⦄ := by
   unfold core_rs.keys.read_path
   step as ⟨ r0, h0 ⟩
@@ -142,12 +144,12 @@ theorem read_path_spec (value : Slice U8) :
   have small : ∀ c : Bool, (if c then 1 else 0 : Nat) < 2 ^ 32 := by decide
   step as ⟨ r, r1, h1 ⟩
   -- `known` follows the reader: what is left of any claim that the bytes could be.
-  have known : ∀ (path : Spec.KeyPath) (v : path.Valid)
+  have known : ∀ (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation ((left r0).take 4) path), left r0 = (left r0).take 4 ++
         (littleEndian 4 (hardened 84) ++ (littleEndian 4 (hardened 1) ++
         (littleEndian 4 (hardened path.account) ++
         (littleEndian 4 (if path.change then 1 else 0) ++ littleEndian 4 path.index)))) :=
-    fun path v e => by rw [← derivation_eq]; exact e
+    fun path v e => by rw [← derivation_eq _ _ v]; exact e
   rcases r with fp | e
   swap
   · question_mark
@@ -157,7 +159,7 @@ theorem read_path_spec (value : Slice U8) :
   have fp_is : (left r0).take 4 = Meaning.bytes fp.val := by
     rw [h1]; exact List.take_left' g1
   rw [fp_is] at known ⊢
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     List.append_cancel_left (h1.symm.trans (known path v e))
   have lim : ∀ n < 2 ^ 31, hardened n < 2 ^ 32 := fun n h => by simp only [hardened]; omega
@@ -168,7 +170,7 @@ theorem read_path_spec (value : Slice U8) :
     exact fun path v _ e => h2 _ _ (lim 84 (by decide)) (known path v e)
   question_mark
   obtain ⟨ g2, h2 ⟩ := h2
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     unique_littleEndian 4 _ _ _ _ g2 (lim 84 (by decide)) (h2.symm.trans (known path v e))
   step as ⟨ r, r3, h3 ⟩
@@ -178,7 +180,7 @@ theorem read_path_spec (value : Slice U8) :
     exact fun path v _ e => h3 _ _ (lim 1 (by decide)) (known path v e).2
   question_mark
   obtain ⟨ g3, h3 ⟩ := h3
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     And.intro (known path v e).1
       (unique_littleEndian 4 _ _ _ _ g3 (lim 1 (by decide)) (h3.symm.trans (known path v e).2))
@@ -186,14 +188,14 @@ theorem read_path_spec (value : Slice U8) :
   rcases r with account | e
   swap
   · question_mark
-    exact fun path v _ e => h4 _ _ (lim _ v.1) (known path v e).2.2
+    exact fun path v _ e => h4 _ _ (lim _ v.1.1) (known path v e).2.2
   question_mark
   obtain ⟨ g4, h4 ⟩ := h4
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     let k := known path v e
     And.intro k.1 (And.intro k.2.1
-      (unique_littleEndian 4 _ _ _ _ g4 (lim _ v.1) (h4.symm.trans k.2.2)))
+      (unique_littleEndian 4 _ _ _ _ g4 (lim _ v.1.1) (h4.symm.trans k.2.2)))
   step as ⟨ r, r5, h5 ⟩
   rcases r with branch | e
   swap
@@ -201,13 +203,13 @@ theorem read_path_spec (value : Slice U8) :
     exact fun path v _ e => h5 _ _ (small path.change) (known path v e).2.2.2
   question_mark
   obtain ⟨ g5, h5 ⟩ := h5
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     let k := known path v e
     And.intro k.1 (And.intro k.2.1 (And.intro k.2.2.1
       (unique_littleEndian 4 _ _ _ _ g5 (small path.change) (h5.symm.trans k.2.2.2))))
-  have index_fits : ∀ path : Spec.KeyPath, path.Valid → path.index < 2 ^ 32 :=
-    fun path v => by have := v.2; omega
+  have index_fits : ∀ path : Spec.KeyPath, path.Bip84 → path.index < 2 ^ 32 :=
+    fun path v => by have := v.1.2; omega
   step as ⟨ r, r6, h6 ⟩
   rcases r with index | e
   swap
@@ -216,7 +218,7 @@ theorem read_path_spec (value : Slice U8) :
       ((known path v e).2.2.2.2.trans (List.append_nil _).symm)
   question_mark
   obtain ⟨ g6, h6 ⟩ := h6
-  replace known := fun (path : Spec.KeyPath) (v : path.Valid)
+  replace known := fun (path : Spec.KeyPath) (v : path.Bip84)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     let k := known path v e
     And.intro k.1 (And.intro k.2.1 (And.intro k.2.2.1 (And.intro k.2.2.2.1
@@ -255,7 +257,7 @@ theorem read_path_spec (value : Slice U8) :
   · simp only [WP.spec_ok]
     intro path v _ e
     have := (known path v e).2.2.2.2.1
-    have := v.2
+    have := v.1.2
     scalar_tac
   step as ⟨ a, ha ⟩
   have branch_is : branch.val = if decide (branch = 1#u32) then 1 else 0 := by
@@ -275,11 +277,12 @@ theorem read_path_spec (value : Slice U8) :
     simp only [hardened]
     exact ⟨ by rw [q1, hc1], by rw [q2, hc2], by omega ⟩
   have g4 : account.val < 2 ^ 32 := g4
-  have valid : (Meaning.path { account := a, change := branch = 1#u32, index }).Valid := by
+  have valid : (Meaning.path { account := a, change := branch = 1#u32, index, taproot := false }).Bip84 := by
+    refine ⟨ ?_, rfl ⟩
     show a.val < 2 ^ 31 ∧ index.val < 2 ^ 31
     omega
   refine ⟨ valid, ?_ ⟩
-  rw [derivation_eq, h1, h2, h3, h4, h5, h6, h7, List.append_nil]
+  rw [derivation_eq _ _ valid, h1, h2, h3, h4, h5, h6, h7, List.append_nil]
   simp only [id, fixed]
   rw [branch_is]; rfl
 
@@ -308,11 +311,11 @@ theorem pay_to_spec (public_key : Slice U8) :
 theorem path_eq (a b : core_rs.derive.KeyPath) : Meaning.path a = Meaning.path b ↔ a = b := by
   constructor
   · intro h
-    obtain ⟨ a1, a2, a3 ⟩ := a
-    obtain ⟨ b1, b2, b3 ⟩ := b
+    obtain ⟨ a1, a2, a3, a4 ⟩ := a
+    obtain ⟨ b1, b2, b3, b4 ⟩ := b
     simp only [Meaning.path, Spec.KeyPath.mk.injEq] at h
     simp only [core_rs.derive.KeyPath.mk.injEq]
-    exact ⟨ UScalar.eq_of_val_eq h.1, h.2.1, UScalar.eq_of_val_eq h.2.2 ⟩
+    exact ⟨ UScalar.eq_of_val_eq h.1, h.2.1, UScalar.eq_of_val_eq h.2.2.1, h.2.2.2 ⟩
   · exact congrArg _
 
 @[step]
@@ -321,11 +324,9 @@ theorem path_eq_spec (a b : core_rs.derive.KeyPath) :
       r = true ↔ Meaning.path a = Meaning.path b ⦄ := by
   unfold core_rs.derive.KeyPath.Insts.CoreCmpPartialEqKeyPath.eq
   rw [path_eq]
-  obtain ⟨ a1, a2, a3 ⟩ := a
-  obtain ⟨ b1, b2, b3 ⟩ := b
-  split
-  · split <;> simp_all
-  · simp_all
+  obtain ⟨ a1, a2, a3, a4 ⟩ := a
+  obtain ⟨ b1, b2, b3, b4 ⟩ := b
+  repeat' first | split | solve | simp_all
 
 @[step]
 theorem own_key_loop_spec (iter : core.slice.iter.Iter core_rs.keys.WalletKey)
@@ -443,7 +444,7 @@ theorem owner_spec (map : Slice U8) (kind : U64) (script : Slice U8) (w : core_r
     simp only [Spec.Wallet.claims, Map.fields, List.mem_filter, beq_iff_eq] at this
     exact ⟨ this.1.2, this.2 ⟩
   have known : ∀ key, (Meaning.wallet w).Owner m kind.val (Meaning.bytes script.val) key →
-      ∃ k ∈ w.keys.val, key = some (Meaning.key k) ∧ (Meaning.path k.path).Valid ∧
+      ∃ k ∈ w.keys.val, key = some (Meaning.key k) ∧ (Meaning.path k.path).Bip84 ∧
         Meaning.bytes c.data.val = Meaning.bytes k.public_key.val ∧
         Meaning.bytes c.value.val =
           derivation (Meaning.bytes w.fingerprint.val) (Meaning.path k.path) ∧
@@ -501,10 +502,10 @@ theorem claimed_path_spec (map : Slice U8) (kind : U64) (fingerprint : Array U8 
       let claims := claimsIn (Meaning.bytes fingerprint.val) kind.val m
       match r with
       | .Ok none => claims = []
-      | .Ok (some path) => (Meaning.path path).Valid ∧ ∃ key, claims =
+      | .Ok (some path) => (Meaning.path path).Bip84 ∧ ∃ key, claims =
           [{ type := kind.val, data := key,
              value := derivation (Meaning.bytes fingerprint.val) (Meaning.path path) }]
-      | .Err _ => claims ≠ [] ∧ ∀ (path : Spec.KeyPath) key, path.Valid → claims ≠
+      | .Err _ => claims ≠ [] ∧ ∀ (path : Spec.KeyPath) key, path.Bip84 → claims ≠
           [{ type := kind.val, data := key,
              value := derivation (Meaning.bytes fingerprint.val) path }] ⦄ := by
   unfold core_rs.keys.claimed_path

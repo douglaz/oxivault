@@ -67,6 +67,12 @@ FAULTS = [
     ("K1", "accepts-any-passphrase", "words", "if byte < 0x20 || byte > 0x7e {",
      "if byte < 0x20 || byte > 0xfe {"),
     ("K1", "fewer-rounds-for-seed", "words", "passphrase, 2048)", "passphrase, 2047)"),
+    ("K2", "wrong-purpose", "derive", "if taproot { 86 }", "if taproot { 84 }"),
+    ("K2", "path-loses-purpose", "derive", "curve, path.taproot, path.account", "curve, false, path.account"),
+    ("L1", "change-across-purposes", "change", " && path.taproot == taproot", ""),
+    ("L1", "first-account-kind", "change", "Accounts::One(path.account, path.taproot)",
+     "Accounts::One(path.account, false)"),
+    ("X1", "path-shows-wrong-purpose", "texts", 'b"m/86h/1h/"', 'b"m/84h/1h/"'),
     # The wallet's keys
     ("K2", "hardened-step-done-as-normal", "derive", "let parent = if number >= HARDENED {",
      "let parent = if number > HARDENED {"),
@@ -300,7 +306,7 @@ FAULTS = [
      "for i in 1..file.transaction().output_count() {"),
     # How far change may go
     ("L1", "change-in-another-account", "change",
-     "path.change\n                    && path.account == account", "path.change"),
+     "path.change\n                    && same_account(path, account, taproot)", "path.change"),
     ("L1", "change-one-too-far", "change", "GAP: u64 = 100;", "GAP: u64 = 101;"),
     ("L1", "change-one-too-near", "change", "GAP: u64 = 100;", "GAP: u64 = 99;"),
     ("L1", "receiving-address-is-change", "change", "path.change\n                    && ", ""),

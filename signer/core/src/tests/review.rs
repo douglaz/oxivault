@@ -85,10 +85,22 @@ fn output_at(path: KeyPath, second_account: u32) -> (std::string::String, [u64; 
 #[test]
 fn change_stays_close_to_the_inputs() {
     let at = |account, change, index| KeyPath {
+        taproot: false,
         account,
         change,
         index,
     };
+    let legacy = at(0, true, 0);
+    let taproot = KeyPath {
+        taproot: true,
+        ..legacy
+    };
+    let limit = crate::change::ChangeLimit::new().with_input(taproot);
+    assert!(limit.allows(taproot));
+    assert!(!limit.allows(legacy));
+    let mixed = limit.with_input(legacy);
+    assert!(!mixed.allows(legacy) && !mixed.allows(taproot));
+
     for index in [0, 2, 101, 102] {
         let (kind, sums) = output_at(at(0, true, index), 0);
         assert_eq!(kind, std::format!("change {index}"));
@@ -172,7 +184,7 @@ fn a_false_claim_refuses_the_file() {
 
     // The numbers of the path start behind the fingerprint. The last byte of each one is its highest.
     let path = |at: usize, byte: u8| refusal(|c| c.maps[3][0].1[at] = byte);
-    for (at, byte) in [(4, 44), (8, 0), (15, 0), (16, 2), (23, 0x80)] {
+    for (at, byte) in [(4, 44), (4, 86), (8, 0), (15, 0), (16, 2), (23, 0x80)] {
         assert_eq!(path(at, byte), Some(Refusal::UnexpectedPath), "{at}");
     }
     // Somebody else's claim is not about this wallet.

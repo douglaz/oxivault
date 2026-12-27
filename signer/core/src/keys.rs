@@ -25,6 +25,7 @@ impl WalletKey {
     /// What to fill memory with that is lent to [`Review::new`](crate::Review::new). It is no key.
     pub const EMPTY: Self = WalletKey {
         path: KeyPath {
+            taproot: false,
             account: 0,
             change: false,
             index: 0,
@@ -134,6 +135,7 @@ fn read_path(value: &[u8]) -> Result<KeyPath, Refusal> {
         return Err(Refusal::UnexpectedPath);
     }
     Ok(KeyPath {
+        taproot: false,
         account: account - HARDENED,
         change: branch == 1,
         index,

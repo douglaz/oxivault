@@ -29,7 +29,7 @@ def SameOwner (a b : Wallet) (p : Psbt) : Prop :=
 
 /-- What the map says is claimed for the wallet with this fingerprint: one key, at this path. -/
 def Claims (fingerprint : List UInt8) (row : Map × Nat) (path : KeyPath) : Prop :=
-  path.Valid ∧ ∃ key, claimsIn fingerprint row.2 row.1 =
+  path.Bip84 ∧ ∃ key, claimsIn fingerprint row.2 row.1 =
     [{ type := row.2, data := key, value := derivation fingerprint path }]
 
 @[step]
@@ -223,7 +223,7 @@ theorem derive_all_loop_spec (laws : CurveLaws inst c) (w : core_rs.derive.Maste
     · obtain ⟨ -, key, e ⟩ := h1
       rw [fp, e]; simp
     · rw [unique path' claims] at has
-      exact h2 h1.1 K has
+      exact h2 h1.1.1 K has
   question_mark
   obtain ⟨ same_path, has ⟩ := h2
   step as ⟨ space1, h3 ⟩

@@ -128,8 +128,12 @@ theorem amountText_injective {n n' : Nat} (h : amountText n = amountText n') : n
 /-! ## Paths -/
 
 theorem pathText_injective {p p' : KeyPath} (h : pathText p = pathText p') : p = p' := by
-  obtain ⟨ account, change, index ⟩ := p
-  obtain ⟨ account', change', index' ⟩ := p'
+  obtain ⟨ account, change, index, kind ⟩ := p
+  obtain ⟨ account', change', index', kind' ⟩ := p'
+  have same : kind = kind' := by
+    have fourth := congrArg (fun l => l[3]?) h
+    cases kind <;> cases kind' <;> first | rfl | contradiction | simp [pathText, ascii] at fourth
+  subst kind'
   simp only [pathText, List.append_assoc] at h
   have letter : ascii "h/" = [104, 47] := rfl
   obtain ⟨ rfl, h ⟩ := decimal_then (List.append_cancel_left h) (by simp [letter, isDigit])
@@ -254,7 +258,8 @@ theorem addressRows_no_slash {text : List UInt8} (h : ¬ Slash text) :
 theorem pathRows_slash (path : KeyPath) : ∀ row ∈ (pathRows path).head?, ¬ ¬ Slash row := by
   have start : ascii "m/84h/1h/" = [109, 47, 56, 52, 104, 47, 49, 104, 47] := rfl
   obtain ⟨ rest, e ⟩ : ∃ rest, pathText path = 109 :: 47 :: rest := by
-    simp only [pathText, start, List.cons_append]; exact ⟨ _, rfl ⟩
+    have other : ascii "m/86h/1h/" = [109, 47, 56, 54, 104, 47, 49, 104, 47] := rfl
+    cases h : path.taproot <;> simp [pathText, start, other, h]
   intro row mem
   obtain ⟨ k, hk ⟩ : ∃ k, (rest.length + 1 + 1 + 20 - 1) / 20 = k + 1 :=
     Nat.exists_eq_succ_of_ne_zero (by omega)

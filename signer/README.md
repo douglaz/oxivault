@@ -79,7 +79,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
 | T4, T6 | The signer checks the previous transaction of every input against its ID. The fee is the sum of those spent amounts minus all outputs. Every output is shown, and the sums add up. |
-| O1, L1 | Change pays a key of the wallet on the change branch, in the one account that all inputs use, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
+| O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
 | T7, D1 | Only an approval gives a signing request. Each digest is the BIP-143 digest of the approved transaction. |
 | U1 to U4 | The updater asks for an installation only if the whole image is in the memory, its digest has a signature by a known key, it is for this device, the PIN was right, and the user agreed after the page that names it. A PIN is tried only after it was typed again, and each of the last 7 attempts needs a yes of its own. |
@@ -147,7 +147,7 @@ sh signer/scripts/full.sh         # everything below
 |---|---|
 | `quick.sh` | Format, Clippy, Rust tests, a fresh translation compared with the committed one, the proofs, the axioms |
 | `translate.sh` | Writes `Generated/` again after the Rust changed, and `split.py` cuts it into one file for each topic. Never edit those files |
-| `faults.sh` | Puts 204 deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
+| `faults.sh` | Puts 209 deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
 | `regtest.sh` | Has Bitcoin Core mine what the command line signs, on a private chain, and looks for secrets in its memory |
 | `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making two payments with it |
 | `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot calculation |

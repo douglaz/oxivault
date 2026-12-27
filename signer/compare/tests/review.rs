@@ -165,6 +165,7 @@ fn path(value: &[u8]) -> Option<core::KeyPath> {
         && branch < 2
         && index < HARDENED;
     good.then(|| core::KeyPath {
+        taproot: false,
         account: account - HARDENED,
         change: branch == 1,
         index,
@@ -556,6 +557,7 @@ fn official_previous_transactions() {
 impl Random {
     fn path(&mut self) -> core::KeyPath {
         core::KeyPath {
+            taproot: false,
             account: self.one_in(12) as u32,
             change: self.one_in(2),
             index: match self.below(8) {
@@ -765,6 +767,7 @@ fn the_crate_accepts_the_signatures() {
     let secp = Secp256k1::new();
     let wallet = OurWallet::new();
     let paths = [0, 1].map(|index| core::KeyPath {
+        taproot: false,
         account: 0,
         change: false,
         index,

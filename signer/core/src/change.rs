@@ -13,7 +13,7 @@ const GAP: u64 = 100;
 #[derive(Clone, Copy)]
 enum Accounts {
     Unknown,
-    One(u32),
+    One(u32, bool),
     Several,
 }
 
@@ -36,8 +36,10 @@ impl ChangeLimit {
     /// The limit with one more input, which spends from the key at `path`.
     pub(crate) fn with_input(self, path: KeyPath) -> Self {
         let accounts = match self.accounts {
-            Accounts::Unknown => Accounts::One(path.account),
-            Accounts::One(account) if account == path.account => Accounts::One(account),
+            Accounts::Unknown => Accounts::One(path.account, path.taproot),
+            Accounts::One(account, taproot) if same_account(path, account, taproot) => {
+                Accounts::One(account, taproot)
+            }
             _ => Accounts::Several,
         };
         let highest_index = if path.index > self.highest_index {
@@ -54,12 +56,16 @@ impl ChangeLimit {
     /// Whether an output to our own key at `path` is change.
     pub(crate) fn allows(self, path: KeyPath) -> bool {
         match self.accounts {
-            Accounts::One(account) => {
+            Accounts::One(account, taproot) => {
                 path.change
-                    && path.account == account
+                    && same_account(path, account, taproot)
                     && path.index as u64 <= self.highest_index as u64 + GAP
             }
             _ => false,
         }
     }
+}
+
+fn same_account(path: KeyPath, account: u32, taproot: bool) -> bool {
+    path.account == account && path.taproot == taproot
 }

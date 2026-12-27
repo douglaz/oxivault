@@ -41,7 +41,7 @@ def publicKey (n : Nat) : List UInt8 := List.replicate 33 (UInt8.ofNat n)
 def fingerprint : List UInt8 := [0xd3, 0x4d, 0xb3, 0x3f]
 
 def walletKey (n : U32) : WalletKey where
-  path := { account := 0#u32, change := 10 ≤ n.val, index := n }
+  path := { account := 0#u32, taproot := false, change := 10 ≤ n.val, index := n }
   public_key := Array.make 33#usize (u8s (publicKey n.val)) (by simp [u8s, publicKey])
 
 def wallet : Wallet where
@@ -115,7 +115,7 @@ theorem owns (m : Spec.Map) (type n : Nat) (mem : key n ∈ [key 1, key 2, key 1
       [claim type n]) :
     (Meaning.wallet wallet).Owner m type (own n) (some (key n)) := by
   rw [wallet_means]
-  exact ⟨ mem, by simp [Spec.KeyPath.Valid, key, path]; omega, one, rfl ⟩
+  exact ⟨ mem, by simp [Spec.KeyPath.Bip84, Spec.KeyPath.Valid, key, path]; omega, one, rfl ⟩
 
 theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
     (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (mem : key n ∈ [key 1, key 2, key 14])
@@ -144,7 +144,7 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
 
 /-- Key 14 is near enough to the keys 1 and 2 of the inputs. -/
 theorem near : Spec.MayBeChange [path 1, path 2] (path 14) :=
-  ⟨ rfl, by simp [path], path 2, by simp, by simp [path] ⟩
+  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], path 2, by simp, by simp [path] ⟩
 
 /-- With a claim for the output that goes back, the file may be reviewed, and that output is change. -/
 theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).bytes

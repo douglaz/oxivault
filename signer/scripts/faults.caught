@@ -74,6 +74,7 @@ half-bytes-swapped Texts.hex_piece_loop_spec
 hardened-step-done-as-normal Derive.child_spec
 hashes-key-of-one-block Hmac.key_block_spec
 hashes-once Hash.hash256_spec
+hashes-parity Taproot.tweak_secret_spec
 head-one-byte-longer Unwrapping.unwrap_byte_spec
 hides-false-claim Keys.owner_spec
 hides-payment-to-ourselves Review.shown_spec
@@ -83,12 +84,14 @@ ignores-duplicate-key Psbt.read_map_loop_spec
 ignores-first-letters Seed.letter_spec
 ignores-key-data Psbt.refuse_key_data_loop_spec
 ignores-last-bits Address.segwit_spec
+ignores-odd-key Taproot.tweak_secret_spec
 ignores-previous-id Review.spent_spec
 ignores-second-claim Keys.find_claim_spec
 ignores-the-check Signing.sign_one_spec
 ignores-the-check-sum Unwrapping.file_end_spec
 ignores-the-end-mark Unwrapping.fits_spec
 ignores-the-signature Updater.check_story
+includes-output-parity Taproot.pay_to_spec
 index-may-be-hardened Derive.key_spec
 index-one-too-far Previous.pick_output_spec
 inner-mask-outside Hmac.hmac_new_spec
@@ -119,6 +122,7 @@ misses-first-output Review.review_spec
 misses-long-duplicate-keys Psbt.has_key_loop_spec
 misses-some-duplicates Review.refuse_duplicates_loop_spec
 more-than-one-part Unwrapping.fits_spec
+negates-even-key Taproot.tweak_secret_spec
 new-file-keeps-old-parts Joining.clear_spec
 new-file-keeps-old-progress Theorems.history
 next-key-skips-a-page Session.press_spec
@@ -157,6 +161,7 @@ signature-of-another-input Signed.write_input_spec
 signs-for-any-amount Digest.digest_spec
 signs-when-rejected Theorems.approved
 signs-with-another-key Signing.sign_one_spec
+single-tag-prefix Taproot.tagged_hash_spec
 skips-last-round Sha256.compress_sha256
 starts-at-the-last-page Session.new_session_spec
 starts-inside-a-word Updater.take_story
@@ -174,6 +179,7 @@ total-in-the-place-of-the-fee Rows.row_spec
 trusts-keys-that-were-there Claims.derive_claimed_spec
 two-words-swapped WordList.table_is
 types-without-consent Updater.typed_spec
+untweaked-output Taproot.script_spec
 version-0-without-length Address.witness_version_spec
 warns-at-six-percent Pages.topic_spec
 warns-one-too-late Updater.agree_story
@@ -190,3 +196,5 @@ wrong-sha-constant Sha256.k_words
 wrong-sha-rotation Sha256.big_sigma_1_spec
 wrong-sha512-constant Sha512.k_words
 wrong-sha512-rotation Sha512.small_sigma_1_spec
+wrong-tweak-tag Taproot.tweak_secret_spec
+wrong-witness-version Taproot.pay_to_spec

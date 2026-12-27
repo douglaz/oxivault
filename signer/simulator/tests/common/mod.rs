@@ -54,6 +54,7 @@ pub fn master() -> Master {
 
 pub fn at(change: bool, index: u32) -> KeyPath {
     KeyPath {
+        taproot: false,
         account: 0,
         change,
         index,

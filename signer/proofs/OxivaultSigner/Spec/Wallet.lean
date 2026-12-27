@@ -13,7 +13,7 @@ namespace Spec
 
 /-! ## Paths and keys -/
 
-/-- BIP-84: `m / purpose' / coin_type' / account' / change / address_index`, where the purpose is 84
+/-- BIP-84 and BIP-86: `m / purpose' / coin_type' / account' / change / address_index`, where the purpose is 84 or 86
 and the coin type is 1, the one of the test networks. -/
 structure KeyPath where
   account : Nat
@@ -21,14 +21,21 @@ structure KeyPath where
   addresses)" (BIP-44) -/
   change : Bool
   index : Nat
+  taproot : Bool := false
+
+/-- Account identity includes the purpose, even at the same account number. -/
+def KeyPath.accountId (p : KeyPath) := (p.taproot, p.account)
 
 /-- BIP-32: an apostrophe marks the numbers from 2^31 on. -/
 def hardened (n : Nat) : Nat := 2 ^ 31 + n
 
 def KeyPath.Valid (path : KeyPath) : Prop := path.account < 2 ^ 31 ∧ path.index < 2 ^ 31
 
+/-- The derivation field of BIP-174 is only for the BIP-84 branch here. -/
+def KeyPath.Bip84 (path : KeyPath) : Prop := path.Valid ∧ path.taproot = false
+
 def KeyPath.numbers (path : KeyPath) : List Nat :=
-  [hardened 84, hardened 1, hardened path.account, if path.change then 1 else 0, path.index]
+  [hardened (if path.taproot then 86 else 84), hardened 1, hardened path.account, if path.change then 1 else 0, path.index]
 
 /-- A public key and its path. -/
 structure Key where
@@ -68,7 +75,7 @@ the only claim is for this key, and it is true. -/
 def Wallet.Owner (w : Wallet) (m : Map) (type : Nat) (script : List UInt8) : Option Key → Prop
   | none => w.claims m type = []
   | some key =>
-    w.HasKey key ∧ key.path.Valid ∧
+    w.HasKey key ∧ key.path.Bip84 ∧
     w.claims m type =
       [{ type, data := key.publicKey, value := derivation w.fingerprint key.path }] ∧
     script = p2wpkh key.publicKey

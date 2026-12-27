@@ -58,7 +58,7 @@ def outBip32Derivation : Nat := 0x02
 change branch of the one account that all inputs use, with an index at most 100 above the highest one
 among the inputs. -/
 def MayBeChange (used : List KeyPath) (path : KeyPath) : Prop :=
-  path.change = true ∧ (∀ input ∈ used, input.account = path.account) ∧
+  path.change = true ∧ (∀ input ∈ used, input.accountId = path.accountId) ∧
     ∃ input ∈ used, path.index ≤ input.index + 100
 
 /-- What the user is told about where an output goes. -/

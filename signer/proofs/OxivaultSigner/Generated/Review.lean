@@ -35,7 +35,7 @@ namespace core_rs
 @[discriminant isize]
 inductive change.Accounts where
 | Unknown : change.Accounts
-| One : Std.U32 → change.Accounts
+| One : Std.U32 → Bool → change.Accounts
 | Several : change.Accounts
 
 /-- [oxivault_signer_core::change::{impl core::clone::Clone for oxivault_signer_core::change::Accounts}::clone]:
@@ -95,21 +95,32 @@ def change.ChangeLimit.Insts.CoreMarkerCopy : core.marker.Copy
 def change.ChangeLimit.new : Result change.ChangeLimit := do
   ok { accounts := change.Accounts.Unknown, highest_index := 0#u32 }
 
+/-- [oxivault_signer_core::change::same_account]:
+    Source: 'src/change.rs', lines 69:0-71:1 -/
+def change.same_account
+  (path : derive.KeyPath) (account : Std.U32) (taproot : Bool) :
+  Result Bool
+  := do
+  if path.account = account
+  then ok (path.taproot = taproot)
+  else ok false
+
 /-- [oxivault_signer_core::change::{oxivault_signer_core::change::ChangeLimit}::with_input]:
-    Source: 'src/change.rs', lines 37:4-52:5 -/
+    Source: 'src/change.rs', lines 37:4-54:5 -/
 def change.ChangeLimit.with_input
   (self : change.ChangeLimit) (path : derive.KeyPath) :
   Result change.ChangeLimit
   := do
   let (path1, accounts) ←
     match self.accounts with
-    | change.Accounts.Unknown => ok (path, change.Accounts.One path.account)
-    | change.Accounts.One account =>
+    | change.Accounts.Unknown =>
+      ok (path, change.Accounts.One path.account path.taproot)
+    | change.Accounts.One account taproot =>
       do
-      let a ←
-        if account = path.account
-        then ok self.accounts
-        else ok change.Accounts.Several
+      let b ← change.same_account path account taproot
+      let a ← if b
+                then ok self.accounts
+                else ok change.Accounts.Several
       ok (path, a)
     | change.Accounts.Several => ok (path, change.Accounts.Several)
   if path1.index > self.highest_index
@@ -117,15 +128,16 @@ def change.ChangeLimit.with_input
   else ok { self with accounts }
 
 /-- [oxivault_signer_core::change::{oxivault_signer_core::change::ChangeLimit}::allows]:
-    Source: 'src/change.rs', lines 55:4-64:5 -/
+    Source: 'src/change.rs', lines 57:4-66:5 -/
 def change.ChangeLimit.allows
   (self : change.ChangeLimit) (path : derive.KeyPath) : Result Bool := do
   match self.accounts with
   | change.Accounts.Unknown => ok false
-  | change.Accounts.One account =>
+  | change.Accounts.One account taproot =>
     if path.change
     then
-      if path.account = account
+      let b ← change.same_account path account taproot
+      if b
       then
         let i ← lift (UScalar.cast .U64 path.index)
         let i1 ← lift (UScalar.cast .U64 self.highest_index)

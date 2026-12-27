@@ -51,7 +51,7 @@ structure keys.WalletKey where
   public_key : Array Std.U8 33#usize
 
 /-- [oxivault_signer_core::keys::Wallet]
-    Source: 'src/keys.rs', lines 38:0-44:1 -/
+    Source: 'src/keys.rs', lines 39:0-45:1 -/
 structure keys.Wallet where
   master : derive.Master
   fingerprint : Array Std.U8 4#usize
@@ -494,7 +494,7 @@ def wire.Reader.finish
   else ok (core.result.Result.Err refusal.Refusal.TrailingBytes)
 
 /-- [oxivault_signer_core::keys::read_path]:
-    Source: 'src/keys.rs', lines 119:0-141:1 -/
+    Source: 'src/keys.rs', lines 120:0-143:1 -/
 def keys.read_path
   (value : Slice Std.U8) :
   Result (core.result.Result derive.KeyPath refusal.Refusal)
@@ -557,7 +557,8 @@ def keys.read_path
                             {
                               account := i2,
                               change := (val3 = 1#u32),
-                              index := val4
+                              index := val4,
+                              taproot := false
                             })
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -583,7 +584,7 @@ def keys.read_path
       derive.KeyPath (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::keys::starts_with]:
-    Source: 'src/keys.rs', lines 114:0-116:1 -/
+    Source: 'src/keys.rs', lines 115:0-117:1 -/
 def keys.starts_with
   (value : Slice Std.U8) (fingerprint : Slice Std.U8) : Result Bool := do
   let i := Slice.len value
@@ -597,7 +598,7 @@ def keys.starts_with
   else ok false
 
 /-- [oxivault_signer_core::keys::next_claim]: loop 0:
-    Source: 'src/keys.rs', lines 106:4-112:1 -/
+    Source: 'src/keys.rs', lines 107:4-113:1 -/
 @[rust_loop]
 def keys.next_claim_loop
   (reader : wire.Reader) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize)
@@ -628,7 +629,7 @@ def keys.next_claim_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::keys::next_claim]:
-    Source: 'src/keys.rs', lines 101:0-112:1 -/
+    Source: 'src/keys.rs', lines 102:0-113:1 -/
 @[reducible]
 def keys.next_claim
   (reader : wire.Reader) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize)
@@ -639,7 +640,7 @@ def keys.next_claim
   keys.next_claim_loop reader kind fingerprint
 
 /-- [oxivault_signer_core::keys::find_claim]:
-    Source: 'src/keys.rs', lines 88:0-99:1 -/
+    Source: 'src/keys.rs', lines 89:0-100:1 -/
 def keys.find_claim
   (map : Slice Std.U8) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize) :
   Result (core.result.Result (Option psbt.Pair) refusal.Refusal)
@@ -668,7 +669,7 @@ def keys.find_claim
       (Option psbt.Pair) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::keys::claimed_path]:
-    Source: 'src/keys.rs', lines 68:0-77:1 -/
+    Source: 'src/keys.rs', lines 69:0-78:1 -/
 def keys.claimed_path
   (map : Slice Std.U8) (kind : Std.U64) (fingerprint : Array Std.U8 4#usize) :
   Result (core.result.Result (Option derive.KeyPath) refusal.Refusal)
@@ -1105,39 +1106,40 @@ def keys.WalletKey.Insts.CoreMarkerCopy : core.marker.Copy keys.WalletKey := {
 }
 
 /-- [oxivault_signer_core::keys::{oxivault_signer_core::keys::WalletKey}::EMPTY]
-    Source: 'src/keys.rs', lines 26:4-33:6
+    Source: 'src/keys.rs', lines 26:4-34:6
     Visibility: public -/
 @[global_simps, irreducible]
 def keys.WalletKey.EMPTY : keys.WalletKey :=
   let a := Array.repeat 33#usize 0#u8
   {
-    path := { account := 0#u32, change := false, index := 0#u32 },
+    path :=
+      { account := 0#u32, change := false, index := 0#u32, taproot := false },
     public_key := a
   }
 
 /-- [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}::clone]:
-    Source: 'src/keys.rs', lines 37:9-37:14
+    Source: 'src/keys.rs', lines 38:9-38:14
     Visibility: public -/
 def keys.Wallet.Insts.CoreCloneClone.clone
   (self : keys.Wallet) : Result keys.Wallet := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}]
-    Source: 'src/keys.rs', lines 37:9-37:14 -/
+    Source: 'src/keys.rs', lines 38:9-38:14 -/
 @[reducible]
 def keys.Wallet.Insts.CoreCloneClone : core.clone.Clone keys.Wallet := {
   clone := keys.Wallet.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::keys::{impl core::marker::Copy for oxivault_signer_core::keys::Wallet<'a>}]
-    Source: 'src/keys.rs', lines 37:16-37:20 -/
+    Source: 'src/keys.rs', lines 38:16-38:20 -/
 @[reducible]
 def keys.Wallet.Insts.CoreMarkerCopy : core.marker.Copy keys.Wallet := {
   cloneInst := keys.Wallet.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::keys::own_key]: loop 0:
-    Source: 'src/keys.rs', lines 145:4-151:1 -/
+    Source: 'src/keys.rs', lines 147:4-153:1 -/
 @[rust_loop]
 def keys.own_key_loop
   (iter : core.slice.iter.Iter keys.WalletKey) (path : derive.KeyPath)
@@ -1161,7 +1163,7 @@ def keys.own_key_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::keys::own_key]:
-    Source: 'src/keys.rs', lines 144:0-151:1 -/
+    Source: 'src/keys.rs', lines 146:0-153:1 -/
 def keys.own_key
   (known : Slice keys.WalletKey) (path : derive.KeyPath)
   (public_key : Slice Std.U8) :
@@ -1173,7 +1175,7 @@ def keys.own_key
   keys.own_key_loop iter path public_key
 
 /-- [oxivault_signer_core::keys::pay_to]:
-    Source: 'src/keys.rs', lines 80:0-85:1 -/
+    Source: 'src/keys.rs', lines 81:0-86:1 -/
 def keys.pay_to
   (public_key : Slice Std.U8) : Result (Array Std.U8 22#usize) := do
   let script := Array.repeat 22#usize 0#u8
@@ -1188,7 +1190,7 @@ def keys.pay_to
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::keys::owner]:
-    Source: 'src/keys.rs', lines 48:0-65:1 -/
+    Source: 'src/keys.rs', lines 49:0-66:1 -/
 def keys.owner
   (map : Slice Std.U8) (kind : Std.U64) (script : Slice Std.U8)
   (wallet : keys.Wallet) :

@@ -68,6 +68,7 @@ const FINGERPRINT: [u8; 4] = [0xd3, 0x4d, 0xb3, 0x3f];
 fn wallet_key(n: u8) -> WalletKey {
     WalletKey {
         path: KeyPath {
+            taproot: false,
             account: 0,
             change: n >= 10,
             index: n as u32,

@@ -19,10 +19,17 @@ pub fn amount_text(satoshis: u64) -> Text {
     text
 }
 
-/// The whole path of a key, as BIP-84 writes it. An `h` marks the hardened steps.
+/// The whole path of a key, with purpose 84 or 86. An `h` marks the hardened steps.
 pub fn path_text(path: KeyPath) -> Text {
     let mut text = Text::new();
-    push_all(&mut text, b"m/84h/1h/");
+    push_all(
+        &mut text,
+        if path.taproot {
+            b"m/86h/1h/"
+        } else {
+            b"m/84h/1h/"
+        },
+    );
     push_number(&mut text, path.account as u64);
     push_all(&mut text, if path.change { b"h/1/" } else { b"h/0/" });
     push_number(&mut text, path.index as u64);

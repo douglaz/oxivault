@@ -34,8 +34,8 @@ pub fn descriptor<C: Curve>(
 
 /// The extended public key of an account, `tpub...`.
 fn public_key<C: Curve>(curve: &C, master: &Master, account: u32) -> Result<Line<112>, Refusal> {
-    let key = Secret(master.account(curve, account)?);
-    let parent = Secret(master.coin(curve)?).0.fingerprint(curve)?;
+    let key = Secret(master.account(curve, false, account)?);
+    let parent = Secret(master.coin(curve, false)?).0.fingerprint(curve)?;
     // BIP-32, "Serialization format": version, depth, the parent's fingerprint, the number of this
     // child, the chain code and the public key.
     let mut public = [0; 78];

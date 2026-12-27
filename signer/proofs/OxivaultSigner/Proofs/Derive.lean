@@ -285,20 +285,24 @@ theorem from_words_spec (laws : CurveLaws inst c) (words passphrase : Slice U8) 
     rw [← Option.some.inj hm]; exact h
 
 /-- The path to all accounts. -/
-def coinPath : List Nat := [hardened 84, hardened 1]
+def coinPath (taproot : Bool) : List Nat := [hardened (if taproot then 86 else 84), hardened 1]
 
 @[step]
 theorem coin_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.PrivateKey)
-    (is : IsMaster w m) :
-    derive.Master.coin inst w c ⦃ answer =>
+    (is : IsMaster w m) (taproot : Bool) :
+    derive.Master.coin inst w c taproot ⦃ answer =>
       match answer with
-      | Ok key => Valid key ∧ Bip32.derive m coinPath = some (Meaning.privateKey key)
-      | Err _ => Bip32.derive m coinPath = none ⦄ := by
+      | Ok key => Valid key ∧ Bip32.derive m (coinPath taproot) = some (Meaning.privateKey key)
+      | Err _ => Bip32.derive m (coinPath taproot) = none ⦄ := by
   obtain ⟨ valid, rfl, - ⟩ := is
   unfold derive.Master.coin
-  simp only [HARDENED]
+  have purpose : (if taproot then ok 86#u32 else ok 84#u32) =
+      ok (if taproot then 86#u32 else 84#u32) := by cases taproot <;> rfl
+  have bound : (if taproot then 86#u32 else 84#u32).val ≤ 86 := by cases taproot <;> decide
+  simp only [purpose, Std.bind_ok, HARDENED]
   step as ⟨ n1, h1 ⟩
-  have h1 : n1.val = hardened 84 := by simp [h1, hardened]
+  have h1 : n1.val = hardened (if taproot then 86 else 84) := by
+    rw [h1]; cases taproot <;> rfl
   step with child_spec laws w.key valid n1 as ⟨ r1, k1 ⟩
   rw [h1] at k1
   rcases r1 with key1 | e
@@ -316,21 +320,21 @@ theorem coin_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.Priva
   · simp [Bip32.derive, coinPath, List.foldlM, k1, k2]
 
 /-- The path of an account. -/
-def accountPath (account : Nat) : List Nat := [hardened 84, hardened 1, hardened account]
+def accountPath (taproot : Bool) (account : Nat) : List Nat := [hardened (if taproot then 86 else 84), hardened 1, hardened account]
 
 @[step]
 theorem account_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.PrivateKey)
-    (is : IsMaster w m) (account : U32) :
-    derive.Master.account inst w c account ⦃ answer =>
+    (is : IsMaster w m) (taproot : Bool) (account : U32) :
+    derive.Master.account inst w c taproot account ⦃ answer =>
       match answer with
       | Ok key => account.val < 2 ^ 31 ∧ Valid key ∧
-          Bip32.derive m (accountPath account.val) = some (Meaning.privateKey key)
-      | Err _ => ¬ account.val < 2 ^ 31 ∨ Bip32.derive m (accountPath account.val) = none ⦄ := by
-  have cut : Bip32.derive m (accountPath account.val) =
-      (Bip32.derive m coinPath).bind fun k => Bip32.ckdPriv k (hardened account.val) := by
+          Bip32.derive m (accountPath taproot account.val) = some (Meaning.privateKey key)
+      | Err _ => ¬ account.val < 2 ^ 31 ∨ Bip32.derive m (accountPath taproot account.val) = none ⦄ := by
+  have cut : Bip32.derive m (accountPath taproot account.val) =
+      (Bip32.derive m (coinPath taproot)).bind fun k => Bip32.ckdPriv k (hardened account.val) := by
     simp only [Bip32.derive, accountPath, coinPath, List.foldlM_cons, List.foldlM_nil, bind_assoc,
       bind_pure]
-    cases ckdPriv m (hardened 84) <;> rfl
+    cases ckdPriv m (hardened (if taproot then 86 else 84)) <;> rfl
   unfold derive.Master.account
   simp only [HARDENED]
   split
@@ -339,7 +343,7 @@ theorem account_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.Pr
     simp only [WP.spec_ok]; left; omega
   rename_i small
   have small : account.val < 2 ^ 31 := by simpa using small
-  step with coin_spec laws w m is as ⟨ r2, k2 ⟩
+  step with coin_spec laws w m is taproot as ⟨ r2, k2 ⟩
   rcases r2 with key2 | e
   swap
   · question_mark
@@ -367,7 +371,7 @@ theorem key_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.Privat
           Bip32.derive m (Meaning.path path).numbers = some (Meaning.privateKey key)
       | Err _ => ¬ (Meaning.path path).Valid ∨
           Bip32.derive m (Meaning.path path).numbers = none ⦄ := by
-  have cut : (Meaning.path path).numbers = accountPath path.account.val ++
+  have cut : (Meaning.path path).numbers = accountPath path.taproot path.account.val ++
       [if path.change then 1 else 0, path.index.val] := rfl
   unfold derive.Master.impl.key
   simp only [HARDENED]
@@ -377,7 +381,7 @@ theorem key_spec (laws : CurveLaws inst c) (w : derive.Master) (m : Bip32.Privat
     simp only [WP.spec_ok]; left; exact fun h => absurd h.2 (Nat.not_lt.mpr large)
   rename_i small
   have small : path.index.val < 2 ^ 31 := by simpa using small
-  step with account_spec laws w m is path.account as ⟨ r0, k0 ⟩
+  step with account_spec laws w m is path.taproot path.account as ⟨ r0, k0 ⟩
   rw [cut, derive_append]
   rcases r0 with key0 | e
   swap

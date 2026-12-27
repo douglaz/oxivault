@@ -24,29 +24,30 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::derive::KeyPath]
-    Source: 'src/derive.rs', lines 14:0-19:1
+    Source: 'src/derive.rs', lines 14:0-21:1
     Visibility: public -/
 structure derive.KeyPath where
   account : Std.U32
   change : Bool
   index : Std.U32
+  taproot : Bool
 
 /-- [oxivault_signer_core::derive::PrivateKey]
-    Source: 'src/derive.rs', lines 23:0-26:1
+    Source: 'src/derive.rs', lines 25:0-28:1
     Visibility: public -/
 structure derive.PrivateKey where
   secret : Array Std.U8 32#usize
   chain_code : Array Std.U8 32#usize
 
 /-- [oxivault_signer_core::derive::Master]
-    Source: 'src/derive.rs', lines 84:0-87:1
+    Source: 'src/derive.rs', lines 86:0-89:1
     Visibility: public -/
 structure derive.Master where
   key : derive.PrivateKey
   fingerprint : Array Std.U8 4#usize
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
-    Source: 'src/derive.rs', lines 101:4-103:5
+    Source: 'src/derive.rs', lines 103:4-105:5
     Visibility: public -/
 def derive.Master.impl.fingerprint
   (self : derive.Master) : Result (Array Std.U8 4#usize) := do
@@ -68,7 +69,7 @@ structure curve.Curve (Self : Type _) where
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:
-    Source: 'src/derive.rs', lines 139:0-143:1 -/
+    Source: 'src/derive.rs', lines 147:0-151:1 -/
 def derive.zero_first
   (secret : Array Std.U8 32#usize) : Result (Array Std.U8 33#usize) := do
   let bytes := Array.repeat 33#usize 0#u8
@@ -81,7 +82,7 @@ def derive.zero_first
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::derive::public_key]:
-    Source: 'src/derive.rs', lines 131:0-136:1 -/
+    Source: 'src/derive.rs', lines 139:0-144:1 -/
 def derive.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (secret : Array Std.U8 32#usize) :
@@ -93,7 +94,7 @@ def derive.public_key
   | some key => ok (core.result.Result.Ok key)
 
 /-- [oxivault_signer_core::derive::halves]:
-    Source: 'src/derive.rs', lines 145:0-150:1 -/
+    Source: 'src/derive.rs', lines 153:0-158:1 -/
 def derive.halves
   (bytes : Array Std.U8 64#usize) :
   Result ((Array Std.U8 32#usize) × (Array Std.U8 32#usize))
@@ -117,7 +118,7 @@ def derive.halves
   ok (left1, right1)
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::next]:
-    Source: 'src/derive.rs', lines 48:4-57:5 -/
+    Source: 'src/derive.rs', lines 50:4-59:5 -/
 def derive.PrivateKey.next
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.PrivateKey)
   (curve : C) (parent : Array Std.U8 33#usize) (number : Std.U32) :
@@ -142,7 +143,7 @@ def derive.PrivateKey.next
 @[global_simps, irreducible] def derive.HARDENED : Std.U32 := 2147483648#u32
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::child]:
-    Source: 'src/derive.rs', lines 38:4-45:5
+    Source: 'src/derive.rs', lines 40:4-47:5
     Visibility: public -/
 def derive.PrivateKey.child
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.PrivateKey)
@@ -164,14 +165,17 @@ def derive.PrivateKey.child
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::coin]:
-    Source: 'src/derive.rs', lines 106:4-110:5
+    Source: 'src/derive.rs', lines 108:4-113:5
     Visibility: public -/
 def derive.Master.coin
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
-  (curve : C) :
+  (curve : C) (taproot : Bool) :
   Result (core.result.Result derive.PrivateKey refusal.Refusal)
   := do
-  let i ← derive.HARDENED + 84#u32
+  let purpose ← if taproot
+                  then ok 86#u32
+                  else ok 84#u32
+  let i ← derive.HARDENED + purpose
   let r ← derive.PrivateKey.child curveCurveInst self.key curve i
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -183,17 +187,17 @@ def derive.Master.coin
       derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::account]:
-    Source: 'src/derive.rs', lines 113:4-118:5
+    Source: 'src/derive.rs', lines 116:4-126:5
     Visibility: public -/
 def derive.Master.account
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
-  (curve : C) (account : Std.U32) :
+  (curve : C) (taproot : Bool) (account : Std.U32) :
   Result (core.result.Result derive.PrivateKey refusal.Refusal)
   := do
   if account >= derive.HARDENED
   then ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
   else
-    let r ← derive.Master.coin curveCurveInst self curve
+    let r ← derive.Master.coin curveCurveInst self curve taproot
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -204,7 +208,7 @@ def derive.Master.account
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
-    Source: 'src/derive.rs', lines 121:4-128:5
+    Source: 'src/derive.rs', lines 129:4-136:5
     Visibility: public -/
 def derive.Master.impl.key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -214,7 +218,8 @@ def derive.Master.impl.key
   if path.index >= derive.HARDENED
   then ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
   else
-    let r ← derive.Master.account curveCurveInst self curve path.account
+    let r ←
+      derive.Master.account curveCurveInst self curve path.taproot path.account
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -232,7 +237,7 @@ def derive.Master.impl.key
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
-    Source: 'src/derive.rs', lines 60:4-62:5
+    Source: 'src/derive.rs', lines 62:4-64:5
     Visibility: public -/
 def derive.PrivateKey.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.PrivateKey)
@@ -270,7 +275,10 @@ def derive.KeyPath.Insts.CoreCmpPartialEqKeyPath.eq
   if self.account = other.account
   then
     if self.change = other.change
-    then ok (self.index = other.index)
+    then
+      if self.index = other.index
+      then ok (self.taproot = other.taproot)
+      else ok false
     else ok false
   else ok false
 
@@ -307,14 +315,14 @@ def derive.KeyPath.Insts.CoreCmpEq : core.cmp.Eq derive.KeyPath := {
 }
 
 /-- [oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::PrivateKey}::clone]:
-    Source: 'src/derive.rs', lines 22:9-22:14
+    Source: 'src/derive.rs', lines 24:9-24:14
     Visibility: public -/
 def derive.PrivateKey.Insts.CoreCloneClone.clone
   (self : derive.PrivateKey) : Result derive.PrivateKey := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::PrivateKey}]
-    Source: 'src/derive.rs', lines 22:9-22:14 -/
+    Source: 'src/derive.rs', lines 24:9-24:14 -/
 @[reducible]
 def derive.PrivateKey.Insts.CoreCloneClone : core.clone.Clone derive.PrivateKey
   := {
@@ -322,7 +330,7 @@ def derive.PrivateKey.Insts.CoreCloneClone : core.clone.Clone derive.PrivateKey
 }
 
 /-- Trait implementation: [oxivault_signer_core::derive::{impl core::marker::Copy for oxivault_signer_core::derive::PrivateKey}]
-    Source: 'src/derive.rs', lines 22:16-22:20 -/
+    Source: 'src/derive.rs', lines 24:16-24:20 -/
 @[reducible]
 def derive.PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy derive.PrivateKey
   := {
@@ -330,7 +338,7 @@ def derive.PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy derive.PrivateKey
 }
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
-    Source: 'src/derive.rs', lines 30:4-35:5
+    Source: 'src/derive.rs', lines 32:4-37:5
     Visibility: public -/
 def derive.PrivateKey.master
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -355,7 +363,7 @@ def derive.PrivateKey.master
       derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::sign]:
-    Source: 'src/derive.rs', lines 64:4-69:5 -/
+    Source: 'src/derive.rs', lines 66:4-71:5 -/
 def derive.PrivateKey.sign
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.PrivateKey)
   (curve : C) (digest : Array Std.U8 32#usize) :
@@ -367,14 +375,14 @@ def derive.PrivateKey.sign
   | some signature => ok (core.result.Result.Ok signature)
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::chain_code]:
-    Source: 'src/derive.rs', lines 71:4-73:5
+    Source: 'src/derive.rs', lines 73:4-75:5
     Visibility: public -/
 def derive.PrivateKey.impl.chain_code
   (self : derive.PrivateKey) : Result (Array Std.U8 32#usize) := do
   ok self.chain_code
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
-    Source: 'src/derive.rs', lines 76:4-79:5
+    Source: 'src/derive.rs', lines 78:4-81:5
     Visibility: public -/
 def derive.PrivateKey.fingerprint
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.PrivateKey)
@@ -397,28 +405,28 @@ def derive.PrivateKey.fingerprint
       (Array Std.U8 4#usize) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::Master}::clone]:
-    Source: 'src/derive.rs', lines 83:9-83:14
+    Source: 'src/derive.rs', lines 85:9-85:14
     Visibility: public -/
 def derive.Master.Insts.CoreCloneClone.clone
   (self : derive.Master) : Result derive.Master := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::Master}]
-    Source: 'src/derive.rs', lines 83:9-83:14 -/
+    Source: 'src/derive.rs', lines 85:9-85:14 -/
 @[reducible]
 def derive.Master.Insts.CoreCloneClone : core.clone.Clone derive.Master := {
   clone := derive.Master.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::derive::{impl core::marker::Copy for oxivault_signer_core::derive::Master}]
-    Source: 'src/derive.rs', lines 83:16-83:20 -/
+    Source: 'src/derive.rs', lines 85:16-85:20 -/
 @[reducible]
 def derive.Master.Insts.CoreMarkerCopy : core.marker.Copy derive.Master := {
   cloneInst := derive.Master.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::from_words]:
-    Source: 'src/derive.rs', lines 91:4-99:5
+    Source: 'src/derive.rs', lines 93:4-101:5
     Visibility: public -/
 def derive.Master.from_words
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
