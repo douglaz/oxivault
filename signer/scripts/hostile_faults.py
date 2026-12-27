@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-# target, name, file, old text (which must occur exactly once), new text
+# target, name, file, old text (which must occur exactly once), new text, and more such pairs
 FAULTS = [
     ("card", "writes-over-used-clusters", "files/src/write.rs",
      "Some(last) => from = last + 1,", "Some(_) => return Ok(first),"),
@@ -22,7 +22,9 @@ FAULTS = [
     ("card", "file-of-another-card", "card/src/lib.rs",
      "found = same.then(|| entry.file());", "found = Some(entry.file());\n            let _ = same;"),
     ("card", "accepts-half-a-file", "card/src/lib.rs", "return Err(FileError::Broken);", "break;"),
-    ("card", "does-not-read-back", "files/src/write.rs", "if now == *bytes {", "if true {"),
+    # Each of these two would notice what the other one misses.
+    ("card", "does-not-read-back", "files/src/write.rs", "if now == *bytes {", "if true {",
+     "result.is_ok() && !self.reads(card, name, bytes)", "false"),
     ("codes", "takes-another-part", "core/src/joining.rs",
      "if !is_there(&self.bytes, place, header.encoding, data, size) {", "if false {"),
     ("codes", "last-part-too-long", "core/src/joining.rs", "(self.size == 0 || size <= self.size)", "true"),
@@ -94,12 +96,14 @@ def main():
         broken = replay(target)
         bad += broken is not None
         print(f"{target:8} {'without a fault':28} {broken or 'keeps every rule'}", flush=True)
-    for target, name, file, old, new in chosen:
+    for target, name, file, *pairs in chosen:
         source = COPY / file
-        text = source.read_text()
-        if text.count(old) != 1:
-            sys.exit(f"{name}: the text to change occurs {text.count(old)} times")
-        source.write_text(text.replace(old, new))
+        text = changed = source.read_text()
+        for old, new in zip(pairs[::2], pairs[1::2]):
+            if changed.count(old) != 1:
+                sys.exit(f"{name}: the text to change occurs {changed.count(old)} times")
+            changed = changed.replace(old, new)
+        source.write_text(changed)
         broken = replay(target)
         source.write_text(text)
         bad += broken is None

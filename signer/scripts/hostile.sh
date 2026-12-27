@@ -1,28 +1,42 @@
 #!/bin/sh
-# Damaged and hostile input, by libFuzzer, with the sanitizers for addresses and undefined behaviour.
+# Damaged and hostile input, by libFuzzer. The targets with C code have the sanitizers for addresses and
+# undefined behaviour. The others are safe Rust, and without the sanitizers they are many times faster.
 #
-# hostile.sh build                       the fuzzers, in hostile/target
+# hostile.sh build [TARGET...]           the fuzzers, in hostile/target/bin
 # hostile.sh short [SECONDS]             every target from its stored inputs, 60 seconds by default
 # hostile.sh long TARGET [SECONDS]       one target with JOBS processors (8), an hour by default. New inputs go
 #                                        to .work/hostile/TARGET, and what breaks a rule to artifacts/
 # hostile.sh keep TARGET                 stores the smallest set of inputs that reaches as much
 # hostile.sh coverage TARGET...          which lines the inputs of these targets reach, by file
+# hostile.sh faults [NAME...]            whether the rules of the targets notice deliberate faults
 set -eu
 SIGNER_SHELL=hostile
 . "$(dirname "$0")/env.sh"
 H=$SIGNER/hostile
 WORK=$SIGNER/.work/hostile
 TRIPLE=x86_64-unknown-linux-gnu
-export CARGO_TARGET_DIR="$H/target"
-BIN=$H/target/$TRIPLE/release
-targets() { for file in "$H"/fuzz_targets/*.rs; do basename "$file" .rs; done; }
+BIN=$H/target/bin
+WITH_C="curve payment"
+WITHOUT_C="card codes program updater"
+targets() { echo $WITH_C $WITHOUT_C; }
 
-# Undefined behaviour in the C code stops the program, as a bad address does.
-export CFLAGS_x86_64_unknown_linux_gnu="-g -fsanitize=address,undefined -fsanitize-trap=undefined -fsanitize=fuzzer-no-link"
 # A leak is no matter for a program without a heap, and looking for one takes long.
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 
-build() { (cd "$H" && cargo fuzz build --fuzz-dir "$H" --features fuzz); }
+# Undefined behaviour in the C code stops the program, as a bad address does.
+C_CHECKED="-g -fsanitize=address,undefined -fsanitize-trap=undefined -fsanitize=fuzzer-no-link"
+build() {
+  mkdir -p "$BIN"
+  for target; do
+    case " $WITH_C " in
+      *" $target "*) kind=address flags=$C_CHECKED ;;
+      *) kind=none flags= ;;
+    esac
+    (cd "$H" && CFLAGS_x86_64_unknown_linux_gnu=$flags cargo fuzz build --sanitizer "$kind" --fuzz-dir "$H" \
+      --features fuzz --target-dir "$H/target/$kind" "$target")
+    cp "$H/target/$kind/$TRIPLE/release/$target" "$BIN/"
+  done
+}
 
 # fuzz TARGET FOLDER OPTION...
 fuzz() {
@@ -34,9 +48,9 @@ fuzz() {
 
 what=${1:-}; [ $# = 0 ] || shift
 case $what in
-  build) build ;;
+  build) [ $# -gt 0 ] || set -- $(targets); build "$@" ;;
   short)
-    build
+    build $(targets)
     PARTS=
     for target in $(targets); do
       start "$target" fuzz "$target" "$LOGS/new-$target" -max_total_time="${1:-60}"
@@ -85,5 +99,6 @@ case $what in
       --ignore-filename-regex='/(\.cargo|\.deps/cache|rustc|hostile)/|/nix/store' >"$LOGS/lines.txt"
     cat "$LOGS/coverage.txt"
     ;;
-  *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  faults) python3 "$SIGNER/scripts/hostile_faults.py" "$SIGNER" "$@" ;;
+  *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

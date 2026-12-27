@@ -36,7 +36,7 @@ proofs() {
 
 # What runs on a Coldcard Q around the core: the hardware, the updater, the firmware, and the image tool.
 firmware() {
-  for crate in files card q updater firmware image curve screen cli device simulator compare; do
+  for crate in files card q updater firmware image curve screen cli device simulator compare hostile; do
     (cd "$SIGNER/$crate" && cargo fmt --check)
   done
   # Cargo would want the emulator, which only the full gate needs.

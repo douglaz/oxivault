@@ -480,10 +480,17 @@ struct World<'a> {
     frame: Vec<u8>,
     read: bool,
     fingers: VecDeque<Fingers>,
+    /// After so many looks at the card somebody puts this one in.
+    other_card: Option<(usize, Disk)>,
 }
 
 impl World<'_> {
     fn open(&mut self) -> Result<Volume, FileError> {
+        match self.other_card.take() {
+            Some((0, other)) => self.disk = other,
+            Some((left, other)) => self.other_card = Some((left - 1, other)),
+            None => {}
+        }
         let food = self.food;
         Volume::open(&mut Fed(&mut self.disk, food)).map_err(file_error)
     }
@@ -876,6 +883,7 @@ fn live(mut input: Input, room: &mut Room) {
     }
     // Somewhere on the way the card fails, becomes another one, or the power goes while it is written.
     let mut before = disk.calm();
+    let mut other_card = None;
     let trouble = input.below(8);
     match trouble {
         1 => {
@@ -884,7 +892,8 @@ fn live(mut input: Input, room: &mut Room) {
         }
         2 => {
             let other = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
-            disk.swap = Some((input.half() as usize % 1000, Box::new(other)));
+            // A new card does not answer before it is woken, so this happens between two looks at the card.
+            other_card = Some((input.below(6), other));
         }
         3 => disk.torn = Some((input.below(64), input.half() as usize % 513, input.flag())),
         _ => {}
@@ -914,6 +923,7 @@ fn live(mut input: Input, room: &mut Room) {
         frame: vec![],
         read: true,
         fingers: VecDeque::new(),
+        other_card,
     };
     let memory = Memory {
         file: &mut room.file,
@@ -932,8 +942,13 @@ fn live(mut input: Input, room: &mut Room) {
         run_with_keys(&Working(&food), &mut world, &mut frame, memory);
         assert!(frame.bytes() == Frame::new().bytes(), "a picture stays");
     }
-    let World { disk, log, .. } = world;
-    if trouble == 2 && disk.swap.is_none() {
+    let World {
+        disk,
+        log,
+        other_card,
+        ..
+    } = world;
+    if trouble == 2 && other_card.is_none() {
         before = Disk::new(disk.base);
     }
     card_after(&before, &disk.calm(), &log, trouble != 0);
