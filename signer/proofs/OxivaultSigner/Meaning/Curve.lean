@@ -2,6 +2,7 @@ import OxivaultSigner.Generated.Derive
 import OxivaultSigner.Meaning.Bytes
 import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Wallet
+import OxivaultSigner.Spec.Schnorr
 
 /-!
 # What is assumed about the curve library
@@ -38,6 +39,12 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
   accepted is not assumed. -/
   verify : ∀ key digest signature, inst.verify curve key digest signature ⦃ accepted =>
     accepted = true → Signed (bytes key.val) (bytes digest.val) (bytes signature.val) ⦄
+
+  /-- The signing library may fail or return arbitrary bytes. -/
+  sign_schnorr : ∀ secret digest, inst.sign_schnorr curve secret digest ⦃ _ => True ⦄
+  /-- Only soundness of an acceptance is required. -/
+  verify_schnorr : ∀ key digest signature, inst.verify_schnorr curve key digest signature ⦃ accepted =>
+    accepted = true → Spec.Schnorr.Signed (bytes key.val) (bytes digest.val) (bytes signature.val) ⦄
 
 /-! ## Paths and keys -/
 

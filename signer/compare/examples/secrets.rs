@@ -68,6 +68,13 @@ impl core::Curve for Parity {
     fn verify(&self, _: &[u8; 33], _: &[u8; 32], _: &[u8; 64]) -> bool {
         unreachable!()
     }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.sign(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        let _ = (key, digest, signature);
+        true
+    }
 }
 
 fn main() {

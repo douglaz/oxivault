@@ -36,11 +36,39 @@ fn sign_one<C: Curve>(
     i: usize,
 ) -> Result<Signature, Refusal> {
     let ToSign { key, digest } = to_sign(file, wallet, hashes, i)?;
-    let signature = wallet.master.key(curve, key.path)?.sign(curve, &digest)?;
+    let private = wallet.master.key(curve, key.path)?;
+    if key.path.taproot {
+        let raw = checked_schnorr(curve, &private.secret, &key.tap_script, &digest)?;
+        let mut stored = Signature::EMPTY;
+        stored.der[..64].copy_from_slice(&raw);
+        stored.length = 64;
+        return Ok(stored);
+    }
+    let signature = private.sign(curve, &digest)?;
     if !curve.verify(&key.public_key, &digest, &signature) {
         return Err(Refusal::BadSignature);
     }
     Ok(encode(&signature))
+}
+
+/// BIP-86 uses the tweaked secret. Verify against the output key already
+/// checked against the spent script, before returning any signature.
+fn checked_schnorr<C: Curve>(
+    curve: &C,
+    secret: &[u8; 32],
+    script: &[u8; 34],
+    digest: &[u8; 32],
+) -> Result<[u8; 64], Refusal> {
+    let Some(tweaked) = crate::taproot::tweak_secret(curve, secret) else {
+        return Err(Refusal::InvalidKey);
+    };
+    let Some(raw) = curve.sign_schnorr(&tweaked, digest) else {
+        return Err(Refusal::InvalidKey);
+    };
+    if !curve.verify_schnorr(&script[2..], digest, &raw) {
+        return Err(Refusal::BadSignature);
+    }
+    Ok(raw)
 }
 
 /// The signature in DER: a sequence of two integers, r and s (SEC 1, section C.8).

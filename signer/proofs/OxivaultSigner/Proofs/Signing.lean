@@ -3,6 +3,7 @@ import OxivaultSigner.Meaning.Signing
 import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Der
 import OxivaultSigner.Proofs.Signed
+import OxivaultSigner.Proofs.Schnorr
 
 /-! # Every signature is checked -/
 
@@ -61,6 +62,7 @@ theorem sign_one_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
   obtain ⟨ -, -, h2 ⟩ := h2
   obtain rfl : Meaning.privateKey private_key = k :=
     Option.some.inj (h2.symm.trans at_path)
+  simp only [legacy, Bool.false_eq_true, ite_false]
   obtain ⟨ answer, made, - ⟩ := comes_back (laws.sign private_key.secret digest)
   simp only [core_rs.derive.PrivateKey.sign, made, Std.bind_ok]
   rcases answer with _ | raw

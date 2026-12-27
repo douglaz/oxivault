@@ -129,6 +129,14 @@ impl Curve for Pretends {
         assert_eq!(Some(*signature), self.signature);
         self.accepts
     }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.sign(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        let _ = (key, digest);
+        assert_eq!(Some(*signature), self.signature);
+        self.accepts
+    }
 }
 
 /// A file and the wallet's keys. At first, two coins of 60,000 and 50,000 satoshis at the keys 1 and

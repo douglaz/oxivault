@@ -19,6 +19,8 @@ mod outside {
         pub fn public_key(secret: &[u8; 32]) -> Option<[u8; 33]>;
         pub fn negate(secret: &[u8; 32]) -> Option<[u8; 32]>;
         pub fn add(secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]>;
+        pub fn sign_schnorr(secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
+        pub fn verify_schnorr(key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
         pub fn sign(secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
         pub fn verify(public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
     }
@@ -41,6 +43,12 @@ impl oxivault_signer_core::Curve for Library {
     }
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         unsafe { outside::verify(public_key, digest, signature) }
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        unsafe { outside::sign_schnorr(secret, digest) }
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        unsafe { outside::verify_schnorr(key, digest, signature) }
     }
 }
 

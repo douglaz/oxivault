@@ -73,6 +73,23 @@ binding identifiers, hashes and signatures and correct consensus checks.
 The proofs establish the checked data and digest bytes. They cannot tell
 whether the coins exist or remain unspent.
 
+## Signatures
+
+The curve trait now asks libsecp256k1 for BIP-340 signatures with zero
+auxiliary bytes. The signer checks each against the output key from the
+spent script. [Verification](../curve/src/schnorr.c) uses the unchanged
+HACL* operations for lifting the even point and computing sG − eP. It
+accepts only finite R with even y and the exact canonical x. The small
+C layer, its interface and its composition with the challenge hash are
+outside the HACL* proof. The laws require termination and soundness of
+acceptance. The signer can return arbitrary bytes or fail.
+
+All 19 official BIP-340 vectors exercise the C check, including the four
+messages outside the 32-byte signing interface. Removing the even-y
+check fails vector 6. Random comparisons exercise both libraries on 500
+signatures and 500 altered cases. These checks do not establish the laws
+for the libraries.
+
 ## Stack
 
 The cross-target check follows relocations between compiled functions, including

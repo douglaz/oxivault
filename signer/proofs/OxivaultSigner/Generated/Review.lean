@@ -8,6 +8,7 @@ public import OxivaultSigner.Generated.Derive
 public import OxivaultSigner.Generated.Address
 public import OxivaultSigner.Generated.File
 public import OxivaultSigner.Generated.Claims
+public import OxivaultSigner.Generated.Taproot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -1160,7 +1161,7 @@ def review.SigningRequest.to_sign
   review.to_sign self.file self.wallet self.hashes i
 
 /-- [oxivault_signer_core::signing::needless]: loop 0:
-    Source: 'src/signing.rs', lines 71:4-73:5 -/
+    Source: 'src/signing.rs', lines 99:4-101:5 -/
 @[rust_loop]
 def signing.needless_loop
   (number : Array Std.U8 33#usize) (i : Std.Usize) : Result Std.Usize := do
@@ -1179,13 +1180,13 @@ def signing.needless_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::signing::needless]:
-    Source: 'src/signing.rs', lines 69:0-75:1 -/
+    Source: 'src/signing.rs', lines 97:0-103:1 -/
 @[reducible]
 def signing.needless (number : Array Std.U8 33#usize) : Result Std.Usize := do
   signing.needless_loop number 0#usize
 
 /-- [oxivault_signer_core::signing::put_integer]:
-    Source: 'src/signing.rs', lines 59:0-66:1 -/
+    Source: 'src/signing.rs', lines 87:0-94:1 -/
 def signing.put_integer
   (der : Array Std.U8 72#usize) («at» : Std.Usize)
   (number : Array Std.U8 33#usize) :
@@ -1219,7 +1220,7 @@ structure signed.Signature where
   length : Std.Usize
 
 /-- [oxivault_signer_core::signing::encode]:
-    Source: 'src/signing.rs', lines 47:0-55:1 -/
+    Source: 'src/signing.rs', lines 75:0-83:1 -/
 def signing.encode
   (signature : Array Std.U8 64#usize) : Result signed.Signature := do
   let (r, s) ← derive.halves signature
@@ -1234,8 +1235,41 @@ def signing.encode
   let der4 ← Array.update der3 1#usize i1
   ok { der := der4, length := «end» }
 
+/-- [oxivault_signer_core::signing::checked_schnorr]:
+    Source: 'src/signing.rs', lines 56:0-72:1 -/
+def signing.checked_schnorr
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (secret : Array Std.U8 32#usize) (script : Array Std.U8 34#usize)
+  (digest : Array Std.U8 32#usize) :
+  Result (core.result.Result (Array Std.U8 64#usize) refusal.Refusal)
+  := do
+  let o ← taproot.tweak_secret curveCurveInst curve secret
+  match o with
+  | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+  | some tweaked =>
+    let o1 ← curveCurveInst.sign_schnorr curve tweaked digest
+    match o1 with
+    | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+    | some raw =>
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script
+          { start := 2#usize }
+      let b ← curveCurveInst.verify_schnorr curve s digest raw
+      if b
+      then ok (core.result.Result.Ok raw)
+      else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+
+/-- [oxivault_signer_core::signed::{oxivault_signer_core::signed::Signature}::EMPTY]
+    Source: 'src/signed.rs', lines 32:4-35:6
+    Visibility: public -/
+@[global_simps, irreducible]
+def signed.Signature.EMPTY : signed.Signature :=
+  let a := Array.repeat 72#usize 0#u8
+  { der := a, length := 0#usize }
+
 /-- [oxivault_signer_core::signing::sign_one]:
-    Source: 'src/signing.rs', lines 31:0-44:1 -/
+    Source: 'src/signing.rs', lines 31:0-52:1 -/
 def signing.sign_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
   (wallet : keys.Wallet) (hashes : digest.SpentHashes) (i : Std.Usize) :
@@ -1250,19 +1284,39 @@ def signing.sign_one
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ← derive.PrivateKey.sign curveCurveInst val1 curve val.digest
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let b ←
-          curveCurveInst.verify curve val.key.public_key val.digest val2
-        if b
-        then let s ← signing.encode val2
-             ok (core.result.Result.Ok s)
-        else ok (core.result.Result.Err refusal.Refusal.BadSignature)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      if val.key.path.taproot
+      then
+        let r2 ←
+          signing.checked_schnorr curveCurveInst curve val1.secret
+            val.key.tap_script val.digest
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let (s, index_mut_back) ←
+            core.array.Array.index_mut (core.ops.index.IndexMutSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+              signed.Signature.EMPTY.der { «end» := 64#usize }
+          let s1 ← lift (Array.to_slice val2)
+          let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+          let a := index_mut_back s2
+          ok (core.result.Result.Ok { der := a, length := 64#usize })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      else
+        let r2 ← derive.PrivateKey.sign curveCurveInst val1 curve val.digest
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let b ←
+            curveCurveInst.verify curve val.key.public_key val.digest val2
+          if b
+          then let s ← signing.encode val2
+               ok (core.result.Result.Ok s)
+          else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            signed.Signature (core.convert.FromSame refusal.Refusal) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         signed.Signature (core.convert.FromSame refusal.Refusal) residual
@@ -1657,13 +1711,5 @@ def signed.Signature.Insts.CoreMarkerCopy : core.marker.Copy signed.Signature
   := {
   cloneInst := signed.Signature.Insts.CoreCloneClone
 }
-
-/-- [oxivault_signer_core::signed::{oxivault_signer_core::signed::Signature}::EMPTY]
-    Source: 'src/signed.rs', lines 32:4-35:6
-    Visibility: public -/
-@[global_simps, irreducible]
-def signed.Signature.EMPTY : signed.Signature :=
-  let a := Array.repeat 72#usize 0#u8
-  { der := a, length := 0#usize }
 
 end core_rs

@@ -6,6 +6,7 @@ accepts-invalid-master Derive.master_spec
 accepts-longer-count Wire.compact_size_spec
 accepts-longer-signature Signed.write_input_spec
 accepts-main-network-path Keys.read_path_spec
+accepts-missing-previous Review.check_funding_spec
 accepts-missing-signatures Signed.write_spec
 accepts-nine-words Seed.check_spec
 accepts-no-outputs Review.review_spec
@@ -40,6 +41,7 @@ change-key-of-receiving-branch Claims.derive_one_spec
 change-one-too-far Change.allows_spec
 change-one-too-near Change.allows_spec
 checks-another-digest Signing.sign_one_spec
+checks-one-previous Review.require_all_loop_spec
 checks-the-first-signature-only Signing.sign_one_spec
 checks-with-another-key Signing.sign_one_spec
 checks-with-the-first-key Image.signed_by_spec
@@ -134,6 +136,10 @@ next-key-skips-a-page Session.press_spec
 no-keys-for-outputs Claims.derive_claimed_spec
 no-word-about-our-address Pages.topic_spec
 old-checksum-for-taproot Address.segwit_spec
+omits-all-amounts TapDigest.tap_digest_spec
+omits-all-scripts TapDigest.tap_digest_spec
+omits-legacy-program TapDigest.writer_add
+omits-output-key TapDigest.writer_add
 one-iteration-less Hmac.pbkdf2_spec
 one-satoshi-too-many Money.max_money
 one-too-few Unsigned.read_count_spec
@@ -190,6 +196,7 @@ version-0-without-length Address.witness_version_spec
 warns-at-six-percent Pages.topic_spec
 warns-one-too-late Updater.agree_story
 warns-only-once Updater.agree_story
+witness-trailing-bytes Review.funding_spec
 words-the-wrong-way Storing.take_byte_spec
 writes-before-the-check Signing.sign_spec
 writes-behind-the-memory Claims.derive_all_loop_spec
@@ -197,14 +204,20 @@ writes-every-part-as-the-first Splitting.write_header_spec
 writes-one-letter-less Splitting.part_spec
 writes-past-the-end Signed.put_spec
 wrong-check-sum Unwrapping.sum_loop_spec
+wrong-digest-kind Review.to_sign_spec
+wrong-epoch TapDigest.tap_digest_spec
 wrong-internal-key Keys.check_internal_spec
+wrong-key-path-type Review.expected_type_spec
 wrong-pin-goes-on Updater.answered_story
+wrong-script-length TapDigest.writer_add
 wrong-sha-constant Sha256.k_words
 wrong-sha-rotation Sha256.big_sigma_1_spec
 wrong-sha512-constant Sha512.k_words
 wrong-sha512-rotation Sha512.small_sigma_1_spec
+wrong-tap-index TapDigest.tap_digest_spec
 wrong-tap-origin Keys.as_claim_spec
 wrong-tap-script Keys.same_script_spec
+wrong-tap-tag TapDigest.tap_digest_spec
 wrong-tweak-tag Taproot.tweak_secret_spec
 wrong-witness-version Taproot.pay_to_spec
 wrong-x-only-key Keys.same_origin_spec

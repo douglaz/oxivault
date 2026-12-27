@@ -13,6 +13,20 @@ namespace Meaning
 
 variable {C : Type} (inst : core_rs.curve.Curve C) (curve : C)
 
+/-- BIP-340. The independent verifier was actually asked about these bytes. -/
+structure TapChecked (key digest signature : List UInt8) : Prop where
+  accepted : ∃ pk d s, inst.verify_schnorr curve pk d s = ok true ∧
+    bytes pk.val = key ∧ bytes d.val = digest ∧ bytes s.val = signature
+  signed : Spec.Schnorr.Signed key digest signature
+
+/-- A signing failure or an independent rejection, with a valid signing key
+and its corresponding x-only public key. -/
+def SchnorrFails : Prop :=
+  ∃ secret digest Q, publicKey (number secret) = some Q ∧
+    (inst.sign_schnorr curve secret digest = ok none ∨
+      ∃ key s, bytes key.val = Q.drop 1 ∧ inst.sign_schnorr curve secret digest = ok (some s) ∧
+        inst.verify_schnorr curve key digest s = ok false)
+
 /-- What the input at some position has to be signed with: the digest of BIP-143, for the output that
 it spends and the key which owns that. -/
 def digestFor (t : Spec.Transaction) (input : Spec.Input) (spent : Spec.Output × Spec.Key) :

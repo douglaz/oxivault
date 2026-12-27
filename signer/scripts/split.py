@@ -22,7 +22,7 @@ TOPICS = [
      ["Common", "Hash", "Derive"]),
     ("Claims", ["claims"], ["Common", "Hash", "Derive", "File", "Taproot"]),
     ("Review", ["change", "money", "review", "signed", "signing"],
-     ["Common", "Hash", "Derive", "Address", "File", "Claims"]),
+     ["Common", "Hash", "Derive", "Address", "File", "Claims", "Taproot"]),
     ("Texts", ["texts"], ["Common", "Hash", "Derive", "Address"]),
     ("Pages", ["pages", "session"], ["Common", "Hash", "Derive", "Address", "File", "Claims",
                                      "Review", "Texts"]),

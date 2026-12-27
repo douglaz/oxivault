@@ -44,6 +44,8 @@ end
 
 open Spec.Secp256k1 (n) in
 def curve : core_rs.curve.Curve Unit where
+  sign_schnorr _ _ _ := ok none
+  verify_schnorr _ _ _ _ := ok false
   public_key _ secret := ok (Proofs.Laws.answer 33#usize (Spec.Secp256k1.publicKey (Meaning.number secret)))
   add _ secret tweak :=
     let sum := (Meaning.number tweak + Meaning.number secret) % n

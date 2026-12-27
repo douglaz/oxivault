@@ -14,6 +14,8 @@ echo "commit $(git -C "$SIGNER" rev-parse HEAD)"
 git -C "$SIGNER" status --short -- "$SIGNER"
 
 compare() {
+  (cd "$SIGNER/curve" && cargo test --quiet --locked --lib -- --nocapture)
+  python3 "$S/schnorr-fault.py"
   (cd "$SIGNER/curve/hacl" && sha256sum --quiet -c SHA256SUMS)
   for crate in curve screen cli device simulator files journeys compare; do
     cd "$SIGNER/$crate"

@@ -18,6 +18,7 @@ import OxivaultSigner.Spec.Sha512
 import OxivaultSigner.Spec.Hmac
 import OxivaultSigner.Spec.WordList
 import OxivaultSigner.Spec.Bip39
+import OxivaultSigner.Spec.Schnorr
 import OxivaultSigner.Spec.Secp256k1
 import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Ripemd160
@@ -64,6 +65,7 @@ import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Change
 import OxivaultSigner.Spec.Bbqr
 import OxivaultSigner.Proofs.Review
+import OxivaultSigner.Proofs.Schnorr
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Der
 import OxivaultSigner.Proofs.Signing

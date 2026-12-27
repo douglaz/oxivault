@@ -63,6 +63,12 @@ impl core::Curve for Remembers {
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
         curve::Secp256k1.verify(public_key, digest, signature)
     }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        curve::Secp256k1.sign_schnorr(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        curve::Secp256k1.verify_schnorr(key, digest, signature)
+    }
 }
 
 /// The same words for the core and for the `bitcoin` crate, which says what the keys must be.

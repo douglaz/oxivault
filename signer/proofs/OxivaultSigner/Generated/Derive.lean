@@ -54,7 +54,7 @@ def derive.Master.impl.fingerprint
   ok self.fingerprint
 
 /-- Trait declaration: [oxivault_signer_core::curve::Curve]
-    Source: 'src/curve.rs', lines 6:0-24:1
+    Source: 'src/curve.rs', lines 6:0-30:1
     Visibility: public -/
 structure curve.Curve (Self : Type _) where
   public_key : Self → Array Std.U8 32#usize → Result (Option (Array Std.U8
@@ -66,6 +66,10 @@ structure curve.Curve (Self : Type _) where
   sign : Self → Array Std.U8 32#usize → Array Std.U8 32#usize → Result
     (Option (Array Std.U8 64#usize))
   verify : Self → Array Std.U8 33#usize → Array Std.U8 32#usize → Array
+    Std.U8 64#usize → Result Bool
+  sign_schnorr : Self → Array Std.U8 32#usize → Array Std.U8 32#usize →
+    Result (Option (Array Std.U8 64#usize))
+  verify_schnorr : Self → Slice Std.U8 → Array Std.U8 32#usize → Array
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:

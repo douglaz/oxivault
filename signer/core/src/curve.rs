@@ -21,4 +21,10 @@ pub trait Curve {
     /// Whether `signature` is one of `digest` by the owner of `public_key`, and has the lower of the two
     /// possible values of s (BIP-146).
     fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
+
+    /// BIP-340, Default Signing, with 32 zero auxiliary bytes.
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
+
+    /// BIP-340, Verification, using the x-only output key.
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool;
 }
