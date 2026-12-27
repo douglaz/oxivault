@@ -275,12 +275,20 @@ theorem spends_unique {i : Spec.Input} {previous : List UInt8} {o o' : Spec.Outp
   obtain rfl := either_unique e e'
   exact Option.some.inj (k.symm.trans k')
 
+theorem funding_unique {m : Map} {i : Spec.Input} {o o' : Spec.Output}
+    (h : Funding m i o) (h' : Funding m i o') : o = o' := by
+  rcases h with ⟨ p, hp, s, - ⟩ | ⟨ hp, w, f ⟩ <;>
+    rcases h' with ⟨ p', hp', s', - ⟩ | ⟨ hp', w', f' ⟩
+  · obtain rfl := Option.some.inj (has_unique hp hp')
+    exact spends_unique s s'
+  · cases has_unique hp hp'
+  · cases has_unique hp hp'
+  · have e := Option.some.inj (has_unique w w')
+    exact (unique_output o o' [] [] f f' (by simp [e])).1
+
 theorem spendsOwn_unique {w : Spec.Wallet} {m : Map} {i : Spec.Input} {o o' : Spec.Output}
     {k k' : Key} (h : SpendsOwn w m i o k) (h' : SpendsOwn w m i o' k') : o = o' ∧ k = k' := by
-  obtain ⟨ p, hp, s ⟩ := h.previous
-  obtain ⟨ p', hp', s' ⟩ := h'.previous
-  obtain rfl := Option.some.inj (has_unique hp hp')
-  obtain rfl := spends_unique s s'
+  obtain rfl := funding_unique h.funding h'.funding
   exact ⟨ rfl, Option.some.inj (owner_unique h.owner h'.owner) ⟩
 
 theorem spends_fits {i : Spec.Input} {previous : List UInt8} {o : Spec.Output}
@@ -291,6 +299,191 @@ theorem spends_fits {i : Spec.Input} {previous : List UInt8} {o : Spec.Output}
     · exact e.1
     · exact e.1
   exact f.2.2.2.2.2.2 _ (List.mem_of_getElem? k)
+
+theorem require_all_loop_spec (file : core_rs.psbt.Psbt) (kind : U64)
+    (p : Psbt) (t : Spec.Transaction) (h : IsFile file p t)
+    (iter : core.ops.range.Range Usize) (count : iter.end.val = p.inputs.length) :
+    core_rs.review.require_all_loop iter file.head file.transaction.version
+      file.transaction.input_count file.transaction.inputs file.transaction.output_count
+      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs kind ⦃ r =>
+      match r with
+      | .Ok _ => AllHave (p.inputs.drop iter.start.val) kind.val
+      | .Err _ => ¬ AllHave (p.inputs.drop iter.start.val) kind.val ⦄ := by
+  unfold core_rs.review.require_all_loop
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · have hp : iter.start.val < p.inputs.length := by omega
+    step with input_map_spec file iter.start p t h as ⟨ r, hm ⟩
+    rcases r with map | e
+    swap
+    · exfalso; omega
+    question_mark
+    obtain ⟨ m, tail, at_m, fm, bytes ⟩ := hm
+    obtain rfl := Option.some.inj ((List.getElem?_eq_getElem hp).symm.trans at_m)
+    have cons : AllHave (p.inputs.drop iter.start.val) kind.val ↔
+        (∃ v, p.inputs[iter.start.val].Has kind.val (some v)) ∧
+          AllHave (p.inputs.drop iter'.start.val) kind.val := by
+      rw [List.drop_eq_getElem_cons hp, hs]
+      simp only [AllHave, List.forall_mem_cons]
+    step with find_spec map kind _ tail fm bytes as ⟨ r, found ⟩
+    rcases r with (_ | value) | e
+    · question_mark
+      intro all
+      obtain ⟨ v, hv ⟩ := (cons.mp all).1
+      cases has_unique found hv
+    · question_mark
+      apply WP.spec_mono (require_all_loop_spec file kind p t h iter' (by rw [he, count]))
+      rintro (u | e) rest
+      · exact cons.mpr ⟨ ⟨ _, found ⟩, rest ⟩
+      · exact fun all => rest (cons.mp all).2
+    · question_mark
+      intro all
+      obtain ⟨ v, hv ⟩ := (cons.mp all).1
+      exact found _ hv
+  · have nil : p.inputs.drop iter.start.val = [] := List.drop_eq_nil_of_le (by omega)
+    simp [WP.spec_ok, nil, AllHave]
+termination_by iter.end.val - iter.start.val
+decreasing_by rw [he, hs]; omega
+
+theorem require_all_spec (file : core_rs.psbt.Psbt) (kind : U64) (p : Psbt)
+    (t : Spec.Transaction) (h : IsFile file p t) :
+    core_rs.review.require_all file kind ⦃ r =>
+      match r with
+      | .Ok _ => AllHave p.inputs kind.val
+      | .Err _ => ¬ AllHave p.inputs kind.val ⦄ := by
+  unfold core_rs.review.require_all
+  simp only [core_rs.psbt.Psbt.impl.transaction, Std.bind_ok,
+    core_rs.unsigned.UnsignedTransaction.impl.input_count]
+  exact require_all_loop_spec file kind p t h
+    { start := 0#usize, «end» := file.transaction.input_count }
+    (by rw [h.valid.inputMaps, h.transaction.input_count])
+
+theorem check_funding_spec (file : core_rs.psbt.Psbt) (p : Psbt)
+    (t : Spec.Transaction) (h : IsFile file p t) :
+    core_rs.review.check_funding file ⦃ r =>
+      match r with
+      | .Ok _ => p.Funded
+      | .Err _ => ¬ p.Funded ⦄ := by
+  unfold core_rs.review.check_funding
+  step with require_all_spec file _ p t h as ⟨ r, prev ⟩
+  have p0 : core_rs.review.PREVIOUS_TRANSACTION.val = inNonWitnessUtxo := by
+    simp [core_rs.review.PREVIOUS_TRANSACTION, inNonWitnessUtxo]
+  rw [p0] at prev
+  rcases r with u | e
+  · simp only [WP.spec_ok]
+    exact .inl prev
+  · step with require_all_spec file _ p t h as ⟨ r, tap ⟩
+    have p17 : core_rs.review.TAP_INTERNAL_KEY.val = internalKey inBip32Derivation := by
+      simp [core_rs.review.TAP_INTERNAL_KEY, internalKey, inBip32Derivation]
+    rw [p17] at tap
+    rcases r with u | e
+    · exact .inr tap
+    · exact fun both => both.elim prev tap
+
+theorem funding_spec (map : Slice U8) (input : core_rs.transactions.Input)
+    (m : Map) (tail : List UInt8) (fm : m.Fits) (h2 : Meaning.bytes map.val = m.bytes ++ tail) :
+    core_rs.review.funding map input ⦃ r =>
+      match r with
+      | .Ok output => Funding m (Meaning.input input) (Meaning.output output)
+      | .Err _ => ∀ o, ¬ Funding m (Meaning.input input) o ⦄ := by
+  unfold core_rs.review.funding
+  have t0 : core_rs.review.PREVIOUS_TRANSACTION.val = inNonWitnessUtxo := by
+    simp [core_rs.review.PREVIOUS_TRANSACTION, inNonWitnessUtxo]
+  have t1 : core_rs.review.WITNESS_UTXO.val = inWitnessUtxo := by
+    simp [core_rs.review.WITNESS_UTXO, inWitnessUtxo]
+  step with find_spec map _ m tail fm h2 as ⟨ r, h3 ⟩
+  rw [t0] at h3
+  rcases r with (_ | previous) | e
+  · question_mark
+    have witness : ∀ o, Funding m (Meaning.input input) o →
+        m.Has inWitnessUtxo (some o.bytes) ∧ o.Fits := by
+      rintro o (⟨ _, has, - ⟩ | ⟨ _, w, f ⟩)
+      · cases has_unique h3 has
+      · exact ⟨w, f⟩
+    step with find_spec map _ m tail fm h2 as ⟨ r, hw ⟩
+    rw [t1] at hw
+    rcases r with (_ | bytes) | e
+    · question_mark
+      intro o s
+      cases has_unique hw (witness o s).1
+    swap
+    · question_mark
+      exact fun o s => hw _ (witness o s).1
+    question_mark
+    step as ⟨ r0, h0 ⟩
+    have known : ∀ o, Funding m (Meaning.input input) o → left r0 = o.bytes ∧ o.Fits :=
+      fun o s => ⟨h0.trans (Option.some.inj (has_unique hw (witness o s).1)), (witness o s).2⟩
+    step as ⟨ r, r1, hr ⟩
+    rcases r with output | e
+    swap
+    · question_mark
+      exact fun o s => hr o [] (known o s).2 (by rw [(known o s).1, List.append_nil])
+    question_mark
+    obtain ⟨ fits, hr ⟩ := hr
+    step as ⟨ r, done ⟩
+    rcases r with u | e
+    · question_mark
+      refine .inr ⟨ h3, ?_, fits ⟩
+      rw [done, List.append_nil] at hr
+      rw [← hr, h0]
+      exact hw
+    · question_mark
+      intro o s
+      exact done (unique_output _ _ _ [] fits (known o s).2
+        (hr.symm.trans (by rw [(known o s).1, List.append_nil]))).2
+  swap
+  · question_mark
+    rintro o (⟨ _, has, - ⟩ | ⟨ has, - ⟩) <;> exact h3 _ has
+  question_mark
+  have both : ∀ o, Funding m (Meaning.input input) o →
+      Spends (Meaning.input input) (Meaning.bytes previous.val) o ∧
+      (m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some o.bytes)) := by
+    rintro o (⟨ _, has, s, w ⟩ | ⟨ has, - ⟩)
+    · obtain rfl := Option.some.inj (has_unique h3 has)
+      exact ⟨s, w⟩
+    · cases has_unique h3 has
+  have found := fun o s => (both o s).1
+  have repeated := fun o s => (both o s).2
+  step as ⟨ r, h4 ⟩
+  rcases r with ⟨ txid, output ⟩ | e
+  swap
+  · question_mark
+    intro o s
+    obtain ⟨ q, en, -, at_index ⟩ := found o s
+    have := h4 q en
+    have at_index : q.outputs[input.vout.val]? = some o := at_index
+    simp [List.getElem?_eq_none this] at at_index
+  question_mark
+  obtain ⟨ q, en, id_is, at_index ⟩ := h4
+  step as ⟨ other, h5 ⟩
+  split
+  · rename_i yes
+    simp only [WP.spec_ok]
+    intro o s
+    obtain ⟨ q', en', id_is', - ⟩ := found o s
+    obtain rfl := either_unique en en'
+    exact h5.mp yes (id_is.trans id_is')
+  rename_i no
+  have spends : Spends (Meaning.input input) (Meaning.bytes previous.val) (Meaning.output output) :=
+    ⟨ q, en, by rw [← id_is]; by_contra n; exact no (h5.mpr n), at_index ⟩
+  replace found := fun o (s : Funding m (Meaning.input input) o) =>
+    spends_unique spends (found o s)
+  step with find_spec map _ m tail fm h2 as ⟨ r, h6 ⟩
+  rw [t1] at h6
+  rcases r with utxo | e
+  swap
+  · question_mark
+    exact fun o s => (repeated o s).elim (h6 _) (h6 _)
+  question_mark
+  step with check_witness_utxo_spec utxo output (spends_fits spends) as ⟨ r, h7 ⟩
+  rcases r with u | e
+  swap
+  · question_mark
+    intro o s
+    obtain rfl := found o s
+    exact h7 ((repeats_iff h6 _).mp (repeated _ s))
+  question_mark
+  exact .inl ⟨ _, h3, spends, (repeats_iff h6 _).mpr h7 ⟩
 
 /-- What input `i` of the file spends, and nothing if the map and the input do not allow it. -/
 @[step]
@@ -326,72 +519,18 @@ theorem spent_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i : Usi
     obtain rfl := Option.some.inj (hm.symm.trans e)
     obtain rfl := Option.some.inj (h1.symm.trans e')
     exact hP
-  have t0 : core_rs.review.PREVIOUS_TRANSACTION.val = inNonWitnessUtxo := by
-    simp [core_rs.review.PREVIOUS_TRANSACTION, inNonWitnessUtxo]
-  have t1 : core_rs.review.WITNESS_UTXO.val = inWitnessUtxo := by
-    simp [core_rs.review.WITNESS_UTXO, inWitnessUtxo]
   have t3 : core_rs.review.SIGHASH_TYPE.val = inSighashType := by
     simp [core_rs.review.SIGHASH_TYPE, inSighashType]
   have t6 : core_rs.keys.INPUT_KEY.val = inBip32Derivation := by
     simp [core_rs.keys.INPUT_KEY, inBip32Derivation]
-  step with find_spec map _ m tail fm h2 as ⟨ r, h3 ⟩
-  rw [t0] at h3
-  rcases r with (_ | previous) | e
-  · question_mark
-    refine here _ fun o k s => ?_
-    obtain ⟨ _, has, - ⟩ := s.previous
-    have := has_unique h3 has
-    simp at this
+  step with funding_spec map input m tail fm h2 as ⟨ r, funds ⟩
+  rcases r with output | e
   swap
   · question_mark
-    exact here _ fun o k s => by obtain ⟨ _, has, - ⟩ := s.previous; exact h3 _ has
+    exact here _ fun o k s => funds _ s.funding
   question_mark
-  -- Whatever the input spends, it is found in this previous transaction.
-  have found : ∀ o k, SpendsOwn (Meaning.wallet w) m (Meaning.input input) o k →
-      Spends (Meaning.input input) (Meaning.bytes previous.val) o := by
-    intro o k s
-    obtain ⟨ _, has, s ⟩ := s.previous
-    obtain rfl := Option.some.inj (has_unique h3 has)
-    exact s
-  step as ⟨ r, h4 ⟩
-  rcases r with ⟨ txid, output ⟩ | e
-  swap
-  · question_mark
-    refine here _ fun o k s => ?_
-    obtain ⟨ q, en, -, at_index ⟩ := found o k s
-    have := h4 q en
-    have at_index : q.outputs[input.vout.val]? = some o := at_index
-    simp [List.getElem?_eq_none this] at at_index
-  question_mark
-  obtain ⟨ q, en, id_is, at_index ⟩ := h4
-  step as ⟨ other, h5 ⟩
-  split
-  · rename_i yes
-    simp only [WP.spec_ok]
-    refine here _ fun o k s => ?_
-    obtain ⟨ q', en', id_is', - ⟩ := found o k s
-    obtain rfl := either_unique en en'
-    exact h5.mp yes (id_is.trans id_is')
-  rename_i no
-  have spends : Spends (Meaning.input input) (Meaning.bytes previous.val) (Meaning.output output) :=
-    ⟨ q, en, by rw [← id_is]; by_contra n; exact no (h5.mpr n), at_index ⟩
-  replace found := fun o k (s : SpendsOwn (Meaning.wallet w) m (Meaning.input input) o k) =>
-    spends_unique spends (found o k s)
-  step with find_spec map _ m tail fm h2 as ⟨ r, h6 ⟩
-  rw [t1] at h6
-  rcases r with utxo | e
-  swap
-  · question_mark
-    exact here _ fun o k s => s.witnessUtxo.elim (h6 _) (h6 _)
-  question_mark
-  step with check_witness_utxo_spec utxo output (spends_fits spends) as ⟨ r, h7 ⟩
-  rcases r with u | e
-  swap
-  · question_mark
-    refine here _ fun o k s => ?_
-    obtain rfl := found o k s
-    exact h7 ((repeats_iff h6 _).mp s.witnessUtxo)
-  question_mark
+  have found := fun o k (s : SpendsOwn (Meaning.wallet w) m (Meaning.input input) o k) =>
+    funding_unique funds s.funding
   step with find_spec map _ m tail fm h2 as ⟨ r, h8 ⟩
   rw [t3] at h8
   rcases r with type | e
@@ -429,7 +568,7 @@ theorem spent_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i : Usi
       simp [tap] at this
     · rename_i legacy
       simp only [WP.spec_ok]
-      exact ⟨ m, _, _, hm, h1, ⟨ ⟨ _, h3, spends ⟩, (repeats_iff h6 _).mpr h7,
+      exact ⟨ m, _, _, hm, h1, ⟨ funds,
         (repeats_iff h8 _).mpr h9, Bool.eq_false_iff.mpr legacy, h10 ⟩, rfl ⟩
   · question_mark
     refine here _ fun o k s => ?_
@@ -854,6 +993,12 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   · question_mark
     exact fun spent ds r => h1 r.distinctInputs
   question_mark
+  step with check_funding_spec file p t h as ⟨ r, funded ⟩
+  rcases r with u | e
+  swap
+  · question_mark
+    exact fun spent ds r => funded r.funded
+  question_mark
   unfold core_rs.review.total_spent
   step as ⟨ limit0, k0 ⟩
   step as ⟨ writer, hw ⟩
@@ -911,6 +1056,7 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
     encoded := ⟨ h.valid, e ⟩
     hasOutputs := fun n => some_outputs (UScalar.eq_of_val_eq (by rw [count, n]; rfl))
     distinctInputs := h1
+    funded := funded
     spends := spends
     goesTo := goes
     possible := by omega

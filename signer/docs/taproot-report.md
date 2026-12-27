@@ -43,24 +43,35 @@ bound. K2 covers derivation at both purposes, and X1 distinguishes their texts.
 The change calculation is checked for arbitrary lists of paths. L1 applies to
 accepted files, which still have only BIP-84 inputs. No mixed file can yet be signed.
 
-## Fee policy
+## Digests and fee
 
-Today every input needs a previous transaction. The signer checks the transaction ID
-and output index and rejects a conflicting spent output. The fee is the sum of the
-checked amounts less the outputs, assuming an ID identifies one transaction.
+G2 checks BIP-143 ALL and BIP-341 DEFAULT against
+[the digest definitions](../proofs/OxivaultSigner/Spec/Digest.lean).
+An explicit type must agree and take exactly four bytes. The default key
+path has no annex. Review hashes the amounts and length-prefixed scripts in
+input order, once. The spending example uses input 4 of the official
+BIP-341 wallet vector with its two precomputed hashes.
 
-Keep that rule for the entire file if even one input needs a BIP-143 signature.
-With two such coins a dishonest computer could otherwise understate a different coin
-each time and keep only the signature for the correctly valued coin. Both signatures
-could then spend the actual coins for a fee higher than either review showed.
-A mixed file must be safe even if the computer discards the Taproot signatures.
+G3 gives one rule for the whole payment. If even one signature could be
+BIP-143, every input needs its previous transaction. Check the ID without
+witness, the output index and any repeated spent output. Otherwise a
+computer could understate a different input each time and keep only the
+signature made with the correct amount. A mixed file has to be safe even
+if it discards all the Taproot signatures.
 
-Only a future all-Taproot review could use spent outputs alone. Each DEFAULT
-key-path signature commits to every input amount and script as well as the
-outpoints and outputs. A wrong value makes every signature from that review
-unusable for the actual spend. Any usable signature would require a review with
-the correct values. This assumes binding signature hashes and signatures and
-does not establish the existence of the coins.
+Only an all-Taproot file can rely on standalone outputs. Each DEFAULT
+signature commits to the full ordered lists of amounts and scripts. A
+wrong one makes every signature from that review unusable on the real
+spend. The signing guard currently excludes these files.
+
+Consider each signature actually used, whatever the source of the other
+witnesses. Both kinds bind every outpoint and output. In the first case
+the outpoints fix every amount. In the second the signature binds them
+directly. Even if the claims about input kinds differ between approvals,
+the fee must match each contributing review. This reasoning assumes
+binding identifiers, hashes and signatures and correct consensus checks.
+The proofs establish the checked data and digest bytes. They cannot tell
+whether the coins exist or remain unspent.
 
 ## Stack
 

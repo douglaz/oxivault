@@ -63,6 +63,7 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.t1_derived
 #print axioms Theorems.t3_review
 #print axioms Theorems.t4_fee
+#print axioms Theorems.g3_fee
 #print axioms Theorems.o1_change
 #print axioms Theorems.o1_no_false_claim
 #print axioms Theorems.l1_change_is_near

@@ -92,6 +92,16 @@ and the files beside them transcribe the BIPs and standards. They mention no Rus
 [`UpdaterTheorems.lean`](proofs/OxivaultSigner/UpdaterTheorems.lean), and the folder
 [`Meaning/`](proofs/OxivaultSigner/Meaning), which connects the two.
 
+### Why the fee needs the previous transactions
+
+If even one input uses a `tb1q` key, the signer checks the previous
+transaction for **every** input. That way the fee stays correct even if a
+computer asks twice with different amounts and combines the signatures.
+For a payment entirely from `tb1p` addresses, a single DEFAULT signature
+covers every input amount and script. If any is wrong, that signature
+cannot spend the real coins. The [fee argument](docs/taproot-report.md#digests-and-fee)
+explains the assumptions. The file alone cannot establish that a coin exists.
+
 ## What is not proven
 
 - **What happens on the glass.** X3 says which text was current. It does not cover the drawing of the

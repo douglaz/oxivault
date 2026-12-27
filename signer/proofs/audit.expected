@@ -31,6 +31,7 @@
 'Theorems.t1_derived' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t3_review' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.t4_fee' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.g3_fee' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.o1_change' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.o1_no_false_claim' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.l1_change_is_near' depends on axioms: [propext, Classical.choice, Quot.sound]

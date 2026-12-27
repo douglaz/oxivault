@@ -427,7 +427,7 @@ end
 
 /-! ## T4 to T6, for what the user sees, whether or not it is approved -/
 
-/-- T4. The fee shown is what the inputs spend, by their previous transactions, minus the outputs. -/
+/-- T4. The fee shown is the sum of the reviewed inputs minus all outputs. G3 gives the evidence. -/
 theorem t4_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) :
     ∃ p t spent destinations fee,
@@ -437,6 +437,50 @@ theorem t4_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
   obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
   have := h.is.fee
   exact ⟨ p, t, spent, ds, _, h.reviewable, rfl, by omega ⟩
+
+/-- Either all outpoints are checked against their transactions, or every
+input requires a DEFAULT signature committing to the entire list. This
+alternative is for the whole payment, never chosen per signature. -/
+def FeeEvidence (p : Spec.Psbt) (t : Spec.Transaction) (spent : List (Spec.Output × Spec.Key)) : Prop :=
+  List.Forall₂ (fun (m, input) (o, _) => ∃ prev,
+    m.Has Spec.inNonWitnessUtxo (some prev) ∧ Spec.Spends input prev o)
+    (p.inputs.zip t.inputs) spent ∨
+  List.Forall₂ (fun _ (_, k) => k.path.taproot = true) (p.inputs.zip t.inputs) spent
+
+theorem evidence {bytes w p t spent ds} (r : Spec.Reviewable bytes w p t spent ds) :
+    FeeEvidence p t spent := by
+  rcases r.funded with prev | tap
+  · left
+    apply Proofs.Claims.forall₂_of_mem r.spends
+    rintro ⟨ m, input ⟩ mem ⟨ o, k ⟩ own
+    obtain ⟨ v, has ⟩ := prev m (List.of_mem_zip mem).1
+    rcases own.funding with ⟨ tx, h, spends, - ⟩ | ⟨ h, - ⟩
+    · exact ⟨ tx, h, spends ⟩
+    · cases Proofs.has_unique h has
+  · right
+    apply Proofs.Claims.forall₂_of_mem r.spends
+    rintro ⟨ m, input ⟩ mem ⟨ o, k ⟩ own
+    obtain ⟨ v, has ⟩ := tap m (List.of_mem_zip mem).1
+    have internal := own.owner.2.2.2.2.2
+    unfold Spec.Map.Internal at internal
+    cases eq : k.path.taproot
+    · simp only [eq, Bool.false_eq_true, ite_false] at internal
+      cases Proofs.has_unique internal has
+    · exact eq
+
+/-- G3. The reviewed fee and both BIP-341 commitments use the very same
+spent outputs. G2 identifies the digest using them. This is conditional
+on the actual spend satisfying those commitments when no transaction was supplied. -/
+theorem g3_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
+    (made : Reviews file inst curve master review) :
+    ∃ p t spent ds fee,
+      Spec.Reviewable (Meaning.bytes file.val) (Spec.walletOf master) p t spent ds ∧
+      Review.impl.fee review = ok fee ∧
+      (fee.val : Int) = Spec.total (spent.map (·.1)) - Spec.total t.outputs ∧
+      FeeEvidence p t spent ∧ Proofs.Committed review.hashes (spent.map (·.1)) := by
+  obtain ⟨ p, t, spent, ds, h ⟩ := reviewed laws made
+  have := h.is.fee
+  exact ⟨ p, t, spent, ds, _, h.reviewable, rfl, by omega, evidence h.reviewable, h.is.committed ⟩
 
 /-- T5, O1. What is shown as change pays the BIP-84 or BIP-86 script of the wallet's key at that path, which is on
 the change branch. L1 says how far such a path may go. -/
@@ -1183,8 +1227,9 @@ structure Honest (master : Spec.Bip32.PrivateKey) (review : Review) (request : S
     (destinations : List Spec.Destination) : Prop where
   /-- P1, T2. The bytes are the file `p` for the transaction `t`, and they are no other. -/
   one_meaning : Spec.EncodesPsbt (Meaning.bytes file.val) p t
-  /-- Each input spends an output of a transaction that the file holds and that hashes to the ID in
-  the input. The output belongs to a key of the wallet, and none is spent twice. -/
+  /-- G3. The evidence for all amounts is checked as a whole. -/
+  funding : FeeEvidence p t spent
+  /-- Each output belongs to a key of the wallet, and none is spent twice. -/
   spends : List.Forall₂ (fun (m, input) (output, key) =>
     Spec.SpendsOwn (Spec.walletOf master) m input output key) (p.inputs.zip t.inputs) spent
   distinct : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
@@ -1226,6 +1271,7 @@ theorem e1_end_to_end (laws : Meaning.CurveLaws inst curve) (words passphrase : 
   obtain ⟨ rfl, rfl ⟩ := approved decided
   exact ⟨ rfl, master, leads, p, t, spent, ds, {
     one_meaning := h.reviewable.encoded
+    funding := evidence h.reviewable
     spends := h.reviewable.spends
     distinct := h.reviewable.distinctInputs
     output_count := ⟨ _, output_count_is _, h.is.file.transaction.output_count ⟩

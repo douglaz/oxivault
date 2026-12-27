@@ -17,6 +17,7 @@ use crate::wire::Reader;
 use crate::{Input, Output, Refusal, Text, UnsignedTransaction};
 
 // Key types of the inputs' maps.
+const TAP_INTERNAL_KEY: u64 = 0x17;
 const PREVIOUS_TRANSACTION: u64 = 0x00;
 const WITNESS_UTXO: u64 = 0x01;
 const SIGHASH_TYPE: u64 = 0x03;
@@ -85,6 +86,7 @@ impl<'a> Review<'a> {
             return Err(Refusal::NoOutputs);
         }
         refuse_duplicates(file.transaction())?;
+        check_funding(file)?;
         let (total_in, limit, hashes) = total_spent(file, wallet)?;
         let totals = total_outputs(file, wallet, limit)?;
         if totals.all > total_in {
@@ -234,15 +236,7 @@ pub(crate) struct Spent {
 pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spent, Refusal> {
     let input = file.transaction().input(i)?;
     let map = file.input_map(i)?;
-    let previous = match find(map, PREVIOUS_TRANSACTION)? {
-        Some(previous) => previous,
-        None => return Err(Refusal::NoPreviousTransaction),
-    };
-    let (txid, output) = previous_output(previous, input.vout)?;
-    if txid != input.txid {
-        return Err(Refusal::PreviousTransactionMismatch);
-    }
-    check_witness_utxo(find(map, WITNESS_UTXO)?, output)?;
+    let output = funding(map, input)?;
     let requested = find(map, SIGHASH_TYPE)?;
     match owner(map, INPUT_KEY, output.script, wallet)? {
         Some(key) => {
@@ -256,6 +250,50 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
             })
         }
         None => Err(Refusal::InputNotOurs),
+    }
+}
+
+/// A BIP-143 signature can be used without any of its fellow signatures.
+/// If any input could yield one, require every previous transaction.
+/// Only a BIP-341 key path input can pass ownership with an internal key.
+fn check_funding(file: Psbt<'_>) -> Result<(), Refusal> {
+    match require_all(file, PREVIOUS_TRANSACTION) {
+        Ok(()) => Ok(()),
+        Err(_) => require_all(file, TAP_INTERNAL_KEY),
+    }
+}
+
+fn require_all(file: Psbt<'_>, kind: u64) -> Result<(), Refusal> {
+    for i in 0..file.transaction().input_count() {
+        match find(file.input_map(i)?, kind)? {
+            Some(_) => {}
+            None => return Err(Refusal::NoPreviousTransaction),
+        }
+    }
+    Ok(())
+}
+
+/// BIP-174 inputs. Always check a supplied transaction, even if the
+/// signature would make a false standalone output unusable.
+fn funding(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
+    match find(map, PREVIOUS_TRANSACTION)? {
+        Some(previous) => {
+            let (txid, output) = previous_output(previous, input.vout)?;
+            if txid != input.txid {
+                return Err(Refusal::PreviousTransactionMismatch);
+            }
+            check_witness_utxo(find(map, WITNESS_UTXO)?, output)?;
+            Ok(output)
+        }
+        None => match find(map, WITNESS_UTXO)? {
+            Some(bytes) => {
+                let mut reader = Reader::new(bytes);
+                let output = read_output(&mut reader)?;
+                reader.finish()?;
+                Ok(output)
+            }
+            None => Err(Refusal::NoPreviousTransaction),
+        },
     }
 }
 

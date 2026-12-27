@@ -38,13 +38,27 @@ def inBip32Derivation : Nat := 0x06
 def Spends (input : Input) (previous : List UInt8) (spent : Output) : Prop :=
   ∃ t, EncodesEither previous t ∧ t.id = input.txid ∧ t.outputs[input.vout]? = some spent
 
+/-- BIP-174, PSBT_IN_NON_WITNESS_UTXO and PSBT_IN_WITNESS_UTXO.
+Use the transaction when present, checking any repeated output against it.
+A standalone output must itself be completely and canonically encoded. -/
+def Funding (m : Map) (input : Input) (spent : Output) : Prop :=
+  (∃ previous, m.Has inNonWitnessUtxo (some previous) ∧ Spends input previous spent ∧
+    (m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes))) ∨
+  (m.Has inNonWitnessUtxo none ∧ m.Has inWitnessUtxo (some spent.bytes) ∧ spent.Fits)
+
+/-- The named field is present in every input map. -/
+def AllHave (maps : List Map) (kind : Nat) : Prop :=
+  ∀ m ∈ maps, ∃ value, m.Has kind (some value)
+
+/-- Any standalone output requires every input to claim an internal key.
+Ownership checks establish that exactly the Taproot inputs carry that field. -/
+def Psbt.Funded (p : Psbt) : Prop :=
+  AllHave p.inputs inNonWitnessUtxo ∨ AllHave p.inputs (internalKey inBip32Derivation)
+
 /-- By its map `m`, `input` spends the output `spent`, which belongs to `key`. -/
 structure SpendsOwn (w : Wallet) (m : Map) (input : Input) (spent : Output) (key : Key) :
     Prop where
-  /-- The file has the previous transaction. -/
-  previous : ∃ previous, m.Has inNonWitnessUtxo (some previous) ∧ Spends input previous spent
-  /-- If the file repeats the spent output, it does so truly. -/
-  witnessUtxo : m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes)
+  funding : Funding m input spent
   /-- BIP-174, PSBT_IN_SIGHASH_TYPE. BIP-341 DEFAULT or BIP-143 ALL. -/
   sighashType : m.Has inSighashType none ∨
     m.Has inSighashType (some (littleEndian 4 (if key.path.taproot then 0 else sighashAll)))
@@ -115,6 +129,7 @@ structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transactio
   hasOutputs : t.outputs ≠ []
   /-- No output is spent twice. -/
   distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
+  funded : p.Funded
   /-- One after the other, each input with its map spends what is listed. -/
   spends : List.Forall₂ (fun (m, input) (output, key) => SpendsOwn w m input output key)
     (p.inputs.zip t.inputs) spent

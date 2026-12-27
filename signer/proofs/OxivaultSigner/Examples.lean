@@ -123,8 +123,7 @@ theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
     (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (mem : key n ∈ [key 1, key 2, key 14])
     (small : n < 100) : Spec.SpendsOwn (Meaning.wallet wallet)
       [previous t, claim Spec.inBip32Derivation n] (coin t.id vout) ⟨ amount, own n ⟩ (key n) where
-  previous := ⟨ t.bytes, rfl, t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩
-  witnessUtxo := .inl rfl
+  funding := .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩
   sighashType := .inl rfl
   legacy := rfl
   owner := owns _ _ n mem small rfl (by simp [Spec.Map.KeyOnly, Spec.Pair.KeyOnly,
@@ -139,6 +138,13 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
   encoded := ⟨ file_for_payment back fits, h.symm ⟩
   hasOutputs := by simp [payment, pays]
   distinctInputs := by simp [payment, pays, coin]
+  funded := by
+    left
+    intro m hm
+    simp only [file, List.mem_cons, List.not_mem_nil, or_false] at hm
+    rcases hm with rfl | rfl
+    · exact ⟨first.bytes, rfl⟩
+    · exact ⟨second.bytes, rfl⟩
   spends := .cons (spends first 1 1 60000 (by lengths) rfl (by simp) (by decide))
     (.cons (spends second 2 0 50000 (by lengths) rfl (by simp) (by decide)) .nil)
   goesTo := .cons ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,

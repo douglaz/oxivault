@@ -263,3 +263,18 @@ fn one_origin_across_both_field_types() {
     case.outputs[1].1[33] ^= 1;
     case.check(|r| assert!(r.is_err()));
 }
+
+/// Neither approval may rely on the other input's witness amount. A valid
+/// signature for just the accurately valued input would be enough to keep.
+#[test]
+fn previous_transactions_cover_the_whole_payment() {
+    for i in [0, 1] {
+        let denied = refusal(|c| {
+            let mut value = [59_500u64, 49_500][i].to_le_bytes().to_vec();
+            value.push(22);
+            value.extend(own(i as u8 + 1));
+            c.maps[i][0] = (vec![1], value);
+        });
+        assert_eq!(denied, Some(Refusal::NoPreviousTransaction));
+    }
+}

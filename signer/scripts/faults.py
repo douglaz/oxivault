@@ -205,6 +205,11 @@ FAULTS = [
      "            self.left = left;\n            self.step = Step::Login;\n        }\n        Ok(())"),
     ("U4", "types-without-consent", "updater", "if self.step != Step::Pin {",
      "if self.step != Step::Pin && self.step != Step::Few {"),
+    ("G3", "accepts-missing-previous", "review", "Err(_) => require_all(file, TAP_INTERNAL_KEY),",
+     "Err(_) => Ok(()),"),
+    ("G3", "checks-one-previous", "review", "Some(_) => {}\n            None => return Err(Refusal::NoPreviousTransaction)",
+     "Some(_) => return Ok(()),\n            None => return Err(Refusal::NoPreviousTransaction)"),
+    ("G3", "witness-trailing-bytes", "review", "reader.finish()?;\n                Ok(output)", "Ok(output)"),
     # Input amounts
     ("input amounts", "ignores-previous-id", "review", "if txid != input.txid {",
      "if txid[0] != input.txid[0] {"),
@@ -300,8 +305,8 @@ FAULTS = [
     ("O1", "wrong-tap-origin", "keys", "&pair.value[1..]", "&pair.value[..]"),
     ("O1", "purpose-crosses-fields", "keys", "purpose_number(taproot)", "purpose_number(false)"),
     # The fee
-    ("fee", "misses-first-input", "review", "for i in 0..file.transaction().input_count() {",
-     "for i in 1..file.transaction().input_count() {"),
+    ("fee", "misses-first-input", "review", "for i in 0..file.transaction().input_count() {\n        let spent = spent(",
+     "for i in 1..file.transaction().input_count() {\n        let spent = spent("),
     ("fee", "refuses-zero-fee", "review", "if totals.all > total_in {",
      "if totals.all >= total_in {"),
     ("fee", "one-satoshi-too-many", "money", "2_100_000_000_000_000", "2_100_000_000_000_001"),
