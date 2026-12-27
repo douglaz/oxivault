@@ -31,14 +31,23 @@ start() {
     echo "$code $(( $(date +%s) - began ))" >"$LOGS/$part.exit" ) &
   echo $! >"$LOGS/$part.pid"
 }
+# A killed writer may leave no file, a partial line or only one field.
+read_result() {
+  read -r code seconds || return 1
+  case "$code:$seconds" in
+    :*|*:|*:*:*|*[!0-9:]*) return 1 ;;
+  esac
+}
 finish() {
   for part in $PARTS; do
     wait "$(cat "$LOGS/$part.pid")" || :
   done
   failed=0
   for part in $PARTS; do
-    read -r code seconds <"$LOGS/$part.exit"
-    if [ "$code" = 0 ]; then
+    if ! read_result <"$LOGS/$part.exit"; then
+      echo "FAIL  $part (missing or incomplete result)"
+      failed=1
+    elif [ "$code" = 0 ]; then
       echo "ok    $part (${seconds}s)"
     else
       echo "FAIL  $part (${seconds}s, exit $code)"; tail -n 60 "$LOGS/$part.log"; failed=1
