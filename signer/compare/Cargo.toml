@@ -1,0 +1,26 @@
+[package]
+name = "oxivault-signer-compare"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Compares the signing core with the bitcoin crate"
+publish = false
+
+[dev-dependencies]
+bip39 = { version = "=2.2.2", default-features = false, features = ["std"] }
+bitcoin = { version = "=0.32.7", default-features = false, features = ["std"] }
+k256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
+miniscript = { version = "=13.2.0", default-features = false, features = ["std"] }
+num-bigint = "=0.5.1"
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-screen = { path = "../screen" }
+serde_json = "=1.0.157"
+
+# The comparison is slow without optimization, and must stop on overflow.
+[profile.test]
+opt-level = 2
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

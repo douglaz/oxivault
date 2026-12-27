@@ -1,0 +1,23 @@
+[package]
+name = "oxivault-signer-files"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The files of a memory card in FAT format: reading them, and adding a new one"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+fatfs = { version = "=0.3.6", default-features = false, features = ["alloc", "std"] }
+
+[profile.test]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

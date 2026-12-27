@@ -1,0 +1,20 @@
+[package]
+name = "oxivault-signer"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Signs PSBT files on the desktop with seed words. For test coins only"
+publish = false
+
+[dependencies]
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-screen = { path = "../screen" }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "process", "termios"] }
+signal-hook = "=0.4.6"
+
+[profile.release]
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

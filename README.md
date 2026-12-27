@@ -1,62 +1,93 @@
 # OxiVault
 
-A prototype of a Bitcoin hardware wallet in Rust, with a simulator for the desktop.
+A Bitcoin signer for small devices, in Rust. Its core is safe Rust, with formal proofs about that code itself.
 
-> ⚠️ **Prototype. Do not use it with real money.** Several parts are placeholders or known to be wrong, and
-> some of them report success anyway. Use only throwaway phrases, and send no coins to any address it shows.
+It takes seed words and a payment file (PSBT), shows page by page what the payment does, and signs only after
+the user approved the last page. Files come and go on a microSD card or as QR codes. The signer uses no USB and no
+radio, and never stores the words: they are typed in at each use. The unsafe code that drives the hardware is in crates of
+its own.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+> ⚠️ **For test coins only.** It works on Bitcoin's test networks, has run in emulators but **on no real
+> device**, and nobody outside the project has reviewed it. Never type the words of a wallet with real money.
 
 ## State
 
-| Part | State |
+| | |
 |---|---|
-| Making a seed phrase, addresses for one key | Works in the simulator, not audited. The addresses are mainnet ones |
-| Signing | Not safe: amounts and signature types of the host are trusted. The simulator's signing screen signs nothing |
-| Multisig, Taproot spending, Miniscript, SLIP-39 | Incomplete or wrong. Do not send coins to such scripts |
-| HWI | Placeholder. Set-up and restore use fixed seeds that anyone can read in the source, and restore only counts the words |
-| QR codes in several parts | Own formats, which other wallets do not read |
-| Firmware | Demonstration for the nRF52840 development kit. It is not a wallet, and its random numbers are not safe |
+| Coldcard Q | Firmware with its own updater. Rehearsed in an emulator, with the way back to the official firmware |
+| Specter DIY board (STM32F469I-DISCO) | Firmware used by touch. Rehearsed in an emulator |
+| Desktop | A simulator of the screens, and a command line |
+| Payments | One key, addresses that start with `tb1q` (BIP-84). Bitcoin Core and Sparrow accept the signed files |
+| Not there yet | Taproot, multisig, making new words, real money |
 
-## Parts
+**Trying it on a device can cost you the device and every key on it.** Use one that you can afford to lose and that holds
+no wallet, and read the first steps to the end before you begin: for the [Coldcard Q](signer/docs/first-device.md) and
+for the [Specter DIY board](signer/docs/first-specter.md).
 
-- `oxivault-core`: seed phrases, keys, addresses, PSBT files. Some of it works without the standard library.
-- `oxivault-qr`: QR codes.
-- `oxivault-simulator`: the simulator, a program for the terminal.
-- `oxivault-embedded`: the demonstration for a board.
+## What is proven
 
-`cargo doc --workspace --exclude oxivault-embedded --no-deps --open` shows what the crates offer.
+The Rust core is translated to [Lean 4](https://lean-lang.org) by
+[Charon and Aeneas](https://github.com/AeneasVerif/aeneas), and the theorems are about that translation. Those on keys and
+signatures assume that the elliptic curve library keeps stated laws. In short, for any words and any file:
 
-## Simulator
+- In the translation, every public function of the core comes to an end without a panic or an overflow.
+- A file is read exactly if it is a PSBT of version 0 within the signer's limits, and it has one meaning.
+- A payment gets a review exactly if the specification allows one. Among other things, every input must belong to the wallet
+  and come with its previous transaction, and every output must be of a kind that can be shown.
+- The review's pages hold every output, the totals and the fee, and these are exact.
+- What is called change pays a key of the wallet.
+- The session gives a signing request only if each page was its current one at least once and the last key was the approval.
+  Whether the page was on the glass, and whether anybody read it, is outside of the proof.
+- Each key is the one that BIP-32 derives, and the signed file is the approved file with only the signatures added.
 
-`nix develop` provides the Rust version that the project is built with.
+The display, the card, the scanner and the elliptic curve library are **not** proven, but tested. The translator, the compiler,
+Lean's libraries and the chip are trusted.
+[signer/README.md](signer/README.md) has each theorem, everything that is assumed, and the limits.
 
-```bash
+## Try it on the desktop
+
+You need Linux on x86-64 and [Nix](https://nixos.org/download) with flakes.
+
+```sh
 git clone https://github.com/douglaz/oxivault
 cd oxivault
-
-# The pages in the terminal
-cargo run -p oxivault-simulator --bin oxivault-sim
-
-# Generate a phrase
-cargo run -p oxivault-simulator --bin oxivault-sim -- generate --words 24
-
-# Show addresses. Type all words of a throwaway phrase on one line, then Enter
-cargo run -p oxivault-simulator --bin oxivault-sim -- derive --script-type native-segwit --count 5
+mkdir card                                  # a folder takes the place of the microSD card
+nix develop ./signer#window
+cd signer/simulator
+cargo run --release -- ../../card
 ```
 
-`--script-type` is `legacy`, `nested-segwit`, `native-segwit` or `taproot`.
+The keyboard is the device's. [signer/README.md](signer/README.md#try-it) shows how to make a payment with Sparrow on a
+test network.
+
+## Documents
+
+| | |
+|---|---|
+| [signer/README.md](signer/README.md) | The signer: how to use it, what is proven and what is not, how to run the checks |
+| [signer/REPORT.md](signer/REPORT.md) | The evidence for the Coldcard Q, and what the firmware relies on |
+| [signer/docs/specter-board.md](signer/docs/specter-board.md) | The evidence for the Specter DIY board |
+| [signer/docs/core-report.md](signer/docs/core-report.md) | The evidence for the proven core |
+| [signer/docs/updater-report.md](signer/docs/updater-report.md) | The updater of the Coldcard Q, and the way back |
+| [signer/THIRD-PARTY.md](signer/THIRD-PARTY.md) | What comes from others, and its licences |
 
 ## Development
 
-```bash
-cargo build --workspace --exclude oxivault-embedded
-cargo test --workspace --exclude oxivault-embedded --exclude oxivault-qr --lib
-cargo test -p oxivault-simulator --test derive_test
+```sh
+nix develop ./signer
+sh signer/scripts/setup.sh        # once: fetch Lean's libraries
+sh signer/scripts/quick.sh        # after each change: format, lint, tests, translation, proofs
 ```
 
-[CONVENTIONS.md](./CONVENTIONS.md) has the rules for the code.
+GitHub runs the parts of `quick.sh`. `full.sh` adds the emulated devices, Bitcoin Core, Sparrow and the deliberate
+faults that the proofs must catch.
+
+## Earlier versions
+
+Until December 2026 this repository held a prototype that shared no code with the signer. It is in the history, and it
+is not safe to use.
 
 ## License
 
-MIT or Apache-2.0, as you like. There is no warranty.
+MIT or Apache-2.0, as you like. There is no warranty. A few folders hold files of others under their own licences, which
+are beside them. This project has no connection to the makers of Coldcard, Specter or Sparrow.

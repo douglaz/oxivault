@@ -1,0 +1,19 @@
+# What comes from others
+
+Everything else is this project's, under MIT or Apache 2.0.
+
+| Where | What | Licence and notice |
+|---|---|---|
+| `curve/hacl/gcc-compatible/` | HACL\*'s verifier, unchanged | MIT, INRIA, CMU, Microsoft and the HACL\* contributors: in each file |
+| `curve/hacl/karamel/` | Headers of KaRaMeL, unchanged | Apache 2.0, INRIA and Microsoft: the notice in each file, and [`LICENSE-APACHE`](../LICENSE-APACHE) |
+| `core/src/word_list.rs`, `proofs/OxivaultSigner/Spec/WordList.lean`, `core/src/tests/english.txt` | The English words of BIP-39 | MIT: [`COPYING.python-mnemonic`](compare/data/COPYING.python-mnemonic). BIP-39's reference implementation has the same list |
+| `compare/data/`, and the examples in the source | Test data | [README](compare/data/README.md) |
+| `q/` | Parts of the drivers follow CatCard's | MIT: [`LICENSE-catcard`](q/LICENSE-catcard) |
+| `disco/` | Set-up tables that follow ST's drivers | BSD-3-Clause: [`LICENSE-st`](disco/LICENSE-st) |
+| `screen/font/` | The letters | BSD-2-Clause: [`LICENSE`](screen/font/LICENSE) |
+| `journeys/emulator/wltemu.patch` | Changes to wltemu, with lines of it around them | MIT: [`LICENSE-wltemu`](journeys/emulator/LICENSE-wltemu) |
+| `journeys/emulator/rsemu-dev-stm32.patch` | The same for the crate `rsemu-dev-stm32` | MIT: [`LICENSE-rsemu`](journeys/emulator/LICENSE-rsemu) |
+
+The crates in the `Cargo.lock` files, the tools in `flake.nix`, the emulators and the official firmware images are not
+here. The scripts download them, and each has its own licence. This project has no connection to the makers of Coldcard,
+Specter or Sparrow. Their names only say what the signer works with.

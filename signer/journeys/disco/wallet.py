@@ -1,0 +1,115 @@
+"""What is secret about a wallet, and how the reference implementation of BBQr splits and joins a file. Nothing
+here comes from the signer."""
+import hashlib
+import hmac
+import os
+import subprocess
+import sys
+import types
+
+P = 2**256 - 2**32 - 977
+N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+     0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8)
+
+
+def add(a, b):
+    if a is None or b is None:
+        return a or b
+    if a[0] == b[0]:
+        if (a[1] + b[1]) % P == 0:
+            return None
+        slope = 3 * a[0] ** 2 * pow(2 * a[1], -1, P)
+    else:
+        slope = (b[1] - a[1]) * pow(b[0] - a[0], -1, P)
+    x = (slope * slope - a[0] - b[0]) % P
+    return x, (slope * (a[0] - x) - a[1]) % P
+
+
+def public(secret):
+    point, step = None, G
+    while secret:
+        if secret & 1:
+            point = add(point, step)
+        step, secret = add(step, step), secret >> 1
+    return bytes([2 + point[1] % 2]) + point[0].to_bytes(32, "big")
+
+
+def keys(words, passphrase, paths=("84h/1h/0h/0/3", "84h/1h/0h/1/1", "84h/1h/0h/1/4")):
+    """The fingerprint, the seed, and the private keys and chain codes on these paths (BIP-32, BIP-39)."""
+    seed = hashlib.pbkdf2_hmac("sha512", " ".join(words).encode(), b"mnemonic" + passphrase.encode(), 2048)
+    split = lambda key, data: (lambda d: (d[:32], d[32:]))(hmac.digest(key, data, "sha512"))
+    master = split(b"Bitcoin seed", seed)
+    known = {(): master}
+    for path in paths:
+        steps = path.split("/")
+        for depth in range(len(steps)):
+            before, step = tuple(steps[:depth]), steps[depth]
+            secret, chain = known[before]
+            number = int(step.rstrip("h")) + (step.endswith("h") << 31)
+            start = b"\0" + secret if step.endswith("h") else public(int.from_bytes(secret, "big"))
+            tweak, new = split(chain, start + number.to_bytes(4, "big"))
+            child = (int.from_bytes(tweak, "big") + int.from_bytes(secret, "big")) % N
+            known[(*before, step)] = child.to_bytes(32, "big"), new
+    sha = hashlib.sha256(public(int.from_bytes(master[0], "big"))).digest()
+    return hashlib.new("ripemd160", sha).digest()[:4].hex(), seed, list(known.values())
+
+
+class Secrets:
+    """Any eight bytes of a secret, as they are, back to front, and in words of 4 or 8 bytes."""
+
+    def __init__(self, words, passphrase):
+        self.parts, self.passphrase = {}, passphrase.encode()
+        self.add("the words", " ".join(words).encode(), False)
+        self.add("the letters", "".join(words).encode(), False)
+        _, seed, pairs = keys(words, passphrase)
+        self.add("the seed", seed)
+        for secret, chain in pairs:
+            self.add("a private key", secret)
+            self.add("a chain code", chain)
+
+    def add(self, what, value, number=True):
+        turned = lambda size: b"".join(value[i:i + size][::-1] for i in range(0, len(value), size))
+        for form in [value, *([turned(4), turned(8), value[::-1]] if number else [])]:
+            for i in range(len(form) - 7):
+                self.parts[form[i:i + 8]] = what
+
+    def find(self, memory):
+        """How many parts of each kind are there."""
+        # Most of the outer memory has nothing at all, and that has no secret in it.
+        full = [memory[i:i + 4096] for i in range(0, len(memory), 4096)]
+        empty = [len(set(page)) == 1 for page in full]
+        beside = lambda i: all(empty[max(i - 1, 0):i + 2])
+        memory = b"".join(b"" if beside(i) else page for i, page in enumerate(full))
+        found = {}
+        places = [(self.passphrase, "the passphrase"), *self.parts.items()]
+        for part, what in places:
+            if part in memory:
+                found[what] = found.get(what, 0) + 1
+        return found
+
+
+# The reference asks this library for one table only: how many letters a version of the QR code holds.
+CAPACITY = {version: {"L": {2: 0}} for version in range(1, 41)}
+sys.modules["pyqrcode"] = types.SimpleNamespace(tables=types.SimpleNamespace(data_capacity=CAPACITY))
+sys.path.insert(0, os.environ["BBQR"])
+from bbqr import join_qrs, split_qrs
+
+
+def split(file, encoding, letters):
+    CAPACITY[20]["L"][2] = letters
+    return split_qrs(file, "P", encoding, min_version=20, max_version=20)[1]
+
+
+def join(texts):
+    kind, file = join_qrs(texts)
+    assert kind == "P", kind
+    return file
+
+
+def read_code(picture):
+    """The text of the one QR code in a picture, by ZBar."""
+    done = subprocess.run(["zbarimg", "--quiet", "--raw", "-Sdisable", "-Sqrcode.enable", picture],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, f"{picture}: no code"
+    return done.stdout.strip()

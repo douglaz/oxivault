@@ -1,0 +1,36 @@
+[package]
+name = "oxivault-signer-firmware"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The program of a Coldcard Q: the updater, and what it starts"
+publish = false
+
+[features]
+# For trying the way there and back on a device: a page that tests the hardware, and the updater's road
+# over USB. The signer's image never has it.
+trial = ["oxivault-signer-q/usb", "oxivault-signer-updater/usb"]
+
+[dependencies]
+oxivault-signer-card = { path = "../card" }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-q = { path = "../q" }
+oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-updater = { path = "../updater" }
+
+# What the journeys break: see `src/broken.rs`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(broken, values(none(), "panic", "hang", "busy", "stack", "blank"))'] }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

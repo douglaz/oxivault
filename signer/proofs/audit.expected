@@ -1,0 +1,180 @@
+'Theorems.h1_sha256' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h1_ripemd160' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h1_hash256' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h1_hash160' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h2_sha512' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h2_hmac_sha512' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.h2_pbkdf2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.k1_seed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.k2_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.k2_keys' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.curve_laws_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.p1_returns' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.p1_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.p1_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.p1_one_meaning' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.a1_address' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.a1_one_address' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_private_keys' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_account' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_review' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_session' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_request' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_joiner' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_lend' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_splitter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t1_derived' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t3_review' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t4_fee' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.o1_change' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.o1_no_false_claim' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.l1_change_is_near' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t6_nothing_hidden' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t7_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.t7_approved' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.d1_digests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.w1_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.s1_checked_signatures' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.e1_end_to_end' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.e2_words_to_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x1_amount' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x1_path' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x1_different' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x2_pages' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x2_nothing_missing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x3_every_page' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x3_cancel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x3_can_approve' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.x3_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.b1_joined' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.b1_refused' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.b1_written' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.b1_round_trip' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.verifier_law_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u1_returns' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u1_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u1_one_image' depends on axioms: [propext, Quot.sound]
+'Theorems.u2_stores' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.u4_login' depends on axioms: [propext, Classical.choice, Quot.sound]
+Public functions, all covered by T1 or U1:
+[oxivault_signer_core::address::address]:
+[oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
+[oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
+[oxivault_signer_core::bbqr::{impl core::clone::Clone for oxivault_signer_core::bbqr::Encoding}::clone]:
+[oxivault_signer_core::bbqr::{impl core::clone::Clone for oxivault_signer_core::bbqr::Header}::clone]:
+[oxivault_signer_core::bbqr::{impl core::cmp::PartialEq<oxivault_signer_core::bbqr::Encoding> for oxivault_signer_core::bbqr::Encoding}::eq]:
+[oxivault_signer_core::change::{impl core::clone::Clone for oxivault_signer_core::change::Accounts}::clone]:
+[oxivault_signer_core::change::{impl core::clone::Clone for oxivault_signer_core::change::ChangeLimit}::clone]:
+[oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::KeyPath}::clone]:
+[oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::Master}::clone]:
+[oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::PrivateKey}::clone]:
+[oxivault_signer_core::derive::{impl core::cmp::Eq for oxivault_signer_core::derive::KeyPath}::assert_fields_are_eq]:
+[oxivault_signer_core::derive::{impl core::cmp::PartialEq<oxivault_signer_core::derive::KeyPath> for oxivault_signer_core::derive::KeyPath}::eq]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::account]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::coin]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::from_words]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::chain_code]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::child]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::hash::hash160]:
+[oxivault_signer_core::hash::hash256]:
+[oxivault_signer_core::hash::ripemd160]:
+[oxivault_signer_core::hash::sha256]:
+[oxivault_signer_core::hash::sha512]:
+[oxivault_signer_core::hash::{impl core::clone::Clone for oxivault_signer_core::hash::Hasher<C, B>}::clone]:
+[oxivault_signer_core::hmac::hmac_sha512]:
+[oxivault_signer_core::hmac::pbkdf2_hmac_sha512]:
+[oxivault_signer_core::hmac::pbkdf2_hmac_sha512]:
+[oxivault_signer_core::hmac::{impl core::clone::Clone for oxivault_signer_core::hmac::Hmac}::clone]:
+[oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Image}::clone]:
+[oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Reading}::clone]:
+[oxivault_signer_core::image::{oxivault_signer_core::image::Image}::official]:
+[oxivault_signer_core::image::{oxivault_signer_core::image::Image}::older_than]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::add]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::clear]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::is_compressed]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::joined]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::lend]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::missing]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::missing]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::new]:
+[oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::total]:
+[oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}::clone]:
+[oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::WalletKey}::clone]:
+[oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}::clone]:
+[oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Topic<'a>}::clone]:
+[oxivault_signer_core::problem::{impl core::clone::Clone for oxivault_signer_core::problem::Problem}::clone]:
+[oxivault_signer_core::problem::{impl core::cmp::PartialEq<oxivault_signer_core::problem::Problem> for oxivault_signer_core::problem::Problem}::eq]:
+[oxivault_signer_core::psbt::{impl core::clone::Clone for oxivault_signer_core::psbt::Psbt<'a>}::clone]:
+[oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::parse]:
+[oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::transaction]:
+[oxivault_signer_core::refusal::{impl core::clone::Clone for oxivault_signer_core::refusal::Refusal}::clone]:
+[oxivault_signer_core::refusal::{impl core::cmp::PartialEq<oxivault_signer_core::refusal::Refusal> for oxivault_signer_core::refusal::Refusal}::eq]:
+[oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Destination<'a>}::clone]:
+[oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Facts<'a>}::clone]:
+[oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Shown<'a>}::clone]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::fee]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::new]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output_count]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_others]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_ourselves]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::input_count]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::sign]:
+[oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::to_sign]:
+[oxivault_signer_core::session::{impl core::clone::Clone for oxivault_signer_core::session::Key}::clone]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::load]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::new]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::page]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::page_count]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::position]:
+[oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::press]:
+[oxivault_signer_core::sha256::{impl core::clone::Clone for oxivault_signer_core::sha256::Sha256}::clone]:
+[oxivault_signer_core::sha512::{impl core::clone::Clone for oxivault_signer_core::sha512::Sha512}::clone]:
+[oxivault_signer_core::signed::{impl core::clone::Clone for oxivault_signer_core::signed::Signature}::clone]:
+[oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::new]:
+[oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::part]:
+[oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::total]:
+[oxivault_signer_core::texts::amount_text]:
+[oxivault_signer_core::texts::path_text]:
+[oxivault_signer_core::transactions::{impl core::clone::Clone for oxivault_signer_core::transactions::Input}::clone]:
+[oxivault_signer_core::transactions::{impl core::clone::Clone for oxivault_signer_core::transactions::Output<'a>}::clone]:
+[oxivault_signer_core::unsigned::{impl core::clone::Clone for oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::clone]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::input]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::input_count]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::lock_time]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output_count]:
+[oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::version]:
+[oxivault_signer_core::unwrapping::{impl core::clone::Clone for oxivault_signer_core::unwrapping::Unwrapper}::clone]:
+[oxivault_signer_core::updater::{impl core::clone::Clone for oxivault_signer_core::updater::Install}::clone]:
+[oxivault_signer_core::updater::{impl core::clone::Clone for oxivault_signer_core::updater::Login}::clone]:
+[oxivault_signer_core::updater::{impl core::clone::Clone for oxivault_signer_core::updater::Step}::clone]:
+[oxivault_signer_core::updater::{impl core::clone::Clone for oxivault_signer_core::updater::Stores}::clone]:
+[oxivault_signer_core::updater::{impl core::cmp::PartialEq<oxivault_signer_core::updater::Step> for oxivault_signer_core::updater::Step}::eq]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::agree]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::answered]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::cancel]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::check]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::close]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::confirm]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::left]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::new]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::open]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::read_back]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::read_back]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::step]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::stored]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::take]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::take]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::typed]:
+[oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::use_one]:
+[oxivault_signer_core::words::seed_from_words]:

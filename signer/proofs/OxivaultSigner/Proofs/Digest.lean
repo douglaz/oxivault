@@ -1,0 +1,161 @@
+import OxivaultSigner.Proofs.Unsigned
+import OxivaultSigner.Spec.Digest
+
+/-! # The digests of BIP-143 -/
+
+open Aeneas Aeneas.Std Result
+open core_rs (refusal.Refusal hash.Hasher unsigned.UnsignedTransaction)
+
+namespace Proofs
+
+open Spec
+
+theorem u32_bytes (x : U32) :
+    Meaning.bytes (core.num.U32.to_le_bytes x).val = littleEndian 4 x.val := by
+  rw [← UScalar.bv_toNat, ← toLE 4 rfl, Meaning.bytes]
+  simp [core.num.U32.to_le_bytes, Meaning.byte, Function.comp_def]
+
+theorem u64_bytes (x : U64) :
+    Meaning.bytes (core.num.U64.to_le_bytes x).val = littleEndian 8 x.val := by
+  rw [← UScalar.bv_toNat, ← toLE 8 rfl, Meaning.bytes]
+  simp [core.num.U64.to_le_bytes, Meaning.byte, Function.comp_def]
+
+/-- One more input after the first `n`. -/
+theorem flatMap_next {α : Type} (write : α → List UInt8) {l : List α} {n : Nat} {a : α}
+    (h : l[n]? = some a) : (l.take (n + 1)).flatMap write = (l.take n).flatMap write ++ write a := by
+  rw [List.take_add_one, h]; simp
+
+theorem hash_prevouts_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (h : hash.Hasher core_rs.sha256.Sha256 64#usize)
+    (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
+    (before : Hashing h ((t.inputs.take iter.start.val).flatMap Input.outpoint)) :
+    core_rs.digest.hash_prevouts_loop iter tx.version tx.input_count tx.inputs tx.output_count
+      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashPrevouts ⦄ := by
+  unfold core_rs.digest.hash_prevouts_loop
+  have count := st.input_count
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    step with input_spec tx iter.start t st as ⟨ r, hr ⟩
+    rcases r with input | err
+    swap
+    · exfalso; rw [e] at hlt; omega
+    question_mark
+    simp only [lift, Std.bind_ok]
+    step with update_hashing h _ _ before as ⟨ h1, h_h1 ⟩
+    step with update_hashing h1 _ _ h_h1 as ⟨ h2, h_h2 ⟩
+    refine hash_prevouts_loop_spec tx t st iter' h2 (he.trans e) (by rw [e] at hlt; omega) ?_
+    rw [hs, flatMap_next _ hr]
+    simpa [u32_bytes, Input.outpoint, Meaning.input, Array.val_to_slice] using h_h2
+  · simp only
+    step with finish_twice_spec h _ before as ⟨ d, hd ⟩
+    have : t.inputs.length ≤ iter.start.val := by rw [e] at hge; omega
+    rw [List.take_of_length_le this] at hd
+    exact ⟨ d, rfl, hd ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by rw [he, hs]; omega
+
+theorem hash_sequence_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (h : hash.Hasher core_rs.sha256.Sha256 64#usize)
+    (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
+    (before : Hashing h ((t.inputs.take iter.start.val).flatMap fun i => littleEndian 4 i.sequence)) :
+    core_rs.digest.hash_sequence_loop iter tx.version tx.input_count tx.inputs tx.output_count
+      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashSequence ⦄ := by
+  unfold core_rs.digest.hash_sequence_loop
+  have count := st.input_count
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    step with input_spec tx iter.start t st as ⟨ r, hr ⟩
+    rcases r with input | err
+    swap
+    · exfalso; rw [e] at hlt; omega
+    question_mark
+    simp only [lift, Std.bind_ok]
+    step with update_hashing h _ _ before as ⟨ h1, h_h1 ⟩
+    refine hash_sequence_loop_spec tx t st iter' h1 (he.trans e) (by rw [e] at hlt; omega) ?_
+    rw [hs, flatMap_next _ hr]
+    simpa [u32_bytes, Meaning.input] using h_h1
+  · simp only
+    step with finish_twice_spec h _ before as ⟨ d, hd ⟩
+    have : t.inputs.length ≤ iter.start.val := by rw [e] at hge; omega
+    rw [List.take_of_length_le this] at hd
+    exact ⟨ d, rfl, hd ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by rw [he, hs]; omega
+
+@[step]
+theorem hash_prevouts_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) : core_rs.digest.hash_prevouts tx ⦃ r =>
+      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashPrevouts ⦄ := by
+  unfold core_rs.digest.hash_prevouts
+  step as ⟨ c, hc ⟩
+  step as ⟨ h, hh ⟩
+  simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
+  exact hash_prevouts_loop_spec tx t st { start := 0#usize, «end» := tx.input_count } h rfl
+    (by simp) (by simpa using hh)
+
+@[step]
+theorem hash_sequence_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) : core_rs.digest.hash_sequence tx ⦃ r =>
+      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.hashSequence ⦄ := by
+  unfold core_rs.digest.hash_sequence
+  step as ⟨ c, hc ⟩
+  step as ⟨ h, hh ⟩
+  simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
+  exact hash_sequence_loop_spec tx t st { start := 0#usize, «end» := tx.input_count } h rfl
+    (by simp) (by simpa using hh)
+
+@[step]
+theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : Slice U8)
+    (amount : U64) (t : Spec.Transaction) (st : Stands tx t) :
+    core_rs.digest.digest tx i key_hash amount ⦃ r =>
+      match r with
+      | .Ok d => ∃ input, t.inputs[i.val]? = some input ∧
+          Meaning.bytes d.val = t.digest input (Meaning.bytes key_hash.val) amount.val
+      | .Err _ => t.inputs.length ≤ i.val ⦄ := by
+  unfold core_rs.digest.digest
+  step as ⟨ r, hr ⟩
+  rcases r with input | e
+  swap
+  · question_mark; exact hr
+  question_mark
+  step as ⟨ c, hc ⟩
+  step as ⟨ h, hh ⟩
+  simp only [lift, Std.bind_ok, core_rs.unsigned.UnsignedTransaction.impl.version,
+    core_rs.unsigned.UnsignedTransaction.impl.lock_time,
+    core_rs.unsigned.UnsignedTransaction.output_bytes]
+  step with update_hashing h _ _ hh as ⟨ h1, h_h1 ⟩
+  step as ⟨ r, prevouts, hr1, h_prevouts ⟩
+  subst hr1
+  question_mark
+  step with update_hashing h1 _ _ h_h1 as ⟨ h2, h_h2 ⟩
+  step as ⟨ r, sequence, hr2, h_sequence ⟩
+  subst hr2
+  question_mark
+  step with update_hashing h2 _ _ h_h2 as ⟨ h3, h_h3 ⟩
+  step with update_hashing h3 _ _ h_h3 as ⟨ h4, h_h4 ⟩
+  step with update_hashing h4 _ _ h_h4 as ⟨ h5, h_h5 ⟩
+  step with update_hashing h5 _ _ h_h5 as ⟨ h6, h_h6 ⟩
+  step with update_hashing h6 _ _ h_h6 as ⟨ h7, h_h7 ⟩
+  step with update_hashing h7 _ _ h_h7 as ⟨ h8, h_h8 ⟩
+  step with update_hashing h8 _ _ h_h8 as ⟨ h9, h_h9 ⟩
+  step with update_hashing h9 _ _ h_h9 as ⟨ h10, h_h10 ⟩
+  step as ⟨ outputs, h_outputs ⟩
+  step with update_hashing h10 _ _ h_h10 as ⟨ h11, h_h11 ⟩
+  step with update_hashing h11 _ _ h_h11 as ⟨ h12, h_h12 ⟩
+  step with update_hashing h12 _ _ h_h12 as ⟨ h13, h_h13 ⟩
+  step with finish_twice_spec h13 _ h_h13 as ⟨ d, hd ⟩
+  refine ⟨ _, hr, ?_ ⟩
+  rw [hd, Transaction.digest]
+  refine congrArg hash256 ?_
+  have code : Meaning.bytes (Array.make 4#usize [25#u8, 118#u8, 169#u8, 20#u8]).val =
+      [0x19, 0x76, 0xa9, 0x14] := rfl
+  have code' : Meaning.bytes (Array.make 2#usize [136#u8, 172#u8]).val = [0x88, 0xac] := rfl
+  have all : (core_rs.digest.SIGHASH_ALL).val = sighashAll := by
+    simp [core_rs.digest.SIGHASH_ALL, sighashAll]
+  simp only [u32_bytes, u64_bytes, code, code', all, Array.val_to_slice, h_prevouts, h_sequence,
+    h_outputs, st.outputs, st.version, st.lock_time, List.nil_append, List.append_assoc,
+    Transaction.hashOutputs, scriptCode, Input.outpoint, Meaning.input]
+
+end Proofs

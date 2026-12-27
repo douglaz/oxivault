@@ -1,0 +1,167 @@
+diff --git a/src/wallet/coldcard.rs b/src/wallet/coldcard.rs
+index 8d4bb0b..d2b3d25 100644
+--- a/src/wallet/coldcard.rs
++++ b/src/wallet/coldcard.rs
+@@ -70,7 +70,7 @@ use rsemu_dev_periph::keypad::{DEFAULT_KEYPAD_PORT, Keys, keys};
+ use rsemu_dev_secure::atmel::atecc::Atecc;
+ use rsemu_dev_storage::sd::slots::Slot;
+ 
+-mod qr;
++pub mod qr;
+ mod sdmux;
+ mod se;
+ 
+@@ -1009,6 +1009,37 @@ impl rsemu_bus::i2c::I2cSlave for GpuI2cWatch {
+ const SECRETS: [&str; 6] = ["blank", "no-se1-serial", "zero", "pending", "ok", "corrupt"];
+ 
+ impl Wallet for Coldcard {
++    fn peek(&self, address: u64, bytes: &mut [u8]) -> bool {
++        use rsemu_core::space::MemAttrs;
++        let Some(memory) = self.machine.space("mem") else {
++            return false;
++        };
++        if memory.read_bytes(address, bytes, MemAttrs::DEBUG).is_ok() {
++            return true;
++        }
++        // Registers, and what is behind them, as the program itself would read them.
++        bytes.chunks_mut(4).enumerate().all(|(i, word)| {
++            let at = address + 4 * i as u64;
++            memory.read_bytes(at, word, MemAttrs::DEBUG).is_ok()
++                || memory.read_bytes(at, word, MemAttrs::default()).is_ok()
++        })
++    }
++    fn core(&self) -> Option<&rsemu_cpu_arm::v7m::ArmV7m> {
++        Some(&self.cpu)
++    }
++    fn scanner(&self) -> Option<&qr::Camera> {
++        self.camera.as_deref()
++    }
++    fn power_button(&self, down: bool) {
++        use rsemu_core::wire::{Drive, Level};
++        let port = self.machine.device_index("gpiob").expect("port B");
++        let ends = self.machine.nets().iter().flat_map(|net| net.sources().iter().map(move |s| (net, s)));
++        let mut wire = ends.filter(|(_, end)| end.device == port && end.port == "p12");
++        let (net, end) = wire.next().expect("the wire of the button");
++        // The port only listens there, so the button takes its end of the wire.
++        let drive = if down { Drive::strong(Level::Low) } else { Drive::HiZ };
++        net.wire().drive(end.id, drive);
++    }
+     fn model(&self) -> &'static Model {
+         self.model
+     }
+diff --git a/src/wallet/coldcard/qr.rs b/src/wallet/coldcard/qr.rs
+index 8a4075f..4c23fb4 100644
+--- a/src/wallet/coldcard/qr.rs
++++ b/src/wallet/coldcard/qr.rs
+@@ -420,6 +420,10 @@ pub struct Camera {
+     state: Mutex<State>,
+     version: String,
+     trace: bool,
++    /// For oxivault's journeys, and in no saved state: a module that says nothing, and the rate that
++    /// it boots at.
++    mute: core::sync::atomic::AtomicBool,
++    first_rate: core::sync::atomic::AtomicU32,
+ }
+ 
+ impl fmt::Debug for Camera {
+@@ -437,9 +441,36 @@ impl Camera {
+             state: Mutex::with_rank(LockRank::DEVICE, State::new()),
+             version: DEFAULT_VERSION.to_string(),
+             trace,
++            mute: Default::default(),
++            first_rate: FACTORY_BAUD.into(),
+         }
+     }
+ 
++    /// From now on the module neither hears nor says anything, or it does again.
++    pub fn mute(&self, yes: bool) {
++        self.mute.store(yes, core::sync::atomic::Ordering::Relaxed);
++    }
++
++    /// The module boots at another rate.
++    pub fn boot_at(&self, rate: u32) {
++        self.first_rate.store(rate, core::sync::atomic::Ordering::Relaxed);
++        self.state.lock().baud = rate;
++    }
++
++    /// Bytes from the module as they are, if it scans.
++    pub fn say(&self, bytes: &[u8]) {
++        let mut s = self.state.lock();
++        if s.scanning && !s.asleep {
++            s.tx.extend(bytes);
++        }
++    }
++
++    /// Whether it scans, and whether it sleeps.
++    pub fn doing(&self) -> (bool, bool) {
++        let s = self.state.lock();
++        (s.scanning, s.asleep)
++    }
++
+     /// Hold a code whose decoded content is `code` in front of the module.
+     /// It waits until a scan reads it; an empty code shows nothing.
+     pub fn show(&self, code: &[u8]) {
+@@ -491,6 +522,7 @@ impl WireSink for ResetPin {
+         let low = level.is_low();
+         if low && !s.in_reset {
+             s.reset_line();
++            s.baud = self.0.first_rate.load(core::sync::atomic::Ordering::Relaxed);
+         }
+         s.in_reset = low;
+     }
+@@ -582,6 +614,10 @@ impl Scanner {
+     /// send what the line takes.
+     fn pump(&self) {
+         let mut buf = [0u8; 256];
++        if self.camera.mute.load(core::sync::atomic::Ordering::Relaxed) {
++            while self.line.read(&mut buf) != 0 {}
++            return;
++        }
+         loop {
+             let n = self.line.read(&mut buf);
+             if n == 0 {
+diff --git a/src/wallet/mod.rs b/src/wallet/mod.rs
+index f0a60e0..9be1a28 100644
+--- a/src/wallet/mod.rs
++++ b/src/wallet/mod.rs
+@@ -404,6 +404,21 @@ pub trait Wallet: Send + core::fmt::Debug {
+     fn usb_configuration(&self) -> alloc::vec::Vec<u8> {
+         alloc::vec::Vec::new()
+     }
++    /// The main processor's address space, as a debugger reads it. This and the next three are for
++    /// oxivault's journeys.
++    fn peek(&self, _address: u64, _bytes: &mut [u8]) -> bool {
++        false
++    }
++    /// The main processor.
++    fn core(&self) -> Option<&rsemu_cpu_arm::v7m::ArmV7m> {
++        None
++    }
++    /// The QR scanner.
++    fn scanner(&self) -> Option<&coldcard::qr::Camera> {
++        None
++    }
++    /// The Q's power button goes down, or up. The program must not set the port up while it is down.
++    fn power_button(&self, _down: bool) {}
+     /// Move [`Wallet::usb_send`]/[`Wallet::usb_take`] packets on the
+     /// endpoints of interface `n` (`bInterfaceNumber`) of the configuration
+     /// the host enumerated, instead of those the board chose (a composite
+@@ -565,6 +580,18 @@ impl core::fmt::Debug for Opened {
+ 
+ #[warn(clippy::missing_trait_methods)]
+ impl Wallet for Opened {
++    fn peek(&self, address: u64, bytes: &mut [u8]) -> bool {
++        self.board.peek(address, bytes)
++    }
++    fn core(&self) -> Option<&rsemu_cpu_arm::v7m::ArmV7m> {
++        self.board.core()
++    }
++    fn scanner(&self) -> Option<&coldcard::qr::Camera> {
++        self.board.scanner()
++    }
++    fn power_button(&self, down: bool) {
++        self.board.power_button(down)
++    }
+     fn model(&self) -> &'static Model {
+         self.board.model()
+     }

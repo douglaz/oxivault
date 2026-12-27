@@ -1,0 +1,161 @@
+//! The device beside the simulator. Both get the same steps and the same card. Whenever the simulator
+//! waits for the next step, the device must show the same picture, and in the end the same files must be
+//! on both cards.
+
+use crate::bench::{Bench, MS, SETTLED};
+use crate::common::scenes::Scene;
+use crate::common::{Card, UNLOCK};
+use oxivault_signer_screen::{Event, Press};
+use oxivault_signer_simulator::{events, read, Simulator, Step};
+use rsemu_dev_stm32::watch;
+use std::time::Instant;
+
+/// The longest work between a key and the next page, in seconds of the device.
+const PATIENCE: u64 = 60;
+
+/// Plays a scene from the wallet of the test words on, or from the first page if the scene does. Gives the
+/// simulator's end of it, with its card.
+pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
+    let card = Card::of(scene);
+    let (before, steps) = script(&card, scene);
+    let done = simulated(&card, scene);
+    // The simulator asks once more behind the last step.
+    assert_eq!(done.waited.len(), steps.len() + 1, "it ended early");
+    let files: Vec<_> = scene.files.iter().map(|(n, f)| (&n[..], &f[..])).collect();
+    b.card(0, &files);
+
+    let outside = || watch::MEMORY.lock().words;
+    let used = outside();
+    let mut seen = vec![false; done.frames.len()];
+    let began = (Instant::now(), b.d.now_ns());
+    let mut at = done.waited[before] - 1;
+    for (i, &waited) in done.waited.iter().enumerate().skip(before) {
+        let goal = waited - 1;
+        let shot = match steps.get(i) {
+            Some(Step::Shot(name)) => Some(&name[..]),
+            _ => None,
+        };
+        until(b, name, &done.frames, at..=goal, &mut seen, shot);
+        if let Some(step) = steps.get(i) {
+            take(b, step, done.waited[i + 1] > waited);
+        }
+        at = goal;
+    }
+    b.picture(name);
+    let first = done.waited[before] - 1;
+    let missed: Vec<usize> = (first..seen.len()).filter(|&i| !seen[i]).collect();
+    let title = |i: &usize| read(&done.frames[*i]).map(|s| format!("{} {:?}", s.title, s.rows[0]));
+    println!(
+        "{name}: {} pages like the simulator's, {} went by unseen: {:?}; {} ms, here {} ms",
+        seen.len() - first - missed.len(),
+        missed.len(),
+        missed.iter().filter_map(title).collect::<Vec<_>>(),
+        (b.d.now_ns() - began.1) / MS,
+        began.0.elapsed().as_millis()
+    );
+    assert_eq!(outside(), used, "{name}: the outer memory is used");
+    same_card(b, &card);
+    (card, done)
+}
+
+/// How many steps the simulator needs before the scene begins, and all steps.
+fn script(card: &Card, scene: &Scene) -> (usize, Vec<Step>) {
+    let unlock = if scene.locked { "" } else { UNLOCK };
+    let steps = |text: &str| events(text, &card.0).expect("a script");
+    let all = steps(&format!("{unlock}{}", scene.script));
+    (steps(unlock).len(), all)
+}
+
+/// The scene in the simulator alone.
+pub fn simulated(card: &Card, scene: &Scene) -> Simulator {
+    Simulator::script(&card.0, script(card, scene).1)
+}
+
+/// Runs until the last of these frames is on the display, and takes a picture of it if it has a name.
+/// Those before it may go by.
+fn until(
+    b: &mut Bench,
+    name: &str,
+    frames: &[Vec<u8>],
+    mut range: std::ops::RangeInclusive<usize>,
+    seen: &mut [bool],
+    shot: Option<&str>,
+) {
+    let goal = *range.end();
+    let limit = b.d.now_ns() + PATIENCE * 1000 * MS;
+    let mut last = None;
+    loop {
+        let generation = b.d.frame().generation;
+        if last != Some(generation) {
+            last = Some(generation);
+            if let Some(now) = b.frame() {
+                let place = range.clone().find(|&i| frames[i] == now);
+                if let Some(place) = place {
+                    seen[place] = true;
+                    range = place..=goal;
+                }
+                if now == frames[goal] {
+                    seen[goal] = true;
+                    if let Some(shot) = shot {
+                        b.picture(shot);
+                    }
+                    return b.settle();
+                }
+            }
+        }
+        if b.d.now_ns() > limit {
+            b.picture("stuck");
+            b.keep(
+                "expected.png",
+                &oxivault_signer_simulator::png(&frames[goal]),
+            );
+            panic!(
+                "{name}: page {goal} does not come: {:?}\nbut {:?}\n{}",
+                read(&frames[goal]),
+                b.ours(),
+                b.d.wallet().diag()
+            );
+        }
+        b.run(20);
+    }
+}
+
+/// Does on the device what the script does.
+fn take(b: &mut Bench, step: &Step, moves: bool) {
+    match step {
+        Step::Do(Event::Key(press)) => match press {
+            Press::Letter(letter) => b.text_keys(&(*letter as char).to_string()),
+            Press::Enter => b.press("enter"),
+            Press::Delete => b.press("delete"),
+            Press::Cancel => b.press("cancel"),
+            Press::Up => b.press("up"),
+            Press::Down => b.press("down"),
+            Press::Left => b.press("left"),
+            Press::Right => b.press("right"),
+        },
+        // If the next picture is another one, the device brings it by itself. If not, `until` takes some of
+        // the quarter of a second to see that. Five minutes must not become more.
+        Step::Do(Event::Tick) if !moves => b.run(250 - SETTLED),
+        Step::Do(Event::Tick) => {}
+        // Bytes that are no letters, as when the line is disturbed.
+        Step::Do(Event::Unreadable) => b.scanner().say(b"B$ZP\xff\x00\x80\r\n"),
+        Step::Do(Event::Scanned) => unreachable!("a script has the text"),
+        Step::Scan(text) => b.scanner().show(text),
+        Step::Mute(mute) => b.scanner().mute(*mute),
+        Step::Shot(_) => {}
+    }
+}
+
+/// Every file on one card is on the other, with the same bytes.
+fn same_card(b: &Bench, card: &Card) {
+    let mut names = vec![];
+    for entry in std::fs::read_dir(&card.0).expect("the simulator's card") {
+        let name = entry.expect("a file").file_name();
+        let name = name.into_string().expect("a name");
+        assert!(b.saved(&name) == card.read(&name), "{name} is another file");
+        names.push(name);
+    }
+    names.sort();
+    assert_eq!(b.names(), names, "other files on the card");
+    println!("the same {} files on both cards", names.len());
+}

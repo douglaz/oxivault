@@ -1,0 +1,465 @@
+--- a/src/exti.rs
++++ b/src/exti.rs
+@@ -979,10 +979,14 @@
+         }
+         let (levels, event) = {
+             let mut state = self.state.lock();
++            let before = self.irq_levels(&state);
+             let event = self.latch(&mut state, n, high);
+-            (self.irq_levels(&state), event)
++            let levels = self.irq_levels(&state);
++            ((levels != before).then_some(levels), event)
+         };
+-        self.drive(levels);
++        if let Some(levels) = levels {
++            self.drive(levels);
++        }
+         if event != 0 {
+             self.pulse_event(event);
+         }
+@@ -997,6 +1001,7 @@
+         let (levels, event) = {
+             let mut state = self.state.lock();
+             let bit = 1u16 << pin;
++            let before = self.irq_levels(&state);
+             if high {
+                 state.ports[port as usize] |= bit;
+             } else {
+@@ -1004,9 +1009,13 @@
+             }
+             let level = self.mux_level(&state, pin);
+             let event = self.latch(&mut state, pin, level);
+-            (self.irq_levels(&state), event)
++            let levels = self.irq_levels(&state);
++            // Most edges are nobody's interrupt, and then there is nothing to tell.
++            ((levels != before).then_some(levels), event)
+         };
+-        self.drive(levels);
++        if let Some(levels) = levels {
++            self.drive(levels);
++        }
+         if event != 0 {
+             self.pulse_event(event);
+         }
+--- a/src/gpio.rs
++++ b/src/gpio.rs
+@@ -663,6 +663,18 @@
+         }
+     }
+ 
++    /// The same after a change that only pin `n` can show.
++    fn refresh_pin(&self, n: u32) {
++        let drive = {
++            let state = self.state.lock();
++            self.pin_drives(&state)[n as usize]
++        };
++        let source = self.out.lock()[n as usize].clone();
++        if let Some(source) = source {
++            source.drive(drive);
++        }
++    }
++
+     /// Whether pin `n`'s configuration is frozen by `LCKR`.
+     fn is_locked(state: &State, n: u32) -> bool {
+         state.locked && state.lckr & (1 << n) != 0
+@@ -1012,7 +1024,7 @@
+         }
+         self.regs.pads.held.fetch_or(1 << n, Ordering::Release);
+         self.regs.pads.set(PadKind::External, n, level);
+-        self.regs.refresh_pins();
++        self.regs.refresh_pin(n);
+     }
+ 
+     /// Work out which pins' `p{n}` follows their `in{n}`: those with an
+@@ -1053,7 +1065,7 @@
+             return;
+         }
+         self.regs.pads.set(PadKind::Alternate, n, level);
+-        self.regs.refresh_pins();
++        self.regs.refresh_pin(n);
+     }
+ 
+     /// The alternate-function number `AFR` selects for pin `n`, 0–15.
+@@ -1345,7 +1357,7 @@
+         // The pad bit first, in one atomic, and the outward call after it: a
+         // sink is free to call back into this port.
+         self.regs.pads.set(self.kind, self.pin, high);
+-        self.regs.refresh_pins();
++        self.regs.refresh_pin(self.pin);
+     }
+ }
+ 
+--- a/src/iwdg.rs
++++ b/src/iwdg.rs
+@@ -395,6 +395,8 @@
+     reset_out: Mutex<Option<WireSource>>,
+     /// The catch-up handle the read and write paths sync through (§4.2).
+     lazy: LazyLink,
++    /// Whether `crate::watch` follows this one.
++    watched: core::sync::atomic::AtomicBool,
+     /// [`State::tick`], republished on every change: the scheduler asks
+     /// [`Device::current_tick`] with its slot held at
+     /// [`LockRank::LEAF`](rsemu_core::sync::LockRank::LEAF), so that call may
+@@ -429,6 +431,9 @@
+     /// Called from inside every critical section that can move the counter or
+     /// change when it next does something.
+     fn publish(&self, state: &State) {
++        if self.watched.load(Ordering::Relaxed) {
++            crate::watch::WATCHDOG.store(state.started, Ordering::Relaxed);
++        }
+         self.tick.store(state.tick, Ordering::Relaxed);
+         let at = match state.next_event(self.frozen()) {
+             Some(delta) => state.tick.saturating_add(delta.max(1)),
+@@ -602,9 +607,17 @@
+                             state.started = true;
+                             state.counter = state.rlr;
+                             state.prescale = 0;
++                            if self.watched.load(Ordering::Relaxed) {
++                                crate::watch::fed(state.tick, true);
++                            }
++                        }
++                    }
++                    KEY_RELOAD => {
++                        fired = state.reload() && state.started;
++                        if state.started && self.watched.load(Ordering::Relaxed) {
++                            crate::watch::fed(state.tick, false);
+                         }
+                     }
+-                    KEY_RELOAD => fired = state.reload() && state.started,
+                     KEY_UNLOCK => {}
+                     _ => {}
+                 }
+@@ -783,6 +796,7 @@
+             frozen: AtomicBool::new(false),
+             reset_out: Mutex::with_rank(LockRank::WIRE, None),
+             lazy: LazyLink::new(),
++            watched: Default::default(),
+             tick: AtomicU64::new(0),
+             next_event: AtomicU64::new(u64::MAX),
+         });
+@@ -860,6 +874,9 @@
+     }
+ 
+     fn reset(&self, _kind: ResetKind) {
++        if self.regs.watched.load(Ordering::Relaxed) {
++            crate::watch::RESETS.fetch_add(1, Ordering::Relaxed);
++        }
+         // Both kinds: the IWDG is reset by a system reset, which is also what
+         // its own expiry causes. `FLASH_OPTR.IWDG_SW` can make the hardware
+         // start it out of reset instead; this model has no option bytes, so it
+@@ -1032,6 +1049,7 @@
+         // So that an access can be placed where its maker stands
+         // (`Registers::sync`).
+         handle.read_at_readers();
++        self.regs.watched.store(crate::watch::watchdog(&handle), Ordering::Relaxed);
+         self.regs.lazy.attach(handle);
+     }
+ 
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -207,6 +207,8 @@
+ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+ 
+ pub mod gate;
++#[allow(missing_docs)]
++pub mod watch;
+ pub mod master;
+ pub mod secrets;
+ 
+--- a/src/octospi.rs
++++ b/src/octospi.rs
+@@ -1486,6 +1486,7 @@
+         let Ok(address) = u32::try_from(offset) else {
+             return Err(self.fault());
+         };
++        crate::watch::access(offset, dst.len(), false, attrs.requester.0);
+         self.shared.frame(&cmd, address, dst, false);
+         Ok(())
+     }
+@@ -1506,6 +1507,7 @@
+         // The write set is a separate command, and a board that never
+         // programmed `WCCR` gets a frame with no data phase — which is what
+         // the silicon does with an unconfigured write path.
++        crate::watch::access(offset, src.len(), true, attrs.requester.0);
+         let mut buf = src.to_vec();
+         self.shared.frame(&cmd, address, &mut buf, true);
+         Ok(())
+--- a/src/rng.rs
++++ b/src/rng.rs
+@@ -612,8 +612,12 @@
+     /// one register in this block whose read is destructive.
+     fn read_register(&self, offset: u64, debug: bool) -> ::core::result::Result<u32, BusError> {
+         let mut state = self.state.lock();
++        Self::stopped(&mut state);
+         match offset {
+             0x00 => Ok(state.cr & self.cr_mask()),
++            0x04 if crate::watch::NOISE_SILENT.load(Ordering::Relaxed) => Ok(state.sr & !SR_DRDY),
++            0x08 if crate::watch::NOISE_SILENT.load(Ordering::Relaxed) => Ok(0),
++            0x04 if crate::watch::NOISE_FAILS.load(Ordering::Relaxed) => Ok(state.sr | SR_SECS | SR_SEIS),
+             0x04 => Ok(state.sr),
+             0x08 => {
+                 // "If DRDY = 0, the RNG_DR register contains zero" — and a
+@@ -641,9 +645,20 @@
+         }
+     }
+ 
++    /// For oxivault's journeys: as if somebody had switched the generator off before this access.
++    fn stopped(state: &mut State) {
++        if crate::watch::NOISE_STOPS.swap(false, Ordering::Relaxed) {
++            state.cr &= !CR_RNGEN;
++            state.sr &= !(SR_DRDY | SR_CECS | SR_SECS);
++            state.dr = 0;
++            state.ready_at = NO_DEADLINE;
++        }
++    }
++
+     /// Write one register.
+     fn write_register(&self, offset: u64, value: u32) -> MemResult {
+         let mut state = self.state.lock();
++        Self::stopped(&mut state);
+         match offset {
+             0x00 => {
+                 let was = state.enabled();
+--- a/src/sdmmc.rs
++++ b/src/sdmmc.rs
+@@ -1044,6 +1044,10 @@
+ 
+ impl Shared {
+     fn card(&self) -> Option<Arc<SdCard>> {
++        use core::sync::atomic::Ordering::Relaxed;
++        if crate::watch::CARD_WRITTEN.load(Relaxed) >= crate::watch::CARD_LASTS.load(Relaxed) {
++            return None;
++        }
+         self.slot.card()
+     }
+ 
+@@ -1416,6 +1420,9 @@
+             }
+             let word = regs.fifo.pop_front().expect("not empty");
+             let run = dpsm.left.min(4) as usize;
++            let before = crate::watch::CARD_WRITTEN.fetch_add(run as u64, core::sync::atomic::Ordering::Relaxed);
++            let spoils = crate::watch::CARD_SPOILS.load(core::sync::atomic::Ordering::Relaxed);
++            let word = if (before..before + run as u64).contains(&spoils) { !word } else { word };
+             if card.write_data(&word.to_le_bytes()[..run]) == Data::Ended {
+                 Self::stalled(regs);
+                 return;
+--- a/src/spi.rs
++++ b/src/spi.rs
+@@ -1503,7 +1503,8 @@
+     /// ([`Shared::scheduled_event`]) — that end.
+     fn read_change(&self) -> u64 {
+         if self.delivery.load(Ordering::Relaxed) == DELIVERY_FRAMES
+-            && !self.crowded.load(Ordering::Relaxed)
++            // Without DMA and interrupts nobody takes turns with this block.
++            && (!self.crowded.load(Ordering::Relaxed) || self.quiet.load(Ordering::Relaxed))
+         {
+             self.next_frame.load(Ordering::Relaxed)
+         } else {
+@@ -1535,7 +1536,8 @@
+     /// (module docs, *A frame nobody hears is no event*).
+     fn scheduled_event(&self) -> u64 {
+         if self.delivery.load(Ordering::Relaxed) == DELIVERY_FRAMES
+-            && !self.crowded.load(Ordering::Relaxed)
++            // Without DMA and interrupts nobody takes turns with this block.
++            && (!self.crowded.load(Ordering::Relaxed) || self.quiet.load(Ordering::Relaxed))
+         {
+             if !self.listened.load(Ordering::Relaxed) && self.quiet.load(Ordering::Relaxed) {
+                 return NO_EVENT;
+@@ -1660,6 +1662,9 @@
+                 }
+                 DELIVERY_FRAMES
+             }
++            // The Q's display hangs behind the port's pins and a second driver, so nobody vouches for it.
++            // Every edge still reaches it, in its order, and before any register of this block answers.
++            None if self.link == Link::Wired && !self.per_edge.load(Ordering::Relaxed) => DELIVERY_FRAMES,
+             None => DELIVERY_EDGES,
+         };
+         // Before the delivery, which is what the lock-free question reads
+--- a/src/syscfg.rs
++++ b/src/syscfg.rs
+@@ -903,7 +903,7 @@
+     /// Every `p{x}{n}` input handed out, so a pin with more than one can be
+     /// wired-OR across them (see [`PortPin`]). Weak: the device keeps the
+     /// strong references, and a pin holds these registers.
+-    port_pins: Mutex<Vec<Weak<PortPin>>>,
++    port_pins: Mutex<Vec<(u32, u32, Weak<PortPin>)>>,
+     /// The levels on `mem-mode0`/`mem-mode1`, bit for bit, and whether either
+     /// is wired. When one is, `MEM_MODE` comes out of every reset as these
+     /// levels say rather than as `memrmp-reset` does.
+@@ -1158,14 +1158,23 @@
+         let levels = {
+             let mut state = self.state.lock();
+             let bit = 1u16 << pin;
++            let before = self.line_levels(&state);
+             if high {
+                 state.inputs[port as usize] |= bit;
+             } else {
+                 state.inputs[port as usize] &= !bit;
+             }
+-            self.line_levels(&state)
++            let levels = self.line_levels(&state);
++            // No line has moved, so there is nothing to tell. No other line than this one can.
++            if levels == before {
++                return;
++            }
++            levels
+         };
+-        self.drive(levels);
++        let source = self.out.lock()[pin as usize].clone();
++        if let Some(source) = source {
++            source.set(Level::from_bool(levels & (1 << pin) != 0));
++        }
+     }
+ 
+     /// Read one register.
+@@ -2020,7 +2029,7 @@
+             inputs: FanIn::new(sources),
+         });
+         self.pins.lock().push(Arc::clone(&sink));
+-        self.regs.port_pins.lock().push(Arc::downgrade(&sink));
++        self.regs.port_pins.lock().push((index, pin, Arc::downgrade(&sink)));
+         Some(SinkPin { sink, line: pin })
+     }
+ }
+@@ -2254,11 +2263,10 @@
+         self.port_pins
+             .lock()
+             .iter()
+-            .filter_map(Weak::upgrade)
++            .filter(|(port, line, _)| *port == pin.port && *line == pin.pin)
++            .filter_map(|(_, _, other)| other.upgrade())
+             .any(|other| {
+                 !::core::ptr::eq(other.as_ref(), pin)
+-                    && other.port == pin.port
+-                    && other.pin == pin.pin
+                     && other.inputs.resolve(Resolve::Or).is_high()
+             })
+     }
+--- a/src/tim.rs
++++ b/src/tim.rs
+@@ -3424,6 +3424,7 @@
+         // that an event armed in the middle of a round ends the round of
+         // the core that armed it (`Shared::sync`).
+         handle.read_at_readers();
++        crate::watch::clock(&handle);
+         self.shared.lazy.attach(handle);
+     }
+ }
+--- a/src/watch.rs
++++ b/src/watch.rs
+@@ -0,0 +1,115 @@
++//! For oxivault's journeys, and not a part of the machine: whether the watchdog runs, and what the
++//! OCTOSPI's memory would not have taken. The real memory, an APS6404L, refreshes itself only between two
++//! uses, and a use may not be longer than 8 microseconds. It wants whole words. The model of the memory
++//! forgives all this, so it is noted here. Nothing of it is in a saved state.
++
++use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
++
++use rsemu_core::sched::LazyHandle;
++use rsemu_core::sync::Mutex;
++
++/// Whether the independent watchdog has been started since the last reset.
++pub static WATCHDOG: AtomicBool = AtomicBool::new(false);
++/// How often the chip has been reset.
++pub static RESETS: AtomicU32 = AtomicU32::new(0);
++/// The generator of random numbers finds a fault in itself.
++pub static NOISE_FAILS: AtomicBool = AtomicBool::new(false);
++/// It never has a word.
++pub static NOISE_SILENT: AtomicBool = AtomicBool::new(false);
++/// Whoever uses it next finds it switched off.
++pub static NOISE_STOPS: AtomicBool = AtomicBool::new(false);
++/// The longest time that the watchdog was not fed, in cycles of its clock of 32 kHz, and when it was fed.
++pub static HUNGRY: AtomicU64 = AtomicU64::new(0);
++static FED: AtomicU64 = AtomicU64::new(0);
++/// The bytes that went to the card, and the number of them after which there is no card any more.
++pub static CARD_WRITTEN: AtomicU64 = AtomicU64::new(0);
++pub static CARD_LASTS: AtomicU64 = AtomicU64::new(u64::MAX);
++/// Which of them the card keeps wrong.
++pub static CARD_SPOILS: AtomicU64 = AtomicU64::new(u64::MAX);
++/// A timer that counts with the core, for the time of an access.
++static CLOCK: Mutex<Option<LazyHandle>> = Mutex::new(None);
++static WATCHDOG_CLOCK: Mutex<Option<LazyHandle>> = Mutex::new(None);
++pub static MEMORY: Mutex<Memory> = Mutex::new(Memory::new());
++
++/// All times are cycles of the core at 120 MHz.
++#[derive(Debug, Clone, Copy)]
++pub struct Memory {
++    last: u64,
++    length: u64,
++    wrote: bool,
++    pub words: u64,
++    /// The longest use.
++    pub longest: u64,
++    /// Stores that are not a whole word at its place.
++    pub no_words: u64,
++    /// Reads in the same use as a store.
++    pub mixed: u64,
++    /// Accesses in a use that was longer than 8 microseconds.
++    pub late: u64,
++}
++
++/// 8 cycles of 60 MHz for a word, and 14 for the start of a use.
++const WORD: u64 = 16;
++const START: u64 = 28;
++/// A use ends after 16 idle cycles of 60 MHz, and the next one may start 50 ns later.
++const PAUSE: u64 = 38;
++const LONGEST: u64 = 8 * 120;
++
++impl Memory {
++    pub const fn new() -> Self {
++        Memory { last: 0, length: 0, wrote: false, words: 0, longest: 0, no_words: 0, mixed: 0, late: 0 }
++    }
++
++    fn access(&mut self, now: u64, offset: u64, bytes: usize, writing: bool) {
++        self.words += 1;
++        if writing && (bytes != 4 || offset % 4 != 0) {
++            self.no_words += 1;
++        }
++        // The emulated core does not wait for the memory, so its clock shows only the pauses between.
++        if now.wrapping_sub(self.last) >= PAUSE {
++            self.length = START;
++        } else if self.wrote != writing {
++            self.mixed += 1;
++        }
++        self.last = now;
++        self.wrote = writing;
++        self.length += WORD;
++        self.longest = self.longest.max(self.length);
++        if self.length > LONGEST {
++            self.late += 1;
++        }
++    }
++}
++
++/// The Q has a second STM32 with a timer and a watchdog of its own. The main one's clocks come first.
++fn first(held: &Mutex<Option<LazyHandle>>, handle: &LazyHandle) -> bool {
++    let mut held = held.lock();
++    let is_first = held.as_ref().is_none_or(|h| handle.domain() <= h.domain());
++    if is_first {
++        *held = Some(handle.clone());
++    }
++    is_first
++}
++
++pub(crate) fn clock(timer: &LazyHandle) {
++    first(&CLOCK, timer);
++}
++
++/// Whether this is the main processor's.
++pub(crate) fn watchdog(watchdog: &LazyHandle) -> bool {
++    first(&WATCHDOG_CLOCK, watchdog)
++}
++
++/// At this time of its own clock the watchdog was fed, or started.
++pub(crate) fn fed(now: u64, first: bool) {
++    let last = FED.swap(now, Ordering::Relaxed);
++    if !first {
++        HUNGRY.fetch_max(now.saturating_sub(last), Ordering::Relaxed);
++    }
++}
++
++pub(crate) fn access(offset: u64, bytes: usize, writing: bool, requester: u32) {
++    if let Some(now) = CLOCK.lock().as_ref().map(|clock| clock.reader_tick(requester)) {
++        MEMORY.lock().access(now, offset, bytes, writing);
++    }
++}

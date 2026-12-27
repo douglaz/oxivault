@@ -1,0 +1,48 @@
+# The first try on a device
+
+**Nobody has tried this on a real device yet, and it can cost you the device.** Take a Coldcard Q that you can afford to
+lose, **without any money on it**, and without the only copy of anything. This order was rehearsed in the emulator with
+exactly these files (`journeys.sh hands-on`), and the pictures are from there.
+
+**The PIN, before anything else.** The way back needs it, and after 13 wrong PINs the device is destroyed for ever. The
+device must have the official firmware 1.5.3Q and a PIN that **you have already logged in with on this very device**, and have
+written down. **If you are not sure of the PIN, or somebody may have mistyped it before, do not try one: take another
+device.** Later, if a PIN is refused or a page says *Few attempts left*, press Cancel and stop.
+
+**Get ready.** `sh signer/scripts/twice.sh` leaves `trial.dfu` and `signer.dfu` in `signer/.work/images`. Put them on
+card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only the official file,
+`2026-09-30T2025-v1.5.3Q-q1-coldcard.dfu`. Use fresh batteries, and always the **upper slot**.
+
+**Never interrupt an installation.** It begins when you confirm it, and ends when the device has started again and shows a
+menu or asks for the PIN. In between, never switch off, never hold the power button, and leave the batteries and the
+card in, **also if the display is dark or nothing moves**. The flash is being written then. If that is cut off, only the boot
+program can save the device, from the same file on the card, and nobody has seen that work on a real device.
+
+At every start of our firmware a red warning stays for about 20 seconds: wait.
+
+1. **Install the trial image.** Card A. *Advanced/Tools*, *Upgrade Firmware*, *From MicroSD*, `trial.dfu`, and Enter
+   at the end of the text. Its [menu](first-device/trial.png) comes.
+2. **Try the parts.** *Test display and keys*: four [colors](first-device/colors.png) and a whole white line around
+   them, then a [mark for each key](first-device/keys.png). Cancel twice. *Test the card*:
+   [it works and writes a file](first-device/card.png). *Test the scanner*: any QR code
+   [shows its text](first-device/scanner.png). *Test a reset*, *By the watchdog*: after 4 seconds it starts again, and
+   [the updater comes](first-device/stopped.png).
+3. **Go back, the most important test.** Card B, Enter, and Enter on the file. The page names the
+   *Official firmware*. Type your PIN, and Enter at [the last question](first-device/install.png). The official firmware
+   starts and takes the same PIN.
+4. **Install the signer.** Like step 1, with `signer.dfu`. [Its first page](first-device/signer.png) comes.
+5. **Sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
+   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-device/wallet.png). Card A, *Sign a file*,
+   `payment.psbt`: [read the pages](first-device/payment.png), then [Y](first-device/sign.png), and
+   [save it](first-device/saved.png). On the computer, `cmp` must find it equal to
+   [payment-signed.psbt](first-device/payment-signed.psbt).
+6. **Go back again.** Go back to the wallet, put card B in, choose *Update*, and go on as in step 3.
+
+**If it stands still or goes dark, and no installation is going on:** hold the power button for 5 seconds. Then switch on and
+hold **Cancel** until the updater's page comes, which takes half a minute, and go on with step 3.
+
+**If it does so during an installation,** wait. Half an hour costs nothing. If the power was cut after all, leave the card with
+the file that was being installed in the upper slot, or give it that one when it asks for a card.
+
+**Stop and write down what you see** if a page differs from its picture, if the time between a key and the next
+page is above 5 seconds, or if the official firmware refuses a file.

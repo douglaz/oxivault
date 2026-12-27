@@ -1,0 +1,299 @@
+//! The program on a display of 320x240 with a keyboard.
+
+use crate::app::run;
+use crate::codes::{Code, Painter, Size, SIZES};
+use crate::face::{Choice, Face, Heard, Progress};
+use crate::line::decimal;
+use crate::quiet::Quiet;
+use crate::ui::{Screen, Ui};
+use crate::words::{enter_passphrase, enter_words, Passphrase, Words};
+use crate::{
+    Color, Device, End, Event, File, Files, Frame, Line, Memory, Name, Off, Panel, Press, Secret,
+    HEIGHT,
+};
+use oxivault_signer_core::{Curve, Key, Page, Refusal, Splitter};
+
+/// The program, drawn into this frame.
+pub fn run_with_keys<C: Curve, D: Panel + Device>(
+    curve: &C,
+    device: &mut D,
+    frame: &mut Frame,
+    memory: Memory<'_>,
+) -> End {
+    let mut ui = Ui {
+        device: &mut Quiet::new(device),
+        frame,
+    };
+    run(curve, &mut ui, memory)
+}
+
+impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
+    type Device = D;
+    const UPDATES: bool = true;
+    const NO_CARD: &'static str = "There is no card in the upper slot.";
+    const LOCKED: &'static str =
+        "Nobody pressed a key for five minutes, so the words are forgotten.";
+
+    fn device(&mut self) -> &mut D {
+        self.device.device()
+    }
+
+    fn wipe(&mut self) {
+        *self.frame = Frame::new();
+    }
+
+    fn was_quiet(&mut self) -> bool {
+        self.device.was_quiet()
+    }
+
+    fn tell(&mut self, title: &[u8], warns: bool, text: &str) -> Result<(), Off> {
+        Ui::tell(self, title, warns, text)
+    }
+
+    fn wait_for(&mut self, text: &str) {
+        Ui::wait_for(self, text);
+    }
+
+    fn choose(&mut self, title: &[u8], rows: &[&[u8]]) -> Result<Choice, Off> {
+        Ui::choose(self, title, rows)
+    }
+
+    fn choose_file(&mut self, files: &Files) -> Result<Option<File>, Off> {
+        const LISTED: usize = 6;
+        let files = files.all();
+        let mut chosen = 0;
+        loop {
+            let top = chosen - chosen % LISTED;
+            let rows: [Line<21>; LISTED] = core::array::from_fn(|i| {
+                let file = files.get(top + i);
+                file.map(|file| shorten(&file.name)).unwrap_or_default()
+            });
+            self.show(&Screen {
+                title: b"Which file?",
+                rows: rows.each_ref().map(|row| row.as_bytes()),
+                chosen: Some(chosen - top),
+                left: b"Up, Down",
+                right: b"Enter: choose",
+                ..Screen::default()
+            });
+            match self.key()? {
+                Press::Up => chosen = chosen.saturating_sub(1),
+                Press::Down if chosen + 1 < files.len() => chosen += 1,
+                Press::Enter => return Ok(Some(files[chosen])),
+                Press::Cancel => return Ok(None),
+                _ => {}
+            }
+        }
+    }
+
+    fn enter_words(&mut self, words: &mut Secret<Words>) -> Result<bool, Off> {
+        enter_words(self, words)
+    }
+
+    fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
+        enter_passphrase(self, passphrase)
+    }
+
+    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
+        let mut account: u32 = 0;
+        loop {
+            let number = decimal(account);
+            self.show(&Screen {
+                title: b"Account for watching",
+                rows: [
+                    b"Number of the account",
+                    number.as_bytes(),
+                    b"",
+                    b"Who gets it can see",
+                    b"all payments, but",
+                    b"cannot spend.",
+                ],
+                left: b"Type a number",
+                right: b"Enter: go on",
+                ..Screen::default()
+            });
+            match self.key()? {
+                Press::Letter(digit @ b'0'..=b'9') => {
+                    let more = account as u64 * 10 + (digit - b'0') as u64;
+                    if more < 1 << 31 {
+                        account = more as u32;
+                    }
+                }
+                Press::Delete => account /= 10,
+                Press::Cancel => return Ok(None),
+                Press::Enter => return Ok(Some(account)),
+                _ => {}
+            }
+        }
+    }
+
+    fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
+        let total = progress.total;
+        let here = decimal(progress.here as u32);
+        let all = decimal(total as u32);
+        let count = Line::<21>::of(&[here.as_bytes(), b" of ", all.as_bytes()]);
+        let count = count.unwrap_or_default();
+        let [a, b, c]: [&[u8]; 3] = if progress.unreadable {
+            [
+                b"That was not readable",
+                b"as a whole. Hold the",
+                b"code there again.",
+            ]
+        } else {
+            [b"Hold the scanner to", b"the QR codes, in any", b"order."]
+        };
+        let [d, e]: [&[u8]; 2] = match total {
+            0 => [b"", b""],
+            _ => [b"Parts read:", count.as_bytes()],
+        };
+        self.show(&Screen {
+            title: b"Scan the QR codes",
+            warns: progress.unreadable,
+            rows: [a, b, c, b"", d, e],
+            left: b"Cancel: stop",
+            ..Screen::default()
+        });
+        loop {
+            match self.device.wait()? {
+                Event::Scanned => return Ok(Heard::Code),
+                Event::Unreadable => return Ok(Heard::Unreadable),
+                Event::Key(Press::Cancel) => return Ok(Heard::Stop),
+                _ => {}
+            }
+        }
+    }
+
+    fn review(&mut self, page: &Page, number: usize, count: usize) -> Result<Key, Off> {
+        let (first, last) = (number == 1, number == count);
+        let (number, count) = (decimal(number as u32), decimal(count as u32));
+        let title = page.title.as_bytes();
+        self.show(&Screen {
+            title,
+            warns: title.starts_with(b"Warning"),
+            rows: page.rows.each_ref().map(|row| row.as_bytes()),
+            chosen: None,
+            left: Line::<21>::of(&[number.as_bytes(), b"/", count.as_bytes()])
+                .unwrap_or_default()
+                .as_bytes(),
+            right: match (first, last) {
+                (_, true) => b"< back  Y: sign",
+                (true, _) => b"next >",
+                _ => b"< back  next >",
+            },
+        });
+        loop {
+            return Ok(match self.key()? {
+                Press::Right | Press::Down | Press::Enter => Key::Next,
+                Press::Left | Press::Up | Press::Delete => Key::Back,
+                Press::Letter(b'y' | b'Y') => Key::Approve,
+                Press::Cancel => Key::Cancel,
+                Press::Letter(_) => continue,
+            });
+        }
+    }
+
+    fn show_series(
+        &mut self,
+        painter: &mut Painter,
+        codes: &Splitter<'_>,
+        size: Size,
+    ) -> Result<Result<(), Refusal>, Off> {
+        let total = codes.total();
+        let mut index = 0;
+        loop {
+            match painter.part(codes, index, size) {
+                Ok(code) => draw(&code, self.frame),
+                Err(refusal) => return Ok(Err(refusal)),
+            }
+            let (number, count) = (decimal(index as u32 + 1), decimal(total as u32));
+            let rows: [&[u8]; 7] = [
+                b"Part",
+                number.as_bytes(),
+                b"of",
+                count.as_bytes(),
+                b"",
+                b"Enter",
+                b"ends",
+            ];
+            self.show_code(&rows);
+            loop {
+                match self.device.wait()? {
+                    Event::Key(Press::Enter | Press::Cancel) => return Ok(Ok(())),
+                    Event::Tick if total == 1 => continue,
+                    Event::Tick | Event::Key(Press::Right | Press::Down) => {
+                        index = (index + 1) % total;
+                    }
+                    Event::Key(Press::Left | Press::Up) => index = (index + total - 1) % total,
+                    _ => continue,
+                }
+                break;
+            }
+        }
+    }
+
+    fn show_text(
+        &mut self,
+        painter: &mut Painter,
+        text: &[u8],
+    ) -> Result<Result<(), Refusal>, Off> {
+        match painter.text(text) {
+            Ok(code) => draw(&code, self.frame),
+            Err(refusal) => return Ok(Err(refusal)),
+        }
+        self.show_code(&[b"", b"", b"", b"", b"", b"Enter", b"ends"]);
+        while !matches!(self.key()?, Press::Enter | Press::Cancel) {}
+        Ok(Ok(()))
+    }
+
+    fn saved(&mut self, name: &Name) -> Result<(), Off> {
+        let mut rows = [&b""[..]; 6];
+        for (row, part) in rows.iter_mut().zip(name.as_bytes().chunks(21)) {
+            *row = part;
+        }
+        self.show(&Screen {
+            title: b"Saved",
+            rows,
+            right: b"Enter: go on",
+            ..Screen::default()
+        });
+        while !matches!(self.key()?, Press::Enter | Press::Cancel) {}
+        Ok(())
+    }
+}
+
+/// How many pixels a square has. With the empty border that a reader needs, both sizes fill the height
+/// of the display.
+const fn pixels(size: Size) -> usize {
+    if size.version == SIZES[0].version {
+        3
+    } else {
+        2
+    }
+}
+const _: () = assert!(SIZES[0].width() * pixels(SIZES[0]) <= HEIGHT);
+const _: () = assert!(SIZES[1].width() * pixels(SIZES[1]) <= HEIGHT);
+
+/// Draws a code at the left of the frame, on a white square as high as the frame.
+fn draw(code: &Code<'_>, frame: &mut Frame) {
+    let (size, pixels) = (code.size, pixels(code.size));
+    frame.fill(0, 0, HEIGHT, HEIGHT, Color::White);
+    let edge = (HEIGHT - size.squares() * pixels) / 2;
+    for y in 0..size.squares() {
+        for x in 0..size.squares() {
+            if code.dark(x, y) {
+                let (left, top) = (edge + x * pixels, edge + y * pixels);
+                frame.fill(left, top, pixels, pixels, Color::Black);
+            }
+        }
+    }
+}
+
+/// If a name is too long for a row, two dots take the place of its middle.
+fn shorten(name: &Name) -> Line<21> {
+    let bytes = name.as_bytes();
+    let parts: [&[u8]; 3] = match bytes.len() {
+        0..=21 => [bytes, b"", b""],
+        length => [&bytes[..9], b"..", &bytes[length - 10..]],
+    };
+    Line::of(&parts).unwrap_or_default()
+}

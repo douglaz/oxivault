@@ -1,0 +1,32 @@
+[package]
+name = "oxivault-signer-updater"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The updater of a Coldcard Q: from a file on a card to the boot program's installation"
+publish = false
+
+[features]
+# Takes the PIN and the image from a computer, without a screen, a key or a card. For the trial image.
+usb = []
+
+[dependencies]
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-screen = { path = "../screen" }
+
+[dev-dependencies]
+fatfs = { version = "=0.3.6", default-features = false, features = ["std"] }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-image = { path = "../image" }
+
+[profile.test]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

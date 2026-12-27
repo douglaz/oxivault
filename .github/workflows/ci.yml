@@ -2,182 +2,74 @@ name: CI
 
 on:
   push:
-    branches: [ main, master, develop ]
+    branches: [ master ]
   pull_request:
-    branches: [ main, master, develop ]
-
-env:
-  CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
+    branches: [ master ]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build-and-test:
-    name: Build and Test
+  # The parts of signer/scripts/quick.sh, side by side. The full gate needs hours and an emulator, and runs
+  # on a developer's machine: signer/README.md, "How to reproduce".
+  quick:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Rust and firmware
+            parts: rust firmware disco glass
+          - name: Translation to Lean
+            parts: translation
+          - name: Proofs
+            parts: proofs
+
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    
+
     - name: Install Nix
       uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      with:
-        nix_path: nixpkgs=channel:nixos-unstable
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    
-    # Cache cargo registry (dependencies), not target directory
-    # Target caching conflicts with nix environment and multiple build targets
-    - name: Cache Cargo registry
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.cargo/registry/index/
-          ~/.cargo/registry/cache/
-          ~/.cargo/git/db/
-        key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: |
-          cargo-registry-${{ runner.os }}-
-    
-    - name: Check formatting
-      run: nix develop -c cargo fmt --all -- --check
-    
-    - name: Run linting
-      run: nix develop -c cargo clippy --workspace --exclude oxivault-embedded --all-features -- -W warnings
-    
-    - name: Build all packages
-      run: nix develop -c cargo build --workspace --exclude oxivault-embedded --verbose
-    
-    - name: Build core (no_std)
-      run: nix develop -c cargo build --package oxivault-core --no-default-features
-    
-    - name: Run all tests
-      run: nix develop -c cargo test --workspace --exclude oxivault-embedded --exclude oxivault-qr --verbose --lib
-    
-    - name: Build documentation
-      run: nix develop -c cargo doc --workspace --exclude oxivault-embedded --no-deps
-    
-    - name: Test documentation examples
-      run: nix develop -c cargo test --doc --workspace --exclude oxivault-embedded
 
-  # embedded-builds:
-  #   name: Embedded Target Builds
-  #   runs-on: ubuntu-latest
-  #   
-  #   strategy:
-  #     matrix:
-  #       target:
-  #         - { name: "nRF52840", target: "thumbv7em-none-eabihf", features: "nrf52840" }
-  #         - { name: "STM32L4", target: "thumbv7em-none-eabihf", features: "stm32l4" }
-  #         - { name: "RP2040", target: "thumbv6m-none-eabi", features: "rp2040" }
-  #         - { name: "ESP32-C3", target: "riscv32imc-unknown-none-elf", features: "esp32c3" }
-  #   
-  #   steps:
-  #   - uses: actions/checkout@v4
-  #   
-  #   - name: Install Nix
-  #     uses: cachix/install-nix-action@v31
-  #     with:
-  #       nix_path: nixpkgs=channel:nixos-unstable
-  #       extra_nix_config: |
-  #         experimental-features = nix-command flakes
-  #   
-  #   - name: Cache Cargo registry
-  #     uses: actions/cache@v4
-  #     with:
-  #       path: |
-  #         ~/.cargo/registry/index/
-  #         ~/.cargo/registry/cache/
-  #         ~/.cargo/git/db/
-  #       key: cargo-registry-embedded-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-  #       restore-keys: |
-  #         cargo-registry-embedded-${{ runner.os }}-
-  #   
-  #   - name: Build for ${{ matrix.target.name }}
-  #     run: |
-  #       nix develop -c cargo check \
-  #         --package oxivault-embedded \
-  #         --no-default-features \
-  #         --features ${{ matrix.target.features }} \
-  #         --target ${{ matrix.target.target }}
+    - name: Fetch Lean's libraries
+      if: matrix.parts == 'proofs'
+      run: sh signer/scripts/setup.sh
+
+    - name: Quick gate
+      run: sh signer/scripts/quick.sh ${{ matrix.parts }}
+
+    - name: Disk space left
+      if: always()
+      run: df -h /
 
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest
-    
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-    
-    - name: Install Nix
-      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      with:
-        nix_path: nixpkgs=channel:nixos-unstable
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    
-    - name: Run security audit
-      run: nix run nixpkgs#cargo-audit -- audit
+    timeout-minutes: 15
 
-  nix-build:
-    name: Nix Package Build
-    runs-on: ubuntu-latest
-    
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    
-    - name: Install Nix
-      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      with:
-        nix_path: nixpkgs=channel:nixos-unstable
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    
-    - name: Build default package (simulator)
-      run: nix build
-    
-    - name: Build core package (no_std verification)
-      run: nix build .#oxivault-core
-    
-    - name: Check flake
-      run: nix flake check
 
-  release:
-    name: Release Build
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    needs: [build-and-test, security-audit, nix-build]
-    
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        persist-credentials: false
-    
     - name: Install Nix
       uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      with:
-        nix_path: nixpkgs=channel:nixos-unstable
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    
-    - name: Build release binary
-      run: nix develop -c cargo build --release --package oxivault-simulator
-    
-    - name: Check binary size
+
+    # The same nixpkgs as in signer/flake.nix.
+    - name: Known problems in the crates we use
       run: |
-        SIZE=$(ls -lh target/release/oxivault-sim | awk '{print $5}')
-        echo "Binary size: $SIZE"
-        echo "::notice title=Binary Size::Release binary size is $SIZE"
-    
-    - name: Upload artifacts
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: oxivault-sim-${{ github.sha }}
-        path: target/release/oxivault-sim
+        nix shell github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#cargo-audit -c sh -c '
+          failed=0
+          for lock in signer/*/Cargo.lock; do
+            echo "== $lock"
+            cargo-audit audit --file "$lock" || failed=1
+          done
+          exit $failed'

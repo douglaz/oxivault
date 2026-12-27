@@ -1,0 +1,20 @@
+[package]
+name = "oxivault-signer-card"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The files of a card, as the signer's screens want them"
+publish = false
+
+[dependencies]
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-screen = { path = "../screen" }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

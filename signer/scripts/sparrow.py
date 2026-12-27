@@ -1,0 +1,346 @@
+"""sparrow.py SIMULATOR [PICTURES]: Sparrow and the simulated signer make payments on a private chain.
+
+Sparrow runs with its window on a display that nobody sees, and this script uses the mouse and the
+keyboard as a user would. It imports the account that the simulator exports, receives coins, makes a
+payment, saves it, gets it back signed and broadcasts it. A second payment goes as QR codes: ZBar reads
+them from Sparrow's window for the simulator. There is no camera for the way back, so Sparrow's own
+decoder gets what ZBar reads from the simulator's pictures, and the window loads the result as a file.
+
+Everything runs in a network of its own that leads nowhere: see window.sh.
+"""
+
+import base64, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, time
+
+from node import Node, program
+from screen import Display
+
+SIMULATOR = sys.argv[1]
+PICTURES = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+# From the test vectors of BIP-39. Everybody knows these words.
+WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
+UNLOCK = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter", "enter"]
+
+
+def simulator(folder, name, steps, *files):
+    """Runs a script with these files on the card. Gives the card and the pictures."""
+    card, frames = folder / name / "card", folder / name / "frames"
+    card.mkdir(parents=True)
+    for file in files:
+        shutil.copy(file, card)
+    script = folder / name / "script"
+    script.write_text("\n".join([*UNLOCK, *steps]) + "\n")
+    said = subprocess.run([SIMULATOR, card, script, frames], check=True, capture_output=True,
+                          text=True).stdout
+    return card, frames, said
+
+
+def codes(picture):
+    done = subprocess.run(["zbarimg", "--quiet", "--raw", "-Sdisable", "-Sqrcode.enable",
+                           str(picture)], capture_output=True, text=True)
+    return done.stdout.split()
+
+
+class Sparrow:
+    def __init__(self, folder, display, node):
+        self.folder, self.display, self.shots = folder, display, 0
+        home = folder / "home"
+        settings = home / "sparrow/regtest"
+        settings.mkdir(parents=True)
+        (settings / "config").write_text(json.dumps({
+            "mode": "ONLINE", "serverType": "BITCOIN_CORE", "coreAuthType": "COOKIE",
+            "coreServer": f"http://127.0.0.1:{node.port}", "coreDataDir": str(folder / "node"),
+            "feeRatesSource": "MINIMUM", "exchangeSource": "NONE", "checkNewVersions": False,
+            "bitcoinUnit": "BTC", "notifyNewTransactions": False, "loadRecentWallets": False, "theme": "LIGHT",
+            # As if the user had chosen this once below a QR code.
+            "qrEncoding": "BBQR"}))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        started = pathlib.Path(os.environ["SPARROW"], "bin/sparrow-desktop")
+        java = pathlib.Path(re.search(r"(/nix/store/\S+/bin)/java ", started.read_text())[1])
+        module = "com.sparrowwallet.sparrow/com.sparrowwallet.sparrow.io.bbqr=ALL-UNNAMED"
+        modules = re.search(r"--module-path (\S+)", started.read_text())[1]
+        classes = folder / "eyes"
+        subprocess.run([java / "javac", "-nowarn", "-d", classes, "--module-path", modules,
+                        "--add-modules", "com.sparrowwallet.sparrow", "--add-exports", module,
+                        pathlib.Path(__file__).with_name("Eyes.java")], check=True)
+        (folder / "manifest").write_text("Premain-Class: Eyes\n")
+        subprocess.run([java / "jar", "cfm", folder / "eyes.jar", folder / "manifest", "-C", classes,
+                        "."], check=True)
+        env = display.env | {
+            "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/.config", "XDG_CACHE_HOME": f"{home}/.cache",
+            "XDG_DATA_HOME": f"{home}/.local/share", "XDG_STATE_HOME": f"{home}/.local/state",
+            # No memory of files, and no hardware.
+            "GTK_USE_PORTAL": "0", "GIO_USE_VFS": "local",
+            "JDK_JAVA_OPTIONS": f"-Duser.home={home} -Djava.io.tmpdir={folder} "
+                                f"-Djavafx.cachedir={home}/javafx -Dprism.order=sw "
+                                f"-javaagent:{folder}/eyes.jar={self.port} --add-exports={module}"}
+        self.log = open(folder / "sparrow.log", "wb")
+        self.process = subprocess.Popen([started, "-n", "regtest", "-d", home / "sparrow"], env=env,
+                                        stdout=self.log, stderr=subprocess.STDOUT)
+
+    def ask(self, question):
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), 15) as s:
+                s.sendall(question.encode())
+                s.shutdown(socket.SHUT_WR)
+                return b"".join(iter(lambda: s.recv(65536), b"")).decode()
+        except ConnectionError:
+            return ""
+
+    def fail(self, what):
+        place = PICTURES or pathlib.Path(".")
+        self.display.picture(place / "sparrow-failed.png")
+        (place / "sparrow-failed.txt").write_text(self.ask("dump"))
+        raise SystemExit(f"Sparrow: {what}\n" + (self.folder / "sparrow.log").read_text()[-3000:])
+
+    def see(self, name, seconds=30, good=lambda text: True):
+        """Waits until this control is there with a good text. Gives its place and text."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.process.poll() is not None:
+                self.fail("it has ended")
+            if found := self.ask("find " + name):
+                x, y, text = found.split(" ", 2)
+                if good(text):
+                    return int(x), int(y), text
+            time.sleep(0.1)
+        self.fail(f"no {name}")
+
+    def click(self, name, **options):
+        """Clicks when the control has stopped moving."""
+        x, y, _ = self.see(name, **options)
+        while True:
+            time.sleep(0.2)
+            now = self.see(name, **options)
+            if now[:2] == (x, y):
+                break
+            x, y, _ = now
+        # As slow as a hand: the window has to notice each step.
+        for step in ("mousemove", x, y), ("mousedown", 1), ("mouseup", 1):
+            self.display.tool(*step)
+            time.sleep(0.1)
+
+    def type(self, text):
+        self.display.tool("type", "--delay", 15, text)
+
+    def key(self, *keys):
+        self.display.tool("key", *keys)
+
+    def enter(self, name, text):
+        self.click(name)
+        self.key("ctrl+a")
+        self.type(text)
+
+    def file(self, title, path):
+        """The dialog for a file belongs to GTK, where the finder sees nothing. A path can be typed."""
+        for _ in range(4):
+            window = self.display.find(title, 20)
+            self.display.tool("windowactivate", "--sync", window)
+            # The field for it has to be open before the first letter.
+            self.key("ctrl+l")
+            time.sleep(1)
+            self.key("ctrl+a")
+            self.type(str(path))
+            time.sleep(0.5)
+            self.key("Return")
+            end = time.time() + 5
+            while time.time() < end:
+                if window not in self.display.windows(title):
+                    return
+                time.sleep(0.1)
+            # A letter was lost, and a message says that there is no such file.
+            self.key("Return")
+        self.fail(f"the dialog {title} stays")
+
+    def scroll(self, name, lowest):
+        """Turns the wheel until this control is no lower than that."""
+        self.see(name)
+        x, y = self.display.size
+        self.display.tool("mousemove", x // 2, y // 2)
+        for _ in range(100):
+            if self.see(name)[1] < lowest:
+                return
+            self.display.tool("click", 5)
+        self.fail(f"cannot scroll to {name}")
+
+    def codes(self, folder):
+        """Reads all QR codes that the window shows one after the other, and closes the window."""
+        self.see("BBQr")
+        found, end = set(), time.time() + 30
+        while not found or len(found) < int(min(found)[4:6], 36):
+            if time.time() > end:
+                self.fail("the codes cannot be read")
+            self.display.picture(folder / "codes.png")
+            found |= {text for text in codes(folder / "codes.png") if text.startswith("B$")}
+        self.click("Close")
+        return sorted(found, reverse=True)
+
+    def shot(self, name):
+        if PICTURES:
+            self.shots += 1
+            time.sleep(0.5)
+            self.display.picture(PICTURES / f"sparrow-{self.shots}-{name}.png")
+
+    def close(self):
+        self.process.terminate()
+        self.process.wait(30)
+        self.log.close()
+
+
+def main(folder, display):
+    (folder / "node").mkdir()
+    node = Node(folder / "node")
+    sparrow = None
+    try:
+        node("createwallet", "miner")
+        mined = node("getnewaddress", wallet="miner")
+        node("generatetoaddress", 10, mined)
+        node("generatetodescriptor", 100, "raw(51)")
+        sparrow = Sparrow(folder, display, node)
+        run(folder, node, sparrow)
+    finally:
+        if sparrow:
+            sparrow.close()
+        node.process.terminate()
+        node.process.wait()
+
+
+def shown(said, start):
+    """The text of the pictures from the first one with this title on."""
+    lines = [line.split(" ", 1)[1].split(" | ") for line in said.splitlines()]
+    first = next((i for i, line in enumerate(lines) if line[0].startswith(start)), None)
+    assert first is not None, said
+    return [(title, [row.strip() for row in rows.split(" / ")]) for title, rows, *_ in lines[first:]]
+
+
+def signed_by_simulator(folder, name, load, file, amount, shop):
+    """Reads through the pages and signs. Gives the signed file and the pictures of its codes."""
+    card, frames, said = simulator(folder, name, [*load, "enter 9", "type y", "enter", "enter", "down",
+                                                  "enter", "tick 20"], file)
+    pages = shown(said, "Output 1")
+    [(_, rows)] = [page for page in pages if page[0].endswith(": payment")]
+    assert rows[0] == f"{amount:.8f} BTC", rows
+    assert program("".join(rows[1:]).replace(" ", "")) == program(shop), rows
+    assert any(title.endswith(": change") for title, _ in pages)
+    [signed] = card.glob("*-signed.psbt")
+    pictures = [frames / f"{line[:4]}.png" for line in said.splitlines() if "(QR code)" in line]
+    return signed, sorted({text for picture in pictures for text in codes(picture)})
+
+
+def run(folder, node, sparrow):
+    # ---- Import ----
+    card, frames, said = simulator(folder, "export", ["down 2", "enter", "enter", "enter", "enter", "down",
+                                                      "enter", "shot code"])
+    [export] = card.glob("watch-*.txt")
+    sparrow.click("File", seconds=90)
+    sparrow.click("Import Wallet...")
+    sparrow.scroll("Import File...|Output Descriptor", 600)
+    sparrow.click("Import File...|Output Descriptor")
+    sparrow.file("Open Bitcoin Core File", export)
+    sparrow.click("Has existing transactions starting from")
+    sparrow.click("Create Wallet")
+    sparrow.click("No Password")
+    sparrow.click("Receive", seconds=60)
+    address = sparrow.see("#address", good=lambda text: text.startswith("bcrt1"))[2]
+    sparrow.shot("receive")
+    [receiving, _] = node("deriveaddresses", export.read_text(), [0, 0])
+    assert [address] == receiving
+    print("imported   the account's file; Bitcoin Core derives the same address")
+    done = subprocess.run(["zbarimg", "--quiet", "--raw", str(frames / "code.png")], check=True,
+                          capture_output=True, text=True)
+    assert done.stdout.strip() == export.read_text()
+    print("read       the same text from the picture of the account's QR code")
+
+    # ---- Receive ----
+    for amount in "1.5", "0.7", "0.4":
+        node("sendtoaddress", address, amount, wallet="miner")
+    node("generatetodescriptor", 1, "raw(51)")
+
+    def pay(name, amount, balance):
+        """Makes a payment up to the page with the buttons for the signer. Gives who is paid."""
+        shop = node("getnewaddress", "", "bech32", wallet="miner")
+        # Sparrow does not look again at an amount for which it had not seen the coins yet.
+        sparrow.click("Transactions")
+        sparrow.see("#balance", seconds=60, good=lambda text: text.startswith(balance))
+        sparrow.see("#mempoolBalance", seconds=60, good=lambda text: text == "0 BTC")
+        sparrow.click("Send")
+        form = {"#address|Pay to:": shop, "#label|Label:": name, "#amount|Amount:": str(amount)}
+        # A block that comes in between empties the form.
+        for _ in range(5):
+            missing = [field for field in form if sparrow.see(field)[2] != form[field]]
+            if not missing:
+                break
+            for field in missing:
+                sparrow.enter(field, form[field])
+        sparrow.click("Create Transaction")
+        sparrow.click("Finalize Transaction for Signing")
+        sparrow.see("Save Transaction")
+        return shop
+
+    def broadcast(name, signed, amount, shop):
+        sparrow.click("Load Transaction")
+        sparrow.file("Open Transaction", signed)
+        sparrow.click("Broadcast Transaction")
+        end = time.time() + 30
+        while not (pool := node("getrawmempool")):
+            if time.time() > end:
+                sparrow.fail("nothing was broadcast")
+            time.sleep(0.2)
+        sparrow.shot(f"{name}-broadcast")
+        [transaction] = pool
+        node("generatetodescriptor", 1, "raw(51)")
+        got = node("gettransaction", transaction, wallet="miner")
+        assert got["confirmations"] == 1
+        assert [(d["address"], d["amount"]) for d in got["details"]] == [(shop, amount)], got
+
+    # ---- A payment with files ----
+    shop = pay("lunch", 1.8, "2.6")
+    sparrow.click("Save Transaction")
+    unsigned = folder / "lunch.psbt"
+    sparrow.file("Save PSBT", unsigned)
+    signed, texts = signed_by_simulator(folder, "files", ["enter", "enter"], unsigned, 1.8, shop)
+    # The same file as codes. Each program has its own order of the fields, and Bitcoin Core sorts them.
+    ordered = lambda text: node("combinepsbt", [text])
+    decoded = sparrow.ask("decode " + " ".join(texts))
+    assert ordered(decoded) == ordered(base64.b64encode(signed.read_bytes()).decode())
+    broadcast("lunch", signed, 1.8, shop)
+    print("mined      a payment that went to the signer and back as files")
+
+    # ---- A payment with QR codes ----
+    # Sparrow goes back to the wallet with a click on its tab.
+    sparrow.click(export.name)
+    shop = pay("dinner", 0.3, "0.79")
+    # The button leaves the previous transactions out, and this cannot be changed.
+    sparrow.click("Show QR")
+    short = sparrow.codes(folder)
+    (folder / "codes").write_text("\n".join(short))
+    said = simulator(folder, "short", ["down", "enter", "scan codes"], folder / "codes")[2]
+    assert shown(said, "Refused")[0][1][:3] == ["The file lacks the", "previous transaction",
+                                                "of an input."]
+    print("refused    the codes behind the button Show QR, which lack the previous transactions")
+    sparrow.click("File")
+    sparrow.click("Show PSBT as QR...")
+    full = sparrow.codes(folder)
+    (folder / "codes").write_text("\n".join(full))
+    signed, texts = signed_by_simulator(folder, "scanned", ["down", "enter", "scan codes"],
+                                        folder / "codes", 0.3, shop)
+    # The way back would need a camera. Sparrow's own decoder gets the texts instead.
+    back = folder / "dinner-signed.psbt"
+    back.write_bytes(base64.b64decode(sparrow.ask("decode " + " ".join(texts))))
+    broadcast("dinner", back, 0.3, shop)
+    print(f"mined      a payment that went to the signer as {len(full)} and back as {len(texts)} codes")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
+    if PICTURES:
+        PICTURES.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sparrow.") as folder:
+        folder = pathlib.Path(folder)
+        display = Display(1280, 960)
+        try:
+            display.manage(folder)
+            main(folder, display)
+        finally:
+            display.close()

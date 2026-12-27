@@ -1,0 +1,24 @@
+[package]
+name = "oxivault-signer-simulator"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The screens of the signer in a window, with a folder as the card. For test coins only"
+publish = false
+
+[dependencies]
+minifb = { version = "=0.29.1", default-features = false, features = ["x11"] }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-screen = { path = "../screen" }
+png = "=0.18.1"
+
+[profile.release]
+overflow-checks = true
+
+[profile.test]
+opt-level = 2
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

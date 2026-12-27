@@ -1,0 +1,75 @@
+//! The transaction review rules of a Bitcoin signer.
+//!
+//! [`Master::from_words`] makes the wallet of some seed words, and [`Psbt::parse`] reads a file.
+//! [`Review::new`] takes both, and either refuses or returns what the user must be shown. A
+//! [`Session`] leads the user through its pages. Only an approval on the last one gives a
+//! [`SigningRequest`], which signs the file.
+//!
+//! An [`Updater`] takes a firmware image from a file to the boot program of a Coldcard Q, which installs
+//! it once the user has confirmed.
+//!
+//! The proofs in `../proofs` are about this code. See `../README.md` for what they say.
+#![no_std]
+#![forbid(unsafe_code)]
+
+mod address;
+mod bbqr;
+mod change;
+mod claims;
+mod curve;
+mod derive;
+mod digest;
+mod hash;
+mod hmac;
+mod image;
+mod joining;
+mod keys;
+mod money;
+#[cfg(doctest)]
+mod only_way;
+mod pages;
+mod problem;
+mod psbt;
+mod refusal;
+mod review;
+mod ripemd160;
+mod session;
+mod sha256;
+mod sha512;
+mod signed;
+mod signing;
+mod splitting;
+#[cfg(test)]
+mod tests;
+mod texts;
+mod transactions;
+mod unsigned;
+mod unwrapping;
+mod updater;
+mod wire;
+mod word_list;
+mod words;
+
+pub use address::{address, Text};
+pub use curve::Curve;
+pub use derive::{KeyPath, Master, PrivateKey};
+pub use hash::{hash160, hash256, ripemd160, sha256, sha512};
+pub use hmac::{hmac_sha512, pbkdf2_hmac_sha512};
+pub use image::{Image, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTEST};
+pub use joining::{Joiner, MAX_JOINED};
+pub use keys::WalletKey;
+pub use money::MAX_MONEY;
+pub use pages::{Page, COLUMNS, ROWS, TITLE_COLUMNS};
+pub use problem::Problem;
+pub use psbt::Psbt;
+pub use refusal::Refusal;
+pub use review::{Destination, Review, Shown, SigningRequest, ToSign};
+pub use session::{Answer, Key, Session};
+pub use signed::Signature;
+pub use splitting::Splitter;
+pub use texts::{amount_text, path_text};
+pub use transactions::{Input, Output, MAX_INPUTS, MAX_OUTPUTS};
+pub use unsigned::UnsignedTransaction;
+pub use updater::{Install, Login, Step, Stores, Updater, FEW, MEMORY, PIECE, PIECE_WORDS, START};
+pub use word_list::WORDS;
+pub use words::seed_from_words;

@@ -1,0 +1,126 @@
+import Mathlib.Data.List.Forall2
+import OxivaultSigner.Spec.Address
+import OxivaultSigner.Spec.Digest
+import OxivaultSigner.Spec.Wallet
+
+/-!
+# When a file may be put before the user, and what the user is shown
+
+The specification starts here. The files beside this one say what the standards say, and which facts a
+signer must establish before it signs. They are written by hand, in plain Lean over natural numbers
+and lists of bytes. Nothing in them depends on the Rust code or on the translation tools.
+-/
+
+namespace Spec
+
+/-! ## Amounts -/
+
+/-- 21,000,000 BTC in satoshis. -/
+def maxMoney : Nat := 21000000 * 100000000
+
+/-- What a list of outputs is worth. -/
+def total (outputs : List Output) : Nat := (outputs.map Output.amount).sum
+
+/-! ## Inputs -/
+
+/-! Types of the inputs' maps. -/
+
+/-- `PSBT_IN_NON_WITNESS_UTXO`: the previous transaction -/
+def inNonWitnessUtxo : Nat := 0x00
+/-- `PSBT_IN_WITNESS_UTXO`: the spent output, as the transaction format writes it -/
+def inWitnessUtxo : Nat := 0x01
+/-- `PSBT_IN_SIGHASH_TYPE` -/
+def inSighashType : Nat := 0x03
+/-- `PSBT_IN_BIP32_DERIVATION` -/
+def inBip32Derivation : Nat := 0x06
+
+/-- `previous` is the transaction that `input` spends from, and `spent` is the output it spends. -/
+def Spends (input : Input) (previous : List UInt8) (spent : Output) : Prop :=
+  ∃ t, EncodesEither previous t ∧ t.id = input.txid ∧ t.outputs[input.vout]? = some spent
+
+/-- By its map `m`, `input` spends the output `spent`, which belongs to `key`. -/
+structure SpendsOwn (w : Wallet) (m : Map) (input : Input) (spent : Output) (key : Key) :
+    Prop where
+  /-- The file has the previous transaction. -/
+  previous : ∃ previous, m.Has inNonWitnessUtxo (some previous) ∧ Spends input previous spent
+  /-- If the file repeats the spent output, it does so truly. -/
+  witnessUtxo : m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes)
+  /-- If the file asks for a type of signature, it is ALL. -/
+  sighashType : m.Has inSighashType none ∨ m.Has inSighashType (some (littleEndian 4 sighashAll))
+  owner : w.Owner m inBip32Derivation spent.script (some key)
+
+/-! ## Outputs -/
+
+/-- `PSBT_OUT_BIP32_DERIVATION`, a type of the outputs' maps -/
+def outBip32Derivation : Nat := 0x02
+
+/-- Which paths may be change, if the inputs spend from the keys at the paths in `used`: those on the
+change branch of the one account that all inputs use, with an index at most 100 above the highest one
+among the inputs. -/
+def MayBeChange (used : List KeyPath) (path : KeyPath) : Prop :=
+  path.change = true ∧ (∀ input ∈ used, input.account = path.account) ∧
+    ∃ input ∈ used, path.index ≤ input.index + 100
+
+/-- What the user is told about where an output goes. -/
+inductive Destination where
+  /-- back to the wallet, as change -/
+  | change (path : KeyPath)
+  /-- to another address of the wallet: a payment to ourselves, shown with its path -/
+  | own (path : KeyPath) (address : List UInt8)
+  /-- to somebody else -/
+  | address (address : List UInt8)
+  /-- to nobody: these bytes follow `OP_RETURN` -/
+  | data (bytes : List UInt8)
+
+def Destination.isChange : Destination → Bool
+  | .change _ => true
+  | _ => false
+
+def Destination.isOwn : Destination → Bool
+  | .own _ _ => true
+  | _ => false
+
+def Destination.isOther : Destination → Bool
+  | .address _ | .data _ => true
+  | _ => false
+
+/-- By its map `m`, `output` goes to this destination, if the inputs use the keys at the paths in
+`used`. -/
+def GoesTo (w : Wallet) (used : List KeyPath) (m : Map) (output : Output) : Destination → Prop
+  | .change path => ∃ key, w.Owner m outBip32Derivation output.script (some key) ∧
+      key.path = path ∧ MayBeChange used path
+  | .own path text => ∃ key, w.Owner m outBip32Derivation output.script (some key) ∧
+      key.path = path ∧ ¬ MayBeChange used path ∧ IsAddress output.script text
+  | .address text => w.Owner m outBip32Derivation output.script none ∧
+      IsAddress output.script text
+  | .data bytes => w.Owner m outBip32Derivation output.script none ∧
+      output.script = 0x6a :: bytes
+
+/-- What the outputs are worth whose destination is of this kind. -/
+def totalTo (kind : Destination → Bool) (outputs : List Output) (destinations : List Destination) :
+    Nat :=
+  total (((outputs.zip destinations).filter fun (_, d) => kind d).map fun (o, _) => o)
+
+/-! ## The whole file -/
+
+/-- `file` is the PSBT `p` for the transaction `t`. Its inputs spend the outputs and need the keys
+listed in `spent`, its outputs go to the `destinations`, and everything that the signer relies on
+holds. -/
+structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transaction)
+    (spent : List (Output × Key)) (destinations : List Destination) : Prop where
+  /-- The bytes are this file and no other. -/
+  encoded : EncodesPsbt file p t
+  hasOutputs : t.outputs ≠ []
+  /-- No output is spent twice. -/
+  distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
+  /-- One after the other, each input with its map spends what is listed. -/
+  spends : List.Forall₂ (fun (m, input) (output, key) => SpendsOwn w m input output key)
+    (p.inputs.zip t.inputs) spent
+  goesTo : List.Forall₂
+    (fun (m, output) destination => GoesTo w (spent.map (·.2.path)) m output destination)
+    (p.outputs.zip t.outputs) destinations
+  /-- The amounts are possible, and the outputs are paid for. -/
+  possible : total (spent.map (·.1)) ≤ maxMoney
+  covered : total t.outputs ≤ total (spent.map (·.1))
+
+end Spec

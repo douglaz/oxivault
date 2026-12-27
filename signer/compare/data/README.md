@@ -1,0 +1,25 @@
+# Test data
+
+| File | Source | SHA-256 of the source file |
+|---|---|---|
+| `tx_valid.json` | Bitcoin Core v29.0, `src/test/data/tx_valid.json`, MIT (see `COPYING`) | `a85d479081d6fd93188377e27fdfa099fa1a6aefdae565d0f473003c855d1e90` |
+| `tx_invalid.json` | Bitcoin Core v29.0, `src/test/data/tx_invalid.json`, MIT (see `COPYING`) | `0c02ce44ff3a880458f9569a25589315a07f924fcaadac828613d4615776ca52` |
+| `bip143_unsigned.txt` | The unsigned transactions printed in BIP 143, `bitcoin/bips` at `79c931ea252c154f3afee2e2ca2c174f329e97cc`, public domain | `62bc71351563e68baeb12643c68355d217953ae9eb6a6e68b2b0323275b6beec` |
+| `bip174.txt` | The PSBT files printed in BIP 174, one per line after `valid`, `invalid`, `unsignable` or `step`, `bitcoin/bips` at the same commit, BSD-2-Clause (see `COPYING.bips`) | `1c73b0d4afe3bf1805656968010261964a3657bf116aa371201dec6d0999047f` |
+| `bip32.json` | The four test vectors printed in BIP 32, `bip-0032.mediawiki` in `bitcoin/bips` at the same commit, BSD-2-Clause (see `COPYING.bips`) | `e5e00a8289db2f681052cf24a745320afc225e66b25d1e489a7c884d2fc7f11f` |
+| `bip39.json` | The English vectors that BIP 39 names, without their last column, `trezor/python-mnemonic` at `b57a5ad77a981e743f4167ab2f7927a55c1e82a8`, `vectors.json`, MIT (see `COPYING.python-mnemonic`) | `fa3b937b7cff9c9b8ecd3aa011faeb8d6dd67993174b72326e83f4de8fdb30f8` |
+
+Smaller examples are written into the source, in `core/src/tests/` and in
+`proofs/OxivaultSigner/Vectors.lean`:
+
+| Examples | Source | Licence |
+|---|---|---|
+| SHA-256 | NIST, the examples published for FIPS 180-4 | Work of the United States government, public domain there |
+| SHA-512 | NIST, the examples published for FIPS 180-4 | Work of the United States government, public domain there |
+| HMAC-SHA512 | Made for this project with Python's `hmac` | This project's |
+| PBKDF2-HMAC-SHA512 | Made for this project with Python's `hashlib` | This project's |
+| RIPEMD-160 | H. Dobbertin, A. Bosselaers, B. Preneel, "RIPEMD-160: A Strengthened Version of RIPEMD", appendix B | None stated. Only short messages and their hashes are used |
+| Digests, and a signature in DER | BIP 143, "Native P2WPKH" | Public domain |
+| Extended keys | BIP 32, "Test Vectors" | BSD-2-Clause (see `COPYING.bips`) |
+| Addresses | BIP 173 and BIP 350, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |
+| Descriptor checksum | BIP 380, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |

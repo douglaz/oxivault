@@ -1,0 +1,14 @@
+[package]
+name = "oxivault-signer-image"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Makes a firmware image for a Coldcard Q: header, signature with the published developer key, DfuSe file"
+publish = false
+
+[dependencies]
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

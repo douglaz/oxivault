@@ -1,0 +1,524 @@
+import OxivaultSigner.Proofs.Review
+import OxivaultSigner.Spec.Signed
+
+/-! # Writing the signed file -/
+
+open Aeneas Aeneas.Std Result
+open core_rs (refusal.Refusal)
+
+namespace Proofs
+
+open Spec
+
+/-! ## Writing bytes one after the other -/
+
+/-- The memory holds the bytes `s` up to position `at'`. -/
+def Written (out : Slice U8) (at' : Usize) (s : List UInt8) : Prop :=
+  at'.val = s.length ∧ (Meaning.bytes out.val).take s.length = s
+
+theorem Written.le {out : Slice U8} {at' : Usize} {s : List UInt8} (h : Written out at' s) :
+    s.length ≤ out.val.length := by
+  have := congrArg List.length h.2
+  simp only [List.length_take, bytes_length] at this
+  omega
+
+theorem put_spec (out : Slice U8) (at' : Usize) (b : Slice U8) (s : List UInt8)
+    (h : Written out at' s) :
+    core_rs.signed.put out at' b ⦃ r out' => out'.val.length = out.val.length ∧
+      match r with
+      | .Ok next => Written out' next (s ++ Meaning.bytes b.val)
+      | .Err _ => out.val.length < (s ++ Meaning.bytes b.val).length ⦄ := by
+  have le := h.le
+  have h1 := h.1
+  unfold core_rs.signed.put
+  step as ⟨ room, h_room ⟩
+  split
+  · simp only [WP.spec_ok, WP.uncurry'_pair, List.length_append, bytes_length, true_and]
+    scalar_tac
+  step as ⟨ last, h_last ⟩
+  step as ⟨ part, back, h2, h2', h_back ⟩
+  have e1 : part.len = b.len := by scalar_tac
+  simp only [core.slice.Slice.copy_from_slice, e1, ite_true, Std.bind_ok, WP.spec_ok,
+    WP.uncurry'_pair, h_back]
+  have fits : at'.val + b.val.length ≤ out.val.length := by scalar_tac
+  refine ⟨ by simp, by simp [h_last, h1, bytes_length], ?_ ⟩
+  have whole : (out.val.setSlice! at'.val b.val).take (at'.val + b.val.length) =
+      out.val.take at'.val ++ b.val := by
+    simp only [List.setSlice!]
+    have : min b.val.length (out.val.length - at'.val) = b.val.length := by omega
+    rw [this, List.take_length]
+    rw [List.take_append_of_le_length (by simp; try omega)]
+    exact List.take_of_length_le (by simp)
+  have len : (s ++ Meaning.bytes b.val).length = at'.val + b.val.length := by
+    simp [bytes_length, h1]
+  rw [len, Slice.setSlice!_val, Meaning.bytes, ← List.map_take, whole, List.map_append,
+    List.map_take, h1]
+  exact congrArg (· ++ _) h.2
+
+theorem one_byte (x : U8) : Meaning.bytes (Array.make 1#usize [x]).to_slice.val =
+    [UInt8.ofNat x.val] := by
+  rw [Array.val_to_slice]
+  simp only [Array.make, Meaning.bytes, Array.from_val, List.map_cons, List.map_nil,
+    List.cons.injEq, and_true]
+  apply UInt8.toNat_inj.mp
+  have : x.val < 256 := by scalar_tac
+  simp only [UInt8.toNat_ofNat', Nat.mod_eq_of_lt this]
+  rfl
+
+theorem byte_of_usize (x : Usize) (h : x.val < 256) : (UScalar.cast .U8 x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  exact Nat.mod_eq_of_lt h
+
+/-! ## One input -/
+
+theorem fields_spec (map : Slice U8) (m : Map) (tail : List UInt8) (f : m.Fits)
+    (h : Meaning.bytes map.val = m.bytes ++ tail) :
+    core_rs.psbt.fields map ⦃ r => ∃ s, r = .Ok s ∧
+      Meaning.bytes s.val = m.flatMap Pair.bytes ⦄ := by
+  unfold core_rs.psbt.fields
+  step as ⟨ r0, h0 ⟩
+  step as ⟨ r, r1, h1 ⟩
+  rcases r with u | e
+  swap
+  · exact absurd (h0.trans h) (h1 _ _ f)
+  question_mark
+  obtain ⟨ m', f', h1 ⟩ := h1
+  obtain ⟨ rfl, - ⟩ := unique_map _ _ _ _ f f' ((h0.trans h).symm.trans h1)
+  step with since_spec r1 map m.bytes (by rw [← h0, h1]) as ⟨ whole, h2 ⟩
+  have len := congrArg List.length h2
+  simp only [bytes_length, Map.bytes, List.length_append, List.length_singleton] at len
+  step as ⟨ n, hn ⟩
+  step as ⟨ s, hs ⟩
+  have size : n.val = (m.flatMap Pair.bytes).length := by
+    have : whole.len.val = whole.val.length := by simp
+    omega
+  have cut : s.val = whole.val.take n.val := by simp_all [List.slice]
+  refine ⟨ s, rfl, ?_ ⟩
+  rw [cut, Meaning.bytes, List.map_take]
+  have : whole.val.map Meaning.byte = m.flatMap Pair.bytes ++ [0x00] := h2
+  rw [this, List.take_append_of_le_length (by omega)]
+  exact List.take_of_length_le (by omega)
+
+theorem signature_key_spec (public_key : Slice U8) (len : public_key.val.length = 33) :
+    core_rs.signed.signature_key public_key ⦃ k =>
+      Meaning.bytes k.val = 0x02 :: Meaning.bytes public_key.val ⦄ := by
+  unfold core_rs.signed.signature_key
+  step as ⟨ s, back, h2, h2', h_back ⟩
+  have e1 : s.len = public_key.len := by scalar_tac
+  simp only [core.slice.Slice.copy_from_slice, e1, ite_true, Std.bind_ok, WP.spec_ok]
+  rw [h_back]
+  have whole : ((Array.repeat 34#usize core_rs.signed.PARTIAL_SIGNATURE).val).setSlice! 1
+      public_key.val = 2#u8 :: public_key.val := by
+    simp [List.setSlice!, Array.repeat_val, core_rs.signed.PARTIAL_SIGNATURE, List.replicate, len]
+  exact congrArg Meaning.bytes whole
+
+/-- The key of the new field, as the file writes it. -/
+theorem partialSig_key (publicKey der : List UInt8) :
+    (partialSig publicKey der).key = 0x02 :: publicKey := by
+  simp [partialSig, Pair.key, inPartialSig, compactSize, littleEndian]
+
+theorem is_partialSig {f : Pair} (fits : f.Fits) (publicKey : List UInt8) :
+    f.key = 0x02 :: publicKey ↔ f.type = inPartialSig ∧ f.data = publicKey := by
+  rw [← partialSig_key publicKey []]
+  constructor
+  · exact unique_compactSize _ _ _ _ fits.1 (by simp [partialSig, inPartialSig])
+  · rintro ⟨ h1, h2 ⟩
+    simp [Pair.key, partialSig, h1, h2]
+
+/-- No field of the map is a signature for this key. -/
+def NoneYet (m : Map) (publicKey : List UInt8) : Prop :=
+  ∀ f ∈ m, ¬ (f.type = inPartialSig ∧ f.data = publicKey)
+
+/-- The length of the signature is one that DER allows. -/
+def Der (s : core_rs.signed.Signature) : Prop := 8 ≤ s.length.val ∧ s.length.val ≤ 72
+
+theorem small_script {b : List UInt8} (h : b.length < 0xfd) :
+    scriptBytes b = UInt8.ofNat b.length :: b := by
+  simp [scriptBytes, compactSize, h, littleEndian, Nat.mod_eq_of_lt (show b.length < 256 by omega)]
+
+/-- The map with the signature, in the pieces that the code writes. -/
+theorem signed_bytes (m : Map) (publicKey der : List UInt8) (h1 : publicKey.length = 33)
+    (h2 : der.length ≤ 72) :
+    Map.bytes (m ++ [partialSig publicKey der]) = m.flatMap Pair.bytes ++ [34] ++
+      (0x02 :: publicKey) ++ [UInt8.ofNat (der.length + 1)] ++ der ++ [0x01, 0x00] := by
+  have k : (partialSig publicKey der).key.length = 34 := by simp [partialSig_key, h1]
+  have v : (partialSig publicKey der).value.length = der.length + 1 := by simp [partialSig]
+  simp only [Map.bytes, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    Pair.bytes]
+  rw [small_script (by omega), small_script (b := (partialSig publicKey der).value) (by omega), k, v,
+    partialSig_key]
+  simp [partialSig, sighashAll]
+
+theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i : Usize)
+    (signatures : Slice core_rs.signed.Signature) (out : Slice U8) (start : Usize) (p : Psbt)
+    (t : Spec.Transaction) (h : IsFile file p t) (sg : core_rs.signed.Signature)
+    (hs : signatures.val[i.val]? = some sg) (m : Map) (input : Spec.Input) (o : Spec.Output)
+    (key : Key) (hm : p.inputs[i.val]? = some m) (hi : t.inputs[i.val]? = some input)
+    (own : SpendsOwn (Meaning.wallet w) m input o key) (s : List UInt8)
+    (written : Written out start s) :
+    core_rs.signed.write_input file w i signatures out start ⦃ r out' =>
+      out'.val.length = out.val.length ∧
+      match r with
+      | .Ok next => Der sg ∧ NoneYet m key.publicKey ∧ Written out' next
+          (s ++ Map.bytes (m ++ [partialSig key.publicKey (Meaning.signature sg)]))
+      | .Err _ => Der sg → NoneYet m key.publicKey → out.val.length <
+          (s ++ Map.bytes (m ++ [partialSig key.publicKey (Meaning.signature sg)])).length ⦄ := by
+  unfold core_rs.signed.write_input
+  obtain ⟨ lt, at_i ⟩ := List.getElem?_eq_some_iff.mp hs
+  step as ⟨ sg', h_sg ⟩
+  obtain rfl : sg' = sg := by rw [h_sg]; exact at_i
+  have short : core_rs.signed.SHORTEST.val = 8 := by simp [core_rs.signed.SHORTEST]
+  have long : core_rs.signed.LONGEST.val = 72 := by simp [core_rs.signed.LONGEST]
+  split
+  · rename_i n
+    simp only [WP.spec_ok, WP.uncurry'_pair, true_and]
+    rw [UScalar.lt_equiv, short] at n
+    exact fun d => absurd d.1 (by omega)
+  split
+  · rename_i n
+    simp only [WP.spec_ok, WP.uncurry'_pair, true_and]
+    rw [gt_iff_lt, UScalar.lt_equiv, long] at n
+    exact fun d => absurd d.2 (by omega)
+  rename_i n1 n2
+  rw [UScalar.lt_equiv, short] at n1
+  rw [gt_iff_lt, UScalar.lt_equiv, long] at n2
+  have der : Der sg' := ⟨ by omega, by omega ⟩
+  step with spent_spec file w i p t h as ⟨ r, h1 ⟩
+  rcases r with sp | e
+  swap
+  · exact absurd own (h1 m input hm hi o key)
+  question_mark
+  obtain ⟨ m', input', o', hm', hi', own', - ⟩ := h1
+  obtain rfl := Option.some.inj (hm.symm.trans hm')
+  obtain rfl := Option.some.inj (hi.symm.trans hi')
+  obtain ⟨ -, rfl ⟩ := spendsOwn_unique own own'
+  clear own own' hm' hi'
+  simp only [lift, Std.bind_ok]
+  step with signature_key_spec sp.key.public_key.to_slice (by simp [Array.val_to_slice]) as ⟨ field_key, h2 ⟩
+  rw [Array.val_to_slice] at h2
+  step with input_map_spec file i p t h as ⟨ r, h3 ⟩
+  rcases r with map | e
+  swap
+  · simp [List.getElem?_eq_none h3] at hm
+  question_mark
+  obtain ⟨ m', tail, hm', fm, h3 ⟩ := h3
+  obtain rfl := Option.some.inj (hm.symm.trans hm')
+  have key_is : (Meaning.key sp.key).publicKey = Meaning.bytes sp.key.public_key.val := rfl
+  rw [key_is]
+  step as ⟨ r, h4 ⟩
+  rw [Array.val_to_slice, h2] at h4
+  rcases r with (_ | _) | e
+  rotate_left
+  · question_mark
+    simp only [ite_true, WP.spec_ok, WP.uncurry'_pair, true_and]
+    intro _ none_yet
+    obtain ⟨ f, hf, e ⟩ := h4 m tail fm.1 h3
+    exact absurd ((is_partialSig (fm.1 f hf) _).mp e) (none_yet f hf)
+  · exact absurd h3 (h4 m tail fm.1)
+  question_mark
+  have none_yet : NoneYet m (Meaning.bytes sp.key.public_key.val) := by
+    obtain ⟨ m', tail', f', e, n ⟩ := h4
+    obtain ⟨ rfl, - ⟩ := unique_fields _ _ _ _ fm.1 f' (h3.symm.trans e)
+    exact fun f hf same => n f hf ((is_partialSig (fm.1 f hf) _).mpr same)
+  have len_der : (Meaning.signature sg').length = sg'.length.val := by
+    simp only [Meaning.signature, bytes_length, List.length_take, Array.length_eq] 
+    have := der.2
+    simp; omega
+  rw [signed_bytes m _ _ (by simp [bytes_length]) (by rw [len_der]; exact der.2)]
+  simp only [Bool.false_eq_true, ite_false, der, none_yet, true_and, true_implies]
+  -- What is written is `s` and then the six pieces.
+  step with fields_spec map m tail fm h3 as ⟨ r, body, h_body, h5 ⟩
+  subst h_body
+  question_mark
+  step with put_spec out start body s written as ⟨ r, out1, l1, w1 ⟩
+  rw [h5] at w1
+  rcases r with a1 | e
+  swap
+  · question_mark
+    refine ⟨ l1, ?_ ⟩
+    simp only [List.length_append] at w1 ⊢; omega
+  question_mark
+  step with put_spec out1 a1 _ _ w1 as ⟨ r, out2, l2, w2 ⟩
+  have b2 : Meaning.bytes (Array.make 1#usize [UScalar.cast .U8 field_key.to_slice.len]).to_slice.val
+      = [34] := by
+    rw [one_byte, byte_of_usize _ (by simp)]; simp
+  rw [b2] at w2
+  rcases r with a2 | e
+  swap
+  · question_mark
+    refine ⟨ l2.trans l1, ?_ ⟩
+    simp only [List.length_append] at w2 ⊢; omega
+  question_mark
+  step with put_spec out2 a2 _ _ w2 as ⟨ r, out3, l3, w3 ⟩
+  rw [Array.val_to_slice, h2] at w3
+  rcases r with a3 | e
+  swap
+  · question_mark
+    refine ⟨ l3.trans (l2.trans l1), ?_ ⟩
+    simp only [List.length_append] at w3 ⊢; omega
+  question_mark
+  have size := byte_of_usize sg'.length (by omega)
+  step as ⟨ size1, h_size1 ⟩
+  step with put_spec out3 a3 _ _ w3 as ⟨ r, out4, l4, w4 ⟩
+  have b4 : Meaning.bytes (Array.make 1#usize [size1]).to_slice.val =
+      [UInt8.ofNat ((Meaning.signature sg').length + 1)] := by
+    rw [one_byte, len_der, h_size1, size]
+  rw [b4] at w4
+  rcases r with a4 | e
+  swap
+  · question_mark
+    refine ⟨ l4.trans (l3.trans (l2.trans l1)), ?_ ⟩
+    simp only [List.length_append] at w4 ⊢; omega
+  question_mark
+  step as ⟨ der_part, h_part ⟩
+  step with put_spec out4 a4 _ _ w4 as ⟨ r, out5, l5, w5 ⟩
+  have b5 : Meaning.bytes der_part.val = Meaning.signature sg' := by
+    rw [Meaning.signature]
+    simp_all [List.slice]
+  rw [b5] at w5
+  rcases r with a5 | e
+  swap
+  · question_mark
+    refine ⟨ l5.trans (l4.trans (l3.trans (l2.trans l1))), ?_ ⟩
+    simp only [List.length_append] at w5 ⊢; omega
+  question_mark
+  apply WP.spec_mono (put_spec out5 a5 _ _ w5)
+  rintro ⟨ r, out6 ⟩ ⟨ l6, w6 ⟩
+  have b6 : Meaning.bytes (Array.make 2#usize
+      [UScalar.cast .U8 core_rs.digest.SIGHASH_ALL, 0#u8]).to_slice.val = [0x01, 0x00] := by
+    rw [Array.val_to_slice]; simp [Array.make, Meaning.bytes, Meaning.byte, core_rs.digest.SIGHASH_ALL]
+  rw [b6] at w6
+  refine ⟨ l6.trans (l5.trans (l4.trans (l3.trans (l2.trans l1)))), ?_ ⟩
+  have len : out5.val.length = out.val.length := l5.trans (l4.trans (l3.trans (l2.trans l1)))
+  rcases r with a6 | e
+  · simpa only [List.append_assoc] using w6
+  · simpa only [List.append_assoc, len] using w6
+
+/-! ## All inputs -/
+
+section
+variable (p : Psbt) (publicKeys : List (List UInt8)) (signatures : Slice core_rs.signed.Signature)
+
+/-- From position `n` on, every signature has a possible length, and is the first for its key. -/
+def Ready (n : Nat) : Prop :=
+  ∀ i, n ≤ i → ∀ sg m key, signatures.val[i]? = some sg → p.inputs[i]? = some m →
+    publicKeys[i]? = some key → Der sg ∧ NoneYet m key
+
+/-- The maps with their signatures, from position `n` on. -/
+def signedMaps (n : Nat) : List Map :=
+  List.zipWith (fun m field => m ++ [field]) (p.inputs.drop n)
+    (List.zipWith partialSig (publicKeys.drop n) ((signatures.val.map Meaning.signature).drop n))
+
+variable {p publicKeys signatures}
+
+theorem signedMaps_next {n : Nat} {m : Map} {key : List UInt8} {sg : core_rs.signed.Signature}
+    (hm : p.inputs[n]? = some m) (hk : publicKeys[n]? = some key)
+    (hs : signatures.val[n]? = some sg) :
+    signedMaps p publicKeys signatures n =
+      (m ++ [partialSig key (Meaning.signature sg)]) :: signedMaps p publicKeys signatures (n + 1) := by
+  have next {α : Type} {l : List α} {a : α} (h : l[n]? = some a) : l.drop n = a :: l.drop (n + 1) := by
+    obtain ⟨ lt, rfl ⟩ := List.getElem?_eq_some_iff.mp h
+    exact List.drop_eq_getElem_cons lt
+  have hs' : (signatures.val.map Meaning.signature)[n]? = some (Meaning.signature sg) := by simp [hs]
+  simp only [signedMaps, next hm, next hk, next hs', List.zipWith_cons_cons]
+
+theorem ready_next {n : Nat} {m : Map} {key : List UInt8} {sg : core_rs.signed.Signature}
+    (hm : p.inputs[n]? = some m) (hk : publicKeys[n]? = some key)
+    (hs : signatures.val[n]? = some sg) :
+    Ready p publicKeys signatures n ↔
+      (Der sg ∧ NoneYet m key) ∧ Ready p publicKeys signatures (n + 1) := by
+  constructor
+  · exact fun r => ⟨ r n (Nat.le_refl n) sg m key hs hm hk, fun i le => r i (by omega) ⟩
+  · rintro ⟨ here, r ⟩ i le sg' m' key' hs' hm' hk'
+    rcases Nat.eq_or_lt_of_le le with rfl | lt
+    · obtain rfl := Option.some.inj (hs.symm.trans hs')
+      obtain rfl := Option.some.inj (hm.symm.trans hm')
+      obtain rfl := Option.some.inj (hk.symm.trans hk')
+      exact here
+    · exact r i lt sg' m' key' hs' hm' hk'
+
+theorem write_inputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet)
+    (t : Spec.Transaction) (h : IsFile file p t)
+    (rows : ∀ (i : Nat) m, p.inputs[i]? = some m → ∃ input o key, t.inputs[i]? = some input ∧
+      SpendsOwn (Meaning.wallet w) m input o key ∧ publicKeys[i]? = some key.publicKey)
+    (count : signatures.val.length = p.inputs.length)
+    (iter : core.ops.range.Range Usize) (last : iter.end.val = signatures.val.length)
+    (out : Slice U8) (at' : Usize) (s : List UInt8) (written : Written out at' s) :
+    core_rs.signed.write_inputs_loop iter file.head file.transaction.version
+      file.transaction.input_count file.transaction.inputs file.transaction.output_count
+      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs w.master w.fingerprint
+      w.keys signatures out at' ⦃ r out' => out'.val.length = out.val.length ∧
+        match r with
+        | .Ok next => Ready p publicKeys signatures iter.start.val ∧ Written out' next
+            (s ++ (signedMaps p publicKeys signatures iter.start.val).flatMap Map.bytes)
+        | .Err _ => Ready p publicKeys signatures iter.start.val → out.val.length <
+            (s ++ (signedMaps p publicKeys signatures iter.start.val).flatMap Map.bytes).length ⦄ := by
+  unfold core_rs.signed.write_inputs_loop
+  step as ⟨ o, iter', h1 ⟩
+  rcases h1 with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    have h_sg := List.getElem?_eq_getElem (l := signatures.val) (i := iter.start.val) (by omega)
+    have hm := List.getElem?_eq_getElem (l := p.inputs) (i := iter.start.val) (by omega)
+    obtain ⟨ input, o, key, hi, own, hk ⟩ := rows _ _ hm
+    rw [signedMaps_next hm hk h_sg, ready_next hm hk h_sg, List.flatMap_cons]
+    step with write_input_spec file w iter.start signatures out at' p t h _ h_sg _ input o key hm hi
+      own s written as ⟨ r, out1, l1, h2 ⟩
+    rcases r with next | e
+    · question_mark
+      obtain ⟨ der, none_yet, h2 ⟩ := h2
+      apply WP.spec_mono (write_inputs_loop_spec file w t h rows count iter' (by rw [he, last]) out1
+        next _ h2)
+      rintro ⟨ r, out2 ⟩ ⟨ l2, h3 ⟩
+      rw [hs, l1] at h3
+      refine ⟨ l2.trans l1, ?_ ⟩
+      rcases r with next | e
+      · exact ⟨ der, none_yet, h3.1, by simpa only [List.append_assoc] using h3.2 ⟩
+      · exact fun _ _ ready => by simpa only [List.append_assoc] using h3 ready
+    · question_mark
+      refine ⟨ l1, fun der none_yet _ => ?_ ⟩
+      have := h2 der none_yet
+      simp only [List.length_append] at this ⊢; omega
+  · simp only [WP.spec_ok, WP.uncurry'_pair, true_and]
+    have none_left : signedMaps p publicKeys signatures iter.start.val = [] := by
+      simp [signedMaps, List.drop_eq_nil_of_le (show p.inputs.length ≤ iter.start.val by omega)]
+    rw [none_left]
+    refine ⟨ fun i le sg m key h_sg => ?_, by simpa using written ⟩
+    rw [List.getElem?_eq_none (by omega)] at h_sg
+    simp at h_sg
+termination_by iter.end.val - iter.start.val
+decreasing_by simp_all; omega
+
+end
+
+/-! ## The whole file -/
+
+theorem write_spec {file : core_rs.psbt.Psbt} {w : core_rs.keys.Wallet} {bytes : List UInt8}
+    {p : Psbt} {t : Spec.Transaction} {spent : List (Spec.Output × Key)}
+    {ds : List Spec.Destination} (h : IsFile file p t)
+    (r : Reviewable bytes (Meaning.wallet w) p t spent ds)
+    (signatures : Slice core_rs.signed.Signature) (out : Slice U8) :
+    let publicKeys := spent.map (·.2.publicKey)
+    let ders := signatures.val.map Meaning.signature
+    core_rs.signed.write file w signatures out ⦃ r out' => out'.val.length = out.val.length ∧
+      match r with
+      | .Ok length => (∀ s ∈ signatures.val, Der s) ∧ p.Signable publicKeys ders ∧
+          length.val ≤ out.val.length ∧
+          (Meaning.bytes out'.val).take length.val = (p.sign publicKeys ders).bytes
+      | .Err _ => (∀ s ∈ signatures.val, Der s) → p.Signable publicKeys ders →
+          out.val.length < (p.sign publicKeys ders).bytes.length ⦄ := by
+  intro publicKeys ders
+  have maps := h.valid.inputMaps
+  have rows : ∀ (i : Nat) m, p.inputs[i]? = some m → ∃ input o key, t.inputs[i]? = some input ∧
+      SpendsOwn (Meaning.wallet w) m input o key ∧ publicKeys[i]? = some key.publicKey := by
+    intro i m hm
+    have hi := List.getElem?_eq_getElem (l := t.inputs) (i := i)
+      (by rw [← maps]; exact (List.getElem?_eq_some_iff.mp hm).1)
+    obtain ⟨ ⟨ o, key ⟩, at_i, own ⟩ := row_at r.spends hm hi
+    exact ⟨ _, o, key, hi, own, by simp [publicKeys, at_i] ⟩
+  have keys_count : publicKeys.length = p.inputs.length := by
+    simp [publicKeys, ← r.spends.length_eq, List.length_zip, maps]
+  unfold core_rs.signed.write
+  simp only [core_rs.psbt.Psbt.impl.transaction, Std.bind_ok,
+    core_rs.unsigned.UnsignedTransaction.impl.input_count]
+  have tx_count := h.transaction.input_count
+  split
+  · rename_i n
+    simp only [WP.spec_ok, WP.uncurry'_pair, true_and]
+    intro _ ready
+    have := ready.oneEach
+    simp only [ders, List.length_map] at this
+    simp only [bne_iff_ne, ne_eq, UScalar.eq_equiv, Slice.len_val, Slice.length] at n
+    omega
+  rename_i n
+  have count : signatures.val.length = p.inputs.length := by
+    simp only [bne_iff_ne, ne_eq, not_not, UScalar.eq_equiv, Slice.len_val, Slice.length] at n
+    omega
+  -- What `Ready` says of positions is what the specification says of rows.
+  have ready_iff : Ready p publicKeys signatures 0 ↔
+      (∀ s ∈ signatures.val, Der s) ∧ p.Signable publicKeys ders := by
+    constructor
+    · intro ready
+      refine ⟨ fun s hs => ?_, by simp [ders, count], ?_ ⟩
+      · obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem hs
+        exact (ready i (by omega) _ _ _ (List.getElem?_eq_getElem lt)
+          (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem (by omega))).1
+      · intro row hrow
+        obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem hrow
+        simp only [List.length_zip] at lt
+        rw [List.getElem_zip]
+        exact (ready i (by omega) _ _ _ (List.getElem?_eq_getElem (by omega))
+          (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem (by omega))).2
+    · rintro ⟨ ders_fit, signable ⟩ i - sg m key hs hm hk
+      refine ⟨ ders_fit sg (List.mem_of_getElem? hs), signable.noneYet (m, key) ?_ ⟩
+      exact List.mem_of_getElem? (i := i) (by simp [List.getElem?_zip_eq_some, hm, hk])
+  have whole : (p.sign publicKeys ders).bytes = Meaning.bytes file.head.val ++
+      (signedMaps p publicKeys signatures 0).flatMap Map.bytes ++ Meaning.bytes file.outputs.val := by
+    rw [h.head, h.outputs]
+    simp [Psbt.sign, Psbt.addToInputs, Psbt.bytes, signedMaps, ders]
+  rw [whole]
+  clear_value publicKeys ders
+  step with put_spec out 0#usize file.head [] ⟨ by simp, by simp ⟩ as ⟨ r1, out1, l1, w1 ⟩
+  rw [List.nil_append] at w1
+  rcases r1 with a1 | e
+  swap
+  · question_mark
+    refine ⟨ l1, fun _ _ => ?_ ⟩
+    simp only [List.length_append] at w1 ⊢; omega
+  question_mark
+  unfold core_rs.signed.write_inputs
+  simp only
+  step with write_inputs_loop_spec file w t h rows count
+    { start := 0#usize, «end» := signatures.len } (by simp) out1 a1 _ w1 as ⟨ r2, out2, l2, w2 ⟩
+  simp only [ready_iff] at w2
+  rcases r2 with a2 | e
+  swap
+  · question_mark
+    refine ⟨ l2.trans l1, fun d r => ?_ ⟩
+    have := w2 ⟨ d, r ⟩
+    simp only [List.length_append] at this ⊢; omega
+  question_mark
+  obtain ⟨ ready, w2 ⟩ := w2
+  apply WP.spec_mono (put_spec out2 a2 _ _ w2)
+  rintro ⟨ r3, out3 ⟩ ⟨ l3, w3 ⟩
+  have len : out2.val.length = out.val.length := l2.trans l1
+  refine ⟨ l3.trans len, ?_ ⟩
+  rcases r3 with a3 | e
+  · have le := w3.le
+    exact ⟨ ready.1, ready.2, by rw [w3.1]; omega, by rw [w3.1]; exact w3.2 ⟩
+  · exact fun _ _ => by rw [← len]; exact w3
+
+/-- The signed file is a file for the same transaction. -/
+theorem signed_valid {p : Psbt} {t : Spec.Transaction} (h : p.For t)
+    {publicKeys ders : List (List UInt8)} (keys : publicKeys.length = p.inputs.length)
+    (key_length : ∀ k ∈ publicKeys, k.length = 33) (der_length : ∀ d ∈ ders, d.length ≤ 72)
+    (r : p.Signable publicKeys ders) : (p.sign publicKeys ders).For t := by
+  have length : (p.sign publicKeys ders).inputs.length = p.inputs.length := by
+    simp [Psbt.sign, Psbt.addToInputs, keys, r.oneEach]
+  refine { h with inputs := ?_, inputMaps := length.trans h.inputMaps }
+  intro m' hm'
+  obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem hm'
+  rw [length] at lt
+  have lk : i < publicKeys.length := by omega
+  have ld : i < ders.length := by have := r.oneEach; omega
+  simp only [Psbt.sign, Psbt.addToInputs, List.getElem_zipWith]
+  have fm := h.inputs _ (List.getElem_mem lt)
+  have k33 := key_length _ (List.getElem_mem lk)
+  have d72 := der_length _ (List.getElem_mem ld)
+  have none_yet := r.noneYet (p.inputs[i], publicKeys[i])
+    (List.mem_of_getElem? (i := i) (by simp [List.getElem?_zip_eq_some, lt, lk]))
+  constructor
+  · intro f hf
+    rcases List.mem_append.mp hf with hf | hf
+    · exact fm.1 f hf
+    · obtain rfl := List.mem_singleton.mp hf
+      refine ⟨ by simp [partialSig, inPartialSig], ?_, ?_ ⟩
+      · rw [partialSig_key, List.length_cons, k33]; norm_num
+      · simp only [partialSig, List.length_append, List.length_singleton]; omega
+  · rw [List.map_append, List.nodup_append]
+    refine ⟨ fm.2, by simp, ?_ ⟩
+    rintro a ha b hb rfl
+    obtain ⟨ f, hf, e ⟩ := List.mem_map.mp ha
+    simp only [List.map_cons, List.map_nil, List.mem_singleton, partialSig_key] at hb
+    exact none_yet f hf ((is_partialSig (fm.1 f hf) _).mp (e.trans hb))
+
+end Proofs
