@@ -1,0 +1,795 @@
+//! A payment file on its whole way: read, shown, signed and written.
+//!
+//! [`build`] makes a file from the bytes of the fuzzer, first an honest one and then changes to it. [`judge`]
+//! reads the file with the `bitcoin` crate and says what the signer must show and sign, or that it must refuse.
+
+use crate::input::Input;
+use crate::wallet::{path, Key, Wallet, PASSPHRASE, WALLET, WORDS};
+use bitcoin::consensus::{deserialize, serialize};
+use bitcoin::hashes::Hash;
+use bitcoin::secp256k1::{ecdsa, schnorr, Message, PublicKey};
+use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType};
+use bitcoin::{absolute, transaction, Address, Amount, Denomination, Network, OutPoint, Psbt};
+use bitcoin::{ScriptBuf, Sequence, Transaction, TxIn, TxOut, VarInt, Witness, XOnlyPublicKey};
+use oxivault_signer_core as core;
+use oxivault_signer_core::{Answer, KeyPath, Refusal, WalletKey};
+use std::collections::BTreeSet;
+
+/// Keys and values, in order.
+pub type Map = Vec<(Vec<u8>, Vec<u8>)>;
+
+// ---- The maps of a file ----
+
+fn piece(rest: &mut &[u8]) -> Option<Vec<u8>> {
+    let (VarInt(length), used) = bitcoin::consensus::deserialize_partial(rest).ok()?;
+    let end = used.checked_add(usize::try_from(length).ok()?)?;
+    let piece = rest.get(used..end)?.to_vec();
+    *rest = &rest[end..];
+    Some(piece)
+}
+
+pub fn split(file: &[u8]) -> Option<Vec<Map>> {
+    let mut rest = file.strip_prefix(b"psbt\xff")?;
+    let mut maps = vec![];
+    while !rest.is_empty() {
+        let mut map = vec![];
+        loop {
+            let key = piece(&mut rest)?;
+            if key.is_empty() {
+                break;
+            }
+            map.push((key, piece(&mut rest)?));
+        }
+        maps.push(map);
+    }
+    Some(maps)
+}
+
+pub fn join(maps: &[Map]) -> Vec<u8> {
+    let mut file = b"psbt\xff".to_vec();
+    for map in maps {
+        for (key, value) in map {
+            file.extend(serialize(key));
+            file.extend(serialize(value));
+        }
+        file.push(0);
+    }
+    file
+}
+
+// ---- Building ----
+
+fn a_path(input: &mut Input) -> KeyPath {
+    let choice = input.byte();
+    let index = [0, 1, 2, 99, 100, 101, 102, 0x7fff_ffff][choice as usize >> 5];
+    KeyPath {
+        taproot: choice & 1 != 0,
+        change: choice & 2 != 0,
+        account: [0, 0, 0, 0, 0, 1, 2, 0x7fff_ffff][(choice >> 2) as usize & 7],
+        index,
+    }
+}
+
+fn an_amount(input: &mut Input) -> u64 {
+    match input.byte() {
+        0 => 0,
+        1 => core::MAX_MONEY,
+        2 => core::MAX_MONEY + 1,
+        3 => u64::MAX,
+        4 => (input.word() as u64) << 32 | input.word() as u64,
+        5..=99 => input.half() as u64,
+        _ => input.word() as u64,
+    }
+}
+
+fn a_script(input: &mut Input) -> ScriptBuf {
+    let choice = input.below(12);
+    let filled = |start: &[u8], count: usize, end: &[u8], input: &mut Input| {
+        let middle = match input.byte() {
+            0 => vec![0; count],
+            1 => vec![0xff; count],
+            _ => (0..count).map(|_| input.byte()).collect(),
+        };
+        ScriptBuf::from_bytes([start, &middle, end].concat())
+    };
+    match choice {
+        0..=2 => filled(&[0, 20], 20, &[], input),
+        3 => filled(&[0, 32], 32, &[], input),
+        4 | 5 => filled(&[0x51, 32], 32, &[], input),
+        6 => filled(&[0x76, 0xa9, 20], 20, &[0x88, 0xac], input),
+        7 => filled(&[0xa9, 20], 20, &[0x87], input),
+        8 => {
+            let (version, length) = (0x51 + input.below(16) as u8, 2 + input.below(39));
+            filled(&[version, length as u8], length, &[], input)
+        }
+        9 | 10 => {
+            let length = [input.below(40), input.half() as usize % 3000][choice - 9];
+            filled(&[0x6a], length, &[], input)
+        }
+        _ => {
+            let length = input.below(45);
+            ScriptBuf::from_bytes(input.bytes(length).to_vec())
+        }
+    }
+}
+
+fn an_output(value: u64, script_pubkey: ScriptBuf) -> TxOut {
+    TxOut {
+        value: Amount::from_sat(value),
+        script_pubkey,
+    }
+}
+
+fn a_transaction(input: &mut Input, coins: Vec<OutPoint>, output: Vec<TxOut>) -> Transaction {
+    let plain = input.flag();
+    let mut other = |usual: u32| if plain { usual } else { input.word() };
+    Transaction {
+        version: transaction::Version(other(2) as i32),
+        lock_time: absolute::LockTime::from_consensus(other(0)),
+        input: coins
+            .into_iter()
+            .map(|previous_output| TxIn {
+                previous_output,
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence(other(0xffff_fffd)),
+                witness: Witness::new(),
+            })
+            .collect(),
+        output,
+    }
+}
+
+/// The maps of a file that an honest computer could make, and whether the signer has to take it.
+fn honest(input: &mut Input) -> (Vec<Map>, bool) {
+    let wallet = &*WALLET;
+    let shape = input.byte();
+    let many = |choice: u8, rare: usize| match choice {
+        15 => rare,
+        few => 1 + few as usize % 4,
+    };
+    let (ins, outs) = (
+        many(shape & 15, 63 + shape as usize % 3),
+        many(shape >> 4, 65 - shape as usize % 3),
+    );
+    let mut good = ins <= 64 && outs <= 64;
+    let (mut coins, mut ins_maps, mut total) = (vec![], vec![], 0u64);
+    let same = input.flag();
+    let mut last = a_path(input);
+    let (mut all_whole, mut all_taproot) = (true, true);
+    for i in 0..ins {
+        if !same && i < 8 {
+            last = a_path(input);
+        }
+        let key = wallet.key(KeyPath {
+            index: last.index.wrapping_add(i as u32) >> 1,
+            ..last
+        });
+        let how = input.byte();
+        let amount = if i < 8 { an_amount(input) } else { 1000 };
+        let coin = an_output(amount, key.script.clone());
+        let vout = how as usize & 3;
+        let mut paid: Vec<TxOut> = (0..vout + (how as usize >> 2 & 1))
+            .map(|n| an_output(n as u64, ScriptBuf::from_bytes(vec![0x51; n * 100])))
+            .collect();
+        paid.insert(vout.min(paid.len()), coin.clone());
+        let mut source = [i as u8 + 1; 32];
+        source[0] = how;
+        let source = OutPoint {
+            txid: bitcoin::Txid::from_byte_array(source),
+            vout: 7,
+        };
+        let mut previous = a_transaction(input, vec![source; 1 + (how >> 7) as usize], paid);
+        if how & 0x40 != 0 {
+            previous.input[0].witness = Witness::from_slice(&[&[7u8; 72][..], &[2; 33], &[]]);
+            previous.input[0].script_sig = ScriptBuf::from_bytes(vec![0; 23]);
+        }
+        coins.push(OutPoint {
+            txid: previous.compute_txid(),
+            vout: vout as u32,
+        });
+        let (whole, short) = (how >> 3 & 3 != 3, how >> 3 & 3 != 0);
+        let mut map: Map = vec![];
+        if whole {
+            map.push((vec![0], serialize(&previous)));
+        }
+        if short {
+            map.push((vec![1], serialize(&coin)));
+        }
+        if how & 0x20 != 0 {
+            let all = [if key.path.taproot { 0 } else { 1 }, 0, 0, 0];
+            map.push((vec![3], all.to_vec()));
+        }
+        map.extend(wallet.claim(true, &key));
+        ins_maps.push(map);
+        all_whole &= whole;
+        all_taproot &= key.path.taproot;
+        total = total.saturating_add(amount);
+    }
+    good &= (all_whole || all_taproot) && total <= core::MAX_MONEY;
+    let (mut paid, mut out_maps, mut rest) = (vec![], vec![], total);
+    for i in 0..outs {
+        let how = if i < 8 { input.byte() } else { 1 };
+        let mut map = vec![];
+        let script = if how & 3 == 0 {
+            let near = KeyPath {
+                index: a_path(input).index,
+                change: true,
+                ..last
+            };
+            let key = wallet.key(if how & 4 != 0 { a_path(input) } else { near });
+            if how & 0x18 != 0 {
+                map = wallet.claim(false, &key);
+            }
+            key.script
+        } else if i < 8 {
+            a_script(input)
+        } else {
+            ScriptBuf::from_bytes([&[0, 20], &[i as u8; 20][..]].concat())
+        };
+        let shown =
+            script.is_op_return() || Address::from_script(&script, Network::Testnet).is_ok();
+        good &= shown;
+        let amount = match how >> 5 {
+            0 => an_amount(input),
+            1 => rest,
+            part => (rest as u128 * part as u128 / 8) as u64,
+        };
+        good &= amount <= rest;
+        rest = rest.saturating_sub(amount);
+        paid.push(an_output(amount, script));
+        out_maps.push(map);
+    }
+    let unsigned = a_transaction(input, coins, paid);
+    // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
+    let global = vec![(vec![0], serialize(&unsigned))];
+    ([vec![global], ins_maps, out_maps].concat(), good)
+}
+
+/// Changes to the maps, and then to the bytes.
+fn change(input: &mut Input, maps: &mut Vec<Map>) {
+    let from = input.below(maps.len());
+    let field = |input: &mut Input, map: &Map| (!map.is_empty()).then(|| input.below(map.len()));
+    let what = input.below(12);
+    let at = field(input, &maps[from]);
+    match (what, at) {
+        (0 | 1, Some(at)) => {
+            // In the key or the value.
+            let (key, value) = &mut maps[from][at];
+            let bytes = if what == 0 { value } else { key };
+            if !bytes.is_empty() {
+                let place = input.below(bytes.len());
+                bytes[place] ^= 1 << input.below(8);
+            }
+        }
+        (2, Some(at)) => drop(maps[from].remove(at)),
+        (3, Some(at)) => {
+            let to = input.below(maps.len());
+            let copy = maps[from][at].clone();
+            maps[to].push(copy);
+        }
+        (4, _) => {
+            let to = input.below(maps.len());
+            maps.swap(from, to);
+        }
+        (5 | 6, _) => {
+            let kind = [
+                0, 1, 2, 3, 5, 6, 7, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0xfb, 0xfc, 0xfd,
+            ][input.below(16)];
+            let (more, length) = (input.below(36), input.below(40));
+            let key = [&[kind], input.bytes(more)].concat();
+            let value = match what {
+                5 => input.bytes(length).to_vec(),
+                // It looks as if it were about the wallet.
+                _ => [&[0][..], &WALLET.fingerprint, input.bytes(length)].concat(),
+            };
+            let at = input.below(maps[from].len() + 1);
+            maps[from].insert(at, (key, value));
+        }
+        (7, Some(at)) => {
+            // Another number in a path, or another length.
+            let value = &mut maps[from][at].1;
+            let length = input.below(value.len() + 3);
+            value.resize(length, input.byte());
+        }
+        (8, Some(at)) => {
+            let value = &mut maps[from][at].1;
+            let place = input.below(value.len() + 1) & !3;
+            let new = [0, 1, 1 << 31, 84 + (1 << 31), 86 + (1 << 31), u32::MAX][input.below(6)];
+            let end = (place + 4).min(value.len());
+            value[place..end].copy_from_slice(&u32::to_le_bytes(new)[..end - place]);
+        }
+        (9, _) => {
+            // Up to as many as the largest file can have. The fuzzer notices if one takes long.
+            let most = if input.below(4) == 0 { 32_000 } else { 110 };
+            let count = input.below(most) as u16;
+            let key = |i: u16| [&[0x40][..], &i.to_be_bytes()].concat();
+            maps[from].extend((0..count).map(|i| (key(i), vec![])));
+        }
+        (10, _) => drop(maps.remove(from)),
+        _ => maps.insert(from, vec![]),
+    }
+    if maps.is_empty() {
+        maps.push(vec![]);
+    }
+}
+
+fn change_bytes(input: &mut Input, file: &mut Vec<u8>) {
+    if file.is_empty() {
+        return;
+    }
+    let at = input.half() as usize % file.len();
+    match input.below(6) {
+        0 => file.truncate(at),
+        1 => file.insert(at, input.byte()),
+        2 => drop(file.remove(at)),
+        3 => file[at] = [0, 1, 0xfc, 0xfd, 0xfe, 0xff][input.below(6)],
+        // A length in a longer form than it needs.
+        4 => drop(file.splice(at..=at, [0xfd, file[at], 0])),
+        _ => file[at] = input.byte(),
+    }
+}
+
+/// A file, and whether nothing in it has been changed that the signer would have to take.
+pub fn build(input: &mut Input) -> (Vec<u8>, bool) {
+    let (mut maps, good) = honest(input);
+    let changes = [0, 1, 1, 2, 3, 0, 0, 1][input.below(8)];
+    for _ in 0..changes {
+        change(input, &mut maps);
+    }
+    let mut file = join(&maps);
+    let mut byte_changes = 0;
+    if input.below(4) == 1 {
+        byte_changes = 1 + input.below(3);
+        for _ in 0..byte_changes {
+            change_bytes(input, &mut file);
+        }
+    }
+    (file, good && changes + byte_changes == 0)
+}
+
+// ---- What the signer must say ----
+
+pub enum To {
+    Change(KeyPath),
+    Own(KeyPath, String),
+    Address(String),
+    Data(Vec<u8>),
+}
+
+pub struct Expected {
+    maps: Vec<Map>,
+    tx: Transaction,
+    spent: Vec<(TxOut, Key)>,
+    to: Vec<To>,
+}
+
+/// The value of a type without key data. The outer `None` means that the file must be refused.
+fn plain(map: &Map, kind: u8) -> Option<Option<&Vec<u8>>> {
+    let mut found = map.iter().filter(|(key, _)| key[0] == kind);
+    match found.next() {
+        None => Some(None),
+        Some((key, value)) => (key.len() == 1 && found.next().is_none()).then_some(Some(value)),
+    }
+}
+
+/// The wallet's key that owns the script. The outer `None` means that the file must be refused.
+fn owner(wallet: &Wallet, map: &Map, input: bool, script: &ScriptBuf) -> Option<Option<Key>> {
+    let (legacy, tap, internal) = if input { (6, 0x16, 0x17) } else { (2, 7, 5) };
+    let mut claims = vec![];
+    for (key, value) in map {
+        // Script trees are not for this signer, whoever they belong to.
+        if (input && matches!(key[0], 0x14 | 0x15 | 0x18)) || (!input && key[0] == 6) {
+            return None;
+        }
+        let origin = match key[0] {
+            kind if kind == legacy => &value[..],
+            kind if kind == tap => value.strip_prefix(&[0])?,
+            _ => continue,
+        };
+        if let Some(numbers) = origin.strip_prefix(&wallet.fingerprint) {
+            claims.push((key[0] == tap, &key[1..], numbers));
+        }
+    }
+    let (taproot, name, numbers) = match claims[..] {
+        [] => return Some(None),
+        [one] => one,
+        _ => return None,
+    };
+    let (numbers, []) = numbers.as_chunks() else {
+        return None;
+    };
+    let numbers: Vec<_> = numbers.iter().map(|n| u32::from_le_bytes(*n)).collect();
+    let key = wallet.key(path(&numbers, taproot)?);
+    let inside = plain(map, internal)?.map(|k| &k[..]);
+    let good = name == key.name() && *script == key.script && inside == taproot.then_some(name);
+    good.then_some(Some(key))
+}
+
+/// What an input spends, by its map.
+fn coin(map: &Map, point: OutPoint) -> Option<TxOut> {
+    let short = plain(map, 1)?;
+    let Some(previous) = plain(map, 0)? else {
+        return deserialize(short?).ok();
+    };
+    let previous: Transaction = deserialize(previous).ok()?;
+    if previous.input.is_empty() || previous.compute_txid() != point.txid {
+        return None;
+    }
+    let coin = previous.output.get(point.vout as usize)?.clone();
+    short
+        .is_none_or(|short| *short == serialize(&coin))
+        .then_some(coin)
+}
+
+/// Nothing if the signer must refuse the file.
+pub fn judge(file: &[u8]) -> Option<Expected> {
+    let maps = split(file)?;
+    for map in &maps {
+        let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
+        // The crate reads only the first byte of a type.
+        let readable = |key: &[u8]| bitcoin::consensus::deserialize_partial::<VarInt>(key).is_ok();
+        if keys.len() != map.len() || map.len() > 100 || !keys.iter().all(|key| readable(key)) {
+            return None;
+        }
+    }
+    // The crate gives the transaction, from a file with nothing else in it.
+    let mut bare = vec![vec![]; maps.len()];
+    bare[0] = maps
+        .first()?
+        .iter()
+        .filter(|(key, _)| matches!(key[0], 0 | 0xfb))
+        .cloned()
+        .collect();
+    let tx = Psbt::deserialize(&join(&bare)).ok()?.unsigned_tx;
+    let within = maps.len() == 1 + tx.input.len() + tx.output.len()
+        && (1..=64).contains(&tx.input.len())
+        && (1..=64).contains(&tx.output.len());
+    let points: BTreeSet<_> = tx.input.iter().map(|i| i.previous_output).collect();
+    if !within || points.len() != tx.input.len() {
+        return None;
+    }
+    let (inputs, outputs) = maps[1..].split_at(tx.input.len());
+    // The amount of one input is no secret between Taproot inputs, but it is between others.
+    let all = |kind| {
+        inputs
+            .iter()
+            .all(|map| plain(map, kind).is_some_and(|v| v.is_some()))
+    };
+    if !all(0) && !all(0x17) {
+        return None;
+    }
+    let mut spent = vec![];
+    for (input, map) in tx.input.iter().zip(inputs) {
+        let coin = coin(map, input.previous_output)?;
+        let key = owner(&WALLET, map, true, &coin.script_pubkey)??;
+        let all = [!key.path.taproot as u8, 0, 0, 0];
+        if plain(map, 3)?.is_some_and(|kind| kind[..] != all) {
+            return None;
+        }
+        spent.push((coin, key));
+    }
+    let used: Vec<_> = spent.iter().map(|(_, key)| key.path).collect();
+    let near = |path: KeyPath| {
+        let same = |p: &KeyPath| (p.account, p.taproot) == (path.account, path.taproot);
+        path.change
+            && used.iter().all(same)
+            && used
+                .iter()
+                .any(|p| path.index as u64 <= p.index as u64 + 100)
+    };
+    let mut to = vec![];
+    for (output, map) in tx.output.iter().zip(outputs) {
+        let script = &output.script_pubkey;
+        let address = || {
+            Some(
+                Address::from_script(script, Network::Testnet)
+                    .ok()?
+                    .to_string(),
+            )
+        };
+        to.push(match owner(&WALLET, map, false, script)? {
+            Some(key) if near(key.path) => To::Change(key.path),
+            Some(key) => To::Own(key.path, address()?),
+            None if script.is_op_return() => To::Data(script.as_bytes()[1..].to_vec()),
+            None => To::Address(address()?),
+        });
+    }
+    let sum = |list: &mut dyn Iterator<Item = &TxOut>| {
+        list.map(|o| o.value.to_sat() as u128).sum::<u128>()
+    };
+    let total_in = sum(&mut spent.iter().map(|(coin, _)| coin));
+    let covered = total_in <= core::MAX_MONEY as u128 && sum(&mut tx.output.iter()) <= total_in;
+    covered.then_some(Expected {
+        maps,
+        tx,
+        spent,
+        to,
+    })
+}
+
+pub type Page = (String, Vec<String>);
+
+fn bitcoins(satoshis: u64) -> String {
+    format!(
+        "{:.8} BTC",
+        Amount::from_sat(satoshis).display_in(Denomination::Bitcoin)
+    )
+}
+
+fn cut(text: &str, size: usize) -> Vec<String> {
+    text.as_bytes()
+        .chunks(size)
+        .map(|row| String::from_utf8(row.to_vec()).unwrap())
+        .collect()
+}
+
+/// Rows of 16 characters, in groups of four.
+fn groups(text: &str) -> Vec<String> {
+    cut(text, 16)
+        .iter()
+        .map(|row| cut(row, 4).join(" "))
+        .collect()
+}
+
+/// Everything that the user must see, in this order.
+pub fn pages(expected: &Expected) -> Vec<Page> {
+    let mut pages = vec![];
+    let mut topic = |title: &str, rows: Vec<String>| {
+        pages.extend(
+            rows.chunks(6)
+                .map(|rows| (title.to_string(), rows.to_vec())),
+        );
+    };
+    let place = |path: &KeyPath| {
+        let KeyPath {
+            taproot,
+            account,
+            change,
+            index,
+        } = *path;
+        let purpose = if taproot { 86 } else { 84 };
+        cut(
+            &format!("m/{purpose}h/1h/{account}h/{}/{index}", change as u8),
+            20,
+        )
+    };
+    let (mut change, mut own, mut others) = (0, 0, 0);
+    for (i, (output, to)) in expected.tx.output.iter().zip(&expected.to).enumerate() {
+        let amount = output.value.to_sat();
+        let (word, sum, rows) = match to {
+            To::Change(path) => (
+                "change",
+                &mut change,
+                [vec!["comes back to you at".into()], place(path)],
+            ),
+            To::Own(path, address) => ("yourself", &mut own, [groups(address), place(path)]),
+            To::Address(address) => ("payment", &mut others, [groups(address), vec![]]),
+            To::Data(data) => {
+                let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+                (
+                    "data",
+                    &mut others,
+                    [vec!["is lost, with data".into()], groups(&hex)],
+                )
+            }
+        };
+        *sum += amount;
+        let title = format!("Output {} of {}: {word}", i + 1, expected.to.len());
+        topic(&title, [vec![bitcoins(amount)], rows.concat()].concat());
+    }
+    let spent: u64 = expected
+        .spent
+        .iter()
+        .map(|(coin, _)| coin.value.to_sat())
+        .sum();
+    let (fee, paid) = (spent - change - own - others, own + others);
+    let words = |rows: &[&str]| rows.iter().map(|row| row.to_string()).collect::<Vec<_>>();
+    let [fee_text, paid_text] = [fee, paid].map(bitcoins);
+    let [others, own] = [others, own].map(bitcoins);
+    topic(
+        "Totals",
+        words(&[
+            "To others",
+            &others,
+            "To you besides change",
+            &own,
+            "Fee",
+            &fee_text,
+        ]),
+    );
+    if fee as u128 * 100 > paid as u128 * 5 {
+        let rows = [
+            "The fee is above 5 %",
+            "of what is paid.",
+            "Fee",
+            &fee_text,
+            "Paid",
+            &paid_text,
+        ];
+        topic("Warning: high fee", words(&rows));
+    }
+    if expected.to.iter().any(|to| matches!(to, To::Own(..))) {
+        let rows = [
+            "An output pays one of",
+            "your own addresses,",
+            "but it is not where",
+            "change should go.",
+        ];
+        topic("Warning: not change", words(&rows));
+    }
+    if !expected.to.iter().any(|to| matches!(to, To::Address(_))) {
+        topic(
+            "Warning: no payment",
+            words(&["No output pays", "anybody else."]),
+        );
+    }
+    topic(
+        "Sign this transaction?",
+        words(&["You have now seen all", "there is to see."]),
+    );
+    pages
+}
+
+/// The signatures that were added, each checked by the `bitcoin` crate over what it says must be signed. Nothing
+/// else may be new.
+pub fn check_signed(signed: &[u8], expected: &Expected) {
+    let mut maps = split(signed).expect("the signed file cannot be read");
+    let mut cache = SighashCache::new(&expected.tx);
+    let coins: Vec<_> = expected.spent.iter().map(|(coin, _)| coin).collect();
+    let library = &WALLET.library;
+    for (i, (coin, key)) in expected.spent.iter().enumerate() {
+        let (name, value) = maps[1 + i].pop().unwrap();
+        if key.path.taproot {
+            let digest = cache
+                .taproot_key_spend_signature_hash(
+                    i,
+                    &Prevouts::All(&coins),
+                    TapSighashType::Default,
+                )
+                .unwrap();
+            let public = XOnlyPublicKey::from_slice(&coin.script_pubkey.as_bytes()[2..]).unwrap();
+            let signature = schnorr::Signature::from_slice(&value).unwrap();
+            let message = Message::from_digest(digest.to_byte_array());
+            library
+                .verify_schnorr(&signature, &message, &public)
+                .expect("a wrong signature");
+            assert_eq!(name, [0x13]);
+        } else {
+            let all = EcdsaSighashType::All;
+            let digest = cache
+                .p2wpkh_signature_hash(i, &coin.script_pubkey, coin.value, all)
+                .unwrap();
+            let public = PublicKey::from_slice(&key.public).unwrap();
+            let (kind, der) = value.split_last().unwrap();
+            let signature = ecdsa::Signature::from_der(der).unwrap();
+            let message = Message::from_digest(digest.to_byte_array());
+            // The library refuses a large s.
+            library
+                .verify_ecdsa(&message, &signature, &public)
+                .expect("a wrong signature");
+            assert_eq!(
+                (*kind, &name[..]),
+                (1, &[&[2], &key.public[..]].concat()[..])
+            );
+        }
+    }
+    assert!(
+        maps == expected.maps,
+        "more has changed than the signatures"
+    );
+}
+
+// ---- The signer ----
+
+pub struct Outcome {
+    pub pages: Vec<Page>,
+    pub signed: Result<Vec<u8>, Refusal>,
+}
+
+const FILL: u8 = 0xe7;
+
+/// Gives a file to the core as the program does. `space` may hold anything.
+pub fn sign(file: &[u8], space: &mut [WalletKey]) -> Result<Outcome, Refusal> {
+    let wallet = &*WALLET;
+    let psbt = core::Psbt::parse(file)?;
+    let review = core::Review::new(&wallet.curve, &wallet.core, psbt, space)?;
+    let mut session = core::Session::new(review)?;
+    let text = |t: core::Text| String::from_utf8(t.as_bytes().to_vec()).unwrap();
+    let mut pages = vec![];
+    let request = loop {
+        let page = session.page()?;
+        let mut rows = page.rows.map(text).to_vec();
+        rows.retain(|row| !row.is_empty());
+        pages.push((text(page.title), rows));
+        let last = pages.len() == session.page_count();
+        let key = if last {
+            core::Key::Approve
+        } else {
+            core::Key::Next
+        };
+        session = match session.press(key) {
+            Answer::Reading(session) => session,
+            Answer::Approved(request) if last => break request,
+            _ => panic!("the session has ended early"),
+        };
+    };
+    let count = request.input_count();
+    let mut out = vec![FILL; file.len() + 109 * count];
+    let mut signatures = vec![core::Signature::EMPTY; count];
+    let result = request.sign(&wallet.curve, &mut signatures, &mut out);
+    let used = *result.as_ref().unwrap_or(&out.len());
+    assert!(
+        out[used..].iter().all(|b| *b == FILL),
+        "bytes behind the signed file"
+    );
+    no_secret(file, &out[..used], &pages);
+    out.truncate(used);
+    Ok(Outcome {
+        pages,
+        signed: result.map(|_| out),
+    })
+}
+
+/// The words are nowhere, unless whoever made the file knows them. [`check_signed`] knows every byte of a
+/// signed file, so this is for the memory after a refusal and for the pages.
+fn no_secret(file: &[u8], out: &[u8], pages: &[Page]) {
+    let has = |bytes: &[u8], secret: &[u8]| bytes.windows(secret.len()).any(|w| w == secret);
+    for secret in [&WORDS.as_bytes()[..12], PASSPHRASE.as_bytes()] {
+        assert!(
+            !has(out, secret) || has(file, secret),
+            "the words are in the file"
+        );
+    }
+    let seen: String = pages
+        .iter()
+        .map(|(title, rows)| title.clone() + &rows.concat())
+        .collect();
+    assert!(!seen.contains("legal winner"));
+}
+
+pub fn run(bytes: &[u8]) {
+    let mut input = Input::new(bytes);
+    let (file, good) = build(&mut input);
+    check(&file, good);
+}
+
+/// What holds for every file. `good` says that the signer has to take it.
+pub fn check(file: &[u8], good: bool) {
+    let mut space = vec![WalletKey::EMPTY; 128];
+    let ours = sign(file, &mut space);
+    // Once more, with what the first time has left in the memory.
+    space.rotate_left(1);
+    let again = sign(file, &mut space);
+    let (ours, expected) = match (ours, judge(file)) {
+        (Err(first), None) => {
+            assert!(!good, "a good file is refused");
+            return assert!(again.err() == Some(first));
+        }
+        (Ok(ours), Some(expected)) => (ours, expected),
+        (ours, _) => panic!(
+            "only one of both takes the file; the signer does: {}",
+            ours.is_ok()
+        ),
+    };
+    let again = again.ok().expect("refused the second time");
+    assert!(
+        again.pages == ours.pages && again.signed == ours.signed,
+        "two answers for one file"
+    );
+    assert_eq!(ours.pages, pages(&expected));
+    match ours.signed {
+        Ok(signed) => check_signed(&signed, &expected),
+        Err(refusal) => {
+            assert!(refusal == Refusal::AlreadySigned);
+            let has = |(map, (_, key)): (&Map, &(TxOut, Key))| {
+                let name = if key.path.taproot {
+                    vec![0x13]
+                } else {
+                    [&[2], &key.public[..]].concat()
+                };
+                map.iter().any(|(other, _)| *other == name)
+            };
+            assert!(expected.maps[1..].iter().zip(&expected.spent).any(has));
+        }
+    }
+}

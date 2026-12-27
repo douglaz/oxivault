@@ -1,0 +1,967 @@
+//! The whole program, with the keys of a Coldcard Q or the glass of the other board: words, passphrases, menus,
+//! files from a card and from QR codes, locks, and power cuts at any moment.
+//!
+//! [`Log`] holds the rules. Whatever leaves the device as signed must be the file that was read last, with
+//! signatures, and the user must have seen every page that a second reading of this file asks for, and have
+//! approved at the last one.
+
+use crate::card::{everything, names};
+use crate::codes::Parts;
+use crate::disk::{Disk, FORMATTED};
+use crate::input::Input;
+use crate::payment::{build, check_signed, join, judge, pages, split, Map, Page};
+use crate::wallet::{PASSPHRASE, WALLET, WORDS};
+use crate::{reader, seen};
+use miniz_oxide::deflate::compress_to_vec;
+use miniz_oxide::inflate::decompress_to_vec_with_limit;
+use oxivault_signer_card::{file_error, list, read, save};
+use oxivault_signer_core as core;
+use oxivault_signer_core::{Curve, Joiner, Key, Refusal, Signature, Splitter, WalletKey};
+use oxivault_signer_files::{Blocks, Volume};
+use oxivault_signer_screen::{
+    run as program, run_with_keys, Choice, Device, Event, Face, File, FileError, Files, Frame,
+    Heard, Memory, Name, Off, Painter, Panel, Passphrase, Press, Progress, Secret, Size, Unpacker,
+    Words, LARGEST, LONGEST,
+};
+use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, VecDeque};
+use std::io::Write;
+
+/// The firmware feeds the watchdog only so often until the program looks at the user again.
+const PORTIONS: u32 = 400_000;
+const OPERATION: u32 = 100;
+
+struct Food(Cell<u32>);
+
+impl Food {
+    fn earned(&self, portions: u32) {
+        let left = self.0.get().checked_sub(portions);
+        self.0
+            .set(left.expect("the watchdog would start the device again"));
+    }
+}
+
+/// The curve library, whose work feeds the watchdog.
+struct Working<'a>(&'a Food);
+
+impl Curve for Working<'_> {
+    fn public_key(&self, secret: &[u8; 32]) -> Option<[u8; 33]> {
+        self.0.earned(OPERATION);
+        WALLET.curve.public_key(secret)
+    }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        WALLET.curve.negate(secret)
+    }
+    fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
+        WALLET.curve.add(secret, tweak)
+    }
+    fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.0.earned(OPERATION);
+        WALLET.curve.sign(secret, digest)
+    }
+    fn verify(&self, public_key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        self.0.earned(OPERATION);
+        WALLET.curve.verify(public_key, digest, signature)
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        self.0.earned(OPERATION);
+        WALLET.curve.sign_schnorr(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        self.0.earned(OPERATION);
+        WALLET.curve.verify_schnorr(key, digest, signature)
+    }
+}
+
+// ---- What the user does ----
+
+#[derive(Clone)]
+enum Step {
+    Key(Press),
+    Tap(usize, usize),
+    /// Fingers that are not a tap.
+    Feel(Vec<Fingers>),
+    /// The next pages of a review until the last one.
+    ReadAll,
+    /// So many quarters of a second.
+    Ticks(u32),
+    Scan(Vec<u8>),
+    Unreadable,
+}
+
+struct Script<'a> {
+    input: Input<'a>,
+    next: VecDeque<Step>,
+    left: usize,
+    touch: bool,
+    /// The codes of each payment file.
+    series: Vec<Vec<Vec<u8>>>,
+}
+
+const GAP: usize = 8;
+const HIGH: usize = 84;
+const LAST: usize = HEIGHT - 8 - HIGH;
+
+/// The middle of area `i` of `count` in a row across the glass.
+fn beside(i: usize, count: usize, y: usize, height: usize) -> Step {
+    let area = Area::beside(i, count, y, height);
+    Step::Tap(area.x + area.width / 2, area.y + area.height / 2)
+}
+
+impl Script<'_> {
+    fn go_on(&self) -> Vec<Step> {
+        vec![if self.touch {
+            beside(0, 1, LAST, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        }]
+    }
+
+    fn row(&self, i: usize) -> Vec<Step> {
+        if self.touch {
+            return vec![beside(0, 1, 72 + GAP + i * (HIGH + 3 * GAP), HIGH)];
+        }
+        let mut keys = vec![Step::Key(Press::Down); i];
+        keys.push(Step::Key(Press::Enter));
+        keys
+    }
+
+    fn file(&self, i: usize) -> Vec<Step> {
+        if self.touch {
+            vec![beside(0, 1, 72 + i * (112 + GAP), 112)]
+        } else {
+            self.row(i)
+        }
+    }
+
+    fn cancel(&self) -> Vec<Step> {
+        // In most places it is at the left, and in a review in the middle.
+        if self.touch {
+            vec![beside(0, 3, LAST, HIGH)]
+        } else {
+            vec![Step::Key(Press::Cancel)]
+        }
+    }
+
+    fn sign(&self) -> Vec<Step> {
+        let last = if self.touch {
+            Step::Tap(158, 550)
+        } else {
+            Step::Key(Press::Letter(b'y'))
+        };
+        vec![Step::ReadAll, last]
+    }
+
+    fn unlock(&self) -> Vec<Step> {
+        let mut steps = [self.go_on(), self.row(0)].concat();
+        for word in WORDS.split(' ') {
+            for letter in word.bytes().take(4) {
+                let i = (letter - b'a') as usize;
+                steps.push(match self.touch {
+                    true => beside(i % 6, 6, 304 + i / 6 * (72 + GAP), 72),
+                    false => Step::Key(Press::Letter(letter)),
+                });
+            }
+            // The first of the words that fit.
+            steps.push(if self.touch {
+                beside(0, 3, 120, HIGH)
+            } else {
+                Step::Key(Press::Enter)
+            });
+        }
+        steps.push(if self.touch {
+            beside(0, 1, 120 + HIGH + GAP, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        });
+        if self.touch {
+            steps.push(beside(1, 4, LAST - HIGH - GAP, HIGH));
+        }
+        for letter in PASSPHRASE.bytes() {
+            let i = letter.wrapping_sub(b'A') as usize;
+            steps.push(match self.touch {
+                true => beside(i % 6, 6, 276 + i / 6 * (60 + GAP), 60),
+                false => Step::Key(Press::Letter(letter)),
+            });
+        }
+        steps.push(if self.touch {
+            beside(3, 4, LAST, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        });
+        steps
+    }
+
+    fn number(&self, digits: &[u8]) -> Vec<Step> {
+        let digit = |byte: &u8| {
+            let digit = byte % 10;
+            let place = if digit == 0 { 10 } else { digit as usize - 1 };
+            match self.touch {
+                true => beside(place % 3, 3, 336 + place / 3 * (HIGH + GAP), HIGH),
+                false => Step::Key(Press::Letter(b'0' + digit)),
+            }
+        };
+        let done = if self.touch {
+            beside(2, 3, LAST, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        };
+        digits.iter().map(digit).chain([done]).collect()
+    }
+
+    /// One or several steps that belong together. Nothing means that the power goes.
+    fn choose(&mut self) -> Option<Vec<Step>> {
+        if self.input.is_empty() || self.left == 0 {
+            return None;
+        }
+        self.left -= 1;
+        let choice = self.input.below(24);
+        let small = |input: &mut Input| input.below(6);
+        Some(match choice {
+            0 => self.unlock(),
+            1 => {
+                // Something is not as it should be.
+                let mut steps = self.unlock();
+                let at = self.input.below(steps.len());
+                match self.input.below(3) {
+                    0 => drop(steps.remove(at)),
+                    1 => steps.insert(at, steps[at].clone()),
+                    _ => steps.truncate(at),
+                }
+                steps
+            }
+            2 => {
+                let row = small(&mut self.input);
+                self.row(row)
+            }
+            3 => {
+                let file = small(&mut self.input);
+                self.file(file)
+            }
+            4 => vec![Step::ReadAll],
+            5 => vec![if self.touch {
+                beside(2, 3, LAST, HIGH)
+            } else {
+                Step::Key(Press::Right)
+            }],
+            6 => vec![if self.touch {
+                beside(0, 3, LAST, HIGH)
+            } else {
+                Step::Key(Press::Left)
+            }],
+            7 => self.sign(),
+            8 => self.cancel(),
+            9 | 10 => {
+                // A file from the card, all the way. The signed one goes to the card.
+                let file = small(&mut self.input);
+                [
+                    self.row(0),
+                    self.file(file),
+                    self.sign(),
+                    self.row(0),
+                    self.go_on(),
+                ]
+                .concat()
+            }
+            11 | 12 => {
+                let series = self.series[self.input.below(self.series.len())].clone();
+                let output = small(&mut self.input) / 2;
+                let codes = series.into_iter().map(Step::Scan).collect();
+                [
+                    self.row(1),
+                    codes,
+                    self.sign(),
+                    self.row(output),
+                    self.go_on(),
+                ]
+                .concat()
+            }
+            13 => {
+                let kind = self.input.below(2);
+                let length = self.input.below(12);
+                let digits = self.input.bytes(length);
+                let digits = self.number(digits);
+                [
+                    self.row(2),
+                    self.row(kind),
+                    digits,
+                    self.row(0),
+                    self.go_on(),
+                    self.row(2),
+                ]
+                .concat()
+            }
+            14 => {
+                const KEYS: [Press; 8] = [
+                    Press::Enter,
+                    Press::Delete,
+                    Press::Cancel,
+                    Press::Up,
+                    Press::Down,
+                    Press::Left,
+                    Press::Right,
+                    Press::Letter(b'Y'),
+                ];
+                vec![match self.touch {
+                    true => Step::Tap(
+                        self.input.half() as usize % WIDTH,
+                        self.input.half() as usize % HEIGHT,
+                    ),
+                    false => Step::Key(KEYS[self.input.below(8)]),
+                }]
+            }
+            15 => {
+                let length = 1 + self.input.below(8);
+                let letters = self.input.bytes(length);
+                letters
+                    .iter()
+                    .map(|byte| Step::Key(Press::Letter(b' ' + byte % 95)))
+                    .collect()
+            }
+            16 => vec![Step::Ticks(
+                [1, 7, LONGEST - 1, LONGEST, LONGEST + 1][self.input.below(5)],
+            )],
+            17 => {
+                // One code of any series, changed or not.
+                let series = &self.series[self.input.below(self.series.len())];
+                let mut code = series[self.input.below(series.len())].clone();
+                if self.input.flag() {
+                    let at = self.input.below(code.len());
+                    code[at] = b' ' + self.input.byte() % 95;
+                }
+                vec![Step::Scan(code)]
+            }
+            18 => {
+                let length = self.input.byte() as usize;
+                let text = self.input.bytes(length);
+                vec![Step::Scan(
+                    text.iter().map(|byte| b' ' + byte % 95).collect(),
+                )]
+            }
+            19 => vec![Step::Unreadable],
+            20 => return None,
+            21 => {
+                let mut feel = |_| match self.input.below(4) {
+                    0 => Fingers::None,
+                    1 => Fingers::More,
+                    _ => Fingers::One(
+                        self.input.half() as usize % WIDTH,
+                        self.input.half() as usize % HEIGHT,
+                    ),
+                };
+                vec![Step::Feel((0..6).map(&mut feel).collect())]
+            }
+            22 => self.row(3),
+            _ => self.go_on(),
+        })
+    }
+}
+
+// ---- The rules ----
+
+#[derive(Default)]
+struct Log {
+    /// What the program was given last, from the card or from codes.
+    source: Option<Vec<Map>>,
+    /// The pages of the review of this file that were shown.
+    seen: BTreeMap<usize, Page>,
+    /// Where the review is, and how many pages it has.
+    at: (usize, usize),
+    approved: bool,
+    /// The title of the page that is shown.
+    title: String,
+    /// What the title of the menu says about the wallet.
+    wallet: String,
+    /// Every file that the program wanted to have on the card.
+    saves: Vec<(String, Vec<u8>)>,
+    /// Quarters of a second since the last key.
+    quiet: u32,
+}
+
+impl Log {
+    fn new_source(&mut self, file: &[u8]) {
+        self.source = split(file);
+        self.seen.clear();
+        self.approved = false;
+    }
+
+    fn page(&mut self, title: &str) {
+        self.title = title.to_string();
+        self.at = (0, 0);
+        if let Some(wallet) = title.strip_prefix("Wallet ") {
+            self.wallet = wallet.to_string();
+        }
+    }
+
+    fn review_page(&mut self, title: String, mut rows: Vec<String>, at: (usize, usize)) {
+        rows.retain(|row| !row.is_empty());
+        self.title = title.clone();
+        self.at = at;
+        self.seen.insert(at.0, (title, rows));
+    }
+
+    fn approve(&mut self) {
+        self.approved |= self.at.0 != 0 && self.at.0 == self.at.1;
+    }
+
+    /// Nobody was there for five minutes, and the program has had its chance to lock.
+    fn time(&mut self) {
+        assert!(
+            self.quiet < LONGEST || self.title == "Locked",
+            "not locked: {}",
+            self.title
+        );
+        if self.title == "Locked" {
+            self.quiet = 0;
+        }
+    }
+
+    fn is_ours(&self) -> bool {
+        self.wallet
+            == WALLET
+                .fingerprint
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+    }
+
+    /// A signed file leaves the device.
+    fn signed(&self, file: &[u8]) {
+        assert!(
+            self.is_ours(),
+            "signed for keys that the wallet does not have"
+        );
+        let source = self.source.as_ref().expect("signed without a file");
+        let expected = judge(&join(source)).expect("signed what must be refused");
+        check_signed(file, &expected);
+        let seen: Vec<_> = self.seen.values().cloned().collect();
+        assert_eq!(seen, pages(&expected), "not everything was shown");
+        assert!(self.approved, "nobody approved");
+    }
+
+    /// The text for a wallet that watches the account.
+    fn account(&self, text: &[u8]) {
+        let text = std::str::from_utf8(text).unwrap();
+        let (start, purpose) = if text.starts_with("tr(") {
+            ("tr", 86)
+        } else {
+            ("wpkh", 84)
+        };
+        let origin = format!("{start}([{}/{purpose}h/1h/", self.wallet);
+        let rest = text.strip_prefix(&origin).expect("another origin");
+        let (account, rest) = rest.split_once("h]").unwrap();
+        let key = rest.split('/').next().unwrap();
+        let account: u32 = account.parse().unwrap();
+        if self.is_ours() {
+            assert_eq!(key, WALLET.account(purpose, account), "another key");
+        }
+        let tail = rest[key.len()..]
+            .strip_prefix("/<0;1>/*)#")
+            .expect("more in the text");
+        assert!(key.starts_with("tpub") && tail.len() == 8);
+    }
+}
+
+// ---- The device ----
+
+struct World<'a> {
+    script: Script<'a>,
+    disk: Disk,
+    food: &'a Food,
+    log: Log,
+    scanning: bool,
+    parts: Parts,
+    text: Vec<u8>,
+    /// What the Q shows, and whether that was read.
+    frame: Vec<u8>,
+    read: bool,
+    fingers: VecDeque<Fingers>,
+}
+
+impl World<'_> {
+    fn open(&mut self) -> Result<Volume, FileError> {
+        let food = self.food;
+        Volume::open(&mut Fed(&mut self.disk, food)).map_err(file_error)
+    }
+
+    /// The next step, with those that need a look at the page turned into others.
+    fn step(&mut self) -> Result<Step, Off> {
+        self.food.0.set(PORTIONS);
+        self.log.time();
+        loop {
+            let Some(step) = self.script.next.pop_front() else {
+                let steps = self.script.choose().ok_or(Off)?;
+                self.script.next.extend(steps);
+                continue;
+            };
+            match step {
+                Step::ReadAll => {
+                    let (number, count) = self.log.at;
+                    if number < count {
+                        self.script.next.push_front(Step::ReadAll);
+                        let next = if self.script.touch {
+                            beside(2, 3, LAST, HIGH)
+                        } else {
+                            Step::Key(Press::Right)
+                        };
+                        return Ok(next);
+                    }
+                }
+                Step::Ticks(0) => {}
+                Step::Ticks(count) => {
+                    // Drawing codes takes long.
+                    let codes = self.log.title == reader::QR_CODE;
+                    let left = if codes { (count - 1).min(8) } else { count - 1 };
+                    self.script.next.push_front(Step::Ticks(left));
+                    return Ok(Step::Ticks(1));
+                }
+                Step::Scan(_) | Step::Unreadable if !self.scanning => {}
+                step => return Ok(step),
+            }
+        }
+    }
+
+    fn scan_one(&mut self, code: Vec<u8>) {
+        let _ = self.parts.add(&code);
+        self.text = code;
+    }
+}
+
+/// Each block of a card feeds the watchdog.
+struct Fed<'a>(&'a mut Disk, &'a Food);
+
+impl Blocks for Fed<'_> {
+    fn block(
+        &mut self,
+        number: u32,
+        bytes: &mut oxivault_signer_files::Block,
+    ) -> Result<(), oxivault_signer_files::CardError> {
+        self.1.earned(1);
+        self.0.block(number, bytes)
+    }
+}
+
+impl oxivault_signer_files::Store for Fed<'_> {
+    fn write(
+        &mut self,
+        number: u32,
+        bytes: &oxivault_signer_files::Block,
+    ) -> Result<(), oxivault_signer_files::CardError> {
+        self.1.earned(1);
+        oxivault_signer_files::Store::write(self.0, number, bytes)
+    }
+}
+
+impl Device for World<'_> {
+    fn scan(&mut self) -> bool {
+        self.scanning = self.script.input.below(16) != 1;
+        self.parts = Parts::default();
+        self.scanning
+    }
+
+    fn stop_scanning(&mut self) {
+        self.scanning = false;
+        if let Some(file) = self.parts.file() {
+            let file = match self.parts.is_packed() {
+                true => decompress_to_vec_with_limit(&file, LARGEST).unwrap_or_default(),
+                false => file,
+            };
+            self.log.new_source(&file);
+        }
+    }
+
+    fn scanned(&self) -> &[u8] {
+        &self.text
+    }
+
+    fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
+        let volume = self.open()?;
+        list(&mut Fed(&mut self.disk, self.food), &volume, files)
+    }
+
+    fn read(&mut self, file: &File, memory: &mut [u8]) -> Result<usize, FileError> {
+        let volume = self.open()?;
+        let length = read(&mut Fed(&mut self.disk, self.food), &volume, file, memory)?;
+        self.log.new_source(&memory[..length]);
+        Ok(length)
+    }
+
+    fn save(&mut self, name: &Name, bytes: &[u8]) -> Result<(), FileError> {
+        let text = String::from_utf8(name.as_bytes().to_vec()).unwrap();
+        if text.ends_with(".txt") {
+            self.log.account(bytes);
+        } else {
+            assert!(text.contains("-signed"), "{text}");
+            self.log.signed(bytes);
+        }
+        self.log.saves.push((text, bytes.to_vec()));
+        let volume = self.open()?;
+        save(&mut Fed(&mut self.disk, self.food), &volume, name, bytes)
+    }
+}
+
+// The Q. What it shows is read from the pixels.
+
+impl Panel for World<'_> {
+    fn show(&mut self, frame: &Frame) {
+        if self.frame != frame.bytes() {
+            self.frame = frame.bytes().to_vec();
+            self.read = false;
+        }
+    }
+
+    fn wait(&mut self) -> Result<Event, Off> {
+        if !self.read {
+            self.read = true;
+            let seen = seen(&self.frame);
+            let numbers = seen
+                .keys
+                .split_whitespace()
+                .next()
+                .and_then(|numbers| numbers.split_once('/'));
+            match numbers.map(|(at, count)| (at.parse(), count.parse())) {
+                Some((Ok(at), Ok(count))) => {
+                    self.log
+                        .review_page(seen.title.clone(), seen.rows.to_vec(), (at, count))
+                }
+                _ => self.log.page(&seen.title),
+            }
+        }
+        Ok(match self.step()? {
+            Step::Key(press) => {
+                self.log.quiet = 0;
+                if matches!(press, Press::Letter(b'y' | b'Y')) {
+                    self.log.approve();
+                }
+                Event::Key(press)
+            }
+            Step::Scan(code) => {
+                self.scan_one(code);
+                Event::Scanned
+            }
+            Step::Unreadable => Event::Unreadable,
+            _ => {
+                self.log.quiet += 1;
+                Event::Tick
+            }
+        })
+    }
+}
+
+// The other board. Its pages are taken on their way to the glass.
+
+impl Glass for World<'_> {
+    fn fill(&mut self, area: Area, _: touch::Color) {
+        assert!(
+            area.x + area.width <= WIDTH && area.y + area.height <= HEIGHT,
+            "beyond the edge"
+        );
+    }
+
+    fn wait(&mut self) -> Result<touch::Event, Off> {
+        if let Some(fingers) = self.fingers.pop_front() {
+            self.food.0.set(PORTIONS);
+            return Ok(touch::Event::Fingers(fingers));
+        }
+        Ok(match self.step()? {
+            Step::Tap(x, y) => {
+                self.log.quiet = 0;
+                self.fingers.extend([
+                    Fingers::None,
+                    Fingers::One(x, y),
+                    Fingers::None,
+                    Fingers::None,
+                ]);
+                touch::Event::Fingers(Fingers::None)
+            }
+            Step::Feel(fingers) => {
+                self.log.quiet = 0;
+                self.fingers.extend(fingers);
+                touch::Event::Fingers(Fingers::None)
+            }
+            Step::Scan(code) => {
+                self.scan_one(code);
+                touch::Event::Scanned
+            }
+            Step::Unreadable => touch::Event::Unreadable,
+            Step::Ticks(_) => {
+                self.log.quiet += 1;
+                touch::Event::Tick
+            }
+            _ => touch::Event::Fingers(Fingers::None),
+        })
+    }
+}
+
+/// A face that says what it was asked to show.
+struct Spy<'a, 'b>(Touch<'a, World<'b>>);
+
+impl Spy<'_, '_> {
+    fn log(&mut self) -> &mut Log {
+        &mut self.0.device().log
+    }
+    fn title(&mut self, title: &[u8]) {
+        self.log().page(std::str::from_utf8(title).unwrap());
+    }
+}
+
+impl<'b> Face for Spy<'_, 'b> {
+    type Device = World<'b>;
+    const UPDATES: bool = <Touch<'_, World<'b>> as Face>::UPDATES;
+    const NO_CARD: &'static str = <Touch<'_, World<'b>> as Face>::NO_CARD;
+    const LOCKED: &'static str = <Touch<'_, World<'b>> as Face>::LOCKED;
+
+    fn device(&mut self) -> &mut World<'b> {
+        self.0.device()
+    }
+    fn wipe(&mut self) {
+        self.0.wipe();
+    }
+    fn was_quiet(&mut self) -> bool {
+        self.0.was_quiet()
+    }
+    fn tell(&mut self, title: &[u8], warns: bool, text: &str) -> Result<(), Off> {
+        self.title(title);
+        self.0.tell(title, warns, text)
+    }
+    fn wait_for(&mut self, text: &str) {
+        self.0.wait_for(text);
+    }
+    fn choose(&mut self, title: &[u8], rows: &[&[u8]]) -> Result<Choice, Off> {
+        self.title(title);
+        self.0.choose(title, rows)
+    }
+    fn choose_file(&mut self, files: &Files) -> Result<Option<File>, Off> {
+        self.title(b"Which file?");
+        self.0.choose_file(files)
+    }
+    fn enter_words(&mut self, words: &mut Secret<Words>) -> Result<bool, Off> {
+        self.title(b"Words");
+        self.0.enter_words(words)
+    }
+    fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
+        self.title(b"Passphrase");
+        self.0.enter_passphrase(passphrase)
+    }
+    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
+        self.title(b"Account");
+        self.0.enter_account()
+    }
+    fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
+        self.title(b"Scan");
+        self.0.listen(progress)
+    }
+    fn review(&mut self, page: &core::Page, number: usize, count: usize) -> Result<Key, Off> {
+        let text = |text: &core::Text| String::from_utf8(text.as_bytes().to_vec()).unwrap();
+        let rows = page.rows.iter().map(text).collect();
+        self.log()
+            .review_page(text(&page.title), rows, (number, count));
+        let key = self.0.review(page, number, count)?;
+        if matches!(key, Key::Approve) {
+            self.log().approve();
+        }
+        Ok(key)
+    }
+    fn show_series(
+        &mut self,
+        painter: &mut Painter,
+        codes: &Splitter<'_>,
+        size: Size,
+    ) -> Result<Result<(), Refusal>, Off> {
+        self.title(reader::QR_CODE.as_bytes());
+        let mut parts = Parts::default();
+        let mut text = [0; 4296];
+        for i in 0..codes.total() {
+            let length = codes
+                .part(i, &mut text)
+                .ok()
+                .expect("a part that cannot be made");
+            assert!(parts.add(&text[..length]).is_ok());
+        }
+        let file = parts.file().expect("not all of the file");
+        self.log().signed(&file);
+        self.0.show_series(painter, codes, size)
+    }
+    fn show_text(
+        &mut self,
+        painter: &mut Painter,
+        text: &[u8],
+    ) -> Result<Result<(), Refusal>, Off> {
+        self.title(reader::QR_CODE.as_bytes());
+        self.log().account(text);
+        self.0.show_text(painter, text)
+    }
+    fn saved(&mut self, name: &Name) -> Result<(), Off> {
+        self.title(b"Saved");
+        self.0.saved(name)
+    }
+}
+
+// ---- One life of a device ----
+
+struct Room {
+    file: Box<[u8; LARGEST]>,
+    joiner: Box<Joiner>,
+    painter: Box<Painter>,
+    unpacker: Box<Unpacker>,
+    files: Box<Files>,
+    keys: Vec<WalletKey>,
+    signatures: Vec<Signature>,
+}
+
+thread_local! {
+    static ROOM: RefCell<Room> = RefCell::new(Room {
+        file: Box::new([0; LARGEST]),
+        joiner: Box::new(Joiner::new()),
+        painter: Box::new({
+            let mut painter = Painter::new();
+            painter.hurry();
+            painter
+        }),
+        unpacker: Box::new(Unpacker::new()),
+        files: Box::new(Files::new()),
+        keys: vec![WalletKey::EMPTY; core::MAX_INPUTS + core::MAX_OUTPUTS],
+        signatures: vec![Signature::EMPTY; core::MAX_INPUTS],
+    });
+}
+
+pub fn run(bytes: &[u8]) {
+    ROOM.with_borrow_mut(|room| live(Input::new(bytes), room));
+}
+
+/// The codes of a file, as an honest computer sends them.
+fn series(file: &[u8], packed: bool) -> Vec<Vec<u8>> {
+    let packed = packed.then(|| compress_to_vec(file, 6));
+    let Ok(splitter) = Splitter::new(packed.as_deref().unwrap_or(file), 619) else {
+        panic!("an empty file")
+    };
+    let part = |i| {
+        let mut text = vec![0; 619];
+        let Ok(length) = splitter.part(i, &mut text) else {
+            panic!("no such part")
+        };
+        text.truncate(length);
+        if packed.is_some() {
+            text[2] = b'Z';
+        }
+        text
+    };
+    (0..splitter.total()).map(part).collect()
+}
+
+fn live(mut input: Input, room: &mut Room) {
+    let touch = input.flag();
+    let mut disk = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
+    let mut all = vec![];
+    for name in ["a payment.psbt", "Second.PSBT"] {
+        let (file, _) = build(&mut input);
+        if file.is_empty() {
+            continue;
+        }
+        let library = disk.library();
+        let made = library
+            .root_dir()
+            .create_file(name)
+            .and_then(|mut new| new.write_all(&file));
+        drop(made);
+        drop(library);
+        all.push(series(&file, input.flag()));
+    }
+    if all.is_empty() {
+        return;
+    }
+    // Somewhere on the way the card fails, becomes another one, or the power goes while it is written.
+    let mut before = disk.calm();
+    let trouble = input.below(8);
+    match trouble {
+        1 => {
+            let at = input.half() as usize % 1000;
+            disk.fails = at..at + input.below(20);
+        }
+        2 => {
+            let other = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
+            disk.swap = Some((input.half() as usize % 1000, Box::new(other)));
+        }
+        3 => disk.torn = Some((input.below(64), input.half() as usize % 513, input.flag())),
+        _ => {}
+    }
+    let locked_out = input.below(8) == 0;
+    let mut script = Script {
+        input,
+        next: VecDeque::new(),
+        left: 60,
+        touch,
+        series: all,
+    };
+    if !locked_out {
+        script.next = script.unlock().into();
+    }
+    room.file.fill(0);
+    room.joiner.lend().fill(0);
+    let food = Food(Cell::new(PORTIONS));
+    let mut world = World {
+        script,
+        disk,
+        food: &food,
+        log: Log::default(),
+        scanning: false,
+        parts: Parts::default(),
+        text: vec![],
+        frame: vec![],
+        read: true,
+        fingers: VecDeque::new(),
+    };
+    let memory = Memory {
+        file: &mut room.file,
+        joiner: &mut room.joiner,
+        painter: &mut room.painter,
+        unpacker: &mut room.unpacker,
+        files: &mut room.files,
+        keys: &mut room.keys,
+        signatures: &mut room.signatures,
+        stack: 1,
+    };
+    if touch {
+        program(&Working(&food), &mut Spy(Touch::new(&mut world)), memory);
+    } else {
+        let mut frame = Frame::new();
+        run_with_keys(&Working(&food), &mut world, &mut frame, memory);
+        assert!(frame.bytes() == Frame::new().bytes(), "a picture stays");
+    }
+    let World { disk, log, .. } = world;
+    if trouble == 2 && disk.swap.is_none() {
+        before = Disk::new(disk.base);
+    }
+    card_after(&before, &disk.calm(), &log, trouble != 0);
+    // The program has the words only on its stack, never in the memory that it borrows.
+    let has =
+        |bytes: &[u8], secret: &[u8]| bytes.windows(secret.len()).any(|window| window == secret);
+    for memory in [&room.file[..], room.joiner.lend()] {
+        for secret in [&WORDS.as_bytes()[..12], &WALLET.secret()[..]] {
+            assert!(!has(memory, secret), "a secret stays in the memory");
+        }
+    }
+}
+
+/// Every file that was there is as it was, and the new ones are those that the program has made.
+fn card_after(before: &Disk, after: &Disk, log: &Log, trouble: bool) {
+    let old = everything(before).unwrap();
+    let new = everything(after).expect("the folder can no longer be read");
+    let names = names(after);
+    let mut made = 0;
+    for entry in &new {
+        if let Some(old) = old.iter().find(|old| old.place == entry.place) {
+            assert!(old == entry, "another file has changed");
+            continue;
+        }
+        made += 1;
+        let name = &names[&entry.place];
+        let wanted = |(save, bytes): &(String, Vec<u8>)| {
+            save == name && entry.content.as_deref() == Some(bytes)
+        };
+        assert!(log.saves.iter().any(wanted), "nobody wanted {name}");
+    }
+    assert!(new.len() == old.len() + made, "a file is gone");
+    assert!(trouble || made <= log.saves.len());
+}

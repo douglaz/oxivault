@@ -144,6 +144,7 @@
         '';
       });
 
+      llvm = pkgs.llvmPackages_23;
       common = [ pkgs.git pkgs.curl pkgs.cacert pkgs.jq pkgs.zstd pkgs.gnutar pkgs.python3 pkgs.util-linux ];
     in {
       packages.${system} = { inherit aeneas lean rust espRust renode; };
@@ -170,6 +171,15 @@
         };
         xtensa = pkgs.mkShell {
           packages = common ++ [ espRust ];
+        };
+        # The fuzzers of `hostile/`. The C code gets the same sanitizers and counters as the Rust code, so its
+        # compiler has the LLVM version of this nightly.
+        hostile = pkgs.mkShell {
+          packages = common ++ [ nightly pkgs.cargo-fuzz llvm.clang llvm.llvm ];
+          # The wrapper would add flags that a sanitizer does not take.
+          hardeningDisable = [ "all" ];
+          CC_x86_64_unknown_linux_gnu = "${llvm.clang}/bin/clang";
+          IN_SIGNER_SHELL = "hostile";
         };
         disco = pkgs.mkShell {
           packages = common ++ [
