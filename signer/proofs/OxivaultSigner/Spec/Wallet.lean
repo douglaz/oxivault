@@ -6,8 +6,8 @@ import OxivaultSigner.Spec.Ripemd160
 /-!
 # Which scripts are the wallet's own
 
-Sources: BIP-84 (the paths and the scripts), BIP-32 (hardened numbers and keys), BIP-141 (P2WPKH) and
-BIP-174 (the fields that name a key and its path).
+BIP-84 and BIP-86 define paths and scripts. BIP-32 defines hardened numbers and keys.
+BIP-174 and BIP-371 define the fields naming a key and its path.
 -/
 
 namespace Spec
@@ -32,7 +32,7 @@ def hardened (n : Nat) : Nat := 2 ^ 31 + n
 
 def KeyPath.Valid (path : KeyPath) : Prop := path.account < 2 ^ 31 ∧ path.index < 2 ^ 31
 
-/-- BIP-174 and BIP-371 derivation fields must agree with the path's purpose. -/
+/-- BIP-174 and BIP-371, Specification. Derivation fields must agree with the path's purpose. -/
 def KeyPath.ForKind (path : KeyPath) (taproot : Bool) : Prop :=
   path.Valid ∧ path.taproot = taproot
 

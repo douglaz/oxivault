@@ -10,9 +10,15 @@ Run the scripts in `signer/scripts/` from the [pinned shell](../README.md#how-to
 | `schnorr-fault.py` | Removes the check of even y on R in a copy of the verifier. Official vector 6 must catch it |
 | `regtest.sh` | Has Bitcoin Core mine what the command line signs, on a private chain, and looks for secrets in its memory |
 | `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making payments with it |
-| `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot calculation |
+| `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot derivation and signing |
 | `builds.sh` | Compiles the core for the five targets and the whole signer for Cortex-M4, measures them, and fails above the stack limits |
 | `twice.sh` | Builds the images in two folders, compares every byte, and checks their size, their stack and that only the trial image has USB |
-| `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind, `journeys.sh all` every one |
+| `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs `journeys.sh all` |
 | `disco.sh` | The same for the Specter DIY board, on both of its panels |
 | `full.sh` | All of it from a clean build, plus the comparison with other crates and a second check of every proof by Lean's own checker |
+
+The full gate runs every Q journey, including the longer repetitions. To size
+the work for the available memory, set `JOBS` for the Discovery boards and
+the default for other groups. Use `Q_JOBS` and `FAULT_JOBS` for separate
+limits on the Q journeys and the translated faults. Each group shares the
+machine with the others.

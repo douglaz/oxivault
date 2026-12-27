@@ -35,6 +35,7 @@ area-not-at-a-word Updater.confirm_spec
 back-key-approves Session.press_spec
 bits-behind-the-end-ignored Bbqr.data_size_spec
 calls-our-address-change Rows.title_spec
+change-across-purposes Change.same_account
 change-from-receiving-branch Derive.key_spec
 change-in-another-account Change.allows_spec
 change-key-of-receiving-branch Claims.derive_one_spec
@@ -74,6 +75,7 @@ file-may-end-early Unwrapping.file_end_spec
 file-too-large-for-the-memory Joining.fits_spec
 file-with-a-part-missing Joining.joined_spec
 fingerprint-of-first-account Derive.from_words_spec
+first-account-kind Change.with_input_spec
 for-any-device Image.image_spec
 forgets-last-sequence Digest.hash_sequence_spec
 forgets-sequence Transactions.read_input_spec
@@ -150,7 +152,9 @@ one-too-many Unsigned.read_count_spec
 ourselves-counted-as-change Review.total_outputs_loop_spec
 ourselves-counted-as-others Review.total_outputs_loop_spec
 part-of-a-word-at-the-end Storing.take_byte_spec
+path-loses-purpose Derive.key_spec
 path-of-the-other-branch Texts.path_text_spec
+path-shows-wrong-purpose Texts.path_text_spec
 pays-to-another-hash Keys.pay_to_spec
 previous-has-trailing-bytes Previous.read_end_spec
 prevouts-without-index Digest.hash_prevouts_loop_spec
@@ -216,6 +220,7 @@ wrong-epoch TapDigest.tap_digest_spec
 wrong-internal-key Keys.check_internal_spec
 wrong-key-path-type Review.expected_type_spec
 wrong-pin-goes-on Updater.answered_story
+wrong-purpose Derive.coin_spec
 wrong-script-length TapDigest.writer_add
 wrong-sha-constant Sha256.k_words
 wrong-sha-rotation Sha256.big_sigma_1_spec

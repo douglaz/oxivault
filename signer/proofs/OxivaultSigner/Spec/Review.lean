@@ -8,7 +8,7 @@ import OxivaultSigner.Spec.Wallet
 
 The specification starts here. The files beside this one say what the standards say, and which facts a
 signer must establish before it signs. They are written by hand, in plain Lean over natural numbers
-and lists of bytes. Nothing in them depends on the Rust code or on the translation tools.
+and lists of bytes.
 -/
 
 namespace Spec
@@ -23,7 +23,7 @@ def total (outputs : List Output) : Nat := (outputs.map Output.amount).sum
 
 /-! ## Inputs -/
 
-/-! Types of the inputs' maps. -/
+/-! BIP-174, Specification, per-input types. -/
 
 /-- `PSBT_IN_NON_WITNESS_UTXO`: the previous transaction -/
 def inNonWitnessUtxo : Nat := 0x00

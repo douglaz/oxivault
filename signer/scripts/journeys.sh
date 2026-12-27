@@ -2,8 +2,8 @@
 # journeys.sh [all | JOURNEY...]: takes the images in .work/images there and back on an emulated Coldcard
 # Q, with the official firmware and its boot program. Pictures and logs are left in .work/journeys.
 #
-# Without a name it is one journey of each kind, and some of the faults, for the full gate. `all` has all
-# of them and takes more than two hours.
+# Without a name it is one journey of each kind and some of the faults. The full gate uses `all`,
+# which takes more than two hours.
 # Needs emulator.sh, twice.sh, and a unit with a PIN, which factory.sh makes in .deps/states or where
 # STATES says. JOBS says how many run at once.
 set -eu
