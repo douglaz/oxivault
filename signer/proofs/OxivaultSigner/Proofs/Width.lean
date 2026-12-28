@@ -74,7 +74,6 @@ theorem title_fits {number count : Nat} (d : Destination) (h : number ≤ maxOut
 theorem all_fit {told : Told} (few : told.outputs.length ≤ maxOutputs)
     (amounts : ∀ o ∈ told.outputs, o.1 ≤ maxMoney)
     (totals : told.others + told.ourselves ≤ maxMoney)
-    (paid : (paymentsToOthers told.outputs).sum ≤ maxMoney)
     (fee : told.fee ≤ maxMoney) (height : told.lockHeight < 500000000) :
     ∀ page ∈ told.pages, Fits page := by
   simp only [Told.pages, List.forall_mem_append]

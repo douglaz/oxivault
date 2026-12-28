@@ -74,11 +74,17 @@ def paymentsToOthers (outputs : List (Nat × Destination)) : List Nat :=
     | .address _ => some output.1
     | _ => none
 
-/-- Count our own non-change addresses only in the absence of any outside address.
-Data is never a payment. -/
+/-- The part of the "To others" total lost to data. -/
+def lostToData (outputs : List (Nat × Destination)) : Nat :=
+  (outputs.filterMap fun output => match output.2 with
+    | .data _ => some output.1
+    | _ => none).sum
+
+/-- Count only the part of "To others" paid to addresses. If there are no such
+addresses, count payments to our own addresses besides change instead. -/
 def Told.payments (told : Told) : Nat :=
-  let amounts := paymentsToOthers told.outputs
-  if amounts.isEmpty then told.ourselves else amounts.sum
+  if (paymentsToOthers told.outputs).isEmpty then told.ourselves
+  else told.others - lostToData told.outputs
 
 /-- The fee is above 5 % of the payments. -/
 def Told.HighFee (told : Told) : Prop := told.fee * 100 > told.payments * 5

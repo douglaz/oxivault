@@ -107,8 +107,8 @@ structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
   ourselves : facts.to_ourselves.val = told.ourselves
   fee : facts.fee.val = told.fee
   height : facts.lock_height.val = told.lockHeight
-  possible : told.others + told.ourselves ≤ maxMoney ∧
-    (paymentsToOthers told.outputs).sum ≤ maxMoney ∧ told.fee ≤ maxMoney
+  breakdown : told.others = (paymentsToOthers told.outputs).sum + lostToData told.outputs
+  possible : told.others + told.ourselves ≤ maxMoney ∧ told.fee ≤ maxMoney
   few : told.outputs.length ≤ maxOutputs
   countable : told.pages.length ≤ Usize.max
 
@@ -217,11 +217,15 @@ decreasing_by all_goals (rw [he, hs]; omega)
 
 theorem payments_spec (h : About facts told) :
     core_rs.pages.payments facts ⦃ r => ∃ n, r = .Ok n ∧ n.val = told.payments ⦄ := by
+  have small : (paymentsToOthers told.outputs).sum ≤ maxMoney := by
+    have := h.breakdown
+    have := h.possible
+    omega
   unfold core_rs.pages.payments
   simpa [core_rs.psbt.Psbt.impl.transaction,
-    core_rs.unsigned.UnsignedTransaction.impl.output_count, Told.payments] using
+    core_rs.unsigned.UnsignedTransaction.impl.output_count, Told.payments, h.breakdown] using
     payments_loop_spec h { start := 0#usize, «end» := facts.file.transaction.output_count }
-      0#u64 false h.count (by simpa using h.possible.2.1)
+      0#u64 false h.count (by simpa using small)
 
 theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 6) :
     core_rs.pages.topic facts i ⦃ r => ∃ topic, r = .Ok topic ∧ Good topic ∧
