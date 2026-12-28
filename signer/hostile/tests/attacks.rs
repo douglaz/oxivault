@@ -6,7 +6,7 @@ use bitcoin::hashes::Hash;
 use bitcoin::{
     absolute, transaction, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Txid, Witness,
 };
-use oxivault_signer_core::{KeyPath, WalletKey};
+use oxivault_signer_core::{KeyPath, Refusal, WalletKey};
 use oxivault_signer_hostile::payment::{
     an_output, check, join, judge, sign, split, verifies, Expected, Map, Page,
 };
@@ -184,7 +184,6 @@ fn variants(base: &Plan) -> Vec<(&'static str, Plan)> {
     vec![
         ("nothing", base.clone()),
         ("version", with(&|p| p.version = 1)),
-        ("lock time", with(&|p| p.lock_time = 2_000_000_000)),
         ("first sequence", with(&|p| p.coins[0].sequence = 0)),
         (
             "last sequence",
@@ -294,8 +293,75 @@ fn no_nonce_comes_twice() {
     assert!(nonces.len() > 60);
 }
 
-/// What the pages leave open. A longer list means that the user is told less, and a shorter one that the
-/// report needs a new text.
+fn review(plan: &Plan) -> Result<Vec<Page>, Refusal> {
+    sign(&join(&plan.maps()), &mut vec![WalletKey::EMPTY; 128]).map(|outcome| outcome.pages)
+}
+
+#[test]
+fn locks_are_shown_or_refused() {
+    // An active time lock is refused even if the previous transactions are missing.
+    for kinds in [[false; 2], [true; 2], [false, true]] {
+        for whole in [true, false] {
+            let mut timed = plan(kinds, whole);
+            timed.lock_time = 2_000_000_000;
+            assert!(matches!(review(&timed), Err(Refusal::TimeLock)));
+        }
+    }
+
+    let mut payment = plan([false, true], true);
+    let ordinary = review(&payment).ok().unwrap();
+    payment.lock_time = 800_000;
+    let pages = review(&payment).ok().unwrap();
+    let mut expected = ordinary.clone();
+    let rows = [
+        "The network accepts",
+        "this payment only",
+        "after block",
+        "800000",
+        "If it has not arrived",
+        "do not pay again.",
+    ];
+    expected.insert(
+        ordinary.len() - 1,
+        ("Block height".into(), rows.map(String::from).to_vec()),
+    );
+    assert_eq!(pages, expected);
+
+    for coin in &mut payment.coins {
+        coin.sequence = u32::MAX;
+    }
+    assert_eq!(review(&payment).ok().unwrap(), ordinary);
+    payment.coins[0].sequence = 1;
+    assert!(matches!(review(&payment), Err(Refusal::RelativeLock)));
+}
+
+/// With 2 BTC in and a fee of 0.06 BTC, the payment to the other wallet is 1 BTC.
+#[test]
+fn the_fee_page_counts_the_outside_address() {
+    let mut payment = plan([false; 2], true);
+    payment.coins[1].path.index = 99_999;
+    payment.outputs[0].0.value = bitcoin::Amount::ONE_BTC;
+    let paid = |pages: &[Page]| {
+        let (_, rows) = pages
+            .iter()
+            .find(|(t, _)| t == "Warning: high fee")
+            .unwrap();
+        assert_eq!(rows[2..5], ["Fee", "0.06000000 BTC", "Paid"]);
+        rows[5].clone()
+    };
+    for (index, kind) in [(99_999, "change"), (100_000, "yourself")] {
+        let key = path(false, true, index);
+        payment.outputs[1] = (an_output(94_000_000, WALLET.key(key).script), Some(key));
+        let pages = review(&payment).ok().unwrap();
+        assert_eq!(pages[1].0, format!("Output 2 of 2: {kind}"));
+        assert_eq!(paid(&pages), "1.00000000 BTC");
+    }
+    // With only data and a payment to ourselves, only the latter counts.
+    payment.outputs[0].0.script_pubkey = ScriptBuf::from_bytes(vec![0x6a]);
+    assert_eq!(paid(&review(&payment).ok().unwrap()), "0.94000000 BTC");
+}
+
+/// A second payment using other coins can still show the same pages.
 #[test]
 fn what_the_pages_do_not_say() {
     let got = variants(&plan([false, true], true));
@@ -309,7 +375,6 @@ fn what_the_pages_do_not_say() {
     let silent: Vec<_> = silent.map(|got| got.name.as_str()).collect();
     let known = [
         "version",
-        "lock time",
         "first sequence",
         "last sequence",
         "order of coins",
