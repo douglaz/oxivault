@@ -22,7 +22,7 @@ pub enum Refusal {
     NoOutputs,
     /// Two inputs spend the same output.
     DuplicateInput,
-    /// An input asks for a delay after its coin confirms.
+    /// An input asks for a delay after its coin confirms, in time instead of blocks.
     RelativeLock,
     /// The payment has an effective lock by time instead of block height.
     TimeLock,

@@ -437,12 +437,44 @@ theorem height_injective {n m : Nat} (h : heightPages n = heightPages m) : n = m
     simp [heightRows] at rows
     exact decimal_injective rows
 
+theorem delay_injective {n m : Nat} (h : delayPages n = delayPages m) : n = m := by
+  unfold delayPages at h
+  split_ifs at h
+  · simp_all
+  · exact absurd h.symm (pagesOf_ne_nil (by simp [delayRows]))
+  · exact absurd h (pagesOf_ne_nil (by simp [delayRows]))
+  · have rows := (pagesOf_injective (by simp [delayRows]) h).2
+    simp [delayRows] at rows
+    exact decimal_injective rows
+
+theorem height_title (n : Nat) : ∀ page ∈ heightPages n, page.title = ascii "Block height" := by
+  unfold heightPages
+  split
+  · simp
+  · exact pagesOf_title
+
+theorem delay_title (n : Nat) : ∀ page ∈ (delayPages n).head?, ¬ page.title = ascii "Block height" := by
+  intro page mem
+  have mem := List.mem_of_mem_head? mem
+  unfold delayPages at mem
+  split at mem
+  · simp at mem
+  · rw [pagesOf_title page mem]; decide
+
+/-- The two pages about waiting have different titles, so none can stand for the other. -/
+theorem waits_injective {n m d e : Nat}
+    (h : heightPages n ++ delayPages d = heightPages m ++ delayPages e) : n = m ∧ d = e := by
+  obtain ⟨ h1, h2 ⟩ := split_apart (fun page : Page => page.title = ascii "Block height") h
+    (height_title n) (height_title m) (delay_title d) (delay_title e)
+  exact ⟨ height_injective h1, delay_injective h2 ⟩
+
 /-- Whoever has read the pages knows what they tell. -/
 theorem pages_injective {told told' : Told} (plain : ∀ o ∈ told.outputs, Destination.Plain o.2)
     (plain' : ∀ o ∈ told'.outputs, Destination.Plain o.2) (h : told.pages = told'.pages) :
     told = told' := by
   have is (told : Told) : told.pages = outputsFrom told.outputs.length 0 told.outputs ++
-      (told.sums ++ (told.warnings ++ (heightPages told.lockHeight ++ question))) := by
+      (told.sums ++ (told.warnings ++
+        ((heightPages told.lockHeight ++ delayPages told.delay) ++ question))) := by
     simp only [Told.pages, List.append_assoc]; rfl
   have not_output (told : Told) (rest : List Page) : ∀ page ∈ (told.sums ++ rest).head?,
       ∀ k, ¬ Numbered k page.title := by
@@ -467,7 +499,7 @@ theorem pages_injective {told told' : Told} (plain : ∀ o ∈ told.outputs, Des
     subst_vars
     rfl
   rw [sums, warnings] at h
-  have lock := height_injective (List.append_cancel_right
+  have ⟨ lock, delay ⟩ := waits_injective (List.append_cancel_right
     (List.append_cancel_left (List.append_cancel_left h)))
   cases told; cases told'
   simp_all

@@ -118,9 +118,19 @@ def totalTo (kind : Destination → Bool) (outputs : List Output) (destinations 
 
 /-! ## Lock times -/
 
-/-- BIP-68, Specification. Apply the disable flag and 16-bit mask even to version 1. -/
-def Input.NoDelay (i : Input) : Prop :=
-  2 ^ 31 ≤ i.sequence ∨ i.sequence % 65536 = 0
+/-- BIP-68, Specification. Bit 31 of the sequence number means no delay. Without it the low 16 bits say how long,
+in units of 512 seconds with bit 22 and in blocks without it. The network asks for a delay only from version 2 on,
+and the signer in every version. -/
+def Input.NoTimeDelay (i : Input) : Prop :=
+  i.sequence.testBit 31 = true ∨ i.sequence.testBit 22 = false ∨ i.sequence % 65536 = 0
+
+/-- BIP-68, Specification. How many confirmations the coin of this input needs. Zero denotes no delay in blocks. -/
+def Input.delay (i : Input) : Nat :=
+  if i.sequence.testBit 31 ∨ i.sequence.testBit 22 then 0 else i.sequence % 65536
+
+/-- The largest number of confirmations that an input asks for. -/
+def Transaction.longestDelay (t : Transaction) : Nat :=
+  (t.inputs.map Input.delay).foldl max 0
 
 /-- BIP-65, Detailed Specification (nLockTime and final sequences).
 Zero denotes no delay, including when every sequence is final. -/
@@ -140,8 +150,8 @@ structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transactio
   hasOutputs : t.outputs ≠ []
   /-- No output is spent twice. -/
   distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
-  /-- BIP-68, Specification. No relative lock in either unit. -/
-  noDelay : ∀ i ∈ t.inputs, i.NoDelay
+  /-- BIP-68, Specification. No input asks for a delay in time. -/
+  noTimeDelay : ∀ i ∈ t.inputs, i.NoTimeDelay
   /-- BIP-65, Detailed Specification. Only heights can take effect. -/
   heightOnly : t.effectiveLock < 500000000
   funded : p.Funded

@@ -122,12 +122,15 @@ fn lock_pages() {
     let mut file = bitcoin::Psbt::deserialize(&payment()).unwrap();
     file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(499_999_999);
     file.unsigned_tx.input[0].sequence = bitcoin::Sequence::MAX;
+    file.unsigned_tx.input[1].sequence = bitcoin::Sequence(65_535);
     let (frames, seen) = review(&file.serialize());
-    let height = seen.len() - 2;
+    let height = seen.len() - 3;
     assert_eq!(seen[height].title, "Block height");
     assert_eq!(seen[height].rows[3], "499999999");
-    let mut pictures = vec![frames[height].clone()];
-    for sequence in [1, 0xfffffffe] {
+    assert_eq!(seen[height + 1].title, "Age of the coins");
+    assert_eq!(seen[height + 1].rows[2], "65535");
+    let mut pictures = frames[height..height + 2].to_vec();
+    for sequence in [0x0040_0001, 0xfffffffe] {
         file.unsigned_tx.input[1].sequence = bitcoin::Sequence(sequence);
         file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(500_000_000);
         let card = Card::new(&[("a.psbt", &file.serialize())]);

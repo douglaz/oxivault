@@ -173,9 +173,27 @@ def codeText (text : String) : Slice U8 := bytesOf text.toUTF8.toList
 #guard refuses (core_rs.splitting.Splitter.new (bytesOf (List.replicate 6476 7)) 16#usize)
   .CodesTooLarge
 
-#guard refuses (review (fileFor { payment with
-  version := 1, inputs := [coin first.id 1, { coin second.id 0 with sequence := 1 }] }
-  usual.inputs)) .RelativeLock
+/-- The two inputs have these sequence numbers. The file has the lock height 800,000 as well. -/
+def delayed (a b : Nat) := review (fileFor { payment with inputs :=
+  [{ coin first.id 1 with sequence := a }, { coin second.id 0 with sequence := b }] } usual.inputs)
+
+/-- The pages between the lock height and the question: this one, or none. -/
+def shows (review : Result (core.result.Result Review refusal.Refusal)) (blocks : Option String) : Bool :=
+  let titles := ["Block height"] ++ (blocks.map fun _ => "Age of the coins").toList ++ ["Sign this transaction?"]
+  let page (n : Usize) := (next review fun r => core_rs.pages.Review.page r n).match
+  let at_ (n : Usize) (title : String) := match page n with
+    | .ok (Ok p) => Meaning.text p.title == Spec.ascii title &&
+        (title != "Age of the coins" || (p.rows.val.map Meaning.text)[2]? == blocks.map Spec.ascii)
+    | _ => false
+  ([3#usize, 4#usize, 5#usize].zip titles).all fun (n, title) => at_ n title
+
+#guard shows (delayed 1 0) (some "1")
+#guard shows (delayed 0xffff 3) (some "65535")
+#guard shows (delayed 3 9) (some "9")
+#guard shows (delayed 0x80000001 0x8040ffff) none
+#guard shows (delayed 0 0x00400000) none
+#guard refuses (delayed 0x00400001 0) .RelativeLock
+#guard refuses (delayed 5 0x0040ffff) .RelativeLock
 #guard refuses (review (fileFor { payment with lockTime := 500000000 } usual.inputs)) .TimeLock
 
 /-- Every reason is used above. A new reason makes this fail until it has an example. -/

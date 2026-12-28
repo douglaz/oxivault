@@ -189,7 +189,7 @@ structure review.Shown where
   destination : review.Destination
 
 /-- [oxivault_signer_core::review::Facts]
-    Source: 'src/review.rs', lines 163:0-171:1 -/
+    Source: 'src/review.rs', lines 166:0-175:1 -/
 structure review.Facts where
   file : psbt.Psbt
   wallet : keys.Wallet
@@ -198,9 +198,10 @@ structure review.Facts where
   to_others : Std.U64
   to_ourselves : Std.U64
   lock_height : Std.U32
+  delay : Std.U32
 
 /-- [oxivault_signer_core::review::Review]
-    Source: 'src/review.rs', lines 58:0-67:1
+    Source: 'src/review.rs', lines 58:0-68:1
     Visibility: public -/
 structure review.Review where
   file : psbt.Psbt
@@ -210,10 +211,11 @@ structure review.Review where
   to_others : Std.U64
   to_ourselves : Std.U64
   lock_height : Std.U32
+  delay : Std.U32
   hashes : digest.SpentHashes
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::facts]:
-    Source: 'src/review.rs', lines 135:4-145:5 -/
+    Source: 'src/review.rs', lines 137:4-148:5 -/
 def review.Review.facts (self : review.Review) : Result review.Facts := do
   ok
     {
@@ -223,7 +225,8 @@ def review.Review.facts (self : review.Review) : Result review.Facts := do
       fee := self.fee,
       to_others := self.to_others,
       to_ourselves := self.to_ourselves,
-      lock_height := self.lock_height
+      lock_height := self.lock_height,
+      delay := self.delay
     }
 
 /-- [oxivault_signer_core::review::OP_RETURN]
@@ -231,7 +234,7 @@ def review.Review.facts (self : review.Review) : Result review.Facts := do
 @[global_simps, irreducible] def review.OP_RETURN : Std.U8 := 106#u8
 
 /-- [oxivault_signer_core::review::is_data]:
-    Source: 'src/review.rs', lines 367:0-369:1 -/
+    Source: 'src/review.rs', lines 371:0-373:1 -/
 def review.is_data (script : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty script
   if b
@@ -240,7 +243,7 @@ def review.is_data (script : Slice Std.U8) : Result Bool := do
        ok (i = review.OP_RETURN)
 
 /-- [oxivault_signer_core::review::shown]:
-    Source: 'src/review.rs', lines 347:0-365:1 -/
+    Source: 'src/review.rs', lines 351:0-369:1 -/
 def review.shown
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit)
   (i : Std.Usize) :
@@ -384,14 +387,14 @@ def review.Destination.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::review::Totals]
-    Source: 'src/review.rs', lines 444:0-448:1 -/
+    Source: 'src/review.rs', lines 460:0-464:1 -/
 structure review.Totals where
   all : Std.U64
   to_others : Std.U64
   to_ourselves : Std.U64
 
 /-- [oxivault_signer_core::review::total_outputs]: loop 0:
-    Source: 'src/review.rs', lines 459:4-473:1 -/
+    Source: 'src/review.rs', lines 475:4-489:1 -/
 @[rust_loop]
 def review.total_outputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -455,7 +458,7 @@ def review.total_outputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_outputs]:
-    Source: 'src/review.rs', lines 451:0-473:1 -/
+    Source: 'src/review.rs', lines 467:0-489:1 -/
 def review.total_outputs
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit) :
   Result (core.result.Result review.Totals refusal.Refusal)
@@ -470,7 +473,7 @@ def review.total_outputs
     0#u64
 
 /-- [oxivault_signer_core::review::check_sighash_type]:
-    Source: 'src/review.rs', lines 331:0-344:1 -/
+    Source: 'src/review.rs', lines 335:0-348:1 -/
 def review.check_sighash_type
   (value : Option (Slice Std.U8)) (expected : Std.U32) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -498,14 +501,14 @@ def review.check_sighash_type
         Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::expected_type]:
-    Source: 'src/review.rs', lines 322:0-328:1 -/
+    Source: 'src/review.rs', lines 326:0-332:1 -/
 def review.expected_type (taproot : Bool) : Result Std.U32 := do
   if taproot
   then ok 0#u32
   else ok digest.SIGHASH_ALL
 
 /-- [oxivault_signer_core::review::check_witness_utxo]:
-    Source: 'src/review.rs', lines 306:0-319:1 -/
+    Source: 'src/review.rs', lines 310:0-323:1 -/
 def review.check_witness_utxo
   (value : Option (Slice Std.U8)) (spent : transactions.Output) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -540,7 +543,7 @@ def review.check_witness_utxo
         Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::funding]:
-    Source: 'src/review.rs', lines 282:0-302:1 -/
+    Source: 'src/review.rs', lines 286:0-306:1 -/
 def review.funding
   (map : Slice Std.U8) (input : transactions.Input) :
   Result (core.result.Result transactions.Output refusal.Refusal)
@@ -619,13 +622,13 @@ def review.funding
       transactions.Output (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::Spent]
-    Source: 'src/review.rs', lines 237:0-240:1 -/
+    Source: 'src/review.rs', lines 241:0-244:1 -/
 structure review.Spent where
   amount : Std.U64
   key : keys.WalletKey
 
 /-- [oxivault_signer_core::review::spent]:
-    Source: 'src/review.rs', lines 243:0-258:1 -/
+    Source: 'src/review.rs', lines 247:0-262:1 -/
 def review.spent
   (file : psbt.Psbt) (wallet : keys.Wallet) (i : Std.Usize) :
   Result (core.result.Result review.Spent refusal.Refusal)
@@ -680,7 +683,7 @@ def review.spent
       review.Spent (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::total_spent]: loop 0:
-    Source: 'src/review.rs', lines 434:4-441:1 -/
+    Source: 'src/review.rs', lines 450:4-457:1 -/
 @[rust_loop]
 def review.total_spent_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -736,7 +739,7 @@ def review.total_spent_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_spent]:
-    Source: 'src/review.rs', lines 427:0-441:1 -/
+    Source: 'src/review.rs', lines 443:0-457:1 -/
 def review.total_spent
   (file : psbt.Psbt) (wallet : keys.Wallet) :
   Result (core.result.Result (Std.U64 × change.ChangeLimit ×
@@ -754,7 +757,7 @@ def review.total_spent
     writer
 
 /-- [oxivault_signer_core::review::same_output]:
-    Source: 'src/review.rs', lines 422:0-424:1 -/
+    Source: 'src/review.rs', lines 438:0-440:1 -/
 def review.same_output
   (one : transactions.Input) (other : transactions.Input) : Result Bool := do
   let b ←
@@ -765,7 +768,7 @@ def review.same_output
   else ok false
 
 /-- [oxivault_signer_core::review::spent_before]: loop 0:
-    Source: 'src/review.rs', lines 414:4-420:1 -/
+    Source: 'src/review.rs', lines 430:4-436:1 -/
 @[rust_loop]
 def review.spent_before_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -801,7 +804,7 @@ def review.spent_before_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::spent_before]:
-    Source: 'src/review.rs', lines 409:0-420:1 -/
+    Source: 'src/review.rs', lines 425:0-436:1 -/
 @[reducible]
 def review.spent_before
   (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
@@ -813,7 +816,7 @@ def review.spent_before
     transaction.output_count transaction.outputs transaction.lock_time input
 
 /-- [oxivault_signer_core::review::refuse_duplicates]: loop 0:
-    Source: 'src/review.rs', lines 400:4-406:1 -/
+    Source: 'src/review.rs', lines 416:4-422:1 -/
 @[rust_loop]
 def review.refuse_duplicates_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
@@ -863,7 +866,7 @@ def review.refuse_duplicates_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::refuse_duplicates]:
-    Source: 'src/review.rs', lines 399:0-406:1 -/
+    Source: 'src/review.rs', lines 415:0-422:1 -/
 def review.refuse_duplicates
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -873,22 +876,32 @@ def review.refuse_duplicates
     transaction.version transaction.input_count transaction.inputs
     transaction.output_count transaction.outputs transaction.lock_time
 
-/-- [oxivault_signer_core::review::relative]:
-    Source: 'src/review.rs', lines 372:0-374:1 -/
-def review.relative (sequence : Std.U32) : Result Bool := do
-  if sequence < 2147483648#u32
-  then let i ← lift (UScalar.cast .U16 sequence)
-       ok (i != 0#u16)
-  else ok false
+/-- [oxivault_signer_core::review::delay]:
+    Source: 'src/review.rs', lines 377:0-387:1 -/
+def review.delay
+  (sequence : Std.U32) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let length ← sequence % 65536#u32
+  if sequence >= 2147483648#u32
+  then ok (core.result.Result.Ok 0#u32)
+  else
+    if length = 0#u32
+    then ok (core.result.Result.Ok 0#u32)
+    else
+      let i ← lift (sequence &&& 4194304#u32)
+      if i != 0#u32
+      then ok (core.result.Result.Err refusal.Refusal.RelativeLock)
+      else ok (core.result.Result.Ok length)
 
 /-- [oxivault_signer_core::review::check_locks]: loop 0:
-    Source: 'src/review.rs', lines 379:4-396:1 -/
+    Source: 'src/review.rs', lines 394:4-412:1 -/
 @[rust_loop]
 def review.check_locks_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (active : Bool) :
-  Result (core.result.Result Std.U32 refusal.Refusal)
+  (active : Bool) (longest : Std.U32) :
+  Result (core.result.Result (Std.U32 × Std.U32) refusal.Refusal)
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
@@ -908,8 +921,8 @@ def review.check_locks_loop
           }
       if lock >= 500000000#u32
       then ok (core.result.Result.Err refusal.Refusal.TimeLock)
-      else ok (core.result.Result.Ok lock)
-    else ok (core.result.Result.Ok 0#u32)
+      else ok (core.result.Result.Ok (lock, longest))
+    else ok (core.result.Result.Ok (0#u32, longest))
   | some i4 =>
     let r ←
       unsigned.UnsignedTransaction.input
@@ -924,31 +937,38 @@ def review.check_locks_loop
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let b ← review.relative val.sequence
-      if b
-      then ok (core.result.Result.Err refusal.Refusal.RelativeLock)
-      else
+      let r1 ← review.delay val.sequence
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let longest1 ← if val1 > longest
+                         then ok val1
+                         else ok longest
         if val.sequence != 4294967295#u32
-        then review.check_locks_loop iter1 i i1 s i2 s1 i3 true
-        else review.check_locks_loop iter1 i i1 s i2 s1 i3 active
+        then review.check_locks_loop iter1 i i1 s i2 s1 i3 true longest1
+        else review.check_locks_loop iter1 i i1 s i2 s1 i3 active longest1
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Std.U32 × Std.U32) (core.convert.FromSame refusal.Refusal) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Std.U32 (core.convert.FromSame refusal.Refusal) residual
+        (Std.U32 × Std.U32) (core.convert.FromSame refusal.Refusal) residual
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::check_locks]:
-    Source: 'src/review.rs', lines 377:0-396:1 -/
+    Source: 'src/review.rs', lines 391:0-412:1 -/
 def review.check_locks
   (transaction : unsigned.UnsignedTransaction) :
-  Result (core.result.Result Std.U32 refusal.Refusal)
+  Result (core.result.Result (Std.U32 × Std.U32) refusal.Refusal)
   := do
   let i ← unsigned.UnsignedTransaction.impl.input_count transaction
   review.check_locks_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
     transaction.output_count transaction.outputs transaction.lock_time false
+    0#u32
 
 /-- [oxivault_signer_core::review::require_all]: loop 0:
-    Source: 'src/review.rs', lines 271:4-278:1 -/
+    Source: 'src/review.rs', lines 275:4-282:1 -/
 @[rust_loop]
 def review.require_all_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -997,7 +1017,7 @@ def review.require_all_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::require_all]:
-    Source: 'src/review.rs', lines 270:0-278:1 -/
+    Source: 'src/review.rs', lines 274:0-282:1 -/
 def review.require_all
   (file : psbt.Psbt) (kind : Std.U64) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -1011,7 +1031,7 @@ def review.require_all
     file.outputs kind
 
 /-- [oxivault_signer_core::review::check_funding]:
-    Source: 'src/review.rs', lines 263:0-268:1 -/
+    Source: 'src/review.rs', lines 267:0-272:1 -/
 def review.check_funding
   (file : psbt.Psbt) : Result (core.result.Result Unit refusal.Refusal) := do
   let r ← review.require_all file review.PREVIOUS_TRANSACTION
@@ -1020,7 +1040,7 @@ def review.check_funding
   | core.result.Result.Err _ => review.require_all file review.TAP_INTERNAL_KEY
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::check]:
-    Source: 'src/review.rs', lines 85:4-107:5 -/
+    Source: 'src/review.rs', lines 86:4-109:5 -/
 def review.Review.check
   (file : psbt.Psbt) (wallet : keys.Wallet) :
   Result (core.result.Result review.Review refusal.Refusal)
@@ -1038,6 +1058,7 @@ def review.Review.check
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val =>
+        let (lock_height, delay) := val
         let r2 ← review.check_funding file
         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
         match cf2 with
@@ -1064,7 +1085,8 @@ def review.Review.check
                     fee := i1,
                     to_others := val2.to_others,
                     to_ourselves := val2.to_ourselves,
-                    lock_height := val,
+                    lock_height,
+                    delay,
                     hashes
                   })
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -1084,7 +1106,7 @@ def review.Review.check
         review.Review (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::new]:
-    Source: 'src/review.rs', lines 75:4-83:5
+    Source: 'src/review.rs', lines 76:4-84:5
     Visibility: public -/
 def review.Review.new
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -1106,14 +1128,14 @@ def review.Review.new
     ok (r1, space1)
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output_count]:
-    Source: 'src/review.rs', lines 109:4-111:5
+    Source: 'src/review.rs', lines 111:4-113:5
     Visibility: public -/
 def review.Review.output_count (self : review.Review) : Result Std.Usize := do
   let ut ← psbt.Psbt.impl.transaction self.file
   unsigned.UnsignedTransaction.impl.output_count ut
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::output]:
-    Source: 'src/review.rs', lines 115:4-117:5
+    Source: 'src/review.rs', lines 117:4-119:5
     Visibility: public -/
 def review.Review.output
   (self : review.Review) (i : Std.Usize) :
@@ -1122,26 +1144,26 @@ def review.Review.output
   review.shown self.file self.wallet self.limit i
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::fee]:
-    Source: 'src/review.rs', lines 119:4-121:5
+    Source: 'src/review.rs', lines 121:4-123:5
     Visibility: public -/
 def review.Review.impl.fee (self : review.Review) : Result Std.U64 := do
   ok self.fee
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_others]:
-    Source: 'src/review.rs', lines 125:4-127:5
+    Source: 'src/review.rs', lines 127:4-129:5
     Visibility: public -/
 def review.Review.total_to_others (self : review.Review) : Result Std.U64 := do
   ok self.to_others
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::total_to_ourselves]:
-    Source: 'src/review.rs', lines 130:4-132:5
+    Source: 'src/review.rs', lines 132:4-134:5
     Visibility: public -/
 def review.Review.total_to_ourselves
   (self : review.Review) : Result Std.U64 := do
   ok self.to_ourselves
 
 /-- [oxivault_signer_core::review::SigningRequest]
-    Source: 'src/review.rs', lines 174:0-178:1
+    Source: 'src/review.rs', lines 178:0-182:1
     Visibility: public -/
 structure review.SigningRequest where
   hashes : digest.SpentHashes
@@ -1149,7 +1171,7 @@ structure review.SigningRequest where
   wallet : keys.Wallet
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::Review<'a>}::decide]:
-    Source: 'src/review.rs', lines 149:4-158:5 -/
+    Source: 'src/review.rs', lines 152:4-161:5 -/
 def review.Review.decide
   (self : review.Review) (decision : review.Decision) :
   Result (core.result.Result review.SigningRequest refusal.Refusal)
@@ -1162,35 +1184,35 @@ def review.Review.decide
     ok (core.result.Result.Err refusal.Refusal.Rejected)
 
 /-- [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Facts<'a>}::clone]:
-    Source: 'src/review.rs', lines 162:9-162:14
+    Source: 'src/review.rs', lines 165:9-165:14
     Visibility: public -/
 def review.Facts.Insts.CoreCloneClone.clone
   (self : review.Facts) : Result review.Facts := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::clone::Clone for oxivault_signer_core::review::Facts<'a>}]
-    Source: 'src/review.rs', lines 162:9-162:14 -/
+    Source: 'src/review.rs', lines 165:9-165:14 -/
 @[reducible]
 def review.Facts.Insts.CoreCloneClone : core.clone.Clone review.Facts := {
   clone := review.Facts.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::review::{impl core::marker::Copy for oxivault_signer_core::review::Facts<'a>}]
-    Source: 'src/review.rs', lines 162:16-162:20 -/
+    Source: 'src/review.rs', lines 165:16-165:20 -/
 @[reducible]
 def review.Facts.Insts.CoreMarkerCopy : core.marker.Copy review.Facts := {
   cloneInst := review.Facts.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::review::ToSign]
-    Source: 'src/review.rs', lines 181:0-184:1
+    Source: 'src/review.rs', lines 185:0-188:1
     Visibility: public -/
 structure review.ToSign where
   key : keys.WalletKey
   digest : Array Std.U8 32#usize
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::input_count]:
-    Source: 'src/review.rs', lines 187:4-189:5
+    Source: 'src/review.rs', lines 191:4-193:5
     Visibility: public -/
 def review.SigningRequest.input_count
   (self : review.SigningRequest) : Result Std.Usize := do
@@ -1198,7 +1220,7 @@ def review.SigningRequest.input_count
   unsigned.UnsignedTransaction.impl.input_count ut
 
 /-- [oxivault_signer_core::review::to_sign]:
-    Source: 'src/review.rs', lines 216:0-234:1 -/
+    Source: 'src/review.rs', lines 220:0-238:1 -/
 def review.to_sign
   (file : psbt.Psbt) (wallet : keys.Wallet) (hashes : digest.SpentHashes)
   (i : Std.Usize) :
@@ -1238,7 +1260,7 @@ def review.to_sign
       review.ToSign (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::to_sign]:
-    Source: 'src/review.rs', lines 192:4-194:5
+    Source: 'src/review.rs', lines 196:4-198:5
     Visibility: public -/
 def review.SigningRequest.to_sign
   (self : review.SigningRequest) (i : Std.Usize) :
@@ -1767,7 +1789,7 @@ def signed.write
       ok (r1, out1)
 
 /-- [oxivault_signer_core::review::{oxivault_signer_core::review::SigningRequest<'_0>}::sign]:
-    Source: 'src/review.rs', lines 205:4-213:5
+    Source: 'src/review.rs', lines 209:4-217:5
     Visibility: public -/
 def review.SigningRequest.sign
   {C : Type _} (curveCurveInst : curve.Curve C) (self : review.SigningRequest)

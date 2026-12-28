@@ -37,10 +37,10 @@ theorem few_output_pages (count : Nat) (os : List Spec.Output) (ds : List Destin
     simp only [Small] at h
     omega
 
-theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 6 := by
+theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 7 := by
   simp only [last, List.flatMap_cons, List.flatMap_nil, List.length_append, List.length_nil,
     pages_of_rows]
-  split_ifs <;> simp [nothing, meaning, heightRows]
+  split_ifs <;> simp [nothing, meaning, heightRows, delayRows]
 
 /-! ## What a review holds -/
 
@@ -107,7 +107,7 @@ theorem about (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
     About { file := review.file, wallet := review.wallet, limit := review.limit, fee := review.fee,
             to_others := review.to_others, to_ourselves := review.to_ourselves,
-            lock_height := review.lock_height }
+            lock_height := review.lock_height, delay := review.delay }
       (tells t (spent.map (·.1)) ds) := by
   have len := told_length r
   have outputs : (tells t (spent.map (·.1)) ds).outputs.length = t.outputs.length := by
@@ -120,6 +120,7 @@ theorem about (h : IsReview review p t spent ds)
     count := by rw [outputs]; exact h.file.transaction.output_count
     shown := fun i => WP.spec_mono (shown_told h r i) ?_
     height := h.height
+    delay := h.delay
     others := h.others
     ourselves := h.ourselves
     fee := by simp only [tells]; omega

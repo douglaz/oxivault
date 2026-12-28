@@ -34,6 +34,7 @@ any-key-for-the-path Keys.own_key_loop_spec
 approval-one-page-early Session.press_spec
 area-not-at-a-word Updater.confirm_spec
 back-key-approves Session.press_spec
+bit-31-alone-is-a-delay Review.delay_spec
 bits-behind-the-end-ignored Bbqr.data_size_spec
 calls-our-address-change Rows.title_spec
 change-across-purposes Change.same_account
@@ -62,6 +63,9 @@ counts-output-maps-by-inputs Psbt.psbt_parse_spec
 counts-self-with-payment Pages.payments_loop_spec
 cuts-the-data Review.shown_spec
 data-not-counted Review.total_outputs_loop_spec
+delay-in-time-accepted Review.delay_spec
+delay-of-one-block-omitted Pages.topic_spec
+delay-page-omitted Pages.topic_spec
 der-swaps-r-and-s Der.encode_spec
 der-with-a-needless-zero Der.needless_loop_spec
 der-without-a-sign-byte Der.needless_loop_spec
@@ -122,6 +126,7 @@ keeps-only-the-last-key Claims.derive_all_loop_spec
 keeps-the-old-image Updater.open_story
 key-for-any-path Keys.own_key_loop_spec
 last-character-lost Texts.piece_loop_spec
+last-delay-shown Review.check_locks_loop_spec
 last-input-counts Review.total_spent_loop_spec
 last-output-left-out Pages.topic_spec
 last-part-at-the-wrong-place Joining.take_spec
@@ -129,6 +134,7 @@ last-part-longer-than-the-others Joining.right_size_spec
 leaves-out-the-last-signature Signing.sign_spec
 length-in-64-bits Hash.finish_long
 letters-that-are-no-digits Bbqr.data_size_loop_spec
+longest-length-is-none Review.delay_spec
 lowest-index-counts Change.with_input_spec
 main-network Address.address_spec
 main-network-keys Derive.coin_spec
@@ -172,7 +178,6 @@ receiving-branch-is-change Keys.read_path_spec
 refuses-exact-room Signed.put_spec
 refuses-last-byte Wire.take_spec
 refuses-zero-fee Review.review_spec
-relative-delay-accepted Review.check_locks_loop_spec
 row-shown-twice Pages.page_of_spec
 same-pin-again Updater.answered_story
 says-less-about-data Rows.row_count_spec
@@ -181,6 +186,7 @@ script-hash-as-key-hash Address.address_spec
 second-page-repeats-the-first Pages.page_of_spec
 short-schnorr Signing.sign_one_spec
 shorter-than-its-header-says Image.image_spec
+shortest-delay-shown Review.check_locks_loop_spec
 shows-another-amount Review.shown_spec
 shows-another-output Review.shown_spec
 signature-for-another-type Signed.write_input_spec
@@ -225,6 +231,7 @@ writes-one-letter-less Splitting.part_spec
 writes-past-the-end Signed.put_spec
 wrong-block-height Rows.row_spec
 wrong-check-sum Unwrapping.sum_loop_spec
+wrong-delay Rows.row_spec
 wrong-digest-kind Review.to_sign_spec
 wrong-epoch TapDigest.tap_digest_spec
 wrong-internal-key Keys.check_internal_spec

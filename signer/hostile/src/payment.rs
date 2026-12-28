@@ -9,7 +9,9 @@ use bitcoin::consensus::{deserialize, serialize};
 use bitcoin::hashes::Hash;
 use bitcoin::secp256k1::{ecdsa, schnorr, Message, PublicKey};
 use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType};
-use bitcoin::{absolute, transaction, Address, Amount, Denomination, Network, OutPoint, Psbt};
+use bitcoin::{
+    absolute, relative, transaction, Address, Amount, Denomination, Network, OutPoint, Psbt,
+};
 use bitcoin::{ScriptBuf, Sequence, Transaction, TxIn, TxOut, VarInt, Witness, XOnlyPublicKey};
 use oxivault_signer_core as core;
 use oxivault_signer_core::{Answer, KeyPath, Refusal, WalletKey};
@@ -274,7 +276,7 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         out_maps.push(map);
     }
     let unsigned = a_transaction(input, coins, paid);
-    good &= lock_height(&unsigned).is_some();
+    good &= locks(&unsigned).is_some();
     // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
     let global = vec![(vec![0], serialize(&unsigned))];
     ([vec![global], ins_maps, out_maps].concat(), good)
@@ -403,6 +405,8 @@ pub struct Expected {
     pub to: Vec<To>,
     /// The payment is not valid before the block after this one. 0 is no lock.
     pub height: u32,
+    /// A coin needs so many confirmations first. 0 is no delay.
+    pub delay: u16,
 }
 
 /// The value of a type without key data. The outer `None` means that the file must be refused.
@@ -463,21 +467,26 @@ fn coin(map: &Map, point: OutPoint) -> Option<TxOut> {
         .then_some(coin)
 }
 
-/// The height that the user must see, or 0. Nothing if a lock is of a kind that the signer must refuse, whatever
-/// the version of the transaction says about delays.
-fn lock_height(tx: &Transaction) -> Option<u32> {
-    let delay = |input: &TxIn| input.sequence.to_relative_lock_time();
-    if tx
+/// The height and the longest delay in blocks that the user must see, or 0. Nothing if a lock is of a kind that the
+/// signer must refuse, whatever the version of the transaction says about delays.
+fn locks(tx: &Transaction) -> Option<(u32, u16)> {
+    let mut longest = 0;
+    for delay in tx
         .input
         .iter()
-        .filter_map(delay)
-        .any(|delay| delay.to_consensus_u32() & 0xffff != 0)
+        .filter_map(|i| i.sequence.to_relative_lock_time())
     {
-        return None;
+        match delay {
+            relative::LockTime::Blocks(blocks) => {
+                longest = longest.max(blocks.to_consensus_u32() as u16)
+            }
+            relative::LockTime::Time(units) if units.to_consensus_u32() as u16 == 0 => {}
+            relative::LockTime::Time(_) => return None,
+        }
     }
     match tx.lock_time {
-        _ if !tx.is_lock_time_enabled() => Some(0),
-        absolute::LockTime::Blocks(height) => Some(height.to_consensus_u32()),
+        _ if !tx.is_lock_time_enabled() => Some((0, longest)),
+        absolute::LockTime::Blocks(height) => Some((height.to_consensus_u32(), longest)),
         absolute::LockTime::Seconds(_) => None,
     }
 }
@@ -509,7 +518,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
     if !within || points.len() != tx.input.len() {
         return None;
     }
-    let height = lock_height(&tx)?;
+    let (height, delay) = locks(&tx)?;
     let (inputs, outputs) = maps[1..].split_at(tx.input.len());
     // The amount of one input is no secret between Taproot inputs, but it is between others.
     let all = |kind| {
@@ -568,6 +577,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
         spent,
         to,
         height,
+        delay,
     })
 }
 
@@ -700,6 +710,17 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
             "do not pay again.",
         ];
         topic("Block height", words(&rows));
+    }
+    if expected.delay != 0 {
+        let rows = [
+            "This payment may wait",
+            "until one coin has",
+            &expected.delay.to_string(),
+            "confirmations.",
+            "If it has not arrived",
+            "do not pay again.",
+        ];
+        topic("Age of the coins", words(&rows));
     }
     topic(
         "Sign this transaction?",

@@ -63,6 +63,7 @@ pub struct Review<'a> {
     to_others: u64,
     to_ourselves: u64,
     lock_height: u32,
+    delay: u32,
     hashes: SpentHashes,
 }
 
@@ -87,7 +88,7 @@ impl<'a> Review<'a> {
             return Err(Refusal::NoOutputs);
         }
         refuse_duplicates(file.transaction())?;
-        let lock_height = check_locks(file.transaction())?;
+        let (lock_height, delay) = check_locks(file.transaction())?;
         check_funding(file)?;
         let (total_in, limit, hashes) = total_spent(file, wallet)?;
         let totals = total_outputs(file, wallet, limit)?;
@@ -102,6 +103,7 @@ impl<'a> Review<'a> {
             to_others: totals.to_others,
             to_ourselves: totals.to_ourselves,
             lock_height,
+            delay,
             hashes,
         })
     }
@@ -141,6 +143,7 @@ impl<'a> Review<'a> {
             to_others: self.to_others,
             to_ourselves: self.to_ourselves,
             lock_height: self.lock_height,
+            delay: self.delay,
         }
     }
 
@@ -168,6 +171,7 @@ pub(crate) struct Facts<'a> {
     pub(crate) to_others: u64,
     pub(crate) to_ourselves: u64,
     pub(crate) lock_height: u32,
+    pub(crate) delay: u32,
 }
 
 /// Permission to sign one transaction. Only [`Review::decide`] makes one.
@@ -368,31 +372,43 @@ fn is_data(script: &[u8]) -> bool {
     !script.is_empty() && script[0] == OP_RETURN
 }
 
-/// BIP-68, even for old transaction versions. The low 16 bits give the delay in either unit.
-fn relative(sequence: u32) -> bool {
-    sequence < 0x8000_0000 && sequence as u16 != 0
+/// How many confirmations its coin needs before an input with this sequence number is valid (BIP-68). Zero is no
+/// delay. The network asks for it only from version 2 on, and the signer in every version.
+fn delay(sequence: u32) -> Result<u32, Refusal> {
+    let length = sequence % 65536;
+    if sequence >= 0x8000_0000 || length == 0 {
+        return Ok(0);
+    }
+    // A delay in time, in units of 512 seconds.
+    if sequence & 0x0040_0000 != 0 {
+        return Err(Refusal::RelativeLock);
+    }
+    Ok(length)
 }
 
-/// Zero means there is no lock to show. A final sequence on every input disables nLockTime.
-fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<u32, Refusal> {
+/// The lock height and the longest delay of the inputs, in blocks. Zero means that there is nothing to show. A final
+/// sequence on every input disables nLockTime.
+fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, u32), Refusal> {
     let mut active = false;
+    let mut longest = 0;
     for i in 0..transaction.input_count() {
         let sequence = transaction.input(i)?.sequence;
-        if relative(sequence) {
-            return Err(Refusal::RelativeLock);
+        let blocks = delay(sequence)?;
+        if blocks > longest {
+            longest = blocks;
         }
         if sequence != 0xffff_ffff {
             active = true;
         }
     }
     if !active {
-        return Ok(0);
+        return Ok((0, longest));
     }
     let lock = transaction.lock_time();
     if lock >= 500_000_000 {
         return Err(Refusal::TimeLock);
     }
-    Ok(lock)
+    Ok((lock, longest))
 }
 
 /// Refuses if two inputs spend the same output.

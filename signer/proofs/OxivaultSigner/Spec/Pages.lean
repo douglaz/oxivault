@@ -18,7 +18,8 @@ structure Page where
 def pagesOf (title : List UInt8) (rows : List (List UInt8)) : List Page :=
   (cut 6 rows).map fun rows => { title, rows }
 
-/-- What a review tells: what each output is worth and where it goes, the sums and the effective lock. -/
+/-- What a review tells: what each output is worth and where it goes, the sums, the
+effective lock and the longest delay in blocks. -/
 structure Told where
   outputs : List (Nat × Destination)
   /-- what somebody else receives, and what is attached to data -/
@@ -27,6 +28,7 @@ structure Told where
   ourselves : Nat
   fee : Nat
   lockHeight : Nat
+  delay : Nat
 
 /-! ## The outputs -/
 
@@ -121,13 +123,22 @@ def heightRows (height : Nat) : List (List UInt8) :=
 def heightPages (height : Nat) : List Page :=
   if height = 0 then [] else pagesOf (ascii "Block height") (heightRows height)
 
+/-- Only the longest delay is shown, and the coin that needs it may have waited already. So the page says "may". -/
+def delayRows (blocks : Nat) : List (List UInt8) :=
+  [ascii "This payment may wait", ascii "until one coin has", decimal blocks, ascii "confirmations.",
+    ascii "If it has not arrived", ascii "do not pay again."]
+
+def delayPages (blocks : Nat) : List Page :=
+  if blocks = 0 then [] else pagesOf (ascii "Age of the coins") (delayRows blocks)
+
 /-- The last page. Only here can the user approve. -/
 def question : List Page :=
   pagesOf (ascii "Sign this transaction?") [ascii "You have now seen all", ascii "there is to see."]
 
 /-- All pages, in their order. -/
 noncomputable def Told.pages (told : Told) : List Page :=
-  told.outputPages ++ told.sums ++ told.warnings ++ heightPages told.lockHeight ++ question
+  told.outputPages ++ told.sums ++ told.warnings ++ heightPages told.lockHeight ++ delayPages told.delay ++
+    question
 
 /-! ## What the review of a transaction tells -/
 
@@ -138,5 +149,6 @@ def tells (t : Transaction) (spent : List Output) (destinations : List Destinati
   ourselves := totalTo Destination.isOwn t.outputs destinations
   fee := total spent - total t.outputs
   lockHeight := t.effectiveLock
+  delay := t.longestDelay
 
 end Spec

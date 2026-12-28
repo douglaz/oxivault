@@ -63,7 +63,7 @@ structure pages.Page where
   rows : Array address.Text 6#usize
 
 /-- [oxivault_signer_core::pages::Topic]
-    Source: 'src/pages.rs', lines 34:0-57:1 -/
+    Source: 'src/pages.rs', lines 34:0-58:1 -/
 @[discriminant isize]
 inductive pages.Topic where
 | Output : Std.Usize → Std.Usize → review.Shown → pages.Topic
@@ -72,6 +72,7 @@ inductive pages.Topic where
 | OwnAddress : pages.Topic
 | NoPayment : pages.Topic
 | Height : Std.U32 → pages.Topic
+| Delay : Std.U32 → pages.Topic
 | Question : pages.Topic
 | Nothing : pages.Topic
 
@@ -97,11 +98,11 @@ def pages.Topic.Insts.CoreMarkerCopy : core.marker.Copy pages.Topic := {
 }
 
 /-- [oxivault_signer_core::pages::LAST_TOPICS]
-    Source: 'src/pages.rs', lines 60:0-60:29 -/
-@[global_simps, irreducible] def pages.LAST_TOPICS : Std.Usize := 6#usize
+    Source: 'src/pages.rs', lines 61:0-61:29 -/
+@[global_simps, irreducible] def pages.LAST_TOPICS : Std.Usize := 7#usize
 
 /-- [oxivault_signer_core::pages::path_rows]:
-    Source: 'src/pages.rs', lines 234:0-236:1 -/
+    Source: 'src/pages.rs', lines 237:0-239:1 -/
 def pages.path_rows (path : derive.KeyPath) : Result Std.Usize := do
   let t ← texts.path_text path
   let s ← address.Text.as_bytes t
@@ -109,14 +110,14 @@ def pages.path_rows (path : derive.KeyPath) : Result Std.Usize := do
   texts.piece_count i pages.PATH_ROW
 
 /-- [oxivault_signer_core::pages::address_rows]:
-    Source: 'src/pages.rs', lines 230:0-232:1 -/
+    Source: 'src/pages.rs', lines 233:0-235:1 -/
 def pages.address_rows («to» : address.Text) : Result Std.Usize := do
   let s ← address.Text.as_bytes «to»
   let i := Slice.len s
   texts.piece_count i pages.ADDRESS_ROW
 
 /-- [oxivault_signer_core::pages::row_count]:
-    Source: 'src/pages.rs', lines 215:0-228:1 -/
+    Source: 'src/pages.rs', lines 218:0-231:1 -/
 def pages.row_count (topic : pages.Topic) : Result Std.Usize := do
   match topic with
   | pages.Topic.Output _ _ s =>
@@ -141,18 +142,19 @@ def pages.row_count (topic : pages.Topic) : Result Std.Usize := do
   | pages.Topic.OwnAddress => ok 4#usize
   | pages.Topic.NoPayment => ok 2#usize
   | pages.Topic.Height _ => ok 6#usize
+  | pages.Topic.Delay _ => ok 6#usize
   | pages.Topic.Question => ok 2#usize
   | pages.Topic.Nothing => ok 0#usize
 
 /-- [oxivault_signer_core::pages::Kind]
-    Source: 'src/pages.rs', lines 162:0-165:1 -/
+    Source: 'src/pages.rs', lines 164:0-167:1 -/
 @[discriminant isize]
 inductive pages.Kind where
 | OwnAddress : pages.Kind
 | Payment : pages.Kind
 
 /-- [oxivault_signer_core::pages::is]:
-    Source: 'src/pages.rs', lines 178:0-183:1 -/
+    Source: 'src/pages.rs', lines 180:0-185:1 -/
 def pages.is
   (destination : review.Destination) (kind : pages.Kind) : Result Bool := do
   match kind with
@@ -170,7 +172,7 @@ def pages.is
     | review.Destination.Data _ => ok false
 
 /-- [oxivault_signer_core::pages::has]: loop 0:
-    Source: 'src/pages.rs', lines 169:4-176:1 -/
+    Source: 'src/pages.rs', lines 171:4-178:1 -/
 @[rust_loop]
 def pages.has_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -214,7 +216,7 @@ def pages.has_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::pages::has]:
-    Source: 'src/pages.rs', lines 168:0-176:1 -/
+    Source: 'src/pages.rs', lines 170:0-178:1 -/
 def pages.has
   (facts : review.Facts) (kind : pages.Kind) :
   Result (core.result.Result Bool refusal.Refusal)
@@ -229,7 +231,7 @@ def pages.has
     facts.wallet.fingerprint facts.wallet.keys facts.limit kind
 
 /-- [oxivault_signer_core::pages::payments]: loop 0:
-    Source: 'src/pages.rs', lines 150:4-158:1 -/
+    Source: 'src/pages.rs', lines 152:4-160:1 -/
 @[rust_loop]
 def pages.payments_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -286,7 +288,7 @@ def pages.payments_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::pages::payments]:
-    Source: 'src/pages.rs', lines 147:0-158:1 -/
+    Source: 'src/pages.rs', lines 149:0-160:1 -/
 def pages.payments
   (facts : review.Facts) :
   Result (core.result.Result Std.U64 refusal.Refusal)
@@ -302,7 +304,7 @@ def pages.payments
     0#u64 false
 
 /-- [oxivault_signer_core::pages::topic]:
-    Source: 'src/pages.rs', lines 112:0-144:1 -/
+    Source: 'src/pages.rs', lines 113:0-146:1 -/
 def pages.topic
   (facts : review.Facts) (i : Std.Usize) :
   Result (core.result.Result pages.Topic refusal.Refusal)
@@ -364,11 +366,15 @@ def pages.topic
       if facts.lock_height != 0#u32
       then ok (core.result.Result.Ok (pages.Topic.Height facts.lock_height))
       else ok (core.result.Result.Ok pages.Topic.Nothing)
-    | 5 => ok (core.result.Result.Ok pages.Topic.Question)
+    | 5 =>
+      if facts.delay != 0#u32
+      then ok (core.result.Result.Ok (pages.Topic.Delay facts.delay))
+      else ok (core.result.Result.Ok pages.Topic.Nothing)
+    | 6 => ok (core.result.Result.Ok pages.Topic.Question)
     | _ => ok (core.result.Result.Ok pages.Topic.Nothing)
 
 /-- [oxivault_signer_core::pages::page_count]: loop 0:
-    Source: 'src/pages.rs', lines 76:4-80:1 -/
+    Source: 'src/pages.rs', lines 77:4-81:1 -/
 @[rust_loop]
 def pages.page_count_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -376,14 +382,14 @@ def pages.page_count_loop
   (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
   (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U32) (count : Std.Usize) :
+  (i7 : Std.U32) (i8 : Std.U32) (count : Std.Usize) :
   Result (core.result.Result Std.Usize refusal.Refusal)
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none => ok (core.result.Result.Ok count)
-  | some i8 =>
+  | some i9 =>
     let r ←
       pages.topic
         {
@@ -407,23 +413,24 @@ def pages.page_count_loop
           fee := i4,
           to_others := i5,
           to_ourselves := i6,
-          lock_height := i7
-        } i8
+          lock_height := i7,
+          delay := i8
+        } i9
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let i9 ← pages.row_count val
-      let i10 ← texts.piece_count i9 pages.ROWS
-      let count1 ← count + i10
+      let i10 ← pages.row_count val
+      let i11 ← texts.piece_count i10 pages.ROWS
+      let count1 ← count + i11
       pages.page_count_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl i4 i5 i6
-        i7 count1
+        i7 i8 count1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame refusal.Refusal) residual
 partial_fixpoint
 
 /-- [oxivault_signer_core::pages::page_count]:
-    Source: 'src/pages.rs', lines 74:0-80:1 -/
+    Source: 'src/pages.rs', lines 75:0-81:1 -/
 def pages.page_count
   (facts : review.Facts) :
   Result (core.result.Result Std.Usize refusal.Refusal)
@@ -437,10 +444,10 @@ def pages.page_count
     facts.file.transaction.outputs facts.file.transaction.lock_time
     facts.file.inputs facts.file.outputs facts.wallet.master
     facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
-    facts.to_others facts.to_ourselves facts.lock_height 0#usize
+    facts.to_others facts.to_ourselves facts.lock_height facts.delay 0#usize
 
 /-- [oxivault_signer_core::pages::{oxivault_signer_core::review::Review<'_0>}::page_count]:
-    Source: 'src/pages.rs', lines 64:4-66:5 -/
+    Source: 'src/pages.rs', lines 65:4-67:5 -/
 def pages.Review.page_count
   (self : review.Review) :
   Result (core.result.Result Std.Usize refusal.Refusal)
@@ -449,13 +456,13 @@ def pages.Review.page_count
   pages.page_count f
 
 /-- [oxivault_signer_core::pages::fixed]:
-    Source: 'src/pages.rs', lines 334:0-338:1 -/
+    Source: 'src/pages.rs', lines 349:0-353:1 -/
 def pages.fixed (letters : Slice Std.U8) : Result address.Text := do
   let text ← address.Text.new
   texts.push_all text letters
 
 /-- [oxivault_signer_core::pages::path_row]:
-    Source: 'src/pages.rs', lines 330:0-332:1 -/
+    Source: 'src/pages.rs', lines 345:0-347:1 -/
 def pages.path_row
   (path : derive.KeyPath) (n : Std.Usize) : Result address.Text := do
   let t ← texts.path_text path
@@ -463,7 +470,7 @@ def pages.path_row
   texts.piece s pages.PATH_ROW n
 
 /-- [oxivault_signer_core::pages::address_row]:
-    Source: 'src/pages.rs', lines 326:0-328:1 -/
+    Source: 'src/pages.rs', lines 341:0-343:1 -/
 def pages.address_row
   («to» : address.Text) (n : Std.Usize) : Result address.Text := do
   let s ← address.Text.as_bytes «to»
@@ -472,7 +479,7 @@ def pages.address_row
   texts.spaced s1
 
 /-- [oxivault_signer_core::pages::output_row]:
-    Source: 'src/pages.rs', lines 295:0-324:1 -/
+    Source: 'src/pages.rs', lines 310:0-339:1 -/
 def pages.output_row
   (shown : review.Shown) (i : Std.Usize) : Result address.Text := do
   if i = 0#usize
@@ -520,7 +527,7 @@ def pages.output_row
         texts.spaced s
 
 /-- [oxivault_signer_core::pages::row]:
-    Source: 'src/pages.rs', lines 239:0-293:1 -/
+    Source: 'src/pages.rs', lines 242:0-308:1 -/
 def pages.row (topic : pages.Topic) (i : Std.Usize) : Result address.Text := do
   let i1 ← pages.row_count topic
   if i >= i1
@@ -689,6 +696,55 @@ def pages.row (topic : pages.Topic) (i : Std.Usize) : Result address.Text := do
               97#u8, 121#u8, 32#u8, 97#u8, 103#u8, 97#u8, 105#u8, 110#u8, 46#u8
               ]))
         pages.fixed s
+    | pages.Topic.Delay blocks =>
+      match i.val with
+      | 0 =>
+        let s ←
+          lift (Array.to_slice
+            (Array.make 21#usize [
+              84#u8, 104#u8, 105#u8, 115#u8, 32#u8, 112#u8, 97#u8, 121#u8,
+              109#u8, 101#u8, 110#u8, 116#u8, 32#u8, 109#u8, 97#u8, 121#u8,
+              32#u8, 119#u8, 97#u8, 105#u8, 116#u8
+              ]))
+        pages.fixed s
+      | 1 =>
+        let s ←
+          lift (Array.to_slice
+            (Array.make 18#usize [
+              117#u8, 110#u8, 116#u8, 105#u8, 108#u8, 32#u8, 111#u8, 110#u8,
+              101#u8, 32#u8, 99#u8, 111#u8, 105#u8, 110#u8, 32#u8, 104#u8,
+              97#u8, 115#u8
+              ]))
+        pages.fixed s
+      | 2 =>
+        let text ← address.Text.new
+        let i2 ← lift (UScalar.cast .U64 blocks)
+        texts.push_number text i2
+      | 3 =>
+        let s ←
+          lift (Array.to_slice
+            (Array.make 14#usize [
+              99#u8, 111#u8, 110#u8, 102#u8, 105#u8, 114#u8, 109#u8, 97#u8,
+              116#u8, 105#u8, 111#u8, 110#u8, 115#u8, 46#u8
+              ]))
+        pages.fixed s
+      | 4 =>
+        let s ←
+          lift (Array.to_slice
+            (Array.make 21#usize [
+              73#u8, 102#u8, 32#u8, 105#u8, 116#u8, 32#u8, 104#u8, 97#u8,
+              115#u8, 32#u8, 110#u8, 111#u8, 116#u8, 32#u8, 97#u8, 114#u8,
+              114#u8, 105#u8, 118#u8, 101#u8, 100#u8
+              ]))
+        pages.fixed s
+      | _ =>
+        let s ←
+          lift (Array.to_slice
+            (Array.make 17#usize [
+              100#u8, 111#u8, 32#u8, 110#u8, 111#u8, 116#u8, 32#u8, 112#u8,
+              97#u8, 121#u8, 32#u8, 97#u8, 103#u8, 97#u8, 105#u8, 110#u8, 46#u8
+              ]))
+        pages.fixed s
     | pages.Topic.Question =>
       match i.val with
       | 0 =>
@@ -711,7 +767,7 @@ def pages.row (topic : pages.Topic) (i : Std.Usize) : Result address.Text := do
     | pages.Topic.Nothing => address.Text.new
 
 /-- [oxivault_signer_core::pages::title]:
-    Source: 'src/pages.rs', lines 185:0-213:1 -/
+    Source: 'src/pages.rs', lines 187:0-216:1 -/
 def pages.title (topic : pages.Topic) : Result address.Text := do
   let text ← address.Text.new
   match topic with
@@ -797,6 +853,14 @@ def pages.title (topic : pages.Topic) : Result address.Text := do
           103#u8, 104#u8, 116#u8
           ]))
     texts.push_all text s
+  | pages.Topic.Delay _ =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 16#usize [
+          65#u8, 103#u8, 101#u8, 32#u8, 111#u8, 102#u8, 32#u8, 116#u8, 104#u8,
+          101#u8, 32#u8, 99#u8, 111#u8, 105#u8, 110#u8, 115#u8
+          ]))
+    texts.push_all text s
   | pages.Topic.Question =>
     let s ←
       lift (Array.to_slice
@@ -809,7 +873,7 @@ def pages.title (topic : pages.Topic) : Result address.Text := do
   | pages.Topic.Nothing => ok text
 
 /-- [oxivault_signer_core::pages::page_of]:
-    Source: 'src/pages.rs', lines 96:0-109:1 -/
+    Source: 'src/pages.rs', lines 97:0-110:1 -/
 def pages.page_of
   (topic : pages.Topic) (n : Std.Usize) : Result pages.Page := do
   let first ← n * pages.ROWS
@@ -828,7 +892,7 @@ def pages.page_of
   ok { title := t, rows := (Array.make 6#usize [ t1, t2, t3, t4, t5, t6 ]) }
 
 /-- [oxivault_signer_core::pages::page]: loop 0:
-    Source: 'src/pages.rs', lines 84:4-93:1 -/
+    Source: 'src/pages.rs', lines 85:4-94:1 -/
 @[rust_loop]
 def pages.page_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -836,14 +900,14 @@ def pages.page_loop
   (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
   (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U32) (n : Std.Usize) (before : Std.Usize) :
+  (i7 : Std.U32) (i8 : Std.U32) (n : Std.Usize) (before : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
   | none => ok (core.result.Result.Err refusal.Refusal.OutOfRange)
-  | some i8 =>
+  | some i9 =>
     let r ←
       pages.topic
         {
@@ -867,28 +931,29 @@ def pages.page_loop
           fee := i4,
           to_others := i5,
           to_ourselves := i6,
-          lock_height := i7
-        } i8
+          lock_height := i7,
+          delay := i8
+        } i9
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let i9 ← pages.row_count val
-      let count ← texts.piece_count i9 pages.ROWS
-      let i10 ← n - before
-      if i10 < count
-      then let p ← pages.page_of val i10
+      let i10 ← pages.row_count val
+      let count ← texts.piece_count i10 pages.ROWS
+      let i11 ← n - before
+      if i11 < count
+      then let p ← pages.page_of val i11
            ok (core.result.Result.Ok p)
       else
         let before1 ← before + count
-        pages.page_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl i4 i5 i6 i7 n
-          before1
+        pages.page_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl i4 i5 i6 i7 i8
+          n before1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         pages.Page (core.convert.FromSame refusal.Refusal) residual
 partial_fixpoint
 
 /-- [oxivault_signer_core::pages::page]:
-    Source: 'src/pages.rs', lines 82:0-93:1 -/
+    Source: 'src/pages.rs', lines 83:0-94:1 -/
 def pages.page
   (facts : review.Facts) (n : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
@@ -902,10 +967,10 @@ def pages.page
     facts.file.transaction.outputs facts.file.transaction.lock_time
     facts.file.inputs facts.file.outputs facts.wallet.master
     facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
-    facts.to_others facts.to_ourselves facts.lock_height n 0#usize
+    facts.to_others facts.to_ourselves facts.lock_height facts.delay n 0#usize
 
 /-- [oxivault_signer_core::pages::{oxivault_signer_core::review::Review<'_0>}::page]:
-    Source: 'src/pages.rs', lines 69:4-71:5 -/
+    Source: 'src/pages.rs', lines 70:4-72:5 -/
 def pages.Review.page
   (self : review.Review) (n : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
@@ -914,21 +979,21 @@ def pages.Review.page
   pages.page f n
 
 /-- [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}::clone]:
-    Source: 'src/pages.rs', lines 161:9-161:14
+    Source: 'src/pages.rs', lines 163:9-163:14
     Visibility: public -/
 def pages.Kind.Insts.CoreCloneClone.clone
   (self : pages.Kind) : Result pages.Kind := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}]
-    Source: 'src/pages.rs', lines 161:9-161:14 -/
+    Source: 'src/pages.rs', lines 163:9-163:14 -/
 @[reducible]
 def pages.Kind.Insts.CoreCloneClone : core.clone.Clone pages.Kind := {
   clone := pages.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::pages::{impl core::marker::Copy for oxivault_signer_core::pages::Kind}]
-    Source: 'src/pages.rs', lines 161:16-161:20 -/
+    Source: 'src/pages.rs', lines 163:16-163:20 -/
 @[reducible]
 def pages.Kind.Insts.CoreMarkerCopy : core.marker.Copy pages.Kind := {
   cloneInst := pages.Kind.Insts.CoreCloneClone

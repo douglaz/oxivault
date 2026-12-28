@@ -331,7 +331,23 @@ fn locks_are_shown_or_refused() {
         coin.sequence = u32::MAX;
     }
     assert_eq!(review(&payment).ok().unwrap(), ordinary);
-    payment.coins[0].sequence = 1;
+
+    // The longest delay in blocks, behind the height.
+    payment.coins[0].sequence = 65_535;
+    payment.coins[1].sequence = 7;
+    let mut rows = rows.map(String::from).to_vec();
+    rows[..4].clone_from_slice(
+        &[
+            "This payment may wait",
+            "until one coin has",
+            "65535",
+            "confirmations.",
+        ]
+        .map(String::from),
+    );
+    expected.insert(ordinary.len(), ("Age of the coins".into(), rows));
+    assert_eq!(review(&payment).ok().unwrap(), expected);
+    payment.coins[1].sequence = 0x0040_0001;
     assert!(matches!(review(&payment), Err(Refusal::RelativeLock)));
 }
 

@@ -45,6 +45,61 @@ fn titles(case: &Case) -> Vec<String> {
     pages(case).into_iter().map(|page| page.0).collect()
 }
 
+/// Two inputs with these sequence numbers, and a lock height beside them.
+#[test]
+fn a_delay_in_blocks_has_a_page() {
+    let case = Case::new();
+    let time = Err(Refusal::RelativeLock);
+    for (first, second, answer) in [
+        (1, 0, Ok(Some("1"))),
+        (0xffff, 2, Ok(Some("65535"))),
+        (2, 9, Ok(Some("9"))),
+        // Bits that BIP-68 gives no meaning.
+        (0x7fbf_0003, 0, Ok(Some("3"))),
+        // Bit 31, and a length of zero.
+        (0x8000_0001, 0x8040_ffff, Ok(None)),
+        (0, 0x0040_0000, Ok(None)),
+        (0x0040_0001, 0, time),
+        (5, 0x0040_ffff, time),
+    ] {
+        let mut file = case.file();
+        // The transaction is the first value of the file. Each input has 41 bytes and ends with its sequence.
+        for (at, sequence) in [(8 + 42, first), (8 + 83, second)] {
+            assert_eq!(file[at..at + 4], 0xffff_fffdu32.to_le_bytes());
+            file[at..at + 4].copy_from_slice(&u32::to_le_bytes(sequence));
+        }
+        let review = Review::check(Psbt::parse(&file).unwrap(), case.wallet());
+        let blocks = match (review, answer) {
+            (Ok(review), Ok(blocks)) => {
+                let pages =
+                    (0..review.page_count().unwrap()).map(|n| read(review.page(n).unwrap()));
+                let pages: Vec<_> = pages.skip(3).collect();
+                assert_eq!(pages[0].0, "Block height");
+                assert_eq!(pages.last().unwrap().0, "Sign this transaction?");
+                (blocks, pages[1..pages.len() - 1].to_vec())
+            }
+            (review, answer) => {
+                assert_eq!(review.err(), answer.err());
+                continue;
+            }
+        };
+        let rows = |blocks: &str| {
+            [
+                "This payment may wait",
+                "until one coin has",
+                blocks,
+                "confirmations.",
+                "If it has not arrived",
+                "do not pay again.",
+            ]
+            .map(String::from)
+            .to_vec()
+        };
+        let page = blocks.0.map(|n| ("Age of the coins".to_string(), rows(n)));
+        assert_eq!(blocks.1, Vec::from_iter(page));
+    }
+}
+
 #[test]
 fn writes_amounts_with_every_digit() {
     for (satoshis, text) in [

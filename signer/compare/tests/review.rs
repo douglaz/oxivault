@@ -250,7 +250,7 @@ fn expected_review(file: &[u8], wallet: &OurWallet) -> Option<Expected> {
         || tx
             .input
             .iter()
-            .any(|i| i.sequence.is_relative_lock_time() && i.sequence.0 & 0xffff != 0)
+            .any(|i| i.sequence.is_time_locked() && i.sequence.0 & 0xffff != 0)
     {
         return None;
     }
@@ -485,6 +485,24 @@ fn same_review(
         ];
         add_pages(&mut pages, "Block height", &rows.map(String::from));
     }
+    let delay = tx
+        .input
+        .iter()
+        .filter(|i| i.sequence.is_height_locked())
+        .map(|i| i.sequence.0 as u16)
+        .max()
+        .unwrap_or(0);
+    if delay != 0 {
+        let rows = [
+            "This payment may wait",
+            "until one coin has",
+            &delay.to_string(),
+            "confirmations.",
+            "If it has not arrived",
+            "do not pay again.",
+        ];
+        add_pages(&mut pages, "Age of the coins", &rows.map(String::from));
+    }
     let rows = ["You have now seen all", "there is to see."];
     add_pages(
         &mut pages,
@@ -651,7 +669,14 @@ impl Random {
         tx.lock_time =
             absolute::LockTime::from_consensus(tx.lock_time.to_consensus_u32() % 500_000_000);
         for input in &mut tx.input {
-            input.sequence.0 |= 1 << 31;
+            // Delays in blocks and none, with the borders of both. Those in time come from `spoil`.
+            input.sequence.0 = match self.below(8) {
+                0 => 1,
+                1 => 0xffff,
+                2 => 0x0040_0000,
+                3 => 0x8040_0001,
+                _ => input.sequence.0 & !(1 << 22),
+            };
         }
         tx
     }
@@ -805,7 +830,7 @@ impl Random {
                 let repeated = case.maps[input][0].clone();
                 case.maps[input].push(repeated);
             }
-            15 => tx.input[i].sequence.0 = 0x0040_0001,
+            15 => tx.input[i].sequence.0 = 0x0040_0000 | [1, 0xffff][self.below(2)],
             16 => tx.lock_time = absolute::LockTime::from_consensus(500_000_000),
             _ => {
                 let map = self.below(case.maps.len());

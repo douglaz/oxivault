@@ -138,7 +138,7 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
   small := ⟨ by simp [file, Spec.maxFields], by simp [file, Spec.maxFields], by simpa [file] using small ⟩
   hasOutputs := by simp [payment, pays]
   distinctInputs := by simp [payment, pays, coin]
-  noDelay := by simp [payment, pays, coin, Spec.Input.NoDelay]
+  noTimeDelay := by simp only [payment, pays, coin, Spec.Input.NoTimeDelay, List.forall_mem_cons]; decide
   heightOnly := by decide
   funded := by
     left

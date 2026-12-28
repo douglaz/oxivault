@@ -148,25 +148,54 @@ theorem refuse_duplicates_spec (tx : core_rs.unsigned.UnsignedTransaction)
 
 /-! ## Lock times -/
 
-theorem relative_spec (input : core_rs.transactions.Input) :
-    core_rs.review.relative input.sequence ⦃ b => b = true ↔ ¬ (Meaning.input input).NoDelay ⦄ := by
-  unfold core_rs.review.relative
-  have low : (UScalar.cast .U16 input.sequence).val = input.sequence.val % 65536 :=
-    UScalar.cast_val_eq _ _
-  split <;> simp only [lift, Std.bind_ok, WP.spec_ok, bne_iff_ne, ne_eq, UScalar.eq_equiv,
-    low, UScalar.ofNatCore_val_eq, Bool.false_eq_true, Input.NoDelay, Meaning.input] <;> scalar_tac
+theorem delay_spec (input : core_rs.transactions.Input) :
+    core_rs.review.delay input.sequence ⦃ r =>
+      match r with
+      | .Ok blocks => (Meaning.input input).NoTimeDelay ∧ blocks.val = (Meaning.input input).delay
+      | .Err _ => ¬ (Meaning.input input).NoTimeDelay ⦄ := by
+  have small : input.sequence.val < 2 ^ 32 := by scalar_tac
+  have high : input.sequence.val.testBit 31 = decide (2147483648 ≤ input.sequence.val) := by
+    rw [Nat.testBit_eq_decide_div_mod_eq]; congr 1; apply propext; omega
+  have unit : (input.sequence &&& 4194304#u32).val = (input.sequence.val.testBit 22).toNat * 2 ^ 22 := by
+    rw [UScalar.val_and]; exact Nat.and_two_pow _ 22
+  unfold core_rs.review.delay
+  step as ⟨ length, h ⟩
+  simp only [Input.NoTimeDelay, Input.delay, Meaning.input, high]
+  split
+  · rename_i off
+    have off : 2147483648 ≤ input.sequence.val := by scalar_tac
+    simp [off, Nat.not_lt.mpr off]
+  rename_i on
+  have on : input.sequence.val < 2147483648 := by scalar_tac
+  split
+  · rename_i zero
+    have zero : input.sequence.val % 65536 = 0 := by rw [← h, zero]; rfl
+    simp [zero]
+  rename_i some_length
+  have some_length : input.sequence.val % 65536 ≠ 0 := by
+    rw [← h]; exact fun e => some_length (UScalar.eq_of_val_eq e)
+  simp only [lift, Std.bind_ok]
+  cases e : input.sequence.val.testBit 22
+  · have zero : input.sequence &&& 4194304#u32 = 0#u32 := UScalar.eq_of_val_eq (by rw [unit, e]; rfl)
+    simp [zero, Nat.not_le.mpr on, h]
+  · have one : input.sequence &&& 4194304#u32 ≠ 0#u32 := fun z => by
+      have := congrArg UScalar.val z
+      rw [unit, e] at this
+      simp at this
+    simp [one, on, Nat.not_le.mpr on, some_length]
 
 theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : Spec.Transaction)
-    (st : Stands tx t) (iter : core.ops.range.Range Usize) (active : Bool)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (active : Bool) (longest : U32)
     (last : iter.end.val = t.inputs.length)
-    (before : ∀ i ∈ t.inputs.take iter.start.val, i.NoDelay)
-    (seen : active = (t.inputs.take iter.start.val).any (fun i => i.sequence != 0xffffffff)) :
+    (before : ∀ i ∈ t.inputs.take iter.start.val, i.NoTimeDelay)
+    (seen : active = (t.inputs.take iter.start.val).any (fun i => i.sequence != 0xffffffff))
+    (so_far : longest.val = ((t.inputs.take iter.start.val).map Input.delay).foldl max 0) :
     core_rs.review.check_locks_loop iter tx.version tx.input_count tx.inputs
-      tx.output_count tx.outputs tx.lock_time active ⦃ r =>
+      tx.output_count tx.outputs tx.lock_time active longest ⦃ r =>
       match r with
-      | .Ok height => (∀ i ∈ t.inputs, i.NoDelay) ∧ t.effectiveLock < 500000000 ∧
-          height.val = t.effectiveLock
-      | .Err _ => ¬ ((∀ i ∈ t.inputs, i.NoDelay) ∧ t.effectiveLock < 500000000) ⦄ := by
+      | .Ok (height, blocks) => (∀ i ∈ t.inputs, i.NoTimeDelay) ∧ t.effectiveLock < 500000000 ∧
+          height.val = t.effectiveLock ∧ blocks.val = t.longestDelay
+      | .Err _ => ¬ ((∀ i ∈ t.inputs, i.NoTimeDelay) ∧ t.effectiveLock < 500000000) ⦄ := by
   unfold core_rs.review.check_locks_loop
   step as ⟨ o, iter', h ⟩
   rcases h with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
@@ -176,33 +205,37 @@ theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : S
     swap
     · exfalso; omega
     question_mark
-    step with relative_spec input as ⟨ b, rel ⟩
-    split
-    · rename_i yes
-      simp only [WP.spec_ok]
-      exact fun h => rel.mp yes (h.1 _ (List.mem_of_getElem? at_i))
-    rename_i no
-    have next : ∀ i ∈ t.inputs.take iter'.start.val, i.NoDelay := by
+    step with delay_spec input as ⟨ r, own ⟩
+    rcases r with blocks | e
+    swap
+    · question_mark
+      exact fun h => own (h.1 _ (List.mem_of_getElem? at_i))
+    question_mark
+    have next : ∀ i ∈ t.inputs.take iter'.start.val, i.NoTimeDelay := by
       rw [hs, List.take_add_one, at_i]
-      exact List.forall_mem_append.mpr ⟨ before, by simpa using not_not.mp (mt rel.mpr no) ⟩
+      exact List.forall_mem_append.mpr ⟨ before, by simpa using own.1 ⟩
     have more : (t.inputs.take iter'.start.val).any (fun i => i.sequence != 0xffffffff) =
         (active || (input.sequence.val != 0xffffffff)) := by
       rw [hs, List.take_add_one, at_i, List.any_append, ← seen]
       simp [Meaning.input]
-    split
-    · rename_i nonfinal
-      refine check_locks_loop_spec tx t st iter' true (by rw [he, last]) next ?_
-      have ne : input.sequence.val ≠ 0xffffffff :=
-        fun e => bne_iff_ne.mp nonfinal (UScalar.eq_of_val_eq e)
-      simp [more, ne]
-    · rename_i final
-      refine check_locks_loop_spec tx t st iter' active (by rw [he, last]) next ?_
-      have eq : input.sequence = 4294967295#u32 := not_not.mp (mt bne_iff_ne.mpr final)
-      simp [more, eq]
-  · rw [List.take_of_length_le (by omega)] at before seen
+    have longer : ((t.inputs.take iter'.start.val).map Input.delay).foldl max 0 =
+        max longest.val blocks.val := by
+      rw [hs, List.take_add_one, at_i, List.map_append, List.foldl_append, ← so_far, own.2]
+      rfl
+    split <;> rename_i larger <;> split <;> rename_i nonfinal <;> simp only [Std.bind_ok] <;>
+      refine check_locks_loop_spec tx t st iter' _ _ (by rw [he, last]) next ?_ ?_
+    all_goals first
+      | rw [longer]; scalar_tac
+      | rw [more]
+        have ne : input.sequence.val ≠ 0xffffffff := fun e => bne_iff_ne.mp nonfinal (UScalar.eq_of_val_eq e)
+        simp [ne]
+      | rw [more]
+        have eq : input.sequence = 4294967295#u32 := not_not.mp (mt bne_iff_ne.mpr nonfinal)
+        simp [eq]
+  · rw [List.take_of_length_le (by omega)] at before seen so_far
     simp only [Transaction.effectiveLock, ← seen]
     cases active
-    · simpa using before
+    · simpa using ⟨ before, so_far ⟩
     · simp only [core_rs.unsigned.UnsignedTransaction.impl.lock_time, Std.bind_ok, ite_true]
       split
       · simp only [WP.spec_ok]
@@ -210,9 +243,21 @@ theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : S
         rw [← st.lock_time] at lt
         scalar_tac
       · simp only [WP.spec_ok]
-        exact ⟨ before, by rw [← st.lock_time]; scalar_tac, st.lock_time ⟩
+        exact ⟨ before, by rw [← st.lock_time]; scalar_tac, st.lock_time, so_far ⟩
 termination_by iter.end.val - iter.start.val
 decreasing_by all_goals rw [he, hs]; omega
+
+theorem delay_short (t : Spec.Transaction) : t.longestDelay < 65536 := by
+  have all : ∀ (l : List Input) (n : Nat), n < 65536 → (l.map Input.delay).foldl max n < 65536 := by
+    intro l
+    induction l with
+    | nil => exact fun n h => h
+    | cons i l ih =>
+      intro n h
+      refine ih _ (max_lt h ?_)
+      unfold Input.delay
+      split <;> omega
+  exact all t.inputs 0 (by decide)
 
 /-! ## What an input spends -/
 
@@ -1019,6 +1064,7 @@ structure IsReview (review : core_rs.review.Review) (p : Psbt) (t : Spec.Transac
     (spent : List (Spec.Output × Key)) (destinations : List Spec.Destination) : Prop where
   file : IsFile review.file p t
   height : review.lock_height.val = t.effectiveLock
+  delay : review.delay.val = t.longestDelay
   committed : Committed review.hashes (spent.map (·.1))
   fee : review.fee.val + total t.outputs = total (spent.map (·.1))
   others : review.to_others.val = totalTo Spec.Destination.isOther t.outputs destinations
@@ -1054,14 +1100,14 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   unfold core_rs.review.check_locks
   simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
   step with check_locks_loop_spec file.transaction t h.transaction
-    { start := 0#usize, «end» := file.transaction.input_count } false h.transaction.input_count
-    (by simp) (by simp) as ⟨ r, locks ⟩
-  rcases r with height | e
+    { start := 0#usize, «end» := file.transaction.input_count } false 0#u32
+    h.transaction.input_count (by simp) (by simp) (by simp) as ⟨ r, locks ⟩
+  rcases r with ⟨ height, blocks ⟩ | e
   swap
   · question_mark
-    exact fun _ _ r => locks ⟨ r.noDelay, r.heightOnly ⟩
+    exact fun _ _ r => locks ⟨ r.noTimeDelay, r.heightOnly ⟩
   question_mark
-  obtain ⟨ delays, heightOnly, lock ⟩ := locks
+  obtain ⟨ delays, heightOnly, lock, longest ⟩ := locks
   step with check_funding_spec file p t h as ⟨ r, funded ⟩
   rcases r with u | e
   swap
@@ -1126,16 +1172,17 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
     small := h.small
     hasOutputs := fun n => some_outputs (UScalar.eq_of_val_eq (by rw [count, n]; rfl))
     distinctInputs := h1
-    noDelay := delays
+    noTimeDelay := delays
     heightOnly := heightOnly
     funded := funded
     spends := spends
     goesTo := goes
     possible := by omega
     covered := by omega }
-  have shows : IsReview ⟨ file, w, limit, fee, others, ours, height, hashes ⟩ p t spent ds := {
+  have shows : IsReview ⟨ file, w, limit, fee, others, ours, height, blocks, hashes ⟩ p t spent ds := {
     file := h
     height := lock
+    delay := longest
     committed := by simpa using committed
     fee := by simp only; omega
     others := h4
