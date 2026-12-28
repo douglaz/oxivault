@@ -8,8 +8,8 @@ use crate::Refusal;
 const MAGIC: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
 
 /// The most fields that a map may have. The format has no such limit. Without one, a file of tiny fields would
-/// keep the signer busy for minutes, because each key is compared with all others of its map. All that is done
-/// before the first operation on the curve, so the time for it must be well below that of the watchdog.
+/// keep the signer busy for minutes, because each key is compared with all others of its map. Only operations on
+/// the curve feed the watchdog, and there are none meanwhile, so this must take much less than it waits.
 const MAX_FIELDS: usize = 40;
 
 // Key types of the global map.
