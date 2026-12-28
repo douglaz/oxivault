@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 
 use oxivault_signer_core::{
-    Answer, Key, Master, Psbt, Refusal, Review, Session, Signature, SigningRequest, WalletKey,
-    MAX_INPUTS, MAX_OUTPUTS,
+    receiving_address, Answer, Key, Master, Psbt, Refusal, Review, Session, Signature,
+    SigningRequest, WalletKey, MAX_INPUTS, MAX_OUTPUTS,
 };
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{descriptor_for, reason, wipe_stack, Secret};
@@ -23,6 +23,7 @@ For test coins only. Never give it the words of a wallet with real money.
 
   oxivault-signer sign IN.psbt OUT.psbt   review a file, and sign it after a yes
   oxivault-signer descriptor [--taproot] [ACCOUNT]   print a watch-only descriptor
+  oxivault-signer address [--taproot] ACCOUNT INDEX  print a receiving address
 
 Standard input has the seed words in the first line and the passphrase, which may be empty, in the
 second. To sign, the lines behind them go through the review, one page at a time: an empty line goes
@@ -46,6 +47,8 @@ fn main() -> ExitCode {
         Some(["descriptor", "--taproot"]) => export(true, "0"),
         Some(["descriptor", "--taproot", account]) => export(true, account),
         Some(["descriptor", account]) => export(false, account),
+        Some(["address", "--taproot", account, index]) => receive(true, account, index),
+        Some(["address", account, index]) => receive(false, account, index),
         // The arguments are not repeated. They could be words that belong elsewhere.
         _ => Err(HELP.into()),
     };
@@ -71,6 +74,18 @@ fn export(taproot: bool, account: &str) -> Result<(), String> {
     wipe_stack(STACK);
     let text = text.map_err(why)?;
     println!("{}", string(text.as_bytes()));
+    Ok(())
+}
+
+fn receive(taproot: bool, account: &str, index: &str) -> Result<(), String> {
+    let account = account.parse().map_err(|_| HELP)?;
+    let index = index.parse().map_err(|_| HELP)?;
+    let mut input = Input::open()?;
+    let master = wallet(&mut input);
+    wipe_stack(STACK);
+    let text = receiving_address(&Secp256k1, &master?.0, taproot, account, index);
+    wipe_stack(STACK);
+    println!("{}", string(text.map_err(why)?.as_bytes()));
     Ok(())
 }
 

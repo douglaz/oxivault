@@ -5,8 +5,8 @@ use crate::paint::*;
 use crate::{Event, Glass};
 use oxivault_signer_core::{Key, Page, Refusal, Splitter};
 use oxivault_signer_screen::{
-    decimal, wrap, Choice, Device, Face, File, Files, Heard, Line, Name, Off, Painter, Passphrase,
-    Progress, Secret, Size, Words, LONGEST,
+    decimal, wrap, AddressKey, AddressPage, Choice, Device, Face, File, Files, Heard, Line, Name,
+    NumberFor, Off, Painter, Passphrase, Progress, Secret, Size, Words, LAST_INDEX, LONGEST,
 };
 
 /// The display under the hands of the user.
@@ -217,16 +217,19 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
         self.passphrase(passphrase)
     }
 
-    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
-        let mut account: u32 = 0;
-        self.page(b"Account for watching", false);
-        for (i, row) in wrap("Who gets it can see all payments, but cannot spend.")
-            .iter()
-            .enumerate()
-        {
-            BIG.write(self.glass, EDGE, TOP + i * 52, row, WHITE);
+    fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
+        let mut number = 0u64;
+        self.page(field.title(), false);
+        if matches!(field, NumberFor::WatchAccount) {
+            for (i, row) in wrap("Who gets it can see all payments, but cannot spend.")
+                .iter()
+                .enumerate()
+            {
+                BIG.write(self.glass, EDGE, TOP + i * 52, row, WHITE);
+            }
         }
-        SMALL.write(self.glass, EDGE, 240, b"Number of the account:", SILVER);
+        let label = Line::<24>::of(&[field.label(), b":"]).unwrap_or_default();
+        SMALL.write(self.glass, EDGE, 240, label.as_bytes(), SILVER);
         let mut buttons = Buttons::new();
         for (i, digit) in b"1234567890".chunks(1).enumerate() {
             // The 0 is in the middle of the last row.
@@ -240,20 +243,66 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
         buttons.draw(self.glass);
         loop {
             self.glass.fill(Area::new(0, 276, WIDTH, 52), BLACK);
-            let number = decimal(account);
-            BIG.write(self.glass, EDGE, 276, number.as_bytes(), WHITE);
+            let valid = number <= LAST_INDEX as u64;
+            let digits = decimal(number as u32);
+            let (text, color): (&[u8], _) = if valid {
+                (digits.as_bytes(), WHITE)
+            } else {
+                (b"Number is too large", AMBER)
+            };
+            BIG.write(self.glass, EDGE, 276, text, color);
             match self.pick(&buttons)? {
                 i if i == cancel => return Ok(None),
-                i if i == delete => account /= 10,
-                i if i == done => return Ok(Some(account)),
-                i => {
-                    let more = account as u64 * 10 + (i as u64 + 1) % 10;
-                    if more < 1 << 31 {
-                        account = more as u32;
-                    }
-                }
+                i if i == delete => number /= 10,
+                i if valid && i == done => return Ok(Some(number as u32)),
+                i if valid => number = number * 10 + (i as u64 + 1) % 10,
+                _ => {}
             }
         }
+    }
+
+    fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off> {
+        self.page(page.title().as_bytes(), false);
+        self.rows(&page.rows().each_ref().map(|row| row.as_bytes()));
+        let mut buttons = Buttons::new();
+        let here = LAST - HIGH - GAP;
+        let previous = buttons.add(
+            Area::beside(0, 3, here, HIGH),
+            b"Previous",
+            if page.path.index > 0 {
+                Look::Plain
+            } else {
+                Look::Off
+            },
+        );
+        let index = buttons.add(Area::beside(1, 3, here, HIGH), b"Index", Look::Plain);
+        let next = buttons.add(
+            Area::beside(2, 3, here, HIGH),
+            b"Next",
+            if page.path.index < LAST_INDEX {
+                Look::Main
+            } else {
+                Look::Off
+            },
+        );
+        let code = buttons.add(Area::beside(1, 2, LAST, HIGH), b"QR code", Look::Plain);
+        buttons.add(Area::beside(0, 2, LAST, HIGH), b"Wallet", Look::Plain);
+        buttons.draw(self.glass);
+        Ok(match self.pick(&buttons)? {
+            i if i == previous => AddressKey::Previous,
+            i if i == index => AddressKey::Index,
+            i if i == next => AddressKey::Next,
+            i if i == code => AddressKey::Code,
+            _ => AddressKey::Close,
+        })
+    }
+
+    fn receiving_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off> {
+        self.address_code(painter, page)
     }
 
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {

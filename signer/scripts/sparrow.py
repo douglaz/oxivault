@@ -17,8 +17,8 @@ import base64, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile,
 from node import Node, program
 from screen import Display
 
-SIMULATOR = sys.argv[1]
-PICTURES = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+SIMULATOR = None
+PICTURES = None
 # From the test vectors of BIP-39. Everybody knows these words.
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
 UNLOCK = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter", "enter"]
@@ -62,10 +62,11 @@ class Sparrow:
         started = pathlib.Path(os.environ["SPARROW"], "bin/sparrow-desktop")
         java = pathlib.Path(re.search(r"(/nix/store/\S+/bin)/java ", started.read_text())[1])
         module = "com.sparrowwallet.sparrow/com.sparrowwallet.sparrow.io.bbqr=ALL-UNNAMED"
+        qr_module = "com.google.zxing.javase"
         modules = re.search(r"--module-path (\S+)", started.read_text())[1]
         classes = folder / "eyes"
         subprocess.run([java / "javac", "-nowarn", "-d", classes, "--module-path", modules,
-                        "--add-modules", "com.sparrowwallet.sparrow", "--add-exports", module,
+                        "--add-modules", f"com.sparrowwallet.sparrow,{qr_module}", "--add-exports", module,
                         pathlib.Path(__file__).with_name("Eyes.java")], check=True)
         (folder / "manifest").write_text("Premain-Class: Eyes\n")
         subprocess.run([java / "jar", "cfm", folder / "eyes.jar", folder / "manifest", "-C", classes,
@@ -77,7 +78,8 @@ class Sparrow:
             "GTK_USE_PORTAL": "0", "GIO_USE_VFS": "local",
             "JDK_JAVA_OPTIONS": f"-Duser.home={home} -Djava.io.tmpdir={folder} "
                                 f"-Djavafx.cachedir={home}/javafx -Dprism.order=sw "
-                                f"-javaagent:{folder}/eyes.jar={self.port} --add-exports={module}"}
+                                f"-javaagent:{folder}/eyes.jar={self.port} --add-exports={module} "
+                                f"--add-modules={qr_module}"}
         self.log = open(folder / "sparrow.log", "wb")
         self.process = subprocess.Popen([started, "-n", "regtest", "-d", home / "sparrow"], env=env,
                                         stdout=self.log, stderr=subprocess.STDOUT)
@@ -267,6 +269,20 @@ def run(folder, node, sparrow, taproot):
     print("read       the same text from the picture of the account's QR code")
 
     # ---- Receive ----
+    _, frames, said = simulator(folder, "receiving", ["down 3", "enter", *choice, "enter 2",
+                                                       "type q", "shot code"])
+    page = shown(said, "Address 0")
+    assert page[0][0] == "Address 0"
+    device_address = "".join(page[0][1][:4]).replace(" ", "")
+    assert device_address.startswith("tb1p" if taproot else "tb1q")
+    assert program(device_address) == program(address)
+    picture = frames / "code.png"
+    assert codes(picture) == [device_address]
+    assert sparrow.ask(f"picture {picture}") == device_address
+    if PICTURES:
+        shutil.copy(picture, PICTURES / "device-receiving-qr.png")
+    print("received   the same address on the device and in Sparrow, with the QR read from its pixels")
+
     for amount in "1.5", "0.7", "0.4":
         node("sendtoaddress", address, amount, wallet="miner")
     node("generatetodescriptor", 1, "raw(51)")
@@ -376,7 +392,8 @@ def run(folder, node, sparrow, taproot):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(line_buffering=True)
-    base = PICTURES
+    SIMULATOR = sys.argv[1]
+    base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
     for taproot in (False, True):
         kind = "taproot" if taproot else "segwit"
         print(f"Sparrow {kind}")

@@ -105,16 +105,18 @@ impl<D: Panel> Ui<'_, D> {
     }
 
     pub fn choose(&mut self, title: &[u8], rows: &[&[u8]]) -> Result<Choice, Off> {
-        let mut chosen = 0;
+        let mut chosen = 0usize;
         loop {
+            let top = chosen.saturating_sub(ROWS - 1);
+            let visible = &rows[top..rows.len().min(top + ROWS)];
             let mut screen = Screen {
                 title,
-                chosen: Some(chosen),
+                chosen: Some(chosen - top),
                 left: b"Up, Down",
                 right: b"Enter: choose",
                 ..Screen::default()
             };
-            screen.rows[..rows.len()].copy_from_slice(rows);
+            screen.rows[..visible.len()].copy_from_slice(visible);
             self.show(&screen);
             match self.key()? {
                 Press::Up => chosen = chosen.saturating_sub(1),

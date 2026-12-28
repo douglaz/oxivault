@@ -8,8 +8,8 @@ use crate::quiet::Quiet;
 use crate::ui::{Screen, Ui};
 use crate::words::{enter_passphrase, enter_words, Passphrase, Words};
 use crate::{
-    Color, Device, End, Event, File, Files, Frame, Line, Memory, Name, Off, Panel, Press, Secret,
-    HEIGHT,
+    AddressKey, AddressPage, Color, Device, End, Event, File, Files, Frame, Line, Memory, Name,
+    NumberFor, Off, Panel, Press, Secret, HEIGHT, KEYS_AT, LAST_INDEX, TITLE, WIDTH,
 };
 use oxivault_signer_core::{Curve, Key, Page, Refusal, Splitter};
 
@@ -94,37 +94,102 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
         enter_passphrase(self, passphrase)
     }
 
-    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
-        let mut account: u32 = 0;
+    fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
+        let mut number = 0u64;
+        let advice: [&[u8]; 3] = match field {
+            NumberFor::WatchAccount => [
+                b"Who gets it can see",
+                b"all payments, but",
+                b"cannot spend.",
+            ],
+            _ => [b"", b"", b""],
+        };
         loop {
-            let number = decimal(account);
+            let valid = number <= LAST_INDEX as u64;
+            let digits = decimal(number as u32);
+            let [a, b, c] = advice;
             self.show(&Screen {
-                title: b"Account for watching",
+                title: field.title(),
+                warns: !valid,
                 rows: [
-                    b"Number of the account",
-                    number.as_bytes(),
+                    field.label(),
+                    if valid {
+                        digits.as_bytes()
+                    } else {
+                        b"Number is too large"
+                    },
                     b"",
-                    b"Who gets it can see",
-                    b"all payments, but",
-                    b"cannot spend.",
+                    a,
+                    b,
+                    c,
                 ],
-                left: b"Type a number",
-                right: b"Enter: go on",
+                left: if valid { b"Type a number" } else { b"" },
+                right: if valid {
+                    b"Enter: go on"
+                } else {
+                    b"Delete to fix"
+                },
                 ..Screen::default()
             });
             match self.key()? {
-                Press::Letter(digit @ b'0'..=b'9') => {
-                    let more = account as u64 * 10 + (digit - b'0') as u64;
-                    if more < 1 << 31 {
-                        account = more as u32;
-                    }
+                Press::Letter(digit @ b'0'..=b'9') if valid => {
+                    number = number * 10 + (digit - b'0') as u64;
                 }
-                Press::Delete => account /= 10,
+                Press::Delete => number /= 10,
                 Press::Cancel => return Ok(None),
-                Press::Enter => return Ok(Some(account)),
+                Press::Enter if valid => return Ok(Some(number as u32)),
                 _ => {}
             }
         }
+    }
+
+    fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off> {
+        self.show(&Screen {
+            title: page.title().as_bytes(),
+            rows: page.rows().each_ref().map(|row| row.as_bytes()),
+            left: b"< >  I: index",
+            right: b"Q: QR",
+            ..Screen::default()
+        });
+        loop {
+            let key = match self.key()? {
+                Press::Left | Press::Up if page.path.index > 0 => AddressKey::Previous,
+                Press::Right | Press::Down if page.path.index < LAST_INDEX => AddressKey::Next,
+                Press::Letter(b'i' | b'I') => AddressKey::Index,
+                Press::Letter(b'q' | b'Q') => AddressKey::Code,
+                Press::Cancel => AddressKey::Close,
+                _ => continue,
+            };
+            return Ok(key);
+        }
+    }
+
+    fn receiving_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off> {
+        let code = match painter.address(page.address.as_bytes()) {
+            Ok(code) => code,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        self.frame.fill(0, 0, WIDTH, HEIGHT, Color::Black);
+        draw_code(&code, self.frame, code.size.width() * 3, 3);
+        let (x, top) = ADDRESS_QR_TEXT_AT;
+        for (i, row) in page.groups(12).iter().enumerate() {
+            self.frame.write(
+                x,
+                top + i * TITLE.height,
+                &TITLE,
+                row.as_bytes(),
+                Color::White,
+            );
+        }
+        self.frame
+            .write(KEYS_AT.0, KEYS_AT.1, &TITLE, b"Enter: back", Color::Gray);
+        self.device.show(self.frame);
+        while !matches!(self.key()?, Press::Enter | Press::Cancel) {}
+        Ok(Ok(()))
     }
 
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
@@ -275,9 +340,16 @@ const _: () = assert!(SIZES[1].width() * pixels(SIZES[1]) <= HEIGHT);
 
 /// Draws a code at the left of the frame, on a white square as high as the frame.
 fn draw(code: &Code<'_>, frame: &mut Frame) {
-    let (size, pixels) = (code.size, pixels(code.size));
-    frame.fill(0, 0, HEIGHT, HEIGHT, Color::White);
-    let edge = (HEIGHT - size.squares() * pixels) / 2;
+    draw_code(code, frame, HEIGHT, pixels(code.size));
+}
+
+/// The top of the text beside a compact receiving code (a 123-pixel square).
+pub const ADDRESS_QR_TEXT_AT: (usize, usize) = (132, 24);
+
+fn draw_code(code: &Code<'_>, frame: &mut Frame, width: usize, pixels: usize) {
+    let size = code.size;
+    frame.fill(0, 0, width, width, Color::White);
+    let edge = (width - size.squares() * pixels) / 2;
     for y in 0..size.squares() {
         for x in 0..size.squares() {
             if code.dark(x, y) {

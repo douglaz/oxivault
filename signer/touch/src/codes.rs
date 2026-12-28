@@ -4,7 +4,7 @@ use crate::face::{Input, Touch};
 use crate::paint::*;
 use crate::Glass;
 use oxivault_signer_core::{Refusal, Splitter};
-use oxivault_signer_screen::{decimal, Code, Device, Line, Off, Painter, Size, SIZES};
+use oxivault_signer_screen::{decimal, AddressPage, Code, Device, Line, Off, Painter, Size, SIZES};
 
 /// The white square is as wide as the display.
 const TOP: usize = 56;
@@ -18,16 +18,21 @@ const _: () = assert!(pixels(SIZES[0]) == 6 && pixels(SIZES[1]) == 4);
 
 /// Every place is painted once, so that a camera never sees a page without a code.
 fn draw<G: Glass>(glass: &mut G, code: &Code<'_>) {
-    let (squares, pixels) = (code.size.squares(), pixels(code.size));
-    let edge = (WIDTH - squares * pixels) / 2;
+    draw_code(glass, code, WIDTH);
+}
+
+fn draw_code<G: Glass>(glass: &mut G, code: &Code<'_>, width: usize) {
+    let (squares, pixels) = (code.size.squares(), width / code.size.width());
+    let left = (WIDTH - width) / 2;
+    let edge = (width - squares * pixels) / 2;
     let end = edge + squares * pixels;
     for (x, y, width, height) in [
-        (0, 0, WIDTH, edge),
+        (0, 0, width, edge),
         (0, edge, edge, squares * pixels),
-        (end, edge, WIDTH - end, squares * pixels),
-        (0, end, WIDTH, WIDTH - end),
+        (end, edge, width - end, squares * pixels),
+        (0, end, width, width - end),
     ] {
-        glass.fill(Area::new(x, TOP + y, width, height), WHITE);
+        glass.fill(Area::new(left + x, TOP + y, width, height), WHITE);
     }
     for y in 0..squares {
         let mut x = 0;
@@ -36,14 +41,46 @@ fn draw<G: Glass>(glass: &mut G, code: &Code<'_>) {
             while x < squares && code.dark(x, y) == dark {
                 x += 1;
             }
-            let (left, top) = (edge + start * pixels, TOP + edge + y * pixels);
-            let area = Area::new(left, top, (x - start) * pixels, pixels);
+            let top = TOP + edge + y * pixels;
+            let area = Area::new(
+                left + edge + start * pixels,
+                top,
+                (x - start) * pixels,
+                pixels,
+            );
             glass.fill(area, if dark { BLACK } else { WHITE });
         }
     }
 }
 
 impl<G: Glass + Device> Touch<'_, G> {
+    pub(crate) fn address_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off> {
+        const WIDE: usize = 328;
+        let code = match painter.address(page.address.as_bytes()) {
+            Ok(code) => code,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        self.page(page.title().as_bytes(), false);
+        draw_code(self.glass, &code, WIDE);
+        for (i, row) in page.groups(16)[..4].iter().enumerate() {
+            BIG.write(
+                self.glass,
+                EDGE,
+                TOP + WIDE + 12 + i * 60,
+                row.as_bytes(),
+                WHITE,
+            );
+        }
+        let mut buttons = Buttons::new();
+        buttons.add(Area::beside(0, 1, LAST, HIGH), b"Back", Look::Main);
+        buttons.draw(self.glass);
+        self.pick(&buttons).map(|_| Ok(()))
+    }
+
     pub(crate) fn series(
         &mut self,
         painter: &mut Painter,

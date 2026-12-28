@@ -19,9 +19,9 @@ use oxivault_signer_core as core;
 use oxivault_signer_core::{Curve, Joiner, Key, Refusal, Signature, Splitter, WalletKey};
 use oxivault_signer_files::{Blocks, CardError::*, Volume};
 use oxivault_signer_screen::{
-    run as program, run_with_keys, Choice, Device, Event, Face, File, FileError, Files, Frame,
-    Heard, Memory, Name, Off, Painter, Panel, Passphrase, Press, Progress, Secret, Size, Unpacker,
-    Words, LARGEST, LONGEST,
+    run as program, run_with_keys, AddressKey, AddressPage, Choice, Device, Event, Face, File,
+    FileError, Files, Frame, Heard, Memory, Name, NumberFor, Off, Painter, Panel, Passphrase,
+    Press, Progress, Secret, Size, Unpacker, Words, LARGEST, LONGEST,
 };
 use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::cell::{Cell, RefCell};
@@ -394,7 +394,33 @@ impl Script<'_> {
                 ]
                 .concat()
             }
-            22 => self.row(3),
+            22 if self.input.flag() => self.row(4),
+            22 => {
+                let kind = self.input.below(2);
+                let key = |press, place, count, y| {
+                    if self.touch {
+                        beside(place, count, y, HIGH)
+                    } else {
+                        Step::Key(press)
+                    }
+                };
+                [
+                    self.row(3),
+                    self.row(kind),
+                    self.number(&[]),
+                    vec![
+                        key(Press::Right, 2, 3, LAST - HIGH - GAP),
+                        key(Press::Letter(b'i'), 1, 3, LAST - HIGH - GAP),
+                    ],
+                    self.number(&[1, 9]),
+                    vec![
+                        key(Press::Letter(b'q'), 1, 2, LAST),
+                        key(Press::Enter, 0, 1, LAST),
+                        key(Press::Cancel, 0, 2, LAST),
+                    ],
+                ]
+                .concat()
+            }
             _ => self.go_on(),
         })
     }
@@ -821,9 +847,30 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Passphrase");
         self.0.enter_passphrase(passphrase)
     }
-    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
-        self.title(b"Account");
-        self.0.enter_account()
+    fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
+        self.title(field.title());
+        self.0.enter_number(field)
+    }
+    fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off> {
+        self.title(page.title().as_bytes());
+        if self.log().is_ours() {
+            let expected = bitcoin::Address::from_script(
+                &WALLET.key(page.path).script,
+                bitcoin::Network::Testnet,
+            )
+            .unwrap();
+            assert!(!page.path.change);
+            assert_eq!(page.address.as_bytes(), expected.to_string().as_bytes());
+        }
+        self.0.receiving(page)
+    }
+    fn receiving_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off> {
+        self.title(reader::QR_CODE.as_bytes());
+        self.0.receiving_code(painter, page)
     }
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
         self.title(b"Scan");

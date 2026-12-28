@@ -58,6 +58,25 @@ def run(node, folder):
     request = [{"desc": exported, "active": True, "timestamp": "now", "range": 100}]
     assert all(one["success"] for one in node("importdescriptors", request, wallet="watch"))
 
+    def receiving(exported, options):
+        first = None
+        for index in (0, 1, 19, 1000):
+            [external, _] = node("deriveaddresses", exported, [index, index])
+            [expected] = external
+            shown = signer(["address", *options, "0", str(index)])
+            assert shown.returncode == 0, shown.stderr
+            text = shown.stdout.strip()
+            assert text.startswith("tb1p" if options else "tb1q") and program(text) == program(expected)
+            if index == 0:
+                first = expected
+        for account, index in [("0", "2147483648"), ("2147483648", "0")]:
+            bad = signer(["address", *options, account, index])
+            assert bad.returncode == 1 and not bad.stdout, bad
+        print(f"derived  {'Taproot' if options else 'SegWit'} receiving indexes 0, 1, 19 and 1000")
+        return first
+
+    first_segwit = receiving(exported, [])
+
     def receive(*amounts):
         coins = []
         for amount in amounts:
@@ -133,7 +152,9 @@ def run(node, folder):
         assert signed is None and reason in error, error
         print(f"refused  {what}")
 
-    accepted("one input, no change", receive(3 * COIN), 3 * COIN, sweep=True)
+    first_coins = receive(3 * COIN)
+    assert [coin["address"] for coin in first_coins.values()] == [first_segwit]
+    accepted("one input from the shown receiving address, no change", first_coins, 3 * COIN, sweep=True)
     accepted("one input and change", receive(3 * COIN), COIN)
     accepted("three inputs and change", receive(COIN, 2 * COIN, 70_000), 2 * COIN)
 
@@ -155,9 +176,12 @@ def run(node, folder):
         return int(pages[0][1][2]) if pages else None
 
     exported = signer(["descriptor", "--taproot"]).stdout.strip()
+    first_taproot = receiving(exported, ["--taproot"])
     examples = {}
     for name, size, file, shop in payments(node, exported):
         if name == "cardtap-card":
+            [spent] = node("decodepsbt", base64.b64encode(file).decode())["inputs"]
+            assert spent["witness_utxo"]["scriptPubKey"]["address"] == first_taproot
             # As BIP-326 has it, but one more than the only confirmation of the coin.
             file = locked(file, 0, 2)
         examples[name] = file

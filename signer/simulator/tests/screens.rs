@@ -3,6 +3,8 @@
 mod common;
 use common::scenes::{codes, long_passphrase, scene, three_coins, Scene};
 use common::*;
+use oxivault_signer_core::receiving_address;
+use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::End;
 use oxivault_signer_simulator::{Seen, Simulator, QR_CODE};
 
@@ -301,6 +303,70 @@ fn the_account_for_a_watching_wallet() {
 }
 
 #[test]
+fn receiving_addresses() {
+    let master = master();
+    for taproot in [false, true] {
+        let kind = if taproot { "down\n" } else { "" };
+        let script = format!(
+            "{UNLOCK}down 3\nenter\n{kind}enter\ntype 1\nenter\nshot zero\n\
+             right\nshot next\nleft\nshot before\ntype i2147483648\nenter\nshot refused\n\
+             cancel\ntype i2147483647\nenter\nshot largest\ntype q\nshot code\nenter\ncancel\n"
+        );
+        let (done, seen) = Card::new(&[]).run(&script);
+        let shot = |name| {
+            let (_, frame) = done.shots.iter().find(|(n, _)| n == name).unwrap();
+            oxivault_signer_simulator::read(frame).unwrap()
+        };
+        let address = |index| {
+            let address = receiving_address(&Secp256k1, &master, taproot, 1, index)
+                .ok()
+                .unwrap();
+            std::str::from_utf8(address.as_bytes()).unwrap().to_owned()
+        };
+        for (name, index) in [
+            ("zero", 0),
+            ("next", 1),
+            ("before", 0),
+            ("largest", 2147483647),
+        ] {
+            let page = shot(name);
+            assert_eq!(page.title, format!("Address {index}"));
+            let expected = address(index);
+            let groups = expected
+                .as_bytes()
+                .chunks(4)
+                .map(|bytes| std::str::from_utf8(bytes).unwrap());
+            assert!(page.rows[..4]
+                .iter()
+                .flat_map(|row| row.split_whitespace())
+                .eq(groups));
+            let purpose = if taproot { 86 } else { 84 };
+            assert_eq!(
+                page.rows[4..].concat(),
+                format!("m/{purpose}h/1h/1h/0/{index}")
+            );
+        }
+        let refused = shot("refused");
+        assert_eq!(refused.title, "Address number");
+        assert_eq!(refused.rows[1], "Number is too large");
+        assert_eq!(
+            shot("code").rows.concat().replace(' ', ""),
+            address(2147483647)
+        );
+        assert_eq!(seen.last().unwrap().title, "Wallet 1ddb040f");
+        let pictures: Vec<_> = done.shots.into_iter().map(|(_, frame)| frame).collect();
+        same_picture(
+            if taproot {
+                "receiving-taproot"
+            } else {
+                "receiving-segwit"
+            },
+            &pictures,
+        );
+    }
+}
+
+#[test]
 fn from_qr_codes_to_qr_codes() {
     let count = codes(&three_coins()).len();
     assert!(count > 2);
@@ -399,8 +465,8 @@ fn leaving() {
     let ends = [
         ("enter\ndown\nenter\n".into(), End::Update),
         ("enter\ndown 2\nenter\n".into(), End::Off),
-        (format!("{UNLOCK}down 4\nenter\n"), End::Update),
-        (format!("{UNLOCK}down 5\nenter\n"), End::Off),
+        (format!("{UNLOCK}down 5\nenter\n"), End::Update),
+        (format!("{UNLOCK}down 6\nenter\n"), End::Off),
     ];
     for (script, end) in ends {
         // Behind the end, this would stay in the script.

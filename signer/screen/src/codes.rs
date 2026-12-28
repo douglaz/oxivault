@@ -45,6 +45,10 @@ pub const SIZES: [Size; 2] = [
         letters: 1588,
     },
 ];
+const ADDRESS_SIZE: Size = Size {
+    version: 4,
+    letters: 78,
+};
 const BORDER: usize = 4;
 const LETTERS: usize = SIZES[1].letters;
 const BUFFER: usize = Version::new(SIZES[1].version).buffer_len();
@@ -120,9 +124,18 @@ impl Painter {
 
     /// Makes ASCII text as one code of the smaller size. It holds 425 characters of any kind.
     pub fn text(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
+        self.plain(text, SIZES[0])
+    }
+
+    /// A compact code so the receiving address can stay on the same screen.
+    pub fn address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
+        self.plain(text, ADDRESS_SIZE)
+    }
+
+    fn plain(&mut self, text: &[u8], size: Size) -> Result<Code<'_>, Refusal> {
         let place = self.text.get_mut(..text.len());
         place.ok_or(Refusal::CodesTooLarge)?.copy_from_slice(text);
-        self.letters(text.len(), SIZES[0])
+        self.letters(text.len(), size)
     }
 
     fn letters(&mut self, length: usize, size: Size) -> Result<Code<'_>, Refusal> {

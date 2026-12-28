@@ -7,6 +7,7 @@ use crate::common::{at, payment, psbt, psbt_among, shop, Card, To, WORDS};
 use crate::roads::{self, Files};
 use crate::twin;
 use oxivault_signer_core::{MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_screen::{Color, BODY, BODY_AT, WIDTH};
 use rsemu_dev_stm32::watch;
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,10 +24,7 @@ pub fn first(b: &mut Bench, files: &Files, official: &[u8]) {
     b.save(&files.state("wallet"));
     twin::play(b, "journey", &scene("journey"));
     b.card(0, &[("firmware.dfu", official)]);
-    for _ in 0..4 {
-        b.press("down");
-    }
-    b.press("enter");
+    menu(b, "Update");
     b.wait("File 1 of 1", 60);
     nothing_secret(b, "the updater, asked for from the wallet");
     roads::back_by_card(b, official);
@@ -231,10 +229,7 @@ pub fn secrets(b: &mut Bench, files: &Files) {
         b.press("enter");
         b.wait("Forget the words", 60);
         something_secret(b, "after saving");
-        for _ in 0..3 {
-            b.press("down");
-        }
-        b.press("enter");
+        menu(b, "Forget the words");
         b.wait("For test coins only", 60);
         nothing_secret(b, "after Forget the words");
     }
@@ -242,13 +237,13 @@ pub fn secrets(b: &mut Bench, files: &Files) {
     b.load(&wallet);
     // The state may have a card in it, with a firmware file or without.
     b.blank_card(0);
-    menu(b, 4);
+    menu(b, "Update");
     b.wait("There is no firmware on this card", 60);
     nothing_secret(b, "the updater's first page");
 
     for cable in [true, false] {
         b.load(&wallet);
-        switched_off(b, cable, |b| menu(b, 5));
+        switched_off(b, cable, |b| menu(b, "Switch off"));
     }
 }
 
@@ -260,7 +255,9 @@ pub fn off(b: &mut Bench, files: &Files) {
     let ways: [(&str, &str, Way); 3] = [
         ("updater", "the updater", button),
         ("trial", "the trial image", button),
-        ("trial", "the menu of the trial image", |b| menu(b, 5)),
+        ("trial", "the menu of the trial image", |b| {
+            menu(b, "Switch off")
+        }),
     ];
     for (state, place, way) in ways {
         for cable in [true, false] {
@@ -298,11 +295,121 @@ fn stays_on(b: &mut Bench, how: impl Fn(&mut Bench)) {
 }
 
 /// Chooses a row of the wallet's menu, or of the trial image's.
-fn menu(b: &mut Bench, row: usize) {
-    for _ in 0..row {
+pub fn menu(b: &mut Bench, label: &str) {
+    for _ in 0..7 {
+        let frame = b.frame().expect("a menu");
+        let shown = oxivault_signer_simulator::read(&frame).expect("the menu");
+        let selected = shown.rows.iter().enumerate().any(|(row, text)| {
+            let top = BODY_AT.1 + row * BODY.height;
+            text == label && frame[top * WIDTH / 4] == Color::White as u8 * 0x55
+        });
+        if selected {
+            b.press("enter");
+            return;
+        }
         b.press("down");
+        b.settle();
     }
-    b.press("enter");
+    panic!("the menu has no {label:?}");
+}
+
+pub fn receiving(b: &mut Bench, files: &Files) {
+    use bitcoin::bip32::{DerivationPath, Xpriv};
+    use bitcoin::secp256k1::Secp256k1;
+    use bitcoin::{Address, CompressedPublicKey, Network};
+    let seed = bip39::Mnemonic::parse(WORDS).unwrap().to_seed("TREZOR");
+    let master = Xpriv::new_master(Network::Testnet, &seed).unwrap();
+    let secp = Secp256k1::new();
+    for (taproot, kind, purpose) in [(false, "SegWit (tb1q)", 84), (true, "Taproot (tb1p)", 86)] {
+        b.load(&files.state("wallet"));
+        let enter = |b: &mut Bench| {
+            menu(b, "Show an address");
+            b.wait("Address type", 10);
+            menu(b, kind);
+            b.wait("Receiving account", 10);
+            b.keys("1");
+            b.press("enter");
+        };
+        let address = |index| {
+            let path: DerivationPath = format!("m/{purpose}'/1'/1'/0/{index}").parse().unwrap();
+            let key = master
+                .derive_priv(&secp, &path)
+                .unwrap()
+                .private_key
+                .public_key(&secp);
+            if taproot {
+                Address::p2tr(&secp, key.x_only_public_key().0, None, Network::Testnet)
+            } else {
+                Address::p2wpkh(&CompressedPublicKey(key), Network::Testnet)
+            }
+            .to_string()
+        };
+        let check = |b: &mut Bench, index| {
+            let title = format!("Address {index}");
+            b.wait_for(&title, 5, |b| {
+                b.ours().is_some_and(|page| page.title == title)
+            });
+            let page = b.ours().unwrap();
+            assert_eq!(page.rows[..4].concat().replace(' ', ""), address(index));
+            assert_eq!(
+                page.rows[4..].concat(),
+                format!("m/{purpose}h/1h/1h/0/{index}")
+            );
+        };
+        enter(b);
+        check(b, 0);
+        let before = b.d.now_ns();
+        b.d.hold("right").expect("key");
+        while !b.ours().is_some_and(|page| page.title == "Address 1") {
+            b.run(5);
+            assert!(
+                b.d.now_ns() - before < 500 * MS,
+                "deriving the next address took 500 ms"
+            );
+        }
+        println!(
+            "{kind}: next address in {} ms",
+            (b.d.now_ns() - before) / MS
+        );
+        b.d.release("right").expect("key");
+        check(b, 1);
+        b.press("left");
+        check(b, 0);
+        b.press("i");
+        b.wait("Address number", 10);
+        b.keys("2147483648");
+        b.press("enter");
+        b.wait("Number is too large", 10);
+        b.press("cancel");
+        check(b, 0);
+        b.press("i");
+        b.wait("Address number", 10);
+        b.keys("2147483647");
+        b.press("enter");
+        check(b, 2147483647);
+        b.picture(&format!("receive-{purpose}"));
+        b.press("q");
+        b.wait("Enter: back", 10);
+        let expected = address(2147483647);
+        assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
+        b.picture(&format!("receive-{purpose}-qr"));
+        println!("QR {purpose}: {expected}");
+        b.press("enter");
+        check(b, 2147483647);
+        b.press("cancel");
+        b.wait("Wallet 1ddb040f", 10);
+        something_secret(b, "after leaving receiving");
+        assert!(secrets_in(b)
+            .iter()
+            .all(|found| !found.contains("receiving")));
+        assert!(stack_used(b) <= 64 << 10);
+        println!("receiving stack: {} bytes", stack_used(b));
+        enter(b);
+        check(b, 0);
+        b.d.wallet_mut().power_cycle().expect("off and on");
+        b.wait("For test coins only", 60);
+        nothing_secret(b, "after losing power while receiving");
+    }
 }
 
 /// So large that writing it takes many blocks.
@@ -395,7 +502,7 @@ pub fn mistakes(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
             }
         }
         "scanning" => {
-            menu(b, 1);
+            menu(b, "Sign from QR codes");
             b.wait("Scan the QR codes", 60);
         }
         _ => panic!("no place {place}"),
@@ -670,9 +777,9 @@ pub fn no_noise(b: &mut Bench, files: &Files) {
     twin::play(b, "journey", &scene("journey"));
     // Its words are bad, but there are some, and the boot program takes them.
     b.load(&files.state("wallet-no-noise"));
-    switched_off(b, false, |b| menu(b, 5));
+    switched_off(b, false, |b| menu(b, "Switch off"));
     b.load(&files.state("wallet-no-noise"));
-    stays_on(b, |b| menu(b, 5));
+    stays_on(b, |b| menu(b, "Switch off"));
 }
 
 /// How long somebody waits, from the key to the page, in milliseconds and in cycles of the core. The
@@ -752,7 +859,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
     let part = scenes::codes(&payment()).remove(0);
     let open = |b: &mut Bench| {
         b.load(&files.state("wallet"));
-        menu(b, 1);
+        menu(b, "Sign from QR codes");
     };
     let reads = |b: &mut Bench| {
         b.wait("Hold the scanner to", 30);
@@ -762,7 +869,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
     for speed in [57_600, 115_200, 38_400, 19_200] {
         b.load(&files.state("wallet"));
         b.scanner().boot_at(speed);
-        menu(b, 1);
+        menu(b, "Sign from QR codes");
         reads(b);
         println!("a scanner at {speed} is found");
     }
@@ -770,7 +877,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
 
     b.load(&files.state("wallet"));
     b.scanner().mute(true);
-    menu(b, 1);
+    menu(b, "Sign from QR codes");
     b.wait("Waking the scanner", 5);
     b.picture("waking");
     b.run(1800);

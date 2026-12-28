@@ -56,6 +56,8 @@ nt35510 signer payments
 nt35510 signer large-codes
 otm8009a signer codes
 nt35510 signer codes
+otm8009a signer receiving
+nt35510 signer receiving
 otm8009a signer pulled
 otm8009a signer power-0
 nt35510 signer power-1

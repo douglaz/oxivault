@@ -13,6 +13,7 @@ import traceback
 
 from device import Device, FINGERPRINT, PASSPHRASE, WORDS, card_files, command_line, make_card
 from journey import CARD_SIZE, Failure, Picture, SENTINEL, require, verify_title
+from reader import BIG
 from wallet import Secrets, join, keys, read_code, split
 
 # From the test vectors of BIP-39.
@@ -449,6 +450,75 @@ def no_words_seen(device, when):
 
 
 OPEN = ("a private key", "a chain code")
+
+def receiving(run):
+    device = run.device()
+    device.unlock()
+    device.keep("wallet")
+    wallet = f"Wallet {FINGERPRINT}"
+    tape = " ".join(WORDS) + "\n" + PASSPHRASE + "\n"
+    high = 2147483647
+    secret = Secrets(WORDS, PASSPHRASE, [f"{purpose}h/1h/1h/0/{i}"
+                                        for purpose in (84, 86) for i in (0, 1, high)])
+
+    def type_number(value):
+        for digit in str(value):
+            device.tap_line(device.only(digit, 328))
+
+    def open_address(kind):
+        device.tap("Show an address", "Address type")
+        device.tap(kind, "Receiving account")
+        type_number(1)
+        device.tap("Go on", "Address 0")
+
+    for purpose, kind in [(84, "SegWit (tb1q)"), (86, "Taproot (tb1p)")]:
+        options = ["--taproot"] if purpose == 86 else []
+
+        def check(index):
+            address = subprocess.run([run.tool, "address", *options, "1", str(index)], input=tape,
+                                     capture_output=True, text=True, check=True).stdout.strip()
+            rows = [line.text for line in device.page.lines if line.font is BIG and 72 <= line.y < 432]
+            # The longest path has a second row after the four address rows.
+            require("".join(rows).replace(" ", "") == address + f"m/{purpose}h/1h/1h/0/{index}",
+                    f"{device.page.text}, expected {address}")
+            return address
+
+        open_address(kind)
+        check(0)
+        device.down(*device.page.find("Next").middle)
+        device.run_for(0.05)
+        device.up()
+        elapsed = device.until("Address 1", limit=0.5, step=0.025)
+        print(f"{kind}: next address in at most {elapsed * 1000:.0f} ms")
+        check(1)
+        device.tap("Previous", "Address 0")
+        check(0)
+        device.tap("Index", "Address number")
+        type_number(high + 1)
+        device.tap("Go on")
+        require("Number is too large" in device.page.text, device.page.text)
+        device.tap("Cancel", "Address 0")
+        device.tap("Index", "Address number")
+        type_number(high)
+        device.tap("Go on", f"Address {high}")
+        expected = check(high)
+        device.keep(f"receive-{purpose}")
+        device.tap("QR code", "Back")
+        qr = device.keep(f"receive-{purpose}-qr")
+        require(read_code(qr) == expected, "QR for another address")
+        rows = [line.text for line in device.page.lines if line.font is BIG and 396 <= line.y < 655]
+        require("".join(rows).replace(" ", "") == expected, f"QR text: {rows}")
+        device.tap("Back", f"Address {high}")
+        check(high)
+        device.tap("Wallet", wallet)
+        require(search(device, secret, f"after leaving {kind}", OPEN), "missing master key")
+        print(f"receiving stack: {device.stack_used()} bytes")
+    open_address("Taproot (tb1p)")
+    device.close()
+    restarted = Device(run.folder / "restarted", run.panel, run.image)
+    run.devices.append(restarted)
+    restarted.start()
+    search(restarted, secret, "after losing power while receiving")
 
 
 def secrets(run):
@@ -1076,6 +1146,7 @@ def hands_on(run):
 
 
 JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
+            "receiving": receiving,
             "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
             "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on}
 # These have a word behind their name.
