@@ -6,18 +6,25 @@ fn main() {
     let mut arguments = std::env::args().skip(1);
     let target = arguments.next().expect("a target");
     let run = oxivault_signer_hostile::target(&target).expect("no such target");
-    let give = |file: &Path| {
+    let mut count = 0;
+    let mut give = |file: &Path, bytes: &[u8]| {
         println!("{}", file.display());
-        run(&std::fs::read(file).unwrap());
+        run(bytes);
+        count += 1;
     };
     for path in arguments {
         let path = Path::new(&path);
-        if path.is_dir() {
-            std::fs::read_dir(path)
-                .unwrap()
-                .for_each(|file| give(&file.unwrap().path()));
-        } else {
-            give(path);
+        if !path.is_dir() {
+            give(path, &std::fs::read(path).unwrap());
+            continue;
+        }
+        for file in std::fs::read_dir(path).unwrap() {
+            let file = file.unwrap().path();
+            // A fuzzer that runs beside this one removes an input when it finds a smaller one.
+            if let Ok(bytes) = std::fs::read(&file) {
+                give(&file, &bytes);
+            }
         }
     }
+    println!("{count} inputs");
 }

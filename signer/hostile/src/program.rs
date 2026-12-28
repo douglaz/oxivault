@@ -367,6 +367,8 @@ impl Script<'_> {
 struct Log {
     /// What the program was given last, from the card or from codes.
     source: Option<Vec<Map>>,
+    /// What the glass has felt since the last page of a review came.
+    felt: Vec<Fingers>,
     /// The pages of the review of this file that were shown.
     seen: BTreeMap<usize, Page>,
     /// Where the review is, and how many pages it has.
@@ -402,6 +404,22 @@ impl Log {
         self.title = title.clone();
         self.at = at;
         self.seen.insert(at.0, (title, rows));
+        self.felt.clear();
+    }
+
+    /// The last touch was one finger that went down on *Sign* and was lifted there.
+    fn touched_sign(&self) -> bool {
+        let nothing = |fingers: &Fingers| *fingers == Fingers::None;
+        let felt = self.felt.strip_suffix(&[Fingers::None; 2]).unwrap();
+        let from = felt.windows(2).rposition(|two| two.iter().all(nothing));
+        let touch: Vec<_> = felt[from.expect("it was down before the page came") + 2..]
+            .iter()
+            .filter(|fingers| !nothing(fingers))
+            .collect();
+        let on_sign = |fingers: &Fingers| matches!(fingers, Fingers::One(8..=308, 500..=600));
+        touch.iter().all(|fingers| **fingers != Fingers::More)
+            && on_sign(touch[0])
+            && on_sign(touch[touch.len() - 1])
     }
 
     fn approve(&mut self) {
@@ -670,6 +688,16 @@ impl Glass for World<'_> {
     }
 
     fn wait(&mut self) -> Result<touch::Event, Off> {
+        let event = self.next()?;
+        if let touch::Event::Fingers(fingers) = event {
+            self.log.felt.push(fingers);
+        }
+        Ok(event)
+    }
+}
+
+impl World<'_> {
+    fn next(&mut self) -> Result<touch::Event, Off> {
         if let Some(fingers) = self.fingers.pop_front() {
             self.food.0.set(PORTIONS);
             return Ok(touch::Event::Fingers(fingers));
@@ -769,6 +797,7 @@ impl<'b> Face for Spy<'_, 'b> {
             .review_page(text(&page.title), rows, (number, count));
         let key = self.0.review(page, number, count)?;
         if matches!(key, Key::Approve) {
+            assert!(self.log().touched_sign(), "nobody touched Sign");
             self.log().approve();
         }
         Ok(key)

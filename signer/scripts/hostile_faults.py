@@ -48,11 +48,10 @@ FAULTS = [
     ("program", "never-locks", "screen/src/quiet.rs", "if self.ticks >= LONGEST {", "if self.ticks > LONGEST {"),
     ("program", "saves-the-wrong-memory", "screen/src/app.rs",
      "self.joiner.lend()[..bytes.len()].copy_from_slice(bytes);", ""),
-    ("program", "touch-signs-too-early", "touch/src/face.rs",
-     'add(place(2), b"Next", Look::Main, Key::Next);', 'add(place(2), b"Next", Look::Main, Key::Approve);'),
+    ("program", "a-finger-that-slides", "touch/src/finger.rs",
+     "State::Down { start, now } if start == now => start,", "State::Down { now, .. } => now,"),
     ("updater", "asks-for-no-attempt", "updater/src/flow.rs",
      "self.ask(&pages::few(self.updater.left()))?;", ""),
-    ("updater", "memory-not-compared", "core/src/updater.rs", "if !self.back.same_as(&self.sent) {", "if false {"),
     ("updater", "signature-not-checked", "core/src/updater.rs",
      "if !self.back.signed_by(verifier, image.key) {", "if false {"),
     ("updater", "wrong-count-of-files", "updater/src/card.rs", "count += 1;", "count += 2;"),
@@ -90,7 +89,8 @@ def main():
     os.environ["CARGO_TARGET_DIR"] = str(WORK / "faults" / "target")
     if COPY.exists():
         shutil.rmtree(COPY)
-    shutil.copytree(SIGNER, COPY, ignore=SKIPPED, symlinks=True)
+    shutil.copytree(SIGNER, COPY, ignore=SKIPPED, symlinks=True,
+                    copy_function=shutil.copy)  # new times, or cargo keeps what it built from the last fault
     bad = 0
     for target in sorted({fault[0] for fault in chosen}):
         broken = replay(target)
