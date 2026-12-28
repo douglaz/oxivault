@@ -368,6 +368,8 @@ def run(folder, node, sparrow, taproot):
         signed, _, locks = signed_by_simulator(folder, name, ["enter", "enter"], unsigned, 0.001, shop, node)
         broadcast(name, signed, 0.001, shop)
         seen.append(locks)
+        # Each payment has a tab. Many of them would push the wallet's tab out of the window.
+        sparrow.key("ctrl+w")
     assert set(seen) == {height, delay}, seen
     print(f"mined      payments with a lock height and with a delay in blocks, both within {len(seen)} payments")
 
