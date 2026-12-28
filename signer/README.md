@@ -140,6 +140,12 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 
 ## Limits
 
+- **Never type real words on the Specter board.** No procedure for real words exists yet.
+  With the memory lock open, a computer on the ST-LINK plug can replace the program and may
+  read memory. That removes the separation between signer and computer. The published test
+  words put no real money at risk.
+- **A second file is a second payment** even if the computer says the first failed and asks you
+  to sign again, because both can go through and the signer keeps no record of what it signed.
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
   Sparrow writes version 0. A file has at most 160 KB, and has to be on the card itself, not in a folder.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)

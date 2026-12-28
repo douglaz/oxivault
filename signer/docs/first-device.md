@@ -10,6 +10,9 @@ written down. **If you are not sure of the PIN, or somebody may have mistyped it
 device.** Later, if a PIN is refused or a page says *Few attempts left*, press Cancel and stop.
 The trial image stops PIN attempts over the cable when seven remain, leaving those attempts to the device's own pages.
 
+**A second file is a second payment** even if the computer says the first failed and asks you
+to sign again, because both can go through and the signer keeps no record of what it signed.
+
 **Get ready.** `sh signer/scripts/twice.sh` leaves `trial.dfu` and `signer.dfu` in `signer/.work/images`. Put them on
 card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only the official file,
 `2026-09-30T2025-v1.5.3Q-q1-coldcard.dfu`. Use fresh batteries, and always the **upper slot**.

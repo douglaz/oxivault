@@ -35,6 +35,11 @@ switch, which this board has not: pull the cable. How a camera reads the glass, 
 
 ## Memory and secrets
 
+**Never type real words on this board.** There is no procedure for real words yet.
+With the memory lock open, a computer connected to the ST-LINK plug can replace the program
+and may read memory. The signer is then no longer separate from that computer.
+The published test words put no real money at risk.
+
 | Memory | What is there | Bytes |
 |---|---|---|
 | Inner, 64 KB for the core only | The stack: words, passphrase, seed, keys. At most 31,144 bytes were used, the limit is two thirds | 65,536 |
@@ -74,7 +79,7 @@ second on the line. The codes on the way out change twice a second, or by hand.
 
 The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions, so 1.3 s at worst.
 
-## Nothing changes the flash
+## The signer cannot write the flash
 
 There is no USB code. The start sets the flash's wait states and caches once. Then the memory protection refuses every
 write to the flash, its registers and the option bytes, and every instruction outside the flash. A fault that tries it
