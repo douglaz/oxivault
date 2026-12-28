@@ -17,9 +17,9 @@ H=$SIGNER/hostile
 WORK=$SIGNER/.work/hostile
 TRIPLE=x86_64-unknown-linux-gnu
 BIN=$H/target/bin
-WITH_C="curve payment"
-WITHOUT_C="card codes program updater"
-targets() { echo $WITH_C $WITHOUT_C; }
+# SANITIZED= builds all without sanitizers. That finds new inputs faster, and a build with them then checks these.
+SANITIZED=${SANITIZED-curve payment}
+targets() { echo curve payment card codes program updater; }
 
 # A leak is no matter for a program without a heap, and looking for one takes long.
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
@@ -29,7 +29,7 @@ C_CHECKED="-g -fsanitize=address,undefined -fsanitize-trap=undefined -fsanitize=
 build() {
   mkdir -p "$BIN"
   for target; do
-    case " $WITH_C " in
+    case " $SANITIZED " in
       *" $target "*) kind=address flags=$C_CHECKED ;;
       *) kind=none flags= ;;
     esac
@@ -40,10 +40,11 @@ build() {
 }
 
 # fuzz TARGET FOLDER OPTION...
+# No input takes a second. The limit is for one that never ends, on a machine that may be busy.
 fuzz() {
   target=$1 folder=$2; shift 2
   mkdir -p "$folder" "$H/artifacts/$target" "$H/corpus/$target"
-  "$BIN/$target" -artifact_prefix="$H/artifacts/$target/" -rss_limit_mb=2048 -timeout=25 -len_control=0 -max_len=600 \
+  "$BIN/$target" -artifact_prefix="$H/artifacts/$target/" -rss_limit_mb=2048 -timeout=120 -len_control=0 -max_len=600 \
     -print_final_stats=1 "$@" "$folder" "$H/corpus/$target"
 }
 
@@ -71,11 +72,16 @@ case $what in
     for job in $(seq "${JOBS:-8}"); do
       start "$1-$job" fuzz "$1" "$WORK/$1" -max_total_time="${2:-3600}" -reload=20
     done
-    finish
+    finish && code=0 || code=1
+    # What the inputs reached at the start and at the end. If it is the same, the run found nothing new.
+    grep -ahE '(INITED|DONE) .*cov:' "$LOGS/$1"-*.log | cut -c 1-70
+    exit $code
     ;;
   keep)
     mkdir -p "$LOGS/kept"
-    "$BIN/$1" -merge=1 -rss_limit_mb=2048 "$LOGS/kept" "$H/corpus/$1" "$WORK/$1"
+    # Without the counters it is enough that each edge is reached, however often. The smallest set, because
+    # the full gate runs each of them.
+    "$BIN/$1" -set_cover_merge=1 -use_counters=0 -rss_limit_mb=4096 "$LOGS/kept" "$H/corpus/$1" "$WORK/$1"
     cp -n "$LOGS/kept"/* "$H/corpus/$1/"
     ;;
   coverage)

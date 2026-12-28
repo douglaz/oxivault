@@ -80,7 +80,9 @@ def replay(target):
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)
-    return f"{where[1]}: {where[2][:70]}" if where else f"ended with {run.returncode}"
+    what = f"{where[1]}: {where[2][:70]}" if where else f"ended with {run.returncode}"
+    # The replay names each input before it gives it to the target.
+    return f"{what} ({Path(run.stdout.split(chr(10))[-2]).name})"
 
 
 def main():
