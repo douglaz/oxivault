@@ -940,8 +940,10 @@ def times(run, name):
         device.read_through()
         measure(f"signing {name}", "Sign", "Save to the card")
         measure(f"saving {name}", "Save to the card", "Saved")
-    print(f"{name}: no food for the watchdog for {device.value('sysbus.iwdg Hungry')} ms, "
-          f"stack used {device.stack_used()}")
+    hungry = device.value("sysbus.iwdg Hungry")
+    print(f"{name}: no food for the watchdog for {hungry} ms, stack used {device.stack_used()}")
+    # The watchdog waits at least 2.7 s, and with slow memory the real chip may need three times as long.
+    require(hungry < 900, "too near to a new start")
 
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"

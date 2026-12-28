@@ -210,9 +210,14 @@ class Device(Board):
         """Every page of a review, to the last one. Gives the texts of each."""
         pages = []
         while True:
-            text = self.page.text
+            # The last button comes last. A file with many fields makes the pages slow.
+            for _ in range(10):
+                text = self.page.text
+                found = re.search(r"Page (\d+) of (\d+)", " ".join(text))
+                if {"Next", "Sign"} & set(text):
+                    break
+                self.settle()
             pages.append(text)
-            found = re.search(r"Page (\d+) of (\d+)", " ".join(text))
             require(found, f"This is no page of a review: {text}")
             number, count = map(int, found.groups())
             require(number == len(pages), f"Page {number} after {len(pages) - 1}")

@@ -3,7 +3,7 @@
 
 use crate::bench::{Bench, MS};
 use crate::common::scenes::{self, scene, Scene};
-use crate::common::{at, payment, psbt, psbt_filled, shop, Card, To, WORDS};
+use crate::common::{at, payment, psbt, psbt_among, shop, Card, To, WORDS};
 use crate::roads::{self, Files};
 use crate::twin;
 use oxivault_signer_core::{MAX_INPUTS, MAX_OUTPUTS};
@@ -702,15 +702,14 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         b.load(&files.state("signer"));
         b.unlock_but_for_enter();
         measure(b, "making the keys", "enter", "Wallet 1ddb040f");
-        // One has as many fields to compare as a file can have, and the last one is as large as a file for
-        // this device can be.
-        for (inputs, outputs, others, more) in [
-            (2, 2, 0, 0),
-            (20, 2, 0, 0),
-            (MAX_INPUTS, 2, 0, 0),
-            (MAX_INPUTS, MAX_OUTPUTS, 0, 0),
-            (MAX_INPUTS, MAX_OUTPUTS, 0, 95),
-            (5, 2, 1000, 0),
+        cases.push(("fields".into(), crate::common::full_of_fields()));
+        // The last one is as large as a file for this device can be.
+        for (inputs, outputs, others) in [
+            (2, 2, 0),
+            (20, 2, 0),
+            (MAX_INPUTS, 2, 0),
+            (MAX_INPUTS, MAX_OUTPUTS, 0),
+            (5, 2, 1000),
         ] {
             let coins: Vec<_> = (0..inputs as u32)
                 .map(|i| (at(i % 2 == 1, i), 10_000_000))
@@ -718,11 +717,8 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
             let paid = 9_000_000 / outputs as u64;
             let mut to: Vec<_> = (1..outputs as u32).map(|_| (paid, shop())).collect();
             to.push((paid, To::Own(at(true, 9))));
-            let file = psbt_filled(others, more, &coins, &to);
-            cases.push((
-                format!("{inputs} inputs, {outputs} outputs, {more} fields more"),
-                file,
-            ));
+            let file = psbt_among(others, &coins, &to);
+            cases.push((format!("{inputs} inputs, {outputs} outputs"), file));
         }
     }
     for (name, file) in cases {
@@ -746,6 +742,7 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         // Counted from the start of this case.
         let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;
         println!("time without food for the watchdog: {hungry} ms at most, of 4000");
+        assert!(hungry < 2000, "too near to a new start");
     }
 }
 

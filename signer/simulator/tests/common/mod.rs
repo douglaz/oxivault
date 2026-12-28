@@ -112,15 +112,22 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
     psbt_filled(others, 0, coins, outputs)
 }
 
-/// So many fields more in the map of each input and output, that mean nothing and differ at their end.
-pub fn psbt_filled(
+/// The file that keeps the signer busy for the longest time without an operation on the curve: as many
+/// inputs, outputs and fields as it takes, with keys that differ only at their end.
+pub fn full_of_fields() -> Vec<u8> {
+    let coins: Vec<_> = (0..64).map(|i| (at(false, i), 10_000_000)).collect();
+    let outputs: Vec<_> = (0..64).map(|_| (9_900_000, shop())).collect();
+    psbt_filled(0, 38, &coins, &outputs)
+}
+
+fn psbt_filled(
     others: usize,
     more: u8,
     coins: &[(KeyPath, u64)],
     outputs: &[(u64, To)],
 ) -> Vec<u8> {
     let more: Vec<u8> = (0..more)
-        .flat_map(|i| field(&[0x40, 0, 0, 0, 0, 0, 0, i], &[]))
+        .flat_map(|i| field(&[&[0x40; 25][..], &[i]].concat(), &[]))
         .collect();
     let master = master();
     let key = |path: KeyPath| -> [u8; 33] {
