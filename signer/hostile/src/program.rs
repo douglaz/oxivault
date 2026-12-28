@@ -198,6 +198,14 @@ impl Script<'_> {
 
     fn number(&self, digits: &[u8]) -> Vec<Step> {
         let digit = |byte: &u8| {
+            // Now and then the last digit goes again.
+            if byte % 32 == 31 {
+                return if self.touch {
+                    beside(1, 3, LAST, HIGH)
+                } else {
+                    Step::Key(Press::Delete)
+                };
+            }
             let digit = byte % 10;
             let place = if digit == 0 { 10 } else { digit as usize - 1 };
             match self.touch {
@@ -227,8 +235,19 @@ impl Script<'_> {
                 // Something is not as it should be.
                 let mut steps = self.unlock();
                 let at = self.input.below(steps.len());
-                match self.input.below(3) {
+                match self.input.below(4) {
                     0 => drop(steps.remove(at)),
+                    3 => {
+                        // The buttons at the bottom, for words and for the passphrase.
+                        let (i, count) = (self.input.below(4), 3 + self.input.below(2));
+                        let step = match self.touch {
+                            true => beside(i % count, count, LAST, HIGH),
+                            false => Step::Key(Press::Delete),
+                        };
+                        for _ in 0..1 + self.input.below(4) {
+                            steps.insert(at, step.clone());
+                        }
+                    }
                     1 => steps.insert(at, steps[at].clone()),
                     _ => steps.truncate(at),
                 }
@@ -236,7 +255,12 @@ impl Script<'_> {
             }
             2 => {
                 let row = small(&mut self.input);
-                self.row(row)
+                if self.touch && row == 5 {
+                    // The buttons below a series of codes.
+                    vec![beside(self.input.below(3), 3, LAST - HIGH - GAP, HIGH)]
+                } else {
+                    self.row(row)
+                }
             }
             3 => {
                 let file = small(&mut self.input);
@@ -933,7 +957,7 @@ fn live(mut input: Input, room: &mut Room) {
         let library = disk.library();
         let root = library.root_dir();
         for i in 0..if more { 70 } else { 0 } {
-            let _ = root.create_file(&format!("{i}.PSB"));
+            let _ = root.create_file(&format!("{i}.psbt"));
         }
         for name in there.values().filter(|_| none) {
             let _ = root.remove(name);
