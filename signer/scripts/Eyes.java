@@ -1,6 +1,6 @@
 import com.sparrowwallet.sparrow.io.bbqr.BBQRDecoder;
 import com.google.zxing.BinaryBitmap;
-import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
+import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import java.io.*;
@@ -8,11 +8,12 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
-import javax.imageio.ImageIO;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.*;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.text.Text;
 import javafx.stage.Window;
 
@@ -47,8 +48,11 @@ public class Eyes {
     static String answer(String question) {
         try {
             if(question.startsWith("picture ")) {
-                var picture = ImageIO.read(new File(question.substring(8)));
-                var source = new BufferedImageLuminanceSource(picture);
+                var picture = new Image(new File(question.substring(8)).toURI().toString());
+                int width = (int) picture.getWidth(), height = (int) picture.getHeight();
+                int[] pixels = new int[width * height];
+                picture.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
+                var source = new RGBLuminanceSource(width, height, pixels);
                 return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
             }
             if(question.startsWith("decode ")) {

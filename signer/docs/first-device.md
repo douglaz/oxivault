@@ -37,8 +37,16 @@ At every start of our firmware a red warning stays for about 20 seconds: wait.
    *Official firmware*. Type your PIN, and Enter at [the last question](first-device/install.png). The official firmware
    starts and takes the same PIN.
 4. **Install the signer.** Like step 1, with `signer.dfu`. [Its first page](first-device/signer.png) comes.
-5. **Sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
-   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-device/wallet.png). Card A, *Sign a file*,
+5. **Receive and sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
+   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-device/wallet.png).
+
+   Before receiving test coins, export the account to Sparrow and open its *Receive* tab. Choose
+   *Show an address* on the Q, then the kind and account used by Sparrow. Pick Sparrow's address number
+   with the arrows or type it after pressing `i`. Compare every group of four with the address in Sparrow.
+   Press `q` for the code with the full text beside it. Use the number Sparrow shows. By default it
+   looks only 20 addresses beyond the last one it saw used. Cancel goes back to the wallet menu.
+
+   Card A, *Sign a file*,
    `payment.psbt`: [read the pages](first-device/payment.png), then [Y](first-device/sign.png), and
    [save it](first-device/saved.png). On the computer, `cmp` must find it equal to
    [payment-signed.psbt](first-device/payment-signed.psbt).

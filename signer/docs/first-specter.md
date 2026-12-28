@@ -57,8 +57,16 @@ the board starts again.
    move JP2 to USB (pins 5 and 6) and leave JP5 closed. Power the board from a standalone 5 V USB
    wall charger through the user USB FS plug (CN13). Leave CN1 empty. See
    [ST UM1932, Rev 5, section 4.2.1 and Table 3](https://www.st.com/resource/en/user_manual/um1932-discovery-kit-with-stm32f469ni-mcu-stmicroelectronics.pdf#page=12).
-6. **Sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
-   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-specter/wallet.png). *Sign a file*, `payment.psbt`:
+6. **Receive and sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
+   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-specter/wallet.png).
+
+   Before receiving test coins, export the account to Sparrow and open its *Receive* tab. On the
+   board touch *Show an address* and pick the same kind and account. Touch *Index* to enter the number
+   in Sparrow and compare every group of four. *QR code* shows the code with the full text below it.
+   Use Sparrow's number. By default it looks only 20 addresses beyond the last one it saw used.
+   Touch *Wallet* to return to the menu.
+
+   *Sign a file*, `payment.psbt`:
    [read the pages](first-specter/payment.png), touch [Sign](first-specter/sign.png) on the last one, and
    [save it](first-specter/saved.png). On the computer, `cmp` must find `payment-signed.psbt` equal to
    [this one](first-device/payment-signed.psbt).

@@ -72,6 +72,7 @@ def run(node, folder):
         for account, index in [("0", "2147483648"), ("2147483648", "0")]:
             bad = signer(["address", *options, account, index])
             assert bad.returncode == 1 and not bad.stdout, bad
+            assert "must be below 2147483648" in bad.stderr, bad.stderr
         print(f"derived  {'Taproot' if options else 'SegWit'} receiving indexes 0, 1, 19 and 1000")
         return first
 

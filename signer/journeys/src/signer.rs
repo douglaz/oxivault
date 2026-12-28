@@ -402,7 +402,7 @@ pub fn receiving(b: &mut Bench, files: &Files) {
         assert!(secrets_in(b)
             .iter()
             .all(|found| !found.contains("receiving")));
-        assert!(stack_used(b) <= 64 << 10);
+        assert!(stack_used(b) < 64 << 10);
         println!("receiving stack: {} bytes", stack_used(b));
         enter(b);
         check(b, 0);

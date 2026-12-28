@@ -85,7 +85,11 @@ fn receive(taproot: bool, account: &str, index: &str) -> Result<(), String> {
     wipe_stack(STACK);
     let text = receiving_address(&Secp256k1, &master?.0, taproot, account, index);
     wipe_stack(STACK);
-    println!("{}", string(text.map_err(why)?.as_bytes()));
+    let text = text.map_err(|refusal| match refusal {
+        Refusal::UnexpectedPath => "Account and address numbers must be below 2147483648.".into(),
+        _ => why(refusal),
+    })?;
+    println!("{}", string(text.as_bytes()));
     Ok(())
 }
 

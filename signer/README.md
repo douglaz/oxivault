@@ -29,12 +29,18 @@ Escape cancels. Press `y` on the last page to sign. With **Sparrow** 2.5.7:
 1. *Show the account*, choose *SegWit (tb1q)* or *Taproot (tb1p)*, then the account number.
    Use *Save to the card* or *Show as QR codes*. The CLI equivalent for Taproot is
    `descriptor --taproot 0`. In Sparrow, import the file as an *Output Descriptor*.
-2. Save the PSBT into the folder or use *File > Show PSBT as QR*. The shorter *Show QR* omits
+2. To receive, open Sparrow's *Receive* tab and choose *Show an address* on the signer. Pick the same
+   kind and account. The signer starts at address 0. Use the arrows for nearby addresses or press
+   `i` to type the number shown by Sparrow. Compare every group of four before sharing the address.
+   Press `q` for a QR code alongside the text. Use the number Sparrow shows. By default it searches
+   only 20 addresses beyond the last one it has seen used.
+3. Save the PSBT into the folder or use *File > Show PSBT as QR*. The shorter *Show QR* omits
    previous transactions. It works only for a Taproot-only payment.
-3. *Sign a file*, read the pages, `y`, *Save to the card*. Load the signed file in Sparrow.
+4. *Sign a file*, read the pages, `y`, *Save to the card*. Load the signed file in Sparrow.
 
 F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same pages with
-`sign IN OUT` and `descriptor`.
+`sign IN OUT`. Use `descriptor` to export an account or `address [--taproot] ACCOUNT INDEX`
+to print the receiving address alone.
 
 ## Firmware for the Coldcard Q
 
@@ -87,6 +93,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
+| R1, R2 | A receiving address is the test-network address of the key at the requested external path. If a file pays that script and claims the path for that wallet, the review shows the output as our own. |
 | T7, D1, G2 | Only approval gives a signing request. Each digest is BIP-143 ALL or BIP-341 DEFAULT for the approved transaction. |
 | U1 to U3 | Installation requires a complete, verified image for this device signed by a known key, a successful PIN result and confirmation for that image. |
 | U4 | The core requires a fresh PIN entry per login and a consent call for each of the last seven attempts. Fake-device tests check the prompts and that trial USB stops at seven. |
@@ -123,7 +130,8 @@ explains the assumptions. The file alone cannot establish that a coin exists.
 - **The hardware of the Q**: the crate `q/` with all the unsafe code, the boot program and the chip. The
   journeys run it against the vendor's own programs in an emulator.
 - **Reading and writing the card's file system**, the crate `files/`. Its tests cut the power at every block.
-- **The screens, the command line and the exported account.** They are tested. That there is no way to
+- **The screens, the command line and the exported account.** They are tested, including the receiving
+  address and its QR picture. That there is no way to
   a signature around the session is checked by the compiler, in [`only_way.rs`](core/src/only_way.rs).
 - **QR codes beyond their text**: the picture, the scanning, and the compression that BBQr allows. Two
   parts of different files with equal headers and sizes can be joined. The result must then still be a

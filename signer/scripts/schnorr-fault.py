@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as directory:
     if code.count(check) != 1:
         raise SystemExit("the parity fault no longer fits")
     verifier.write_text(code.replace(check, ""))
-    run = subprocess.run(["cargo", "test", "--locked", "--lib", "official_schnorr"],
+    run = subprocess.run(["cargo", "test", "--locked", "--target-dir", copy / "target", "--lib", "official_schnorr"],
                          cwd=crate, capture_output=True, text=True)
     if run.returncode != 101 or "failed: vector 6" not in run.stdout:
         raise SystemExit("expected a failure on odd R\n" + run.stdout + run.stderr)
