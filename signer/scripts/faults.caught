@@ -41,6 +41,7 @@ change-across-purposes Change.same_account
 change-at-limit Change.allows_spec
 change-from-receiving-branch Derive.key_spec
 change-in-another-account Change.allows_spec
+change-is-our-address Review.total_outputs_loop_spec
 change-key-of-receiving-branch Claims.derive_one_spec
 change-one-too-far Change.allows_spec
 change-one-too-near Change.allows_spec
@@ -57,11 +58,12 @@ confirmed-before-the-pin Updater.confirm_spec
 copies-the-first-map Signed.write_input_spec
 counts-block-end-wrong Hash.push_byte_spec
 counts-bytes-not-bits Hash.bits_spec
-counts-change-as-paid Pages.payments_loop_spec
-counts-data-as-paid Pages.payments_loop_spec
+counts-change-as-paid Review.total_outputs_loop_spec
+counts-data-as-paid Review.total_outputs_loop_spec
 counts-output-maps-by-inputs Psbt.psbt_parse_spec
-counts-self-with-payment Pages.payments_loop_spec
+counts-self-with-payment Review.total_outputs_loop_spec
 cuts-the-data Review.shown_spec
+data-is-a-payment Review.total_outputs_loop_spec
 data-not-counted Review.total_outputs_loop_spec
 delay-in-time-accepted Review.delay_spec
 delay-of-one-block-omitted Pages.topic_spec
@@ -150,7 +152,7 @@ new-file-keeps-old-parts Joining.clear_spec
 new-file-keeps-old-progress Theorems.history
 next-key-skips-a-page Session.press_spec
 no-keys-for-outputs Claims.derive_claimed_spec
-no-self-fallback Pages.payments_loop_spec
+no-self-fallback Pages.topic_spec
 no-word-about-our-address Pages.topic_spec
 old-checksum-for-taproot Address.segwit_spec
 omits-all-amounts TapDigest.tap_digest_spec
@@ -162,12 +164,14 @@ one-iteration-less Hmac.pbkdf2_spec
 one-satoshi-too-many Money.max_money
 one-too-few Unsigned.read_count_spec
 one-too-many Unsigned.read_count_spec
+our-address-not-seen Review.total_outputs_loop_spec
 ourselves-counted-as-change Review.total_outputs_loop_spec
 ourselves-counted-as-others Review.total_outputs_loop_spec
 part-of-a-word-at-the-end Storing.take_byte_spec
 path-loses-purpose Derive.key_spec
 path-of-the-other-branch Texts.path_text_spec
 path-shows-wrong-purpose Texts.path_text_spec
+payment-of-zero-not-seen Review.total_outputs_loop_spec
 pays-to-another-hash Keys.pay_to_spec
 previous-has-trailing-bytes Previous.read_end_spec
 prevouts-without-index Digest.hash_prevouts_loop_spec

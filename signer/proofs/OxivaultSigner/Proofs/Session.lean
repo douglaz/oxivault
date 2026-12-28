@@ -107,6 +107,7 @@ theorem about (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
     About { file := review.file, wallet := review.wallet, limit := review.limit, fee := review.fee,
             to_others := review.to_others, to_ourselves := review.to_ourselves,
+            payments := review.payments, has_payment := review.has_payment, has_own := review.has_own,
             lock_height := review.lock_height, delay := review.delay }
       (tells t (spent.map (·.1)) ds) := by
   have len := told_length r
@@ -123,6 +124,7 @@ theorem about (h : IsReview review p t spent ds)
     delay := h.delay
     others := h.others
     ourselves := h.ourselves
+    found := h.found
     fee := by simp only [tells]; omega
     breakdown := others_breakdown t.outputs ds
     possible := by simp only [tells]; omega

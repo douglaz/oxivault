@@ -1187,7 +1187,7 @@ theorem t1_derived (hashes : core_rs.digest.SpentHashes) (a b : refusal.Refusal)
     (s : Signature) (c : core_rs.change.Accounts) (l : core_rs.change.ChangeLimit)
     (private_key : PrivateKey) (master : Master) (shown : Shown) (d : Destination)
     (press : session.Key) (facts : core_rs.review.Facts) (topic : core_rs.pages.Topic)
-    (kind : core_rs.pages.Kind) (en en' : core_rs.bbqr.Encoding) (header : core_rs.bbqr.Header) :
+    (en en' : core_rs.bbqr.Encoding) (header : core_rs.bbqr.Header) :
     Returns (core_rs.digest.SpentHashes.Insts.CoreCloneClone.clone hashes) ∧
       Returns (refusal.Refusal.Insts.CoreCloneClone.clone a) ∧
       Returns (refusal.Refusal.Insts.CoreCmpPartialEqRefusal.eq a b) ∧
@@ -1210,14 +1210,13 @@ theorem t1_derived (hashes : core_rs.digest.SpentHashes) (a b : refusal.Refusal)
       Returns (core_rs.session.Key.Insts.CoreCloneClone.clone press) ∧
       Returns (core_rs.review.Facts.Insts.CoreCloneClone.clone facts) ∧
       Returns (core_rs.pages.Topic.Insts.CoreCloneClone.clone topic) ∧
-      Returns (core_rs.pages.Kind.Insts.CoreCloneClone.clone kind) ∧
       Returns (core_rs.bbqr.Encoding.Insts.CoreCloneClone.clone en) ∧
       Returns (core_rs.bbqr.Encoding.Insts.CoreCmpPartialEqEncoding.eq en en') ∧
       Returns (core_rs.bbqr.Header.Insts.CoreCloneClone.clone header) :=
   ⟨ ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, returns (Proofs.path_eq_spec k k'), ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
-    ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩ ⟩
+    ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩ ⟩
 
 /-! ## E1. From the bytes of a file to digests
 

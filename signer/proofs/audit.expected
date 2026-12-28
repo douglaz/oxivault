@@ -115,7 +115,6 @@ Public functions, all covered by T1, G1 or U1:
 [oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::total]:
 [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}::clone]:
 [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::WalletKey}::clone]:
-[oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}::clone]:
 [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Topic<'a>}::clone]:
 [oxivault_signer_core::problem::{impl core::clone::Clone for oxivault_signer_core::problem::Problem}::clone]:
 [oxivault_signer_core::problem::{impl core::cmp::PartialEq<oxivault_signer_core::problem::Problem> for oxivault_signer_core::problem::Problem}::eq]:

@@ -62,6 +62,9 @@ pub struct Review<'a> {
     fee: u64,
     to_others: u64,
     to_ourselves: u64,
+    payments: u64,
+    has_payment: bool,
+    has_own: bool,
     lock_height: u32,
     delay: u32,
     hashes: SpentHashes,
@@ -102,6 +105,9 @@ impl<'a> Review<'a> {
             fee: total_in - totals.all,
             to_others: totals.to_others,
             to_ourselves: totals.to_ourselves,
+            payments: totals.payments,
+            has_payment: totals.has_payment,
+            has_own: totals.has_own,
             lock_height,
             delay,
             hashes,
@@ -142,6 +148,9 @@ impl<'a> Review<'a> {
             fee: self.fee,
             to_others: self.to_others,
             to_ourselves: self.to_ourselves,
+            payments: self.payments,
+            has_payment: self.has_payment,
+            has_own: self.has_own,
             lock_height: self.lock_height,
             delay: self.delay,
         }
@@ -170,6 +179,9 @@ pub(crate) struct Facts<'a> {
     pub(crate) fee: u64,
     pub(crate) to_others: u64,
     pub(crate) to_ourselves: u64,
+    pub(crate) payments: u64,
+    pub(crate) has_payment: bool,
+    pub(crate) has_own: bool,
     pub(crate) lock_height: u32,
     pub(crate) delay: u32,
 }
@@ -456,14 +468,21 @@ fn total_spent(
     Ok((total, limit, writer.finish()))
 }
 
-/// Sums of outputs. What is in `all` and in none of the others is change.
+/// What the outputs come to. What is in `all` and in neither `to_others` nor `to_ourselves` is change.
 struct Totals {
     all: u64,
     to_others: u64,
     to_ourselves: u64,
+    /// The part of `to_others` that goes to addresses, and not to data.
+    payments: u64,
+    /// Whether an output pays an address of others. One of zero counts.
+    has_payment: bool,
+    /// Whether an output pays an address of our own that is not change.
+    has_own: bool,
 }
 
-/// Checks every output, and adds them up.
+/// Checks every output, and adds them up. What the pages tell about all of them together is found here once, for
+/// each look at an output goes through the maps of the file from their start.
 fn total_outputs(
     file: Psbt<'_>,
     wallet: Wallet<'_>,
@@ -472,18 +491,32 @@ fn total_outputs(
     let mut all = 0;
     let mut to_others = 0;
     let mut to_ourselves = 0;
+    let mut payments = 0;
+    let mut has_payment = false;
+    let mut has_own = false;
     for i in 0..file.transaction().output_count() {
         let output = shown(file, wallet, limit, i)?;
         all = money::add(all, output.amount)?;
         match output.destination {
             Destination::Change(_) => {}
-            Destination::OwnAddress(_, _) => to_ourselves += output.amount,
-            Destination::Address(_) | Destination::Data(_) => to_others += output.amount,
+            Destination::OwnAddress(_, _) => {
+                to_ourselves += output.amount;
+                has_own = true;
+            }
+            Destination::Address(_) => {
+                to_others += output.amount;
+                payments += output.amount;
+                has_payment = true;
+            }
+            Destination::Data(_) => to_others += output.amount,
         }
     }
     Ok(Totals {
         all,
         to_others,
         to_ourselves,
+        payments,
+        has_payment,
+        has_own,
     })
 }

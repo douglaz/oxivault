@@ -126,7 +126,12 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
             fee: facts.fee,
         }),
         1 => {
-            let payments = payments(facts)?;
+            // Even a payment of zero to an address of others rules out the fallback.
+            let payments = if facts.has_payment {
+                facts.payments
+            } else {
+                facts.to_ourselves
+            };
             if facts.fee * 20 > payments {
                 Ok(Topic::HighFee {
                     fee: facts.fee,
@@ -136,51 +141,12 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
                 Ok(Topic::Nothing)
             }
         }
-        2 if has(facts, Kind::OwnAddress)? => Ok(Topic::OwnAddress),
-        3 if !has(facts, Kind::Payment)? => Ok(Topic::NoPayment),
+        2 if facts.has_own => Ok(Topic::OwnAddress),
+        3 if !facts.has_payment => Ok(Topic::NoPayment),
         4 if facts.lock_height != 0 => Ok(Topic::Height(facts.lock_height)),
         5 if facts.delay != 0 => Ok(Topic::Delay(facts.delay)),
         6 => Ok(Topic::Question),
         _ => Ok(Topic::Nothing),
-    }
-}
-
-/// Even a zero-valued payment to another address rules out the fallback.
-fn payments(facts: Facts<'_>) -> Result<u64, Refusal> {
-    let mut paid = 0;
-    let mut found = false;
-    for i in 0..facts.file.transaction().output_count() {
-        let output = shown(facts.file, facts.wallet, facts.limit, i)?;
-        if let Destination::Address(_) = output.destination {
-            paid += output.amount;
-            found = true;
-        }
-    }
-    Ok(if found { paid } else { facts.to_ourselves })
-}
-
-/// What a warning looks for among the outputs.
-#[derive(Clone, Copy)]
-enum Kind {
-    OwnAddress,
-    Payment,
-}
-
-/// Whether there is an output of this kind.
-fn has(facts: Facts<'_>, kind: Kind) -> Result<bool, Refusal> {
-    for i in 0..facts.file.transaction().output_count() {
-        let output = shown(facts.file, facts.wallet, facts.limit, i)?;
-        if is(output.destination, kind) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn is(destination: Destination<'_>, kind: Kind) -> bool {
-    match kind {
-        Kind::OwnAddress => matches!(destination, Destination::OwnAddress(_, _)),
-        Kind::Payment => matches!(destination, Destination::Address(_)),
     }
 }
 
