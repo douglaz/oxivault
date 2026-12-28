@@ -98,6 +98,7 @@ pub struct Disk {
     pub swap: Option<(usize, Box<Disk>)>,
     /// Every access from this one on fails, up to that one.
     pub fails: std::ops::Range<usize>,
+    pub error: CardError,
     /// Of the write with this number only so many bytes come to the card, and then nothing more, if the
     /// power goes, or else the card works on.
     pub torn: Option<(usize, usize, bool)>,
@@ -115,6 +116,7 @@ impl Disk {
             written: vec![],
             swap: None,
             fails: usize::MAX..usize::MAX,
+            error: CardError::Broken,
             torn: None,
             off: false,
             position: 0,
@@ -162,8 +164,11 @@ impl Disk {
 
     fn access(&mut self) -> Result<(), CardError> {
         self.accesses += 1;
-        if self.off || self.fails.contains(&self.accesses) {
+        if self.off {
             return Err(CardError::Broken);
+        }
+        if self.fails.contains(&self.accesses) {
+            return Err(self.error);
         }
         if self
             .swap

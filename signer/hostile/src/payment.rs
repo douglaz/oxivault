@@ -151,7 +151,8 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         many(shape & 15, 63 + shape as usize % 3),
         many(shape >> 4, 65 - shape as usize % 3),
     );
-    let mut good = ins <= 64 && outs <= 64;
+    let outs = if shape == 0xf0 { 0 } else { outs };
+    let mut good = ins <= 64 && (1..=64).contains(&outs);
     let (mut coins, mut ins_maps, mut total) = (vec![], Vec::<Map>::new(), 0u64);
     let same = input.flag();
     let mut last = a_path(input);
@@ -315,6 +316,11 @@ fn change(input: &mut Input, maps: &mut Vec<Map>) {
             maps[from].extend((0..count).map(|i| (key(i), vec![])));
         }
         (10, _) => drop(maps.remove(from)),
+        // What a file says about itself, and what kind of signature it asks for.
+        (11, _) if input.flag() => {
+            let (kind, value) = (if from == 0 { 0xfb } else { 3 }, input.below(4) as u32);
+            maps[from].push((vec![kind], value.to_le_bytes().to_vec()));
+        }
         _ => maps.insert(from, vec![]),
     }
     if maps.is_empty() {

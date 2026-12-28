@@ -7,7 +7,8 @@
 # hostile.sh long TARGET [SECONDS]       one target with JOBS processors (8), an hour by default. New inputs go
 #                                        to .work/hostile/TARGET, and what breaks a rule to artifacts/
 # hostile.sh keep TARGET                 stores the smallest set of inputs that reaches as much
-# hostile.sh coverage TARGET...          which lines the inputs of these targets reach, by file
+# hostile.sh coverage TARGET...          which lines the inputs of these targets reach, by file, and
+#                                        each line in .work/hostile/lines.txt
 # hostile.sh faults [NAME...]            whether the rules of the targets notice deliberate faults
 set -eu
 SIGNER_SHELL=hostile
@@ -97,8 +98,9 @@ case $what in
       --ignore-filename-regex='/(\.cargo|\.deps/cache|rustc|hostile)/|/nix/store' >"$LOGS/coverage.txt"
     llvm-cov show "$replay" -instr-profile="$LOGS/all.profdata" \
       --ignore-filename-regex='/(\.cargo|\.deps/cache|rustc|hostile)/|/nix/store' >"$LOGS/lines.txt"
+    cp "$LOGS/coverage.txt" "$LOGS/lines.txt" "$WORK/"
     cat "$LOGS/coverage.txt"
     ;;
   faults) python3 "$SIGNER/scripts/hostile_faults.py" "$SIGNER" "$@" ;;
-  *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

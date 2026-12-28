@@ -17,7 +17,7 @@ use miniz_oxide::inflate::decompress_to_vec_with_limit;
 use oxivault_signer_card::{file_error, list, read, save};
 use oxivault_signer_core as core;
 use oxivault_signer_core::{Curve, Joiner, Key, Refusal, Signature, Splitter, WalletKey};
-use oxivault_signer_files::{Blocks, Volume};
+use oxivault_signer_files::{Blocks, CardError::*, Volume};
 use oxivault_signer_screen::{
     run as program, run_with_keys, Choice, Device, Event, Face, File, FileError, Files, Frame,
     Heard, Memory, Name, Off, Painter, Panel, Passphrase, Press, Progress, Secret, Size, Unpacker,
@@ -910,14 +910,30 @@ fn live(mut input: Input, room: &mut Room) {
     if all.is_empty() {
         return;
     }
+    let trouble = input.below(8);
+    // More files than the list has, or none.
+    let (more, none) = (trouble == 4, trouble == 5);
+    if more || none {
+        let there = names(&disk);
+        let library = disk.library();
+        let root = library.root_dir();
+        for i in 0..if more { 70 } else { 0 } {
+            let _ = root.create_file(&format!("{i}.PSB"));
+        }
+        for name in there.values().filter(|_| none) {
+            let _ = root.remove(name);
+        }
+    }
     // Somewhere on the way the card fails, becomes another one, or the power goes while it is written.
     let mut before = disk.calm();
     let mut other_card = None;
-    let trouble = input.below(8);
     match trouble {
         1 => {
+            // For a while, or from then on.
             let at = input.half() as usize % 1000;
-            disk.fails = at..at + input.below(20);
+            disk.fails = at..at + [1, 20, 1 << 30][input.below(3)];
+            let errors = [Broken, Missing, Strange, Locked];
+            disk.error = errors[input.below(4)];
         }
         2 => {
             let other = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
