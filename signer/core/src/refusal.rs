@@ -22,6 +22,10 @@ pub enum Refusal {
     NoOutputs,
     /// Two inputs spend the same output.
     DuplicateInput,
+    /// An input asks for a delay after its coin confirms, in time instead of blocks.
+    RelativeLock,
+    /// The payment has an effective lock by time instead of block height.
+    TimeLock,
     /// The file has no previous transaction for an input.
     NoPreviousTransaction,
     /// A previous transaction does not hash to the ID that its input names.
@@ -48,6 +52,8 @@ pub enum Refusal {
     ScriptMismatch,
     /// The file does not start as a PSBT does.
     NotAPsbt,
+    /// A map has more than 40 fields.
+    TooManyFields,
     /// Two fields of one map have the same key.
     DuplicateKey,
     /// The key of a field holds more than its type, which BIP-174 does not define for this type.

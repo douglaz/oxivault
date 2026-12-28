@@ -137,9 +137,29 @@ def run(node, folder):
     accepted("one input and change", receive(3 * COIN), COIN)
     accepted("three inputs and change", receive(COIN, 2 * COIN, 70_000), 2 * COIN)
 
+    # Inputs without scriptSig. Changes the first one, and only in the unsigned transaction.
+    def locked(file, lock, sequence, version=2):
+        parts = maps(file)
+        tx = bytearray(parts[0][b"\0"])
+        assert tx[4] < 0xfd and tx[41] == 0
+        tx[:4] = version.to_bytes(4, "little")
+        tx[42:46] = sequence.to_bytes(4, "little")
+        tx[-4:] = lock.to_bytes(4, "little")
+        parts[0][b"\0"] = bytes(tx)
+        return encode(parts)
+
+    def delay(review):
+        """The number on the page about the age of the coins, which is right before the question."""
+        pages = [(i, rows) for i, (title, rows) in enumerate(review) if title == "Age of the coins"]
+        assert [i for i, _ in pages] in ([], [len(review) - 2]), review
+        return int(pages[0][1][2]) if pages else None
+
     exported = signer(["descriptor", "--taproot"]).stdout.strip()
     examples = {}
     for name, size, file, shop in payments(node, exported):
+        if name == "cardtap-card":
+            # As BIP-326 has it, but one more than the only confirmation of the coin.
+            file = locked(file, 0, 2)
         examples[name] = file
         signed, review, error = approve(file)
         assert signed, error
@@ -176,6 +196,17 @@ def run(node, folder):
             print("refused  Core rejected the joined signatures from two false totals")
         final = node("finalizepsbt", base64.b64encode(signed).decode())
         assert final["complete"]
+        if name == "cardtap-card":
+            assert delay(review) == 2, review
+            [coin] = node("decoderawtransaction", final["hex"])["vin"]
+            age = lambda: node("gettxout", coin["txid"], coin["vout"])["confirmations"]
+            [early] = node("testmempoolaccept", [final["hex"]])
+            assert age() == 1 and early["reject-reason"] == "non-BIP68-final", early
+            mine(1)
+            assert age() == 2
+            print("waited   a delay of 2 blocks: too early with 1 confirmation, the same file is good with 2")
+        else:
+            assert delay(review) is None, review
         [verdict] = node("testmempoolaccept", [final["hex"]])
         assert verdict["allowed"], verdict
         [sums] = [rows for title, rows in review if title == "Totals"]
@@ -193,6 +224,36 @@ def run(node, folder):
             signed, said, error = sign(bad)
             assert signed is None and not said and "Rejected" not in error, (name, said, error)
         print(f"refused  {name}: {error.splitlines()[-1]}")
+
+    file, _ = pay(receive(2 * COIN), COIN)
+
+    # The network does not wait for version 1, and the page says no more than "may".
+    signed, review, error = approve(locked(file, 0, 65_535, version=1))
+    assert signed and delay(review) == 65_535, (review, error)
+    final = node("finalizepsbt", base64.b64encode(signed).decode())
+    assert node("testmempoolaccept", [final["hex"]])[0]["allowed"]
+    print("signed   the longest delay, which the network ignores in version 1")
+    for version in (1, 2):
+        refused(f"relative time, version {version}", "Remove that delay", locked(file, 0, 0x00400001, version))
+    refused("absolute time", "Remove the time lock", locked(file, 500_000_000, 0xfffffffe))
+    for inactive in (locked(file, 500_000_000, 0xffffffff), locked(file, 0, 0x00400000)):
+        signed, review, error = approve(inactive)
+        assert signed and all(title != "Block height" for title, _ in review), error
+        assert delay(review) is None, review
+    height = node("getblockcount") + 3
+    signed, review, error = approve(locked(file, height, 0xfffffffd))
+    assert signed and review[-2][0] == "Block height" and review[-2][1][3] == str(height), (review, error)
+    final = node("finalizepsbt", base64.b64encode(signed).decode())
+    assert final["complete"]
+    for _ in range(3):
+        [verdict] = node("testmempoolaccept", [final["hex"]])
+        assert not verdict["allowed"] and verdict["reject-reason"] == "non-final", verdict
+        mine(1)
+    assert node("getblockcount") == height
+    txid = node("sendrawtransaction", final["hex"])
+    mine(1)
+    assert node("gettransaction", txid, wallet="miner")["confirmations"] == 1
+    print(f"mined    shown height {height}, non-final until then, mined in block {height + 1}")
 
     coins = receive(2 * COIN)
     file, _ = pay(coins, COIN)

@@ -10,8 +10,12 @@ check() { valgrind --quiet --error-exitcode=9 "$SIGNER/.work/secrets/release/exa
 (cd "$SIGNER/simulator" && cargo run --quiet --release --locked --example files \
   --target-dir "$SIGNER/.work/secrets" -- "$LOGS")
 check "$LOGS/tap-1.psbt"
-echo "no branch and no memory index depends on a secret"
 code=0
 check leak >"$LOGS/leak" 2>&1 || code=$?
-[ "$code" = 9 ] && grep -q "uninitialised value" "$LOGS/leak"
+if [ "$code" != 9 ] || ! grep -q "uninitialised value" "$LOGS/leak"; then
+  cat "$LOGS/leak" >&2
+  echo "expected valgrind to report the deliberate leak (exit 9), got $code" >&2
+  exit 1
+fi
 echo "a deliberate leak is reported"
+echo "no branch and no memory index depends on a secret"

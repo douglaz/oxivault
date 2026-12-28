@@ -11,13 +11,16 @@ NT35510 glass. The journeys touch what they find in the pixels of the panel.
 
 ## What was shown
 
+This table records the original P2WPKH journeys. See also the [Taproot and mixed payments](taproot-report.md)
+and [lock checks](core-report.md#lock-checks).
+
 | | |
 |---|---|
 | Words to signed file | By card and by QR codes, on both kinds of glass. Files and page texts equal those of the command line. |
 | Bitcoin Core | Four payments on a private chain, one for each way there and back, mined. |
 | Pages | Each kind of page, a file with 64 outputs, 64 files in the list: read back from the pixels, and looked at. |
 | QR codes | Mixed order and repeats, up to 156,100 bytes in 83 codes. ZBar and BBQr's reference program read what the board shows. The scanner was absent, at another speed, slow, garbled, new from the factory, and as Specter leaves it. |
-| Refusals | Dishonest amount, no previous transaction, another wallet, broken, too large; no card, no file, no FAT format. Nothing is signed. |
+| Refusals | Dishonest amount, missing previous transaction for P2WPKH, another wallet, broken, too large; no card, no file, no FAT format. Nothing is signed. |
 | Card | Pulled at 15 points of writing, and the power cut at 15. The new file is whole or not there, and the others stay. |
 | Touch | Two fingers, sliding on and off, a light finger, 1 to 12 ms, one that stays over a new page, touches during the work. None signs, skips a page or types twice. |
 | 100 payments | Without a restart. The stack that was used stays at 31,144 bytes. |
@@ -31,6 +34,11 @@ of the Q. The words are shown while they are typed, not masked. The scanner's te
 switch, which this board has not: pull the cable. How a camera reads the glass, and how a finger feels it, is not shown.
 
 ## Memory and secrets
+
+**Never type real words on this board.** There is no procedure for real words yet.
+With the memory lock open, a computer connected to the ST-LINK plug can replace the program
+and may read memory. The signer is then no longer separate from that computer.
+The published test words put no real money at risk.
 
 | Memory | What is there | Bytes |
 |---|---|---|
@@ -69,9 +77,10 @@ The emulator counts instructions. On the Q the same work took about 1.6 cycles f
 The scanner is asked again 0.1 s after each code. At 115,200 bits per second a code of 3,800 letters takes a third of a
 second on the line. The codes on the way out change twice a second, or by hand.
 
-The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions, so 1.3 s at worst.
+The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions for
+an honest file, and 0.59 s for one that was made to be slow, so 1.8 s at worst.
 
-## Nothing changes the flash
+## The signer cannot write the flash
 
 There is no USB code. The start sets the flash's wait states and caches once. Then the memory protection refuses every
 write to the flash, its registers and the option bytes, and every instruction outside the flash. A fault that tries it

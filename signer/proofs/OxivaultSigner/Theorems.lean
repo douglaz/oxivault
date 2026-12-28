@@ -117,8 +117,8 @@ theorem h2_pbkdf2 (password label salt : Slice U8) (iterations : U32) :
 
 /-! ## P1. PSBT files
 
-A file is accepted exactly if the specification writes it for some maps and some transaction, and
-then the transaction that comes out is that one. -/
+A file is accepted exactly if the specification writes it for some maps and some transaction, and no map
+has more than 40 fields. Then the transaction that comes out is that one. -/
 
 section
 open core_rs.psbt (Psbt)
@@ -154,18 +154,19 @@ theorem p1_returns : Returns (Psbt.parse file) := returns (Proofs.psbt_parse_spe
 
 /-- Accepted bytes are exactly the file that the specification writes for the result. -/
 theorem p1_exact (r : Psbt) (accepted : Psbt.parse file = ok (Ok r)) :
-    ∃ p t, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧
+    ∃ p t, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ p.Small ∧
       ∃ tx, Psbt.impl.transaction r = ok tx ∧ Gives tx t := by
   obtain ⟨ p, t, h, e ⟩ := of_ok (Proofs.psbt_parse_spec file) accepted
-  exact ⟨ p, t, ⟨ h.valid, e ⟩, _, rfl, gives h.transaction ⟩
+  exact ⟨ p, t, ⟨ h.valid, e ⟩, h.small, _, rfl, gives h.transaction ⟩
 
-/-- Every file that the specification allows is accepted. -/
+/-- Every file that the specification allows is accepted, if it is within the signer's own limit. -/
 theorem p1_complete (p : Spec.Psbt) (t : Spec.Transaction)
-    (written : Spec.EncodesPsbt (Meaning.bytes file.val) p t) : ∃ r, Psbt.parse file = ok (Ok r) := by
+    (written : Spec.EncodesPsbt (Meaning.bytes file.val) p t) (small : p.Small) :
+    ∃ r, Psbt.parse file = ok (Ok r) := by
   obtain ⟨ r, e, h ⟩ := Proofs.comes_back (Proofs.psbt_parse_spec file)
   rcases r with r | refusal
   · exact ⟨ r, e ⟩
-  · exact absurd written.2 (h p t written.1)
+  · exact absurd written.2 (h p t written.1 small)
 
 /-- T2. A file has one meaning: no other maps and no other transaction are written as the same bytes. -/
 theorem p1_one_meaning (written : List UInt8) (p p' : Spec.Psbt) (t t' : Spec.Transaction)
@@ -340,7 +341,7 @@ theorem t3_review (laws : Meaning.CurveLaws inst curve) (words passphrase : Slic
       reviewed laws ⟨ words, passphrase, wallet, psbt, space, after, leads, made, read, h ⟩
     exact ⟨ p, t, spent, ds, h.reviewable ⟩
   · rintro ⟨ p, t, spent, ds, h ⟩
-    obtain ⟨ psbt, read ⟩ := p1_complete file p t h.encoded
+    obtain ⟨ psbt, read ⟩ := p1_complete file p t h.encoded h.small
     obtain ⟨ p', t', is_file, e ⟩ := parsed read
     obtain ⟨ rfl, rfl ⟩ := Proofs.psbt_unique h.encoded ⟨ is_file.valid, e ⟩
     obtain ⟨ -, -, m, leads', is ⟩ :=
@@ -483,13 +484,13 @@ theorem g3_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
   exact ⟨ p, t, spent, ds, _, h.reviewable, rfl, by omega, evidence h.reviewable, h.is.committed ⟩
 
 /-- T5, O1. What is shown as change pays the BIP-84 or BIP-86 script of the wallet's key at that path, which is on
-the change branch. L1 says how far such a path may go. -/
+the change branch at an index below 100,000. L1 also bounds the gap from the inputs. -/
 theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) (i : Usize) (shown : Shown)
     (is_shown : Review.output review i = ok (Ok shown)) (path : KeyPath)
     (as_change : shown.destination = .Change path) :
     ∃ p t o, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ t.outputs[i.val]? = some o ∧
-      path.change = true ∧ path.index.val < 2 ^ 31 ∧ path.account.val < 2 ^ 31 ∧
+      path.change = true ∧ path.index.val < 100000 ∧ path.index.val < 2 ^ 31 ∧ path.account.val < 2 ^ 31 ∧
       ∃ k K, Spec.Bip32.derive master (Meaning.path path).numbers = some k ∧
         Spec.Secp256k1.publicKey k.k = some K ∧
         Spec.spendingScript path.taproot k.k K = some o.script := by
@@ -502,8 +503,8 @@ theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
   obtain ⟨ key, ⟨ ⟨ k, K, derived, is_public, -, pays ⟩, valid, -, script, - ⟩, same_path, change ⟩ := goes
   rw [same_path] at derived valid pays
   rw [← script] at pays
-  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.2, valid.1, k, K, derived, is_public,
-    pays ⟩
+  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, change.2.2.1, valid.2, valid.1,
+    k, K, derived, is_public, pays ⟩
 
 /-- T5, O1. One false claim, and there is no review: whatever the file claims for this wallet about
 an output is true. -/
@@ -522,7 +523,7 @@ theorem o1_no_false_claim (laws : Meaning.CurveLaws inst curve) (review : Review
   · exact ⟨ _, goes.1 ⟩
 
 /-- L1. What is shown as change is in the one account that all inputs use, on its change branch, and
-at most 100 above their highest index. Every output of our own outside of that is shown as a payment
+below index 100,000 and at most 100 above their highest index. Every output of our own outside of that is shown as a payment
 to ourselves, with its path and its address. -/
 theorem l1_change_is_near (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) :
@@ -703,7 +704,7 @@ theorem x2_pages (laws : Meaning.CurveLaws inst curve) (review : Review)
     exact ⟨ ⟨ _, rfl, follows.count ⟩, _, page, stands ⟩
 
 /-- X2. Nothing is missing: two files with the same pages tell the same, every amount, every address,
-path and piece of data, in the same order, the totals and the fee. -/
+path and piece of data, in the same order, the totals, the fee, the effective lock and the longest delay in blocks. -/
 theorem x2_nothing_missing (file file' : List UInt8) (w w' : Spec.Wallet) (p p' : Spec.Psbt)
     (t t' : Spec.Transaction) (spent spent' : List (Spec.Output × Spec.Key))
     (destinations destinations' : List Spec.Destination)
@@ -711,8 +712,10 @@ theorem x2_nothing_missing (file file' : List UInt8) (w w' : Spec.Wallet) (p p' 
     (h' : Spec.Reviewable file' w' p' t' spent' destinations')
     (same : (Spec.tells t (spent.map (·.1)) destinations).pages =
       (Spec.tells t' (spent'.map (·.1)) destinations').pages) :
-    Spec.tells t (spent.map (·.1)) destinations = Spec.tells t' (spent'.map (·.1)) destinations' :=
-  Proofs.Pages.pages_injective (Proofs.Pages.told_plain h) (Proofs.Pages.told_plain h') same
+    Spec.tells t (spent.map (·.1)) destinations = Spec.tells t' (spent'.map (·.1)) destinations' ∧
+      t.effectiveLock = t'.effectiveLock ∧ t.longestDelay = t'.longestDelay := by
+  have equal := Proofs.Pages.pages_injective (Proofs.Pages.told_plain h) (Proofs.Pages.told_plain h') same
+  exact ⟨ equal, congrArg Spec.Told.lockHeight equal, congrArg Spec.Told.delay equal ⟩
 
 /-! ## X3. Approved means every page was put up
 
@@ -1184,7 +1187,7 @@ theorem t1_derived (hashes : core_rs.digest.SpentHashes) (a b : refusal.Refusal)
     (s : Signature) (c : core_rs.change.Accounts) (l : core_rs.change.ChangeLimit)
     (private_key : PrivateKey) (master : Master) (shown : Shown) (d : Destination)
     (press : session.Key) (facts : core_rs.review.Facts) (topic : core_rs.pages.Topic)
-    (kind : core_rs.pages.Kind) (en en' : core_rs.bbqr.Encoding) (header : core_rs.bbqr.Header) :
+    (en en' : core_rs.bbqr.Encoding) (header : core_rs.bbqr.Header) :
     Returns (core_rs.digest.SpentHashes.Insts.CoreCloneClone.clone hashes) ∧
       Returns (refusal.Refusal.Insts.CoreCloneClone.clone a) ∧
       Returns (refusal.Refusal.Insts.CoreCmpPartialEqRefusal.eq a b) ∧
@@ -1207,14 +1210,13 @@ theorem t1_derived (hashes : core_rs.digest.SpentHashes) (a b : refusal.Refusal)
       Returns (core_rs.session.Key.Insts.CoreCloneClone.clone press) ∧
       Returns (core_rs.review.Facts.Insts.CoreCloneClone.clone facts) ∧
       Returns (core_rs.pages.Topic.Insts.CoreCloneClone.clone topic) ∧
-      Returns (core_rs.pages.Kind.Insts.CoreCloneClone.clone kind) ∧
       Returns (core_rs.bbqr.Encoding.Insts.CoreCloneClone.clone en) ∧
       Returns (core_rs.bbqr.Encoding.Insts.CoreCmpPartialEqEncoding.eq en en') ∧
       Returns (core_rs.bbqr.Header.Insts.CoreCloneClone.clone header) :=
   ⟨ ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, returns (Proofs.path_eq_spec k k'), ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
     ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩,
-    ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩ ⟩
+    ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩, ⟨ _, rfl ⟩ ⟩
 
 /-! ## E1. From the bytes of a file to digests
 
@@ -1233,6 +1235,9 @@ structure Honest (master : Spec.Bip32.PrivateKey) (review : Review) (request : S
   /-- Each output belongs to a key of the wallet, and none is spent twice. -/
   spends : List.Forall₂ (fun (m, input) (output, key) =>
     Spec.SpendsOwn (Spec.walletOf master) m input output key) (p.inputs.zip t.inputs) spent
+  /-- No input asks for a delay in time. The longest one in blocks is on a page: X2. -/
+  noTimeDelay : ∀ i ∈ t.inputs, i.NoTimeDelay
+  heightOnly : t.effectiveLock < 500000000
   distinct : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
   /-- T6. The user can ask for every output, and is told the truth about each. -/
   output_count : ∃ n, Review.output_count review = ok n ∧ n.val = t.outputs.length
@@ -1274,6 +1279,8 @@ theorem e1_end_to_end (laws : Meaning.CurveLaws inst curve) (words passphrase : 
     one_meaning := h.reviewable.encoded
     funding := evidence h.reviewable
     spends := h.reviewable.spends
+    noTimeDelay := h.reviewable.noTimeDelay
+    heightOnly := h.reviewable.heightOnly
     distinct := h.reviewable.distinctInputs
     output_count := ⟨ _, output_count_is _, h.is.file.transaction.output_count ⟩
     outputs := shows h

@@ -102,18 +102,23 @@ class Secrets:
 
 # The reference asks this library for one table only: how many letters a version of the QR code holds.
 CAPACITY = {version: {"L": {2: 0}} for version in range(1, 41)}
-sys.modules["pyqrcode"] = types.SimpleNamespace(tables=types.SimpleNamespace(data_capacity=CAPACITY))
-sys.path.insert(0, os.environ["BBQR"])
-from bbqr import join_qrs, split_qrs
+
+
+def reference():
+    sys.modules["pyqrcode"] = types.SimpleNamespace(tables=types.SimpleNamespace(data_capacity=CAPACITY))
+    sys.path.insert(0, os.environ["BBQR"])
+    import bbqr
+    sys.path.pop(0)
+    return bbqr
 
 
 def split(file, encoding, letters):
     CAPACITY[20]["L"][2] = letters
-    return split_qrs(file, "P", encoding, min_version=20, max_version=20)[1]
+    return reference().split_qrs(file, "P", encoding, min_version=20, max_version=20)[1]
 
 
 def join(texts):
-    kind, file = join_qrs(texts)
+    kind, file = reference().join_qrs(texts)
     assert kind == "P", kind
     return file
 

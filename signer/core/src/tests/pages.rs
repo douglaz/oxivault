@@ -45,6 +45,61 @@ fn titles(case: &Case) -> Vec<String> {
     pages(case).into_iter().map(|page| page.0).collect()
 }
 
+/// Two inputs with these sequence numbers, and a lock height beside them.
+#[test]
+fn a_delay_in_blocks_has_a_page() {
+    let case = Case::new();
+    let time = Err(Refusal::RelativeLock);
+    for (first, second, answer) in [
+        (1, 0, Ok(Some("1"))),
+        (0xffff, 2, Ok(Some("65535"))),
+        (2, 9, Ok(Some("9"))),
+        // Bits that BIP-68 gives no meaning.
+        (0x7fbf_0003, 0, Ok(Some("3"))),
+        // Bit 31, and a length of zero.
+        (0x8000_0001, 0x8040_ffff, Ok(None)),
+        (0, 0x0040_0000, Ok(None)),
+        (0x0040_0001, 0, time),
+        (5, 0x0040_ffff, time),
+    ] {
+        let mut file = case.file();
+        // The transaction is the first value of the file. Each input has 41 bytes and ends with its sequence.
+        for (at, sequence) in [(8 + 42, first), (8 + 83, second)] {
+            assert_eq!(file[at..at + 4], 0xffff_fffdu32.to_le_bytes());
+            file[at..at + 4].copy_from_slice(&u32::to_le_bytes(sequence));
+        }
+        let review = Review::check(Psbt::parse(&file).unwrap(), case.wallet());
+        let blocks = match (review, answer) {
+            (Ok(review), Ok(blocks)) => {
+                let pages =
+                    (0..review.page_count().unwrap()).map(|n| read(review.page(n).unwrap()));
+                let pages: Vec<_> = pages.skip(3).collect();
+                assert_eq!(pages[0].0, "Block height");
+                assert_eq!(pages.last().unwrap().0, "Sign this transaction?");
+                (blocks, pages[1..pages.len() - 1].to_vec())
+            }
+            (review, answer) => {
+                assert_eq!(review.err(), answer.err());
+                continue;
+            }
+        };
+        let rows = |blocks: &str| {
+            [
+                "This payment may wait",
+                "until one coin has",
+                blocks,
+                "confirmations.",
+                "If it has not arrived",
+                "do not pay again.",
+            ]
+            .map(String::from)
+            .to_vec()
+        };
+        let page = blocks.0.map(|n| ("Age of the coins".to_string(), rows(n)));
+        assert_eq!(blocks.1, Vec::from_iter(page));
+    }
+}
+
 #[test]
 fn writes_amounts_with_every_digit() {
     for (satoshis, text) in [
@@ -110,6 +165,17 @@ fn the_pages_of_a_payment() {
                 "0.00000000 BTC",
                 "Fee",
                 "0.00001000 BTC",
+            ],
+        ),
+        page(
+            "Block height",
+            &[
+                "The network accepts",
+                "this payment only",
+                "after block",
+                "800000",
+                "If it has not arrived",
+                "do not pay again.",
             ],
         ),
         page(
@@ -212,18 +278,18 @@ fn warns_about_our_own_addresses_and_files_without_a_payment() {
 fn approving_needs_the_last_page() {
     Case::new().check(|review| {
         let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-        for i in 0..3 {
+        for i in 0..4 {
             session = press(session, Key::Approve);
             assert_eq!(session.position(), i);
             session = press(session, Key::Next);
         }
         // Back and forth. The first page has none before it.
-        for position in [2, 1, 0, 0] {
+        for position in [3, 2, 1, 0, 0] {
             session = press(session, Key::Back);
             assert_eq!(session.position(), position);
             session = press(session, Key::Approve);
         }
-        for _ in 0..3 {
+        for _ in 0..4 {
             session = press(session, Key::Next);
         }
         assert!(matches!(session.press(Key::Approve), Answer::Approved(_)));
@@ -232,7 +298,7 @@ fn approving_needs_the_last_page() {
 
 #[test]
 fn cancels_on_every_page() {
-    for page in 0..4 {
+    for page in 0..5 {
         Case::new().check(|review| {
             let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
             for _ in 0..page {
@@ -249,7 +315,7 @@ fn a_new_file_starts_at_its_first_page() {
     other.outputs[0].0 = 69_000;
     Case::new().check(|review| {
         let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-        for _ in 0..3 {
+        for _ in 0..4 {
             session = press(session, Key::Next);
         }
         other.check(|review| {
@@ -260,4 +326,26 @@ fn a_new_file_starts_at_its_first_page() {
             assert!(matches!(session.press(Key::Approve), Answer::Reading(_)));
         });
     });
+}
+
+#[test]
+fn fee_compares_only_with_addresses_paid() {
+    let mut case = Case::new();
+    case.outputs = vec![(1_000, shop()), (50_000, own(5)), (54_000, vec![0x6a])];
+    case.maps[3] = vec![claim(2, 5)];
+    case.maps.push(vec![]);
+    let paid = |c: &Case| {
+        pages(c)
+            .into_iter()
+            .find(|(title, _)| title == "Warning: high fee")
+            .map(|(_, rows)| rows[5].clone())
+    };
+    assert_eq!(paid(&case).as_deref(), Some("0.00001000 BTC"));
+    case.outputs[0].0 = 0;
+    assert_eq!(paid(&case).as_deref(), Some("0.00000000 BTC"));
+    case.outputs.remove(0);
+    case.maps.remove(2);
+    assert_eq!(paid(&case).as_deref(), Some("0.00050000 BTC"));
+    case.outputs[1].0 = 57_500;
+    assert_eq!(paid(&case), None);
 }

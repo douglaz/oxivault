@@ -52,13 +52,7 @@ pub fn send(plug: &mut impl Plug, user: &mut impl User, file: &[u8]) -> Result<(
     let mut left = ask(plug, b'A', &[])?[0];
     loop {
         if u32::from(left) < oxivault_signer_core::FEW {
-            let question = format!(
-                "Only {left} attempts at the PIN are left. After the last wrong one the device is destroyed. Use one?"
-            );
-            if !user.agrees(&question) {
-                return Err("stopped".into());
-            }
-            ask(plug, b'F', &[])?;
+            return Err("Few PIN attempts left. Use the pages on the device.".into());
         }
         let [first, second] = user.pin().ok_or("stopped")?;
         if [&first, &second].iter().any(|part| part.len() > 6) {
@@ -83,8 +77,9 @@ pub fn send(plug: &mut impl Plug, user: &mut impl User, file: &[u8]) -> Result<(
     plug.send(&report)?;
     // Silence is good: the boot program is at work.
     match plug.receive() {
+        Err(_) => Ok(()),
         Ok(answer) if answer[0] == b'I' => Err(refusal(&answer)),
-        _ => Ok(()),
+        Ok(_) => Err("the device answers something else".into()),
     }
 }
 

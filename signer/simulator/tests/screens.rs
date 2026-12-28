@@ -90,6 +90,7 @@ fn a_long_passphrase_can_be_seen_in_full() {
     let (_, done, seen) = play(&scene("passphrase"));
     same_picture("passphrase", &done.frames[done.frames.len() - 1..]);
     let last = seen.last().unwrap();
+    assert_eq!(last.title, "Passphrase full");
     assert!(last.keys.starts_with("126 characters"));
     // A space at the end of a row cannot be seen.
     let rows = passphrase.as_bytes()[..126].chunks(21);
@@ -114,6 +115,30 @@ fn review(file: &[u8]) -> (Vec<Vec<u8>>, Vec<Seen>) {
         assert_eq!(seen.keys.ends_with("Y: sign"), i + 1 == count);
     }
     (done.frames[start..].to_vec(), seen[start..].to_vec())
+}
+
+#[test]
+fn lock_pages() {
+    let mut file = bitcoin::Psbt::deserialize(&payment()).unwrap();
+    file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(499_999_999);
+    file.unsigned_tx.input[0].sequence = bitcoin::Sequence::MAX;
+    file.unsigned_tx.input[1].sequence = bitcoin::Sequence(65_535);
+    let (frames, seen) = review(&file.serialize());
+    let height = seen.len() - 3;
+    assert_eq!(seen[height].title, "Block height");
+    assert_eq!(seen[height].rows[3], "499999999");
+    assert_eq!(seen[height + 1].title, "Age of the coins");
+    assert_eq!(seen[height + 1].rows[2], "65535");
+    let mut pictures = frames[height..height + 2].to_vec();
+    for sequence in [0x0040_0001, 0xfffffffe] {
+        file.unsigned_tx.input[1].sequence = bitcoin::Sequence(sequence);
+        file.unsigned_tx.lock_time = bitcoin::absolute::LockTime::from_consensus(500_000_000);
+        let card = Card::new(&[("a.psbt", &file.serialize())]);
+        let (done, seen) = card.run(&format!("{UNLOCK}enter\nenter\n"));
+        assert_eq!(seen.last().unwrap().title, "Refused");
+        pictures.push(done.frames.last().unwrap().clone());
+    }
+    same_picture("locks", &pictures);
 }
 
 #[test]

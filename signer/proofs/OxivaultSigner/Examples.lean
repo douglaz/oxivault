@@ -129,14 +129,17 @@ theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
     Spec.tapDerivation, previous, claim, Spec.inBip32Derivation, Spec.inNonWitnessUtxo]) rfl
 
 theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
-    (h : bytes = (file back).bytes) (d : Spec.Destination)
+    (small : back.length ≤ Spec.maxFields) (h : bytes = (file back).bytes) (d : Spec.Destination)
     (goes : Spec.GoesTo (Meaning.wallet wallet) [path 1, path 2] back ⟨ 39000, own 14 ⟩ d) :
     Spec.Reviewable bytes (Meaning.wallet wallet) (file back) payment
       [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
       [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), d] where
   encoded := ⟨ file_for_payment back fits, h.symm ⟩
+  small := ⟨ by simp [file, Spec.maxFields], by simp [file, Spec.maxFields], by simpa [file] using small ⟩
   hasOutputs := by simp [payment, pays]
   distinctInputs := by simp [payment, pays, coin]
+  noTimeDelay := by simp only [payment, pays, coin, Spec.Input.NoTimeDelay, List.forall_mem_cons]; decide
+  heightOnly := by decide
   funded := by
     left
     intro m hm
@@ -153,14 +156,14 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
 
 /-- Key 14 is near enough to the keys 1 and 2 of the inputs. -/
 theorem near : Spec.MayBeChange [path 1, path 2] (path 14) :=
-  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], path 2, by simp, by simp [path] ⟩
+  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], by decide, path 2, by simp, by simp [path] ⟩
 
 /-- With a claim for the output that goes back, the file may be reviewed, and that output is change. -/
 theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).bytes
     (Meaning.wallet wallet) (file [claim Spec.outBip32Derivation 14]) payment
     [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), .change (path 14)] :=
-  reviewable _ _ ⟨ by simp only [List.mem_singleton, forall_eq]; lengths, by simp ⟩ rfl _
+  reviewable _ _ ⟨ by simp only [List.mem_singleton, forall_eq]; lengths, by simp ⟩ (by simp [Spec.maxFields]) rfl _
     ⟨ key 14, owns _ _ 14 (by simp) (by decide) rfl (by simp [Spec.Map.KeyOnly,
       Spec.Pair.KeyOnly, Spec.tapDerivation, claim, Spec.outBip32Derivation]) rfl, rfl, near ⟩
 
@@ -169,7 +172,7 @@ theorem without_change : Spec.Reviewable (file []).bytes (Meaning.wallet wallet)
     [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)),
       .address (Spec.segwitAddress 0 (Spec.hash160 (publicKey 14)))] :=
-  reviewable _ [] (by simp [Spec.Map.Fits]) rfl _
+  reviewable _ [] (by simp [Spec.Map.Fits]) (by simp) rfl _
     ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], by
       simp [own, Spec.p2wpkh, Spec.witnessScript], rfl ⟩) ⟩
 
@@ -231,6 +234,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 #guard refuses (parse (fileFor first).bytes) .InputScriptNotEmpty
 #guard refuses (parse (usual.bytes.set 4 0xfe)) .NotAPsbt
 #guard refuses (parse (withGlobal ⟨ 0x77, [1, 2], [] ⟩).bytes) .DuplicateKey
+#guard refuses (parse { usual with global := (List.range 41).map (⟨ ·, [], [] ⟩) }.bytes) .TooManyFields
 #guard refuses (parse (withGlobal ⟨ 0x00, [1], [] ⟩).bytes) .UnexpectedKeyData
 #guard refuses (parse { usual with global := [] }.bytes) .NoUnsignedTransaction
 #guard refuses (parse { fileFor payment with

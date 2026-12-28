@@ -37,10 +37,10 @@ theorem few_output_pages (count : Nat) (os : List Spec.Output) (ds : List Destin
     simp only [Small] at h
     omega
 
-theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 5 := by
+theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 7 := by
   simp only [last, List.flatMap_cons, List.flatMap_nil, List.length_append, List.length_nil,
     pages_of_rows]
-  split_ifs <;> simp [nothing, meaning]
+  split_ifs <;> simp [nothing, meaning, heightRows, delayRows]
 
 /-! ## What a review holds -/
 
@@ -87,11 +87,28 @@ theorem shown_told (h : IsReview review p t spent ds)
   · simp only [tells, List.length_zip, List.length_map, told_length r, Nat.min_self]
     exact h1
 
+/-- The total leaving the wallet is exactly the sum of outside address payments and data. -/
+theorem others_breakdown (os : List Spec.Output) (ds : List Destination) :
+    totalTo Destination.isOther os ds =
+      (paymentsToOthers ((os.map Output.amount).zip ds)).sum +
+      lostToData ((os.map Output.amount).zip ds) := by
+  induction os generalizing ds with
+  | nil => simp [paymentsToOthers, lostToData, totalTo, total]
+  | cons o os ih =>
+    cases ds with
+    | nil => simp [paymentsToOthers, lostToData, totalTo, total]
+    | cons d ds =>
+      have h := ih ds
+      rw [totalTo_cons, h]
+      cases d <;> simp [paymentsToOthers, lostToData, Destination.isOther] <;> omega
+
 /-- The facts of a review tell what the specification says about the file. -/
 theorem about (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
     About { file := review.file, wallet := review.wallet, limit := review.limit, fee := review.fee,
-            to_others := review.to_others, to_ourselves := review.to_ourselves }
+            to_others := review.to_others, to_ourselves := review.to_ourselves,
+            payments := review.payments, has_payment := review.has_payment, has_own := review.has_own,
+            lock_height := review.lock_height, delay := review.delay }
       (tells t (spent.map (·.1)) ds) := by
   have len := told_length r
   have outputs : (tells t (spent.map (·.1)) ds).outputs.length = t.outputs.length := by
@@ -103,10 +120,14 @@ theorem about (h : IsReview review p t spent ds)
   refine {
     count := by rw [outputs]; exact h.file.transaction.output_count
     shown := fun i => WP.spec_mono (shown_told h r i) ?_
+    height := h.height
+    delay := h.delay
     others := h.others
     ourselves := h.ourselves
+    found := h.found
     fee := by simp only [tells]; omega
-    possible := by simp only [Told.payments, tells]; omega
+    breakdown := others_breakdown t.outputs ds
+    possible := by simp only [tells]; omega
     few := by rw [outputs]; exact few
     countable := ?_ }
   · rintro (s | e) h1
@@ -134,7 +155,7 @@ theorem about (h : IsReview review p t spent ds)
     have region : (t.outputs.flatMap Output.bytes).length ≤ Usize.max := by
       rw [← h.file.transaction.outputs, bytes_length]
       exact review.file.transaction.outputs.property
-    have five := last_pages (tells t (spent.map (·.1)) ds)
+    have lastBound := last_pages (tells t (spent.map (·.1)) ds)
     have max : 4294967295 ≤ Usize.max := by scalar_tac
     rw [pages_are, topics, List.flatMap_append, List.length_append, List.flatMap_map]
     have same : (tells t (spent.map (·.1)) ds).outputs = (t.outputs.map Output.amount).zip ds := rfl

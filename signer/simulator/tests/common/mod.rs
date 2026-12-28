@@ -109,6 +109,26 @@ pub fn psbt(coins: &[(KeyPath, u64)], outputs: &[(u64, To)]) -> Vec<u8> {
 
 /// The same, where each of those transactions paid so many others too, as those of an exchange do.
 pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]) -> Vec<u8> {
+    psbt_filled(others, 0, coins, outputs)
+}
+
+/// The file that keeps the signer busy for the longest time without an operation on the curve: as many
+/// inputs, outputs and fields as it takes, with keys that differ only at their end.
+pub fn full_of_fields() -> Vec<u8> {
+    let coins: Vec<_> = (0..64).map(|i| (at(false, i), 10_000_000)).collect();
+    let outputs: Vec<_> = (0..64).map(|_| (9_900_000, shop())).collect();
+    psbt_filled(0, 38, &coins, &outputs)
+}
+
+fn psbt_filled(
+    others: usize,
+    more: u8,
+    coins: &[(KeyPath, u64)],
+    outputs: &[(u64, To)],
+) -> Vec<u8> {
+    let more: Vec<u8> = (0..more)
+        .flat_map(|i| field(&[&[0x40; 25][..], &[i]].concat(), &[]))
+        .collect();
     let master = master();
     let key = |path: KeyPath| -> [u8; 33] {
         let key = master.key(&Secp256k1, path).ok().unwrap();
@@ -156,7 +176,7 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
         paid.resize(others + 1, (1000, [&[0, 20][..], &[7; 20]].concat()));
         let previous = transaction(&[([i as u8 + 1; 32], 0)], &paid);
         inputs.push((hash256(&previous), 0));
-        maps.extend([field(&[0], &previous), claim(6, *path), vec![0]].concat());
+        maps.extend([&field(&[0], &previous)[..], &claim(6, *path), &more, &[0]].concat());
     }
     let mut paid = vec![];
     for (amount, to) in outputs {
@@ -167,6 +187,7 @@ pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]
                 maps.extend(claim(2, *path));
             }
         }
+        maps.extend_from_slice(&more);
         maps.push(0);
     }
     let tx = field(&[0], &transaction(&inputs, &paid));

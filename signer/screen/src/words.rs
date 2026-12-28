@@ -194,7 +194,11 @@ pub fn enter_passphrase<D: Panel>(
             b" characters"
         };
         ui.show(&Screen {
-            title: b"Passphrase",
+            title: if passphrase.0.is_full() {
+                b"Passphrase full"
+            } else {
+                b"Passphrase"
+            },
             rows,
             // Spaces at the end can only be counted.
             left: Line::<26>::of(&[count.as_bytes(), characters])

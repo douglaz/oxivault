@@ -27,12 +27,12 @@ pub fn name(refusal: Refusal) -> String {
         TooManyOutputs InputScriptNotEmpty NoOutputs DuplicateInput NoPreviousTransaction
         PreviousTransactionMismatch PreviousOutputMissing AmountTooLarge OutputsExceedInputs
         WitnessUtxoMismatch UnexpectedSighashType InputNotOurs TwoClaims UnexpectedPath
-        KeyMismatch ScriptMismatch NotAPsbt DuplicateKey UnexpectedKeyData
+        KeyMismatch ScriptMismatch NotAPsbt TooManyFields DuplicateKey UnexpectedKeyData
         NoUnsignedTransaction PsbtVersion2 UnknownPsbtVersion NoAddress OutOfRange Rejected
         KeySpaceTooSmall SignatureCount SignatureLength AlreadySigned OutputTooSmall
         UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
-        CodesTooLarge
+        CodesTooLarge RelativeLock TimeLock
     )
     .into()
 }
@@ -105,7 +105,7 @@ pub fn expected(file: &[u8]) -> Option<Transaction> {
     let mut maps = split(file)?;
     for map in &maps {
         let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
-        if keys.len() != map.len() || !types_readable(map) {
+        if keys.len() != map.len() || map.len() > 40 || !types_readable(map) {
             return None;
         }
     }

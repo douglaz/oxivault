@@ -11,6 +11,14 @@ description with all its keys. Compare an address of each. Words on paper that n
 these files (`signer.py`, journey `hands-on`), and the pictures are from there. The emulator has no programmer and no lock
 of the memory: what this page says about them is from the documents of ST and Specter. You may lose the board.
 
+**Never type real words on this board.** There is no procedure for real words yet.
+With the memory lock open, a computer connected to the ST-LINK plug can replace the program
+and may read memory. The signer is then no longer separate from that computer.
+The published test words put no real money at risk.
+
+**A second file is a second payment** even if the computer says the first failed and asks you
+to sign again, because both can go through and the signer keeps no record of what it signed.
+
 **Get ready.** `sh signer/scripts/disco-image.sh FOLDER` makes `trial.bin` and `signer.bin`. For the way back, take
 `initial_firmware_v1.10.5.bin` from [Specter's release](https://github.com/cryptoadvance/specter-diy/releases/tag/v1.10.5);
 keep it at hand, and check it **before you erase anything**. `sha256sum` must say exactly
@@ -20,9 +28,10 @@ b46b6b3ea256bc9f9d4da4250c0d6ffdfc1800cbb44a8845810e045c5e8cae01  initial_firmwa
 ```
 
 Put [payment.psbt](first-device/payment.psbt) on a card with FAT format that has nothing you need, and put the card into
-the board. The scanner is optional. The jumper for the power is on STLK, and a data cable goes into the mini-USB
-connector marked ST-LINK. The computer then shows a drive, `DIS_F469NI`. To **install** an image is to copy it there and
-to wait until the board starts again.
+the board. It may have at most 256 GB: a larger one can be read, but the signer cannot write to it. The scanner is
+optional. For installation, with power off, put JP2 on STLK (pins 3 and 4) and keep JP5 closed. Connect the computer by a data cable to the ST-LINK mini-USB plug (CN1).
+The computer then shows a drive, `DIS_F469NI`. To **install** an image, copy it there and wait until
+the board starts again.
 
 1. **Erase, if Specter is on the board.** It locks the memory against reading. In STM32CubeProgrammer, connect
    over ST-LINK and look at the option byte RDP, without changing it.
@@ -44,13 +53,18 @@ to wait until the board starts again.
 4. **Go back, the most important test.** Install `initial_firmware_v1.10.5.bin`. Specter starts, and asks for a new PIN.
    It may have locked the memory again. Then do step 1 once more.
 5. **Install `signer.bin`.** [Its first page](first-specter/signer.png) comes, upright.
+   **Before typing any words, disconnect the computer.** Unplug CN1. With the board unpowered,
+   move JP2 to USB (pins 5 and 6) and leave JP5 closed. Power the board from a standalone 5 V USB
+   wall charger through the user USB FS plug (CN13). Leave CN1 empty. See
+   [ST UM1932, Rev 5, section 4.2.1 and Table 3](https://www.st.com/resource/en/user_manual/um1932-discovery-kit-with-stm32f469ni-mcu-stmicroelectronics.pdf#page=12).
 6. **Sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
    passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-specter/wallet.png). *Sign a file*, `payment.psbt`:
    [read the pages](first-specter/payment.png), touch [Sign](first-specter/sign.png) on the last one, and
    [save it](first-specter/saved.png). On the computer, `cmp` must find `payment-signed.psbt` equal to
    [this one](first-device/payment-signed.psbt).
 7. **Switch off.** Everything is forgotten, and [this page](first-specter/off.png) stays until you pull the cable.
-8. **Go back again**, as in step 4.
+8. **Go back again.** Unplug the charger. With power off, return JP2 to STLK, then reconnect
+   the computer to CN1 for installation as in step 4.
 
 **Stop and write down what you see** if a page differs from its picture, if the glass stays dark, if the first
 page comes again and again, if the drive has a file `FAIL.TXT`, or if you wait more than 10 seconds for a page.

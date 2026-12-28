@@ -7,37 +7,33 @@ use oxivault_signer_screen::Line;
 const NAME: usize = 63;
 pub type Name = Line<NAME>;
 
-/// The firmware file at position `i`, in the order of the folder. None behind the last one.
+/// How many firmware files the card has, and the one at position `i`, in the order of the folder.
 pub fn firmware<B: Blocks>(
     volume: &Volume,
     card: &mut B,
     i: usize,
-) -> Result<Option<(Name, File)>, CardError> {
-    let mut before = 0;
+) -> Result<(usize, Option<(Name, File)>), CardError> {
+    let mut count = 0;
     let mut found = None;
     volume.each(card, |entry| {
-        let name = name(entry);
-        if is_firmware(&name) {
-            if before == i {
+        if let Some(name) = name(entry).filter(is_firmware) {
+            if count == i {
                 found = Some((name, entry.file()));
             }
-            before += 1;
+            count += 1;
         }
-        found.is_some()
+        false
     })?;
-    Ok(found)
+    Ok((count, found))
 }
 
-fn name(entry: &Entry<'_>) -> Name {
+/// None if the name has more letters than are shown.
+fn name(entry: &Entry<'_>) -> Option<Name> {
     let mut name = Name::new();
-    for letter in entry.name() {
-        name.push(letter);
-    }
-    name
+    entry.name().all(|letter| name.push(letter)).then_some(name)
 }
 
-/// A name longer than what is shown whole ends in something else, so its file does not show up. The
-/// vendor's names are shorter.
+/// The vendor's names are shorter than the longest one that is shown whole.
 fn is_firmware(name: &Name) -> bool {
     let name = name.as_bytes();
     let end = name.len().saturating_sub(4);

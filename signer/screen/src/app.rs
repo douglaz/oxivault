@@ -7,10 +7,12 @@ use crate::face::{Choice, Face, Heard, Progress};
 use crate::line::{decimal, hex};
 use crate::words::{Passphrase, Words};
 use crate::{reason, wipe_stack, Device, FileError, Line, Name, Off, Secret};
+use core::hint::black_box;
 use oxivault_signer_core::{
     Answer, Curve, Joiner, Master, Psbt, Refusal, Review, Session, Signature, SigningRequest,
     Splitter, WalletKey, MAX_INPUTS, MAX_JOINED,
 };
+use zeroize::Zeroize;
 
 /// The largest file that the signer reads. More does not fit into the inner memory of a Coldcard Q.
 pub const LARGEST: usize = 160 * 1024;
@@ -74,6 +76,16 @@ pub fn run<C: Curve, F: Face>(curve: &C, face: &mut F, memory: Memory<'_>) -> En
         } else {
             app.one_wallet()
         };
+        // Forget and the idle lock both end the round here, before another wallet can open.
+        app.file.zeroize();
+        // The joiner also holds the signed file or the account descriptor.
+        app.joiner.lend().zeroize();
+        app.keys.fill(WalletKey::EMPTY);
+        app.signatures.fill(Signature::EMPTY);
+        *app.files = Files::new();
+        *app.unpacker = Unpacker::new();
+        black_box((&app.keys, &app.signatures, &app.files, &app.unpacker));
+        app.painter.wipe();
         wipe_stack(stack);
         // A picture of the passphrase would stay.
         app.face.wipe();

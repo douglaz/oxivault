@@ -48,6 +48,8 @@ fn main(mut machine: q::Machine) -> ! {
         let mut updating = updating::Updating::new(machine, shown);
         let way = run(&mut updating, frame, &Secp256k1, &own, reason);
         (machine, shown) = updating.end();
+        // Clear the updater's stack, including PIN entry, before starting the normal part.
+        oxivault_signer_screen::wipe_stack(24);
         if way == Way::Off {
             q::switch_off(&mut machine.display);
         }

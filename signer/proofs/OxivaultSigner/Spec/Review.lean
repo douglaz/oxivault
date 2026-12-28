@@ -71,10 +71,10 @@ def outBip32Derivation : Nat := 0x02
 
 /-- Which paths may be change, if the inputs spend from the keys at the paths in `used`: those on the
 change branch of the one account that all inputs use, with an index at most 100 above the highest one
-among the inputs. -/
+among the inputs and strictly below 100,000. -/
 def MayBeChange (used : List KeyPath) (path : KeyPath) : Prop :=
   path.change = true ∧ (∀ input ∈ used, input.accountId = path.accountId) ∧
-    ∃ input ∈ used, path.index ≤ input.index + 100
+    path.index < 100000 ∧ ∃ input ∈ used, path.index ≤ input.index + 100
 
 /-- What the user is told about where an output goes. -/
 inductive Destination where
@@ -116,6 +116,27 @@ def totalTo (kind : Destination → Bool) (outputs : List Output) (destinations 
     Nat :=
   total (((outputs.zip destinations).filter fun (_, d) => kind d).map fun (o, _) => o)
 
+/-! ## Lock times -/
+
+/-- BIP-68, Specification. Bit 31 of the sequence number means no delay. Without it the low 16 bits say how long,
+in units of 512 seconds with bit 22 and in blocks without it. The network asks for a delay only from version 2 on,
+and the signer in every version. -/
+def Input.NoTimeDelay (i : Input) : Prop :=
+  i.sequence.testBit 31 = true ∨ i.sequence.testBit 22 = false ∨ i.sequence % 65536 = 0
+
+/-- BIP-68, Specification. How many confirmations the coin of this input needs. Zero denotes no delay in blocks. -/
+def Input.delay (i : Input) : Nat :=
+  if i.sequence.testBit 31 ∨ i.sequence.testBit 22 then 0 else i.sequence % 65536
+
+/-- The largest number of confirmations that an input asks for. -/
+def Transaction.longestDelay (t : Transaction) : Nat :=
+  (t.inputs.map Input.delay).foldl max 0
+
+/-- BIP-65, Detailed Specification (nLockTime and final sequences).
+Zero denotes no delay, including when every sequence is final. -/
+def Transaction.effectiveLock (t : Transaction) : Nat :=
+  if t.inputs.any (fun i => i.sequence != 0xffffffff) then t.lockTime else 0
+
 /-! ## The whole file -/
 
 /-- `file` is the PSBT `p` for the transaction `t`. Its inputs spend the outputs and need the keys
@@ -125,9 +146,14 @@ structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transactio
     (spent : List (Output × Key)) (destinations : List Destination) : Prop where
   /-- The bytes are this file and no other. -/
   encoded : EncodesPsbt file p t
+  small : p.Small
   hasOutputs : t.outputs ≠ []
   /-- No output is spent twice. -/
   distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup
+  /-- BIP-68, Specification. No input asks for a delay in time. -/
+  noTimeDelay : ∀ i ∈ t.inputs, i.NoTimeDelay
+  /-- BIP-65, Detailed Specification. Only heights can take effect. -/
+  heightOnly : t.effectiveLock < 500000000
   funded : p.Funded
   /-- One after the other, each input with its map spends what is listed. -/
   spends : List.Forall₂ (fun (m, input) (output, key) => SpendsOwn w m input output key)

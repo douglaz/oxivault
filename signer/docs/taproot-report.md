@@ -24,6 +24,10 @@ key and the script must match its tweak. Reject nonzero leaf counts
 and tree fields even on foreign outputs. Show unclaimed outputs by
 address. K2 and X1 cover both purposes and their path texts. Under L1,
 any difference in input purpose or account number prevents change.
+The change index must be below 100,000 and at most 100 above the
+highest input index. Even an input at a distant index cannot lift the
+first limit. Other claimed wallet outputs show the address and path
+with a warning that they are not change.
 Miniscript checks both exported descriptors and both branches for
 200 accounts.
 
@@ -97,8 +101,8 @@ a camera and the window loaded the decoded file.
 
 Each device journey compares seven card and QR payments with the
 CLI before mining and checks 21 refusals including trees, wrong keys,
-unsafe hash types and missing transactions. Only account export changes
-the stored screens. Payment pages already render version 1 addresses.
+unsafe hash types and missing transactions. The Taproot change added account export pictures.
+Payment pages already rendered version 1 addresses.
 A mixed payment shows the wallet's output with its path.
 
 A memory check on Discovery initially found a tweaked key after signing.
@@ -115,15 +119,15 @@ keys. They sample memory at selected points and cannot prove erasure.
 These are emulator measurements. Discovery's longest feed gap was 444 ms.
 The stack high-water marks including wiping were 32,328 bytes on the Q
 and 30,360 on Discovery at all three sizes, within their 64 KiB stacks.
-Static analysis of the linked Cortex-M4 signer gives 10,364 bytes.
+Static analysis of the linked Cortex-M4 signer gives 10,412 bytes.
 The existing HACL* ECDSA frame uses 5,688 bytes of its 5,700-byte
 allowance. No new frame exceeds 4 KiB.
 
-The ESP32-S3 core uses 5,200 of 24,576 bytes on its deepest compiled
+The ESP32-S3 core uses 5,248 of 24,576 bytes on its deepest compiled
 path. The check follows relocations including Xtensa literal pools, counts
 tail calls as nested calls and charges the page callback to the signing
 entry. It excludes external curve calls, compiler helpers and display code.
 
-This adds 44 deliberate faults to the 196 existing ones, plus the C parity
+The Taproot work added 44 deliberate faults to the 196 existing ones, plus the C parity
 check above. The [checks](checks.md) distinguish a failed proof from a
 failure to compile or translate.

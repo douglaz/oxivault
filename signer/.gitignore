@@ -16,6 +16,8 @@ __pycache__/
 /updater/target/
 /firmware/target/
 /image/target/
+/hostile/target/
+/hostile/artifacts/
 /disco/target/
 /files/target/
 /touch/target/

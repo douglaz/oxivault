@@ -20,14 +20,24 @@ The report on the proven signing core, unchanged by this step, is [docs/core-rep
 |---|---|
 | U1 | Unwrapping a DfuSe file gives exactly the image inside or a refusal. No call crashes or runs for ever |
 | U2 | The stores to the outer memory are whole aligned words, each once, rising, without a gap, inside the area, and hold exactly the image, however the file was cut into pieces |
-| U3 | The headline. If the updater asks for an installation, then the whole image was stored and read back, its digest has a signature by a known key, its header allows this device, its length is right, a developer image does not lock older ones out, the PIN was accepted, the user confirmed after the page that names this image, and the start is a distance and not an address |
-| U4 | No login without a PIN typed since the last failure, and none with fewer than 8 attempts left without a consent of its own |
+| U3 | The headline. If the updater asks for an installation, then the whole image was stored and read back, its digest has a signature by a known key, its header allows this device, its length is right, a developer image does not lock older ones out, the PIN was accepted, the core received confirmation for the checked image, and the start is a distance and not an address |
+| U4 | Each login requires a fresh call with both PIN parts after agreement or a wrong answer. With fewer than eight attempts reported, that entry must immediately follow a separate `use_one` call |
 
 One thing is assumed about signatures, as a hypothesis: the verifier accepts exactly what the equation of
 ECDSA accepts. Tests compare the one used, `libsecp256k1`, with HACL\* and `k256`. The theorems do not
 cover the pages, the reading of the card's file system, the hardware crate, the boot program and the chip.
 
+U4 proves the order of calls. It cannot establish who made them or whether anyone saw a page.
+The device pages ask before each of the last seven attempts. The trial USB session has no
+command for that consent. When seven or fewer remain, agreement and PIN reports direct the
+user to the device, including the wrong PIN that takes the count from eight to seven.
+
 ## Evidence
+
+The [session tests](../updater/tests/flow.rs) use a fake machine. They check the device prompt
+after wrong PINs and send a complete image over the cable with attempts starting at 13, 7 and 1.
+The sender stops at 7, 7 and 1 respectively. Sending every command byte followed by a PIN report
+does not lower those counts. This exercises the USB protocol outside the proof.
 
 The unit comes from the soldering line through the official firmware's own tests and menus, with a PIN.
 
@@ -37,7 +47,7 @@ The unit comes from the soldering line through the official firmware's own tests
 | J2 | The same way back over USB, without display, keys and card |
 | J3 | Trial, signer and trial image over each other, then the official one |
 | J4 | The normal part panics, hangs, overflows its stack, or shows nothing. The updater comes back each time and says so, and the way back works |
-| J5 | 15 power cuts, 6 of them while the flash was half written. Nothing else than those 6 needs a card. **The card must have the file that was being installed**, in the upper slot: another good file is not taken |
+| J5 | Of 15 power cuts, 7 required the card. Six interrupted the first 256 KB. At 1.7 seconds the boot program was still rewriting the rest of the official image. In all seven cases the flash held no complete image. **The upper slot needs the card with the file being installed.** Another good file was refused |
 | J6 | 64 bad files (cut off, 50 changed bits, wrong board, key, length, parts), and no card, an empty one, one without a format, one pulled out, a wrong PIN. Each has its message, no byte of the flash changes, and a good file is still installed afterwards. A unit without a PIN gets one first |
 | Blind spots | The emulator was changed to note what its outer memory forgives. Our longest use of the memory is 284 cycles of 960 allowed, with 428 between two. A test runs the store code against a memory that loses data as the real one does |
 | Faults | 196 of 196 caught by a proof or the compiler, 30 of them new. Five more are in what no proof sees: watchdog left on, no pauses, stores of bytes, an address for a distance, no mark for a failed start. The journeys see all five, and open the updater by Cancel for that. The full gate runs three of them, `journeys.sh all` the rest |
@@ -50,10 +60,12 @@ Reading and checking the official file takes 6 seconds of the device's time, the
 The table with every fact about the device is in [the newest report](../REPORT.md).
 
 Where the emulator and the data sheets differ, the firmware follows the data sheets. The emulator forgives
-every rule of the outer memory and does not wait for it. It writes 256 KB of flash in 0.3 seconds, and a real
-chip will need longer, so there the time in which a power cut needs the card is longer too.
+every rule of the outer memory and does not wait for it. It writes the first 256 KB of flash in 0.3 seconds.
+The vendor's boot program then rewrites the rest of the official image, even where the bytes already
+match. A power cut 1.7 seconds into installation still left the emulator asking for the same file on
+a card in the upper slot. A real chip can take longer.
 
-## Size
+## Size of the original updater build
 
 | | Code and constants | Largest frame | Deepest stack | Variables |
 |---|---|---|---|---|

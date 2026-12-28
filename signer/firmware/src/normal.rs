@@ -16,9 +16,8 @@ pub struct Normal<'a> {
     looks: u32,
 }
 
-/// What the watchdog gets while nobody looks at the keys: something for each piece of work that was done,
-/// but only so much until the user presses the next key. A program that goes round in circles runs out of
-/// it, even if it does work.
+/// A key, a scanner event or a new frame refills the watchdog budget. This limits work
+/// between events, but a loop that keeps drawing frames can keep the watchdog fed.
 pub struct Food {
     watchdog: q::Watchdog,
     left: Cell<u32>,

@@ -8,6 +8,8 @@ use miniz_oxide::inflate::TINFLStatus;
 use oxivault_signer_core::{Joiner, Refusal, Splitter};
 use qrcodegen_no_heap::{Mask, QrCode, QrCodeEcc, Version};
 
+use zeroize::Zeroize;
+
 /// What unpacking a file needs to remember.
 pub struct Unpacker(DecompressorOxide);
 
@@ -90,6 +92,13 @@ impl Painter {
             code: [0; BUFFER],
             mask: None,
         }
+    }
+
+    /// Keep the device's mask setting across wallets.
+    pub(crate) fn wipe(&mut self) {
+        self.text.zeroize();
+        self.scratch.zeroize();
+        self.code.zeroize();
     }
 
     /// Does not look for the best mask, which takes longer than all the rest. The letters of a series are

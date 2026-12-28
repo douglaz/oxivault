@@ -77,12 +77,14 @@ noncomputable def last (told : Told) : List Topic :=
       amountText told.payments] ⟩ else nothing,
     if told.HasOwn then meaning .OwnAddress else nothing,
     if told.HasPayment then nothing else meaning .NoPayment,
+    if told.lockHeight = 0 then nothing else ⟨ ascii "Block height", heightRows told.lockHeight ⟩,
+    if told.delay = 0 then nothing else ⟨ ascii "Age of the coins", delayRows told.delay ⟩,
     meaning .Question]
 
 noncomputable def topics (told : Told) : List Topic :=
   told.outputs.zipIdx.map (outputTopic told.outputs.length) ++ last told
 
-theorem topics_length (told : Told) : (topics told).length = told.outputs.length + 5 := by
+theorem topics_length (told : Told) : (topics told).length = told.outputs.length + 7 := by
   simp [topics, last]
 
 theorem nothing_pages : nothing.pages = [] := rfl
@@ -91,8 +93,8 @@ theorem pages_are (told : Told) : told.pages = (topics told).flatMap Topic.pages
   simp only [Told.pages, topics, last, List.flatMap_append, List.flatMap_map, List.flatMap_cons,
     List.flatMap_nil, List.append_nil, List.append_assoc]
   refine congrArg₂ _ rfl (congrArg₂ _ rfl ?_)
-  simp only [Told.warnings, List.append_assoc]
-  refine congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ rfl)) <;> split <;> rfl
+  simp only [Told.warnings, heightPages, delayPages, List.append_assoc]
+  refine congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ (congrArg₂ _ ?_ rfl)))) <;> split <;> rfl
 
 /-- What a Rust review holds is what it tells. -/
 structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
@@ -104,82 +106,36 @@ structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
     | .Err _ => told.outputs.length ≤ i.val ⦄
   others : facts.to_others.val = told.others
   ourselves : facts.to_ourselves.val = told.ourselves
+  found : Found facts.payments.val facts.has_payment facts.has_own told.outputs
   fee : facts.fee.val = told.fee
-  possible : told.payments ≤ maxMoney ∧ told.fee ≤ maxMoney
+  height : facts.lock_height.val = told.lockHeight
+  delay : facts.delay.val = told.delay
+  breakdown : told.others = (paymentsToOthers told.outputs).sum + lostToData told.outputs
+  possible : told.others + told.ourselves ≤ maxMoney ∧ told.fee ≤ maxMoney
   few : told.outputs.length ≤ maxOutputs
   countable : told.pages.length ≤ Usize.max
 
-/-- Whether an output is of the kind that a warning looks for. -/
-def Is : core_rs.pages.Kind → Destination → Prop
-  | .OwnAddress, d => ∃ p a, d = .own p a
-  | .Payment, d => ∃ a, d = .address a
-
-theorem is_spec (d : core_rs.review.Destination) (kind : core_rs.pages.Kind) :
-    core_rs.pages.is d kind ⦃ r => r = true ↔ Is kind (Meaning.destination d) ⦄ := by
-  unfold core_rs.pages.is
-  rcases kind with _ | _ <;> rcases d with _ | _ | _ | _ <;> simp [Is, Meaning.destination]
-
 variable {facts : core_rs.review.Facts} {told : Told}
 
-theorem has_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
-    (kind : core_rs.pages.Kind) (last : iter.end.val = told.outputs.length) :
-    core_rs.pages.has_loop iter facts.file.head facts.file.transaction.version
-      facts.file.transaction.input_count facts.file.transaction.inputs
-      facts.file.transaction.output_count facts.file.transaction.outputs
-      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
-      facts.wallet.fingerprint facts.wallet.keys facts.limit kind ⦃ r => ∃ b, r = .Ok b ∧
-        (b = true ↔ ∃ output ∈ told.outputs.drop iter.start.val, Is kind output.2) ⦄ := by
-  unfold core_rs.pages.has_loop
-  step as ⟨ o, iter', hi ⟩
-  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
-  · have inside : iter.start.val < told.outputs.length := by omega
-    rw [List.drop_eq_getElem_cons inside]
-    simp only
-    step with h.shown iter.start as ⟨ r, h1 ⟩
-    rcases r with s | e
-    swap
-    · exact absurd h1 (by simp only; omega)
-    question_mark
-    obtain ⟨ h1, - ⟩ := h1
-    rw [List.getElem?_eq_getElem inside] at h1
-    have h1 := Option.some.inj h1
-    step with is_spec s.destination kind as ⟨ b, h2 ⟩
-    split
-    · rename_i yes
-      simp only [WP.spec_ok]
-      exact ⟨ true, rfl, by simp only [true_iff]; exact ⟨ _, List.mem_cons_self, by
-        rw [h1]; exact h2.mp yes ⟩ ⟩
-    · rename_i no
-      apply WP.spec_mono (has_loop_spec h iter' kind (by rw [he, last]))
-      rintro _ ⟨ b, rfl, h3 ⟩
-      refine ⟨ b, rfl, h3.trans ?_ ⟩
-      rw [hs]
-      constructor
-      · rintro ⟨ o, mem, is ⟩
-        exact ⟨ o, List.mem_cons_of_mem _ mem, is ⟩
-      · rintro ⟨ o, mem, is ⟩
-        rcases List.mem_cons.mp mem with rfl | mem
-        · rw [h1] at is
-          exact absurd (h2.mpr is) no
-        · exact ⟨ o, mem, is ⟩
-  · simp only [WP.spec_ok]
-    exact ⟨ false, rfl, by rw [List.drop_eq_nil_of_le (by omega)]; simp ⟩
-termination_by iter.end.val - iter.start.val
-decreasing_by rw [he, hs]; omega
+/-- The payments that the fee is compared with, from what the review found. -/
+theorem payments_are (h : About facts told) : told.payments =
+    if facts.has_payment then facts.payments.val else facts.to_ourselves.val := by
+  have none : paymentsToOthers told.outputs = [] ↔ ¬ told.HasPayment := by
+    simp only [paymentsToOthers, List.filterMap_eq_nil_iff, Told.HasPayment, not_exists, not_and]
+    refine forall₂_congr fun output _ => ?_
+    rcases output with ⟨ _, _ | _ | _ | _ ⟩ <;> simp
+  have paid := h.found.payment
+  unfold Told.payments
+  cases e : facts.has_payment
+  · have := none.mpr fun yes => by simpa [e] using paid.mpr yes
+    simp [this, h.ourselves]
+  · have : paymentsToOthers told.outputs ≠ [] := fun empty => none.mp empty (paid.mp e)
+    simp [this, h.breakdown, h.found.paid]
 
-theorem has_spec (h : About facts told) (kind : core_rs.pages.Kind) :
-    core_rs.pages.has facts kind ⦃ r => ∃ b, r = .Ok b ∧
-      (b = true ↔ ∃ output ∈ told.outputs, Is kind output.2) ⦄ := by
-  unfold core_rs.pages.has
-  simpa [core_rs.psbt.Psbt.impl.transaction,
-    core_rs.unsigned.UnsignedTransaction.impl.output_count] using
-    has_loop_spec h { start := 0#usize, «end» := facts.file.transaction.output_count } kind h.count
-
-theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 5) :
+theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 7) :
     core_rs.pages.topic facts i ⦃ r => ∃ topic, r = .Ok topic ∧ Good topic ∧
       (topics told)[i.val]? = some (meaning topic) ⦄ := by
   have max : maxMoney = 2100000000000000 := rfl
-  have payments : told.payments = told.others + told.ourselves := rfl
   have possible := h.possible
   have count := h.count
   have e1 := h.others
@@ -203,54 +159,58 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
     simp [outputTopic, meaning, h1, count]
   rename_i ge
   have ge : told.outputs.length ≤ i.val := by rw [← count]; scalar_tac
-  step as ⟨ paid, h1 ⟩
   step as ⟨ k, h2 ⟩
   have h2 : k.val = i.val - told.outputs.length := by rw [← count]; scalar_tac
   have there : (topics told)[i.val]? = (last told)[k.val]? := by
     rw [topics, List.getElem?_append_right (by simpa using ge)]
     simp [h2]
   rw [there]
-  have small : k.val < 5 := by omega
-  rcases e : k.val with _ | _ | _ | _ | _ | n
+  have small : k.val < 7 := by omega
+  rcases e : k.val with _ | _ | _ | _ | _ | _ | _ | n
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last, meaning, e1, e2, e3] ⟩
   · simp only
-    step as ⟨ twenty, h3 ⟩
-    have is_high : told.HighFee ↔ twenty > paid := by
-      simp only [Told.HighFee, gt_iff_lt, UScalar.lt_equiv]
-      rw [h3, h1, e1, e2, payments, e3]
-      have : (20#u64).val = 20 := rfl
-      omega
-    split
-    · rename_i high
-      simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by
-        simp [last, is_high.mpr high, meaning, e3, h1, e1, e2, payments] ⟩
-    · rename_i low
-      simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by simp [last, mt is_high.mp low, meaning] ⟩
+    have paid := payments_are h
+    split at paid <;> rename_i there <;> simp only [there, if_true, Bool.false_eq_true, if_false, Std.bind_ok]
+    all_goals
+      step as ⟨ twenty, h3 ⟩
+      split <;> rename_i high <;> simp only [WP.spec_ok] <;> refine ⟨ _, rfl, trivial, ?_ ⟩
+      · have : told.HighFee := by unfold Told.HighFee; scalar_tac
+        simp [last, this, meaning, e3, paid]
+      · have : ¬ told.HighFee := by unfold Told.HighFee; scalar_tac
+        simp [last, this, meaning]
   · simp only
-    step with has_spec h .OwnAddress as ⟨ r, b, e, h3 ⟩
-    subst e
-    question_mark
-    split
-    · rename_i yes
-      simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by simp [last, show told.HasOwn from h3.mp yes] ⟩
-    · rename_i no
-      simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by simp [last, show ¬ told.HasOwn from mt h3.mpr no, meaning] ⟩
+    have own : facts.has_own = true ↔ told.HasOwn := h.found.own
+    split <;> rename_i yes <;> simp only [WP.spec_ok] <;> refine ⟨ _, rfl, trivial, ?_ ⟩
+    · simp [last, own.mp yes]
+    · simp [last, mt own.mpr yes, meaning]
   · simp only
-    step with has_spec h .Payment as ⟨ r, b, e, h3 ⟩
-    subst e
-    question_mark
+    have paid : facts.has_payment = true ↔ told.HasPayment := h.found.payment
+    split <;> rename_i yes <;> simp only [WP.spec_ok] <;> refine ⟨ _, rfl, trivial, ?_ ⟩
+    · simp [last, paid.mp yes, meaning]
+    · simp [last, mt paid.mpr yes]
+  · simp only
     split
-    · rename_i yes
+    · rename_i nonzero
+      have ne : told.lockHeight ≠ 0 := fun eq =>
+        bne_iff_ne.mp nonzero (UScalar.eq_of_val_eq (h.height.trans eq))
       simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by simp [last, show told.HasPayment from h3.mp yes, meaning] ⟩
-    · rename_i no
+      exact ⟨ _, rfl, trivial, by simp [last, ne, meaning, h.height] ⟩
+    · rename_i zero
+      have eq : facts.lock_height = 0#u32 := not_not.mp (mt bne_iff_ne.mpr zero)
       simp only [WP.spec_ok]
-      exact ⟨ _, rfl, trivial, by simp [last, show ¬ told.HasPayment from mt h3.mpr no] ⟩
+      exact ⟨ _, rfl, trivial, by simp [last, ← h.height, eq, meaning] ⟩
+  · simp only
+    split
+    · rename_i nonzero
+      have ne : told.delay ≠ 0 := fun eq =>
+        bne_iff_ne.mp nonzero (UScalar.eq_of_val_eq (h.delay.trans eq))
+      simp only [WP.spec_ok]
+      exact ⟨ _, rfl, trivial, by simp [last, ne, meaning, h.delay] ⟩
+    · rename_i zero
+      have eq : facts.delay = 0#u32 := not_not.mp (mt bne_iff_ne.mpr zero)
+      simp only [WP.spec_ok]
+      exact ⟨ _, rfl, trivial, by simp [last, ← h.delay, eq, meaning] ⟩
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last] ⟩
   · omega
@@ -270,14 +230,15 @@ theorem pages_of_rows (topic : Topic) : topic.pages.length = (topic.rows.length 
   simp [Topic.pages, pagesOf, cut_length]
 
 theorem page_count_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
-    (count : Usize) (last : iter.end.val = told.outputs.length + 5)
+    (count : Usize) (last : iter.end.val = told.outputs.length + 7)
     (small : count.val + (from' told iter.start.val).length ≤ Usize.max) :
     core_rs.pages.page_count_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
       facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
-      facts.to_ourselves count ⦃ r => ∃ n, r = .Ok n ∧
+      facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
+      facts.delay count ⦃ r => ∃ n, r = .Ok n ∧
         n.val = count.val + (from' told iter.start.val).length ⦄ := by
   unfold core_rs.pages.page_count_loop
   step as ⟨ o, iter', hi ⟩
@@ -308,7 +269,7 @@ theorem from_zero (told : Told) : from' told 0 = told.pages := by rw [pages_are]
 theorem page_count_spec (h : About facts told) :
     core_rs.pages.page_count facts ⦃ r => ∃ n, r = .Ok n ∧ n.val = told.pages.length ⦄ := by
   unfold core_rs.pages.page_count
-  have five : core_rs.pages.LAST_TOPICS.val = 5 := by simp [core_rs.pages.LAST_TOPICS]
+  have seven_topics : core_rs.pages.LAST_TOPICS.val = 7 := by simp [core_rs.pages.LAST_TOPICS]
   have count := h.count
   have few := h.few
   have limit : maxOutputs = 64 := rfl
@@ -320,14 +281,15 @@ theorem page_count_spec (h : About facts told) :
   simpa [from_zero] using this
 
 theorem page_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
-    (n before : Usize) (last : iter.end.val = told.outputs.length + 5)
+    (n before : Usize) (last : iter.end.val = told.outputs.length + 7)
     (le : before.val ≤ n.val) :
     core_rs.pages.page_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
       facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
-      facts.to_ourselves n before ⦃ r =>
+      facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
+      facts.delay n before ⦃ r =>
         match r with
         | .Ok rust => ∃ page, (from' told iter.start.val)[n.val - before.val]? = some page ∧
             Meaning.Says rust page
@@ -372,7 +334,7 @@ theorem page_spec (h : About facts told) (n : Usize) :
       | .Ok rust => ∃ page, told.pages[n.val]? = some page ∧ Meaning.Says rust page
       | .Err _ => told.pages.length ≤ n.val ⦄ := by
   unfold core_rs.pages.page
-  have five : core_rs.pages.LAST_TOPICS.val = 5 := by simp [core_rs.pages.LAST_TOPICS]
+  have seven_topics : core_rs.pages.LAST_TOPICS.val = 7 := by simp [core_rs.pages.LAST_TOPICS]
   have count := h.count
   have few := h.few
   have limit : maxOutputs = 64 := rfl

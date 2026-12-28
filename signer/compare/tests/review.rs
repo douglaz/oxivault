@@ -246,6 +246,14 @@ struct Expected {
 
 fn expected_review(file: &[u8], wallet: &OurWallet) -> Option<Expected> {
     let tx = expected(file)?;
+    if tx.is_lock_time_enabled() && tx.lock_time.is_block_time()
+        || tx
+            .input
+            .iter()
+            .any(|i| i.sequence.is_time_locked() && i.sequence.0 & 0xffff != 0)
+    {
+        return None;
+    }
     let maps = split(file)?;
     let (inputs, outputs) = maps[1..].split_at(tx.input.len());
     let mut spent = Vec::new();
@@ -281,6 +289,7 @@ fn expected_review(file: &[u8], wallet: &OurWallet) -> Option<Expected> {
         let near = |path: core::KeyPath| {
             path.change
                 && used().all(|p| p.account == path.account)
+                && path.index < 100_000
                 && used().any(|p| path.index <= p.index + 100)
         };
         shown.push(match owner(wallet, map, OUTPUT_KEY, script)? {
@@ -437,8 +446,10 @@ fn same_review(
             bitcoins(fee),
         ],
     );
-    if u128::from(fee) * 100 > u128::from(others + own) * 5 {
-        let paid = bitcoins(others + own);
+    let no_payment = shown.iter().all(|s| s.contains(' '));
+    let paid = if no_payment { own } else { others - to("data") };
+    if u128::from(fee) * 100 > u128::from(paid) * 5 {
+        let paid = bitcoins(paid);
         let rows = [
             "The fee is above 5 %".into(),
             "of what is paid.".into(),
@@ -458,9 +469,39 @@ fn same_review(
         ];
         add_pages(&mut pages, "Warning: not change", &rows.map(String::from));
     }
-    if shown.iter().all(|s| s.contains(' ')) {
+    if no_payment {
         let rows = ["No output pays", "anybody else."];
         add_pages(&mut pages, "Warning: no payment", &rows.map(String::from));
+    }
+    if tx.is_lock_time_enabled() && tx.lock_time != absolute::LockTime::ZERO {
+        let height = tx.lock_time.to_consensus_u32().to_string();
+        let rows = [
+            "The network accepts",
+            "this payment only",
+            "after block",
+            &height,
+            "If it has not arrived",
+            "do not pay again.",
+        ];
+        add_pages(&mut pages, "Block height", &rows.map(String::from));
+    }
+    let delay = tx
+        .input
+        .iter()
+        .filter(|i| i.sequence.is_height_locked())
+        .map(|i| i.sequence.0 as u16)
+        .max()
+        .unwrap_or(0);
+    if delay != 0 {
+        let rows = [
+            "This payment may wait",
+            "until one coin has",
+            &delay.to_string(),
+            "confirmations.",
+            "If it has not arrived",
+            "do not pay again.",
+        ];
+        add_pages(&mut pages, "Age of the coins", &rows.map(String::from));
     }
     let rows = ["You have now seen all", "there is to see."];
     add_pages(
@@ -622,6 +663,24 @@ impl Random {
         (key, vec![self.next() as u8; self.below(5)])
     }
 
+    /// Keep enough signable cases for the digest and signed-file comparisons.
+    fn payment(&mut self, inputs: Vec<TxIn>, outputs: Vec<TxOut>) -> Transaction {
+        let mut tx = self.transaction(inputs, outputs);
+        tx.lock_time =
+            absolute::LockTime::from_consensus(tx.lock_time.to_consensus_u32() % 500_000_000);
+        for input in &mut tx.input {
+            // Delays in blocks and none, with the borders of both. Those in time come from `spoil`.
+            input.sequence.0 = match self.below(8) {
+                0 => 1,
+                1 => 0xffff,
+                2 => 0x0040_0000,
+                3 => 0x8040_0001,
+                _ => input.sequence.0 & !(1 << 22),
+            };
+        }
+        tx
+    }
+
     /// A file that spends the wallet's coins, half of them from transactions with witness data.
     fn case(&mut self, wallet: &OurWallet) -> Case {
         let keys: Vec<_> = (0..6).map(|_| wallet.key(self.path())).collect();
@@ -699,7 +758,7 @@ impl Random {
                 map.insert(at, self.unknown());
             }
         }
-        let tx = serialize(&self.transaction(inputs, outputs));
+        let tx = serialize(&self.payment(inputs, outputs));
         maps.insert(0, vec![(vec![UNSIGNED_TX], tx)]);
         Case { maps, keys }
     }
@@ -712,7 +771,7 @@ impl Random {
         let o = self.below(tx.output.len());
         let key = case.keys[self.below(6)];
         let (input, output) = (1 + i, 1 + inputs + o);
-        match self.below(16) {
+        match self.below(18) {
             // The amount or the script of a coin, stated wrongly, or its previous transaction.
             0 => {
                 let value = case.maps[input][0].1.clone();
@@ -771,6 +830,8 @@ impl Random {
                 let repeated = case.maps[input][0].clone();
                 case.maps[input].push(repeated);
             }
+            15 => tx.input[i].sequence.0 = 0x0040_0000 | [1, 0xffff][self.below(2)],
+            16 => tx.lock_time = absolute::LockTime::from_consensus(500_000_000),
             _ => {
                 let map = self.below(case.maps.len());
                 if let Some((key, _)) = case.maps[map].last_mut() {
@@ -827,7 +888,7 @@ fn the_crate_accepts_the_signatures() {
         value: Amount::from_sat(99_000),
         script_pubkey: own_script(&[3; 33]),
     };
-    let tx = random.transaction(inputs, vec![payment]);
+    let tx = random.payment(inputs, vec![payment]);
     maps[0].push((vec![UNSIGNED_TX], serialize(&tx)));
     maps.push(vec![]);
     let file = join(&maps);
@@ -924,7 +985,7 @@ fn random_reviews(seed: u64) {
     assert!(tally["accepted, but signed already"] > 10, "{tally:?}");
     // Every reason that a review can give and that reading the file alone does not.
     for reason in [
-        "NoOutputs DuplicateInput NoPreviousTransaction PreviousTransactionMismatch",
+        "NoOutputs DuplicateInput NoPreviousTransaction PreviousTransactionMismatch RelativeLock TimeLock",
         "PreviousOutputMissing AmountTooLarge OutputsExceedInputs WitnessUtxoMismatch",
         "UnexpectedSighashType InputNotOurs TwoClaims UnexpectedPath KeyMismatch",
         "ScriptMismatch NoAddress EmptyWitness",
@@ -1024,7 +1085,7 @@ fn random_key_path_payments() {
             value: Amount::from_sat(48_000 * count as u64),
             script_pubkey: own_script(&rng.bytes::<33>()),
         };
-        let tx = rng.transaction(inputs, vec![pay]);
+        let tx = rng.payment(inputs, vec![pay]);
         maps[0].push((vec![UNSIGNED_TX], serialize(&tx)));
         maps.push(vec![]);
         // No mixed payment may rely on a standalone output, even for

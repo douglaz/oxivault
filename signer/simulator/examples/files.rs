@@ -49,6 +49,7 @@ fn main() {
     let coins: Vec<_> = (0..12).map(|i| (at(false, i), 40_000_000)).collect();
     write("twelve.psbt", &psbt(&coins, &[(479_990_000, shop())]));
 
+    write("fields.psbt", &common::full_of_fields());
     for n in [1, 20, MAX_INPUTS] {
         write(&format!("tap-{n}.psbt"), &common::tap_payment(n));
     }

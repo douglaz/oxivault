@@ -18,7 +18,8 @@ structure Page where
 def pagesOf (title : List UInt8) (rows : List (List UInt8)) : List Page :=
   (cut 6 rows).map fun rows => { title, rows }
 
-/-- What a review tells: what each output is worth and where it goes, and the sums. -/
+/-- What a review tells: what each output is worth and where it goes, the sums, the
+effective lock and the longest delay in blocks. -/
 structure Told where
   outputs : List (Nat × Destination)
   /-- what somebody else receives, and what is attached to data -/
@@ -26,6 +27,8 @@ structure Told where
   /-- what our own addresses receive that are not change -/
   ourselves : Nat
   fee : Nat
+  lockHeight : Nat
+  delay : Nat
 
 /-! ## The outputs -/
 
@@ -67,8 +70,23 @@ def Told.sums (told : Told) : List Page :=
       ascii "To you besides change", amountText told.ourselves,
       ascii "Fee", amountText told.fee]
 
-/-- What the outputs receive that are not change. -/
-def Told.payments (told : Told) : Nat := told.others + told.ourselves
+/-- Amounts sent to addresses of others, including zero amounts. -/
+def paymentsToOthers (outputs : List (Nat × Destination)) : List Nat :=
+  outputs.filterMap fun output => match output.2 with
+    | .address _ => some output.1
+    | _ => none
+
+/-- The part of the "To others" total lost to data. -/
+def lostToData (outputs : List (Nat × Destination)) : Nat :=
+  (outputs.filterMap fun output => match output.2 with
+    | .data _ => some output.1
+    | _ => none).sum
+
+/-- Count only the part of "To others" paid to addresses. If there are no such
+addresses, count payments to our own addresses besides change instead. -/
+def Told.payments (told : Told) : Nat :=
+  if (paymentsToOthers told.outputs).isEmpty then told.ourselves
+  else told.others - lostToData told.outputs
 
 /-- The fee is above 5 % of the payments. -/
 def Told.HighFee (told : Told) : Prop := told.fee * 100 > told.payments * 5
@@ -98,13 +116,29 @@ noncomputable def Told.warnings (told : Told) : List Page :=
   (if told.HasOwn then notChange else []) ++
   (if told.HasPayment then [] else noPayment)
 
+def heightRows (height : Nat) : List (List UInt8) :=
+  [ascii "The network accepts", ascii "this payment only", ascii "after block", decimal height,
+    ascii "If it has not arrived", ascii "do not pay again."]
+
+def heightPages (height : Nat) : List Page :=
+  if height = 0 then [] else pagesOf (ascii "Block height") (heightRows height)
+
+/-- Only the longest delay is shown, and the coin that needs it may have waited already. So the page says "may". -/
+def delayRows (blocks : Nat) : List (List UInt8) :=
+  [ascii "This payment may wait", ascii "until one coin has", decimal blocks, ascii "confirmations.",
+    ascii "If it has not arrived", ascii "do not pay again."]
+
+def delayPages (blocks : Nat) : List Page :=
+  if blocks = 0 then [] else pagesOf (ascii "Age of the coins") (delayRows blocks)
+
 /-- The last page. Only here can the user approve. -/
 def question : List Page :=
   pagesOf (ascii "Sign this transaction?") [ascii "You have now seen all", ascii "there is to see."]
 
 /-- All pages, in their order. -/
 noncomputable def Told.pages (told : Told) : List Page :=
-  told.outputPages ++ told.sums ++ told.warnings ++ question
+  told.outputPages ++ told.sums ++ told.warnings ++ heightPages told.lockHeight ++ delayPages told.delay ++
+    question
 
 /-! ## What the review of a transaction tells -/
 
@@ -114,5 +148,7 @@ def tells (t : Transaction) (spent : List Output) (destinations : List Destinati
   others := totalTo Destination.isOther t.outputs destinations
   ourselves := totalTo Destination.isOwn t.outputs destinations
   fee := total spent - total t.outputs
+  lockHeight := t.effectiveLock
+  delay := t.longestDelay
 
 end Spec

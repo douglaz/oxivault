@@ -4,7 +4,7 @@ import OxivaultSigner.Proofs.Change
 import OxivaultSigner.Proofs.TapDigest
 import OxivaultSigner.Proofs.Keys
 import OxivaultSigner.Proofs.Money
-import OxivaultSigner.Spec.Review
+import OxivaultSigner.Spec.Pages
 
 /-! # The review: what each input spends, where each output goes, and the sums -/
 
@@ -145,6 +145,119 @@ theorem refuse_duplicates_spec (tx : core_rs.unsigned.UnsignedTransaction)
   simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
   exact refuse_duplicates_loop_spec tx t st { start := 0#usize, «end» := tx.input_count }
     st.input_count (by simp) (by simp)
+
+/-! ## Lock times -/
+
+theorem delay_spec (input : core_rs.transactions.Input) :
+    core_rs.review.delay input.sequence ⦃ r =>
+      match r with
+      | .Ok blocks => (Meaning.input input).NoTimeDelay ∧ blocks.val = (Meaning.input input).delay
+      | .Err _ => ¬ (Meaning.input input).NoTimeDelay ⦄ := by
+  have small : input.sequence.val < 2 ^ 32 := by scalar_tac
+  have high : input.sequence.val.testBit 31 = decide (2147483648 ≤ input.sequence.val) := by
+    rw [Nat.testBit_eq_decide_div_mod_eq]; congr 1; apply propext; omega
+  have unit : (input.sequence &&& 4194304#u32).val = (input.sequence.val.testBit 22).toNat * 2 ^ 22 := by
+    rw [UScalar.val_and]; exact Nat.and_two_pow _ 22
+  unfold core_rs.review.delay
+  step as ⟨ length, h ⟩
+  simp only [Input.NoTimeDelay, Input.delay, Meaning.input, high]
+  split
+  · rename_i off
+    have off : 2147483648 ≤ input.sequence.val := by scalar_tac
+    simp [off, Nat.not_lt.mpr off]
+  rename_i on
+  have on : input.sequence.val < 2147483648 := by scalar_tac
+  split
+  · rename_i zero
+    have zero : input.sequence.val % 65536 = 0 := by rw [← h, zero]; rfl
+    simp [zero]
+  rename_i some_length
+  have some_length : input.sequence.val % 65536 ≠ 0 := by
+    rw [← h]; exact fun e => some_length (UScalar.eq_of_val_eq e)
+  simp only [lift, Std.bind_ok]
+  cases e : input.sequence.val.testBit 22
+  · have zero : input.sequence &&& 4194304#u32 = 0#u32 := UScalar.eq_of_val_eq (by rw [unit, e]; rfl)
+    simp [zero, Nat.not_le.mpr on, h]
+  · have one : input.sequence &&& 4194304#u32 ≠ 0#u32 := fun z => by
+      have := congrArg UScalar.val z
+      rw [unit, e] at this
+      simp at this
+    simp [one, on, Nat.not_le.mpr on, some_length]
+
+theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (active : Bool) (longest : U32)
+    (last : iter.end.val = t.inputs.length)
+    (before : ∀ i ∈ t.inputs.take iter.start.val, i.NoTimeDelay)
+    (seen : active = (t.inputs.take iter.start.val).any (fun i => i.sequence != 0xffffffff))
+    (so_far : longest.val = ((t.inputs.take iter.start.val).map Input.delay).foldl max 0) :
+    core_rs.review.check_locks_loop iter tx.version tx.input_count tx.inputs
+      tx.output_count tx.outputs tx.lock_time active longest ⦃ r =>
+      match r with
+      | .Ok (height, blocks) => (∀ i ∈ t.inputs, i.NoTimeDelay) ∧ t.effectiveLock < 500000000 ∧
+          height.val = t.effectiveLock ∧ blocks.val = t.longestDelay
+      | .Err _ => ¬ ((∀ i ∈ t.inputs, i.NoTimeDelay) ∧ t.effectiveLock < 500000000) ⦄ := by
+  unfold core_rs.review.check_locks_loop
+  step as ⟨ o, iter', h ⟩
+  rcases h with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    step with input_spec tx iter.start t st as ⟨ r, at_i ⟩
+    rcases r with input | e
+    swap
+    · exfalso; omega
+    question_mark
+    step with delay_spec input as ⟨ r, own ⟩
+    rcases r with blocks | e
+    swap
+    · question_mark
+      exact fun h => own (h.1 _ (List.mem_of_getElem? at_i))
+    question_mark
+    have next : ∀ i ∈ t.inputs.take iter'.start.val, i.NoTimeDelay := by
+      rw [hs, List.take_add_one, at_i]
+      exact List.forall_mem_append.mpr ⟨ before, by simpa using own.1 ⟩
+    have more : (t.inputs.take iter'.start.val).any (fun i => i.sequence != 0xffffffff) =
+        (active || (input.sequence.val != 0xffffffff)) := by
+      rw [hs, List.take_add_one, at_i, List.any_append, ← seen]
+      simp [Meaning.input]
+    have longer : ((t.inputs.take iter'.start.val).map Input.delay).foldl max 0 =
+        max longest.val blocks.val := by
+      rw [hs, List.take_add_one, at_i, List.map_append, List.foldl_append, ← so_far, own.2]
+      rfl
+    split <;> rename_i larger <;> split <;> rename_i nonfinal <;> simp only [Std.bind_ok] <;>
+      refine check_locks_loop_spec tx t st iter' _ _ (by rw [he, last]) next ?_ ?_
+    all_goals first
+      | rw [longer]; scalar_tac
+      | rw [more]
+        have ne : input.sequence.val ≠ 0xffffffff := fun e => bne_iff_ne.mp nonfinal (UScalar.eq_of_val_eq e)
+        simp [ne]
+      | rw [more]
+        have eq : input.sequence = 4294967295#u32 := not_not.mp (mt bne_iff_ne.mpr nonfinal)
+        simp [eq]
+  · rw [List.take_of_length_le (by omega)] at before seen so_far
+    simp only [Transaction.effectiveLock, ← seen]
+    cases active
+    · simpa using ⟨ before, so_far ⟩
+    · simp only [core_rs.unsigned.UnsignedTransaction.impl.lock_time, Std.bind_ok, ite_true]
+      split
+      · simp only [WP.spec_ok]
+        rintro ⟨ _, lt ⟩
+        rw [← st.lock_time] at lt
+        scalar_tac
+      · simp only [WP.spec_ok]
+        exact ⟨ before, by rw [← st.lock_time]; scalar_tac, st.lock_time, so_far ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by all_goals rw [he, hs]; omega
+
+theorem delay_short (t : Spec.Transaction) : t.longestDelay < 65536 := by
+  have all : ∀ (l : List Input) (n : Nat), n < 65536 → (l.map Input.delay).foldl max n < 65536 := by
+    intro l
+    induction l with
+    | nil => exact fun n h => h
+    | cons i l ih =>
+      intro n h
+      refine ih _ (max_lt h ?_)
+      unfold Input.delay
+      split <;> omega
+  exact all t.inputs 0 (by decide)
 
 /-! ## What an input spends -/
 
@@ -834,16 +947,33 @@ theorem total_parts {outputs : List Spec.Output} {ds : List Spec.Destination}
     rw [total_cons, totalTo_cons, totalTo_cons, totalTo_cons, ih (by simpa using h)]
     cases d <;> simp [Destination.isChange, Destination.isOwn, Destination.isOther] <;> omega
 
+/-- What the pages say about all outputs together: what goes to addresses of others, whether there is such a payment,
+and whether an output pays an address of our own that is not change. -/
+structure Found (paid : Nat) (payment own : Bool) (outputs : List (Nat × Spec.Destination)) : Prop where
+  paid : paid = (paymentsToOthers outputs).sum
+  payment : payment = true ↔ ∃ output ∈ outputs, ∃ a, output.2 = .address a
+  own : own = true ↔ ∃ output ∈ outputs, ∃ p a, output.2 = .own p a
+
+/-- One more output at the end. -/
+theorem Found.next {paid : Nat} {payment own : Bool} {l : List (Nat × Spec.Destination)}
+    (h : Found paid payment own l) (amount : Nat) (d : Spec.Destination) :
+    Found (paid + if d matches .address _ then amount else 0) (payment || d matches .address _)
+      (own || d matches .own _ _) (l ++ [(amount, d)]) where
+  paid := by cases d <;> simp [paymentsToOthers, h.paid]
+  payment := by cases d <;> simp [or_and_right, exists_or, h.payment]
+  own := by cases d <;> simp [or_and_right, exists_or, h.own]
+
 theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet)
     (limit : core_rs.change.ChangeLimit) (p : Psbt) (t : Spec.Transaction)
     (used : List Spec.KeyPath) (h : IsFile file p t) (k : Knows limit used)
-    (iter : core.ops.range.Range Usize) (sum others ours : U64)
+    (iter : core.ops.range.Range Usize) (sum others ours paid : U64) (payment own : Bool)
+    (before : List (Nat × Spec.Destination)) (found : Found paid.val payment own before)
     (h_end : iter.end.val = t.outputs.length) (small : sum.val ≤ maxMoney)
-    (part : others.val + ours.val ≤ sum.val) :
+    (part : others.val + ours.val ≤ sum.val) (less : paid.val ≤ others.val) :
     core_rs.review.total_outputs_loop iter file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
       file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
-      w.master w.fingerprint w.keys limit sum others ours ⦃ r =>
+      w.master w.fingerprint w.keys limit sum others ours paid payment own ⦃ r =>
       let Rows := List.Forall₂
         (fun (m, output) destination => GoesTo (Meaning.wallet w) used m output destination)
         ((p.outputs.zip t.outputs).drop iter.start.val)
@@ -852,7 +982,9 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
       | .Ok totals => ∃ destinations, Rows destinations ∧
           totals.all.val = sum.val + total outputs ∧
           totals.to_others.val = others.val + totalTo Spec.Destination.isOther outputs destinations ∧
-          totals.to_ourselves.val = ours.val + totalTo Spec.Destination.isOwn outputs destinations
+          totals.to_ourselves.val = ours.val + totalTo Spec.Destination.isOwn outputs destinations ∧
+          Found totals.payments.val totals.has_payment totals.has_own
+            (before ++ (outputs.map Spec.Output.amount).zip destinations)
       | .Err _ => ∀ destinations, Rows destinations → maxMoney < sum.val + total outputs ⦄ := by
   unfold core_rs.review.total_outputs_loop
   step as ⟨ o, iter', hi ⟩
@@ -879,16 +1011,18 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
       rw [total_cons]; omega
     question_mark
     have max : maxMoney = 2100000000000000 := rfl
-    have next : ∀ others1 ours1 : U64,
+    have next : ∀ (others1 ours1 paid1 : U64) (payment1 own1 : Bool),
         others1.val = others.val + (if (Meaning.destination s.destination).isOther then
           t.outputs[iter.start.val].amount else 0) →
         ours1.val = ours.val + (if (Meaning.destination s.destination).isOwn then
           t.outputs[iter.start.val].amount else 0) →
-        others1.val + ours1.val ≤ sum'.val →
+        others1.val + ours1.val ≤ sum'.val → paid1.val ≤ others1.val →
+        Found paid1.val payment1 own1
+          (before ++ [(t.outputs[iter.start.val].amount, Meaning.destination s.destination)]) →
         core_rs.review.total_outputs_loop iter' file.head file.transaction.version
         file.transaction.input_count file.transaction.inputs file.transaction.output_count
         file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
-        w.master w.fingerprint w.keys limit sum' others1 ours1 ⦃ r =>
+        w.master w.fingerprint w.keys limit sum' others1 ours1 paid1 payment1 own1 ⦃ r =>
         let Rows := List.Forall₂
           (fun (m, output) destination => GoesTo (Meaning.wallet w) used m output destination)
           ((p.outputs[iter.start.val], t.outputs[iter.start.val]) ::
@@ -898,16 +1032,19 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
         | .Ok totals => ∃ destinations, Rows destinations ∧
             totals.all.val = sum.val + total outputs ∧
             totals.to_others.val = others.val + totalTo Spec.Destination.isOther outputs destinations ∧
-            totals.to_ourselves.val = ours.val + totalTo Spec.Destination.isOwn outputs destinations
+            totals.to_ourselves.val = ours.val + totalTo Spec.Destination.isOwn outputs destinations ∧
+            Found totals.payments.val totals.has_payment totals.has_own
+              (before ++ (outputs.map Spec.Output.amount).zip destinations)
         | .Err _ => ∀ destinations, Rows destinations →
             maxMoney < sum.val + total outputs ⦄ := by
-      intro others1 ours1 ho1 ho2 part1
+      intro others1 ours1 paid1 payment1 own1 ho1 ho2 part1 less1 found1
       apply WP.spec_mono (total_outputs_loop_spec file w limit p t used h k iter' sum' others1 ours1
-        (by rw [he, h_end]) h2.2 part1)
+        paid1 payment1 own1 _ found1 (by rw [he, h_end]) h2.2 part1 less1)
       rw [hs]
       rintro (totals | e) h3
-      · obtain ⟨ ds, g, a, b, c ⟩ := h3
-        refine ⟨ _ :: ds, .cons goes g, ?_, ?_, ?_ ⟩
+      · obtain ⟨ ds, g, a, b, c, d ⟩ := h3
+        refine ⟨ _ :: ds, .cons goes g, ?_, ?_, ?_, by simpa only [List.append_assoc, List.singleton_append,
+          List.map_cons, List.zip_cons_cons] using d ⟩
         · rw [total_cons, a]; omega
         · rw [totalTo_cons, b, ho1]; omega
         · rw [totalTo_cons, c, ho2]; omega
@@ -917,22 +1054,27 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
           have := h3 _ gs
           rw [total_cons]; omega
     have h2 := h2.1
-    split <;> rename_i e
-    · exact next others ours (by simp [e, Meaning.destination, Spec.Destination.isOther])
-        (by simp [e, Meaning.destination, Spec.Destination.isOwn]) (by omega)
+    have found1 := found.next t.outputs[iter.start.val].amount (Meaning.destination s.destination)
+    split <;> rename_i e <;> simp only [e, Meaning.destination] at found1 next ⊢
+    · exact next others ours paid payment own (by simp [Spec.Destination.isOther])
+        (by simp [Spec.Destination.isOwn]) (by omega) less (by simpa using found1)
     · step as ⟨ ours1, hb ⟩
-      exact next others ours1 (by simp [e, Meaning.destination, Spec.Destination.isOther])
-        (by rw [hb, amount]; simp [e, Meaning.destination, Spec.Destination.isOwn]) (by omega)
-    all_goals
-      step as ⟨ others1, hb ⟩
-      exact next others1 ours (by rw [hb, amount]; simp [e, Meaning.destination,
-        Spec.Destination.isOther]) (by simp [e, Meaning.destination, Spec.Destination.isOwn])
-        (by omega)
+      exact next others ours1 paid payment true (by simp [Spec.Destination.isOther])
+        (by rw [hb, amount]; simp [Spec.Destination.isOwn]) (by omega) less (by simpa using found1)
+    · step as ⟨ others1, hb ⟩
+      step as ⟨ paid1, hc ⟩
+      exact next others1 ours paid1 true own (by rw [hb, amount]; simp [Spec.Destination.isOther])
+        (by simp [Spec.Destination.isOwn]) (by omega) (by omega)
+        (by rw [hc, amount]; simpa using found1)
+    · step as ⟨ others1, hb ⟩
+      exact next others1 ours paid payment own (by rw [hb, amount]; simp [Spec.Destination.isOther])
+        (by simp [Spec.Destination.isOwn]) (by omega) (by omega) (by simpa using found1)
   · have : (p.outputs.zip t.outputs).drop iter.start.val = [] :=
       List.drop_eq_nil_of_le (by simp; omega)
     have none : t.outputs.drop iter.start.val = [] := List.drop_eq_nil_of_le (by omega)
     simp only [this, none, WP.spec_ok]
-    exact ⟨ [], .nil, by simp [total], by simp [total, totalTo], by simp [total, totalTo] ⟩
+    exact ⟨ [], .nil, by simp [total], by simp [total, totalTo], by simp [total, totalTo],
+      by simpa using found ⟩
 termination_by iter.end.val - iter.start.val
 decreasing_by all_goals (rw [he, hs]; omega)
 
@@ -950,10 +1092,14 @@ theorem rows_unique {α β : Type} {R : α → β → Prop} (one : ∀ a b c, R 
 structure IsReview (review : core_rs.review.Review) (p : Psbt) (t : Spec.Transaction)
     (spent : List (Spec.Output × Key)) (destinations : List Spec.Destination) : Prop where
   file : IsFile review.file p t
+  height : review.lock_height.val = t.effectiveLock
+  delay : review.delay.val = t.longestDelay
   committed : Committed review.hashes (spent.map (·.1))
   fee : review.fee.val + total t.outputs = total (spent.map (·.1))
   others : review.to_others.val = totalTo Spec.Destination.isOther t.outputs destinations
   ourselves : review.to_ourselves.val = totalTo Spec.Destination.isOwn t.outputs destinations
+  found : Found review.payments.val review.has_payment review.has_own
+    ((t.outputs.map Spec.Output.amount).zip destinations)
   limit : Knows review.limit (spent.map (·.2.path))
 
 theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes : List UInt8)
@@ -982,6 +1128,17 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   · question_mark
     exact fun spent ds r => h1 r.distinctInputs
   question_mark
+  unfold core_rs.review.check_locks
+  simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
+  step with check_locks_loop_spec file.transaction t h.transaction
+    { start := 0#usize, «end» := file.transaction.input_count } false 0#u32
+    h.transaction.input_count (by simp) (by simp) (by simp) as ⟨ r, locks ⟩
+  rcases r with ⟨ height, blocks ⟩ | e
+  swap
+  · question_mark
+    exact fun _ _ r => locks ⟨ r.noTimeDelay, r.heightOnly ⟩
+  question_mark
+  obtain ⟨ delays, heightOnly, lock, longest ⟩ := locks
   step with check_funding_spec file p t h as ⟨ r, funded ⟩
   rcases r with u | e
   swap
@@ -1015,10 +1172,10 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   simp only [core_rs.psbt.Psbt.impl.transaction, Std.bind_ok,
     core_rs.unsigned.UnsignedTransaction.impl.output_count]
   step with total_outputs_loop_spec file w limit p t _ h k
-    { start := 0#usize, «end» := file.transaction.output_count } 0#u64 0#u64 0#u64 count
-    (by simp) (by simp) as ⟨ r, h3 ⟩
+    { start := 0#usize, «end» := file.transaction.output_count } 0#u64 0#u64 0#u64 0#u64 false false
+    [] ⟨ by simp [paymentsToOthers], by simp, by simp ⟩ count (by simp) (by simp) (by simp) as ⟨ r, h3 ⟩
   simp only [UScalar.ofNatCore_val_eq, List.drop_zero, Nat.zero_add] at h3
-  rcases r with ⟨ total_out, others, ours ⟩ | e
+  rcases r with ⟨ total_out, others, ours, paid, payment, own ⟩ | e
   swap
   · question_mark
     intro spent' ds r
@@ -1028,8 +1185,8 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
     have := r.covered
     omega
   question_mark
-  obtain ⟨ ds, goes, h3, h4, h5 ⟩ := h3
-  simp only at h3 h4 h5
+  obtain ⟨ ds, goes, h3, h4, h5, found ⟩ := h3
+  simp only [List.nil_append] at h3 h4 h5 found
   show (if total_out > total_in then _ else _) ⦃ _ ⦄
   split
   · rename_i more
@@ -1043,19 +1200,26 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   step as ⟨ fee, h6 ⟩
   have good : Reviewable bytes (Meaning.wallet w) p t spent ds := {
     encoded := ⟨ h.valid, e ⟩
+    small := h.small
     hasOutputs := fun n => some_outputs (UScalar.eq_of_val_eq (by rw [count, n]; rfl))
     distinctInputs := h1
+    noTimeDelay := delays
+    heightOnly := heightOnly
     funded := funded
     spends := spends
     goesTo := goes
     possible := by omega
     covered := by omega }
-  have shows : IsReview ⟨ file, w, limit, fee, others, ours, hashes ⟩ p t spent ds := {
+  have shows : IsReview ⟨ file, w, limit, fee, others, ours, paid, payment, own, height, blocks, hashes ⟩
+      p t spent ds := {
     file := h
+    height := lock
+    delay := longest
     committed := by simpa using committed
     fee := by simp only; omega
     others := h4
     ourselves := h5
+    found := found
     limit := k }
   exact ⟨ spent, ds, good, shows ⟩
 

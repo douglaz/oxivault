@@ -8,15 +8,21 @@ exactly these files (`journeys.sh hands-on`), and the pictures are from there.
 device must have the official firmware 1.5.3Q and a PIN that **you have already logged in with on this very device**, and have
 written down. **If you are not sure of the PIN, or somebody may have mistyped it before, do not try one: take another
 device.** Later, if a PIN is refused or a page says *Few attempts left*, press Cancel and stop.
+The trial image stops PIN attempts over the cable when seven remain, leaving those attempts to the device's own pages.
+
+**A second file is a second payment** even if the computer says the first failed and asks you
+to sign again, because both can go through and the signer keeps no record of what it signed.
 
 **Get ready.** `sh signer/scripts/twice.sh` leaves `trial.dfu` and `signer.dfu` in `signer/.work/images`. Put them on
-card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only the official file,
+card **A**, with [payment.psbt](first-device/payment.psbt). It may have at most 256 GB: a larger one can be read, but
+the signer cannot write to it. Card **B** has only the official file,
 `2026-09-30T2025-v1.5.3Q-q1-coldcard.dfu`. Use fresh batteries, and always the **upper slot**.
 
 **Never interrupt an installation.** It begins when you confirm it, and ends when the device has started again and shows a
 menu or asks for the PIN. In between, never switch off, never hold the power button, and leave the batteries and the
-card in, **also if the display is dark or nothing moves**. The flash is being written then. If that is cut off, only the boot
-program can save the device, from the same file on the card, and nobody has seen that work on a real device.
+card in, **also if the display is dark or nothing moves**. The boot program can still be writing flash. In the emulator, a
+power cut even 1.7 seconds into installation left the device asking for the card. Only the boot program can save
+the device then, using the same file on the card. Nobody has seen that work on a real device.
 
 At every start of our firmware a red warning stays for about 20 seconds: wait.
 

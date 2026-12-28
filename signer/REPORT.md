@@ -13,18 +13,21 @@ after a crash or a hang. **Nothing has run on a device yet.** The limits:
 - One frame is above the limit of 4 KB: 5,688 bytes in HACL\*'s verifier, whose files are unchanged. The most
   that was ever used of the stack is 33,064 of its 65,536 bytes.
 
-The reports before this one: [the way back](docs/updater-report.md) and [the signing core](docs/core-report.md). All
-theorems stand as they were.
+The reports before this one: [the way back](docs/updater-report.md) and [the signing core](docs/core-report.md). The core now also checks lock times.
+After it came the attacks with [damaged and hostile input](docs/hostile-input-report.md), and every journey ran again.
 
 ## Evidence
 
-| | On the emulated device, with the images of this commit |
+The table records the original P2WPKH journeys and fault counts. The [Taproot report](docs/taproot-report.md)
+adds all-Taproot and mixed payments. The [core report](docs/core-report.md#lock-checks) covers lock times.
+
+| | On the emulated device, with the original images |
 |---|---|
 | S1 | The official firmware installs the trial image, that one the signer, the signer signs from the card, and its page *Update* brings the official firmware back, byte for byte as published |
 | S2 | Bitcoin Core makes four payments, with 1 to 3 inputs. The device signs them, from card and codes to card and codes, and Core mines them |
 | S3 | A series of codes, last part first and one part twice. The codes that the device shows were read from pictures of its display by ZBar and joined by BBQr's reference program. The scanner was at five speeds, late, silent, garbled, broken off, and slow |
 | S4 | 19 scripts run in the simulator and on the device. Whenever the simulator waits, the device must show the same picture, point by point: every kind of page |
-| S5 | A false amount, a file without the previous transaction, another wallet's file, one that is too large, two broken ones. Each has its message, and no file appears |
+| S5 | A false amount, a P2WPKH file without the previous transaction, another wallet's file, one that is too large, two broken ones. Each has its message, and no file appears |
 | S6 | See below |
 | S7 | The card pulled out, and the power cut, before the first block, in the middle of one, between any of the last eight, and after them: 15 points each. The other files stay, and the new one is there as a whole or not at all. A card that keeps one byte wrong never gives *Saved*. On the host, 13,640 torn writes, with and without old bytes behind the end of the folder, each once as the last one and once on a card that works on |
 | S8 | From typing the words, reviewing, scanning, signing and the middle of writing, by switching off and holding Cancel, by a crash in each, and by a hang: the updater comes, nothing secret is left, and it installs the official firmware. The updater itself, stopped by a fault with its stack used up, starts again |
@@ -74,7 +77,8 @@ the cache it is near the first number, without any help of it at three times tha
 | Reading and checking a file of 156 KB, with large previous transactions | 92 million | 0.8 to 2.3 s |
 
 While it works, a page says at what. The watchdog has 4 s, and gets food only for a block of the card, a finished piece of
-work or a new page. The longest time without was 936 ms.
+work or a new page. The longest time without was 936 ms for honest files, and 1.6 s for
+[the worst file](docs/hostile-input-report.md#findings) that the signer takes.
 
 ## Size
 
@@ -129,5 +133,7 @@ ST's RM0432, *DS* the part's data sheet, *EM* seen here in the emulator with the
 | After a power cut the boot program takes the same image from a card in the upper slot | CC, EM | no | **The device is lost.** This is the one fact without a second way |
 
 Where the emulator and the data sheets differ, the firmware follows the data sheets. The emulator forgives
-every rule of the outer memory and does not wait for it. It writes 256 KB of flash in 0.3 seconds, and a real
-chip will need longer, so there the time in which a power cut needs the card is longer too.
+every rule of the outer memory and does not wait for it. It writes the first 256 KB of flash in 0.3 seconds.
+The vendor's boot program then rewrites the rest of the official image, even where the bytes already
+match. A power cut 1.7 seconds into installation still left the emulator asking for the same file on
+a card in the upper slot. A real chip can take longer.

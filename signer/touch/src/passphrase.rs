@@ -90,7 +90,9 @@ impl<G: Glass + Device> Touch<'_, G> {
             }
         }
         let count = decimal(typed.len() as u32);
-        let characters: &[u8] = if typed.len() == 1 {
+        let characters: &[u8] = if text.0.is_full() {
+            b" characters (full)"
+        } else if typed.len() == 1 {
             b" character"
         } else {
             b" characters"

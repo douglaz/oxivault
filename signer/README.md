@@ -1,8 +1,8 @@
 # Proven signing core
 
 What a Bitcoin signer does from seed words and a PSBT file to a signed file, written in plain Rust and
-proven in Lean 4. It derives the keys, checks the file, leads the user through pages that tell what the
-transaction does, and signs once the user approves the last page. The proofs are about the Rust itself:
+proven in Lean 4. It derives the keys, checks the file, leads the user through the outputs, totals, fee
+and any effective lock height, and signs once the user approves the last page. The proofs are about the Rust itself:
 [Charon and Aeneas](https://github.com/AeneasVerif/aeneas) translate it to Lean, and the theorems speak
 about the translation. The same code compiles for five kinds of device.
 
@@ -46,12 +46,17 @@ The boot program warns about the public key for about 20 seconds. Hold Cancel at
 updater, or choose *Update*. It also opens after a crash. It checks the image on the upper card,
 shows the signer and version, asks for a PIN and confirms before installation.
 
+Leave power connected and the card in the upper slot until the Q restarts and shows a menu or asks
+for the PIN. In the emulator, the boot program was still writing flash 1.7 seconds into installation.
+A power cut then required [the same file on the card](docs/updater-report.md).
+
 The signer cannot install firmware or overwrite a file. *Forget the words*, five minutes idle,
 *Update* and *Switch off* wipe its memory.
 
 `trial.dfu` is for a first try on a device, and has no signer. It tests the hardware, and has a second way
 back over USB: `oxivault-signer-image send /dev/hidrawN FILE`. There you type the PIN on the computer, which then knows it: use a PIN
-that you use nowhere else. The other image never has that; the gate looks.
+that you use nowhere else. The cable stops with seven attempts left. Only the device's own pages can
+use those attempts. The signer image has no USB update path.
 **Before you try it on a device**, follow [docs/first-device.md](docs/first-device.md), and read the table in
 [REPORT.md](REPORT.md).
 
@@ -69,7 +74,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | | |
 |---|---|
 | X3 | The headline. If a session gives a signing request, every page of this file's review was the current one at least once since the file was loaded, and the last key was the approval. Joined with E2: a signed file means that pages with exactly these texts were put up and approved. |
-| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee and the warnings. Nothing is cut off, and two reviews with the same pages tell the same. |
+| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee, the warnings, any effective lock height and the longest delay in blocks. Nothing is cut off. Identical pages imply identical reviewed values, including the lock and that delay. |
 | E2 | If one run from words and a file gives a signed file, then everything in E1 holds, each key is the BIP-32 key of these words at its path, and S1 and W1 hold. |
 | E1 | All of the below but B1 together, for one run from words and a file to the digests. |
 | S1, G4 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
@@ -80,10 +85,11 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
-| O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
+| O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
 | T7, D1, G2 | Only approval gives a signing request. Each digest is BIP-143 ALL or BIP-341 DEFAULT for the approved transaction. |
-| U1 to U4 | The updater asks for an installation only if the whole image is in the memory, its digest has a signature by a known key, it is for this device, the PIN was right, and the user agreed after the page that names it. A PIN is tried only after it was typed again, and each of the last 7 attempts needs a yes of its own. |
+| U1 to U3 | Installation requires a complete, verified image for this device signed by a known key, a successful PIN result and confirmation for that image. |
+| U4 | The core requires a fresh PIN entry per login and a consent call for each of the last seven attempts. Fake-device tests check the prompts and that trial USB stops at seven. |
 | B1 | Joining what the splitter wrote gives the same file. The joiner gives a file only when every part is there, and never mixes parts with different headers. |
 
 Read the specification first: [`Spec/Review.lean`](proofs/OxivaultSigner/Spec/Review.lean) says when
@@ -92,6 +98,13 @@ and the files beside them transcribe the BIPs and standards. They mention no Rus
 [`Theorems.lean`](proofs/OxivaultSigner/Theorems.lean) and
 [`UpdaterTheorems.lean`](proofs/OxivaultSigner/UpdaterTheorems.lean), and the folder
 [`Meaning/`](proofs/OxivaultSigner/Meaning), which connects the two.
+
+### When the fee is high
+
+A warning appears when the fee exceeds 5% of the amount paid. It shows both numbers.
+The amount paid is the sum sent to addresses of others. Only when there are no such outputs does it count payments to our own
+addresses besides change. The *To others* total includes amounts lost to data, but the fee
+comparison always excludes them.
 
 ### Why the fee needs the previous transactions
 
@@ -114,7 +127,7 @@ explains the assumptions. The file alone cannot establish that a coin exists.
   a signature around the session is checked by the compiler, in [`only_way.rs`](core/src/only_way.rs).
 - **QR codes beyond their text**: the picture, the scanning, and the compression that BBQr allows. Two
   parts of different files with equal headers and sizes can be joined. The result must then still be a
-  valid PSBT, and its review tells what it does.
+  valid PSBT, and its own review must be approved.
 - **The curve library.** The theorems on keys and signatures assume the laws in
   [`Meaning/Curve.lean`](proofs/OxivaultSigner/Meaning/Curve.lean). Tests exercise those hypotheses.
   `libsecp256k1` signs. HACL\* checks ECDSA. A separate BIP-340 verifier uses HACL\* point
@@ -131,13 +144,30 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 
 ## Limits
 
+- **Never type real words on the Specter board.** No procedure for real words exists yet.
+  With the memory lock open, a computer on the ST-LINK plug can replace the program and may
+  read memory. That removes the separation between signer and computer. The published test
+  words put no real money at risk.
+- **A second file is a second payment** even if the computer says the first failed and asks you
+  to sign again, because both can go through and the signer keeps no record of what it signed.
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. A file has at most 160 KB, and has to be on the card itself, not in a folder.
+  Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
+  has at most 160 KB, and has to be on the card itself, not in a folder.
+- Cards above 256 GB can be read but not written. QR codes are the other way out.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.
+- An input can ask that its coin has a number of confirmations first (BIP-68). The page *Age of the coins*
+  shows the largest number of all inputs. Sparrow asks for this in about half of its Taproot payments,
+  with a number that the coin has already (BIP-326). The network ignores it in version 1. The page comes there too.
+  A delay in time instead of blocks is refused in every version.
+- The signer refuses a time lock of 500,000,000 or more unless every input sequence is final. With any
+  nonfinal sequence it shows every nonzero lock height before approval, and the payment can be mined only
+  after that block.
+- The signer knows neither the current height nor the age of a coin. Do not pay again if a payment
+  with one of these pages has yet to arrive.
 - English words. The passphrase is printable ASCII.
 - An output must have an address or start with `OP_RETURN`.
 
@@ -158,13 +188,14 @@ sh signer/scripts/full.sh         # all checks
 ```
 
 The [checks](docs/checks.md) cover the translation, proofs, comparisons, deliberate
-faults, five target builds and emulated journeys. No hardware is needed.
+faults, [hostile input](docs/hostile-input-report.md), five target builds and emulated journeys. No hardware is needed.
 
 ## Layout
 
 Start with [review](core/src/review.rs), [pages](core/src/pages.rs) and [session](core/src/session.rs).
 [The screen](screen/) runs on the [simulator](simulator/), the [Q](firmware/) and the
 [Specter board](specter/). See also the [curve](curve/), [comparisons](compare/),
-[test data](compare/data/README.md), [journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
+[test data](compare/data/README.md), [hostile input](hostile/),
+[journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists what comes from others, with the licences.

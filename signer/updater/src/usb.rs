@@ -1,5 +1,5 @@
 //! The updater's second road, in the trial image only: a computer sends the image and the PIN, and says
-//! what the user agrees to. The core decides here too, so the computer cannot leave a step out.
+//! whether to install. Only the pages on the device can authorize the last seven PIN attempts.
 //!
 //! Each report starts with a letter, and the answer with the same letter. Then comes 0 and what is
 //! asked for, or 1 and a text that says what is wrong, or 2 and the boot program's error.
@@ -10,15 +10,16 @@
 //! | `O` | the size of the file, 4 bytes, lowest first | |
 //! | `D` | how many bytes, at most 62, and the bytes | none |
 //! | `E` | | 1 if the image is official, 1 if it forbids older ones, version, date |
-//! | `A` | that the user wants this image | the attempts left |
-//! | `F` | that the user wants to use one of the last attempts | |
+//! | `A` | that the user wants this image | the attempts left, or use the device pages |
 //! | `P` | both parts of the PIN, each as its length and 6 bytes | 1 if it is right, the attempts left |
 //! | `I` | that the user wants it installed now | only if the boot program refuses |
+//!
+//! With fewer than FEW attempts left, A and P return an error directing the user to the device.
 
 use crate::flow::{attempt, read_back, End};
 use crate::machine::Machine;
 use crate::pages;
-use oxivault_signer_core::{Problem, Updater, Verifier, PIECE_WORDS};
+use oxivault_signer_core::{Problem, Step, Updater, Verifier, FEW, PIECE_WORDS};
 use oxivault_signer_files::BLOCK;
 
 pub const REPORT: usize = 64;
@@ -59,13 +60,20 @@ impl Session {
             b'H' => hello(machine, room),
             b'O' => self.open(&report[1..]),
             b'E' => self.check(machine, verifier, room),
-            b'A' => self.agree(machine, room),
-            b'F' => self.updater.use_one().map_err(End::from),
-            b'P' => self.pin(machine, &report[1..], room),
+            b'A' | b'P' => match machine.pin() {
+                Err(number) => Err(End::Boot(number)),
+                Ok(pin) if pin.left < FEW => return Some(use_device(report[0])),
+                Ok(pin) if report[0] == b'A' => self.agree(pin.left, room),
+                Ok(_) => self.pin(machine, &report[1..], room),
+            },
             b'I' => self.install(machine),
             _ => Err(Problem::OutOfTurn.into()),
         };
         match result {
+            // The wrong PIN just used the last attempt available over the cable.
+            Ok(()) if report[0] == b'P' && self.updater.step() == Step::Few => {
+                return Some(use_device(b'P'));
+            }
             Ok(()) => {}
             Err(End::Boot(number)) => {
                 answer[1] = 2;
@@ -123,10 +131,9 @@ impl Session {
         Ok(())
     }
 
-    fn agree<M: Machine>(&mut self, machine: &mut M, room: &mut [u8]) -> Result<(), End> {
-        let pin = machine.pin().map_err(End::Boot)?;
-        self.updater.agree(pin.left)?;
-        room[0] = pin.left as u8;
+    fn agree(&mut self, left: u32, room: &mut [u8]) -> Result<(), End> {
+        self.updater.agree(left)?;
+        room[0] = left as u8;
         Ok(())
     }
 
@@ -150,6 +157,15 @@ impl Session {
         let install = self.updater.confirm()?;
         Err(End::Boot(machine.install(install.start, install.length)))
     }
+}
+
+fn use_device(letter: u8) -> Report {
+    let text = b"Few PIN attempts left. Use the pages on the device.";
+    let mut answer = [0; REPORT];
+    answer[0] = letter;
+    answer[1] = 1;
+    answer[2..2 + text.len()].copy_from_slice(text);
+    answer
 }
 
 fn hello<M: Machine>(machine: &mut M, room: &mut [u8]) -> Result<(), End> {

@@ -40,6 +40,8 @@ def meaning : core_rs.pages.Topic → Topic
     ⟨ ascii "Warning: not change", [ascii "An output pays one of", ascii "your own addresses,",
         ascii "but it is not where", ascii "change should go."] ⟩
   | .NoPayment => ⟨ ascii "Warning: no payment", [ascii "No output pays", ascii "anybody else."] ⟩
+  | .Height height => ⟨ ascii "Block height", heightRows height.val ⟩
+  | .Delay blocks => ⟨ ascii "Age of the coins", delayRows blocks.val ⟩
   | .Question =>
     ⟨ ascii "Sign this transaction?", [ascii "You have now seen all", ascii "there is to see."] ⟩
   | .Nothing => nothing
@@ -131,7 +133,7 @@ theorem row_count_spec (topic : core_rs.pages.Topic) (good : Good topic) :
       r.val = (meaning topic).rows.length ∧ Countable r.val ⦄ := by
   unfold core_rs.pages.row_count
   have big : 4294967295 ≤ Usize.max := by scalar_tac
-  rcases topic with ⟨ number, count, amount, d ⟩ | _ | _ | _ | _ | _ | _
+  rcases topic with ⟨ number, count, amount, d ⟩ | _ | _ | _ | _ | _ | _ | _
   · simp only [Good] at good
     simp only [meaning, List.length_cons]
     rcases d with path | ⟨ path, whom ⟩ | whom | data
@@ -167,7 +169,7 @@ theorem row_count_spec (topic : core_rs.pages.Topic) (good : Good topic) :
       simp only [Slice.len_val] at h1
       step as ⟨ r, h2 ⟩
       exact ⟨ by omega, by simp only [Countable]; omega ⟩
-  all_goals simp [meaning, nothing, Countable]
+  all_goals simp [meaning, nothing, heightRows, delayRows, Countable]
 
 /-- A row that `s :: rows` has behind the first one. -/
 theorem getD_next (a : List UInt8) (l : List (List UInt8)) (n k : Nat) (h : n = k + 1) :
@@ -175,7 +177,7 @@ theorem getD_next (a : List UInt8) (l : List (List UInt8)) (n k : Nat) (h : n = 
 
 /-- Goes through the rows of a topic that has few. -/
 macro "each_row" i:ident inside:ident : tactic => `(tactic| (
-  simp only [meaning, List.length_cons, List.length_nil] at $inside:ident ⊢
+  simp only [meaning, heightRows, delayRows, List.length_cons, List.length_nil] at $inside:ident ⊢
   rcases e : ($i).val with _ | _ | _ | _ | _ | _ | n <;>
     simp only [lift, Std.bind_ok, List.getD_cons_zero, List.getD_cons_succ] <;>
     try (exfalso; omega)))
@@ -269,7 +271,7 @@ theorem row_spec (topic : core_rs.pages.Topic) (i : Usize) (good : Good topic) :
   rename_i inside
   have inside : i.val < (meaning topic).rows.length := by rw [← h]; scalar_tac
   clear h
-  rcases topic with ⟨ number, total, shown ⟩ | ⟨ others, ourselves, fee ⟩ | ⟨ fee, payments ⟩ | _ | _ | _ | _
+  rcases topic with ⟨ number, total, shown ⟩ | ⟨ others, ourselves, fee ⟩ | ⟨ fee, payments ⟩ | _ | _ | height | blocks | _ | _
   · exact output_row_spec shown i good (by simpa [meaning] using inside)
   · each_row i inside
     · always "To others"
@@ -294,6 +296,26 @@ theorem row_spec (topic : core_rs.pages.Topic) (i : Usize) (good : Good topic) :
     · always "No output pays"
     · always "anybody else."
   · each_row i inside
+    · always "The network accepts"
+    · always "this payment only"
+    · always "after block"
+    · step as ⟨ text, ht ⟩
+      apply WP.spec_mono (push_number_spec text _ [] ht (by simp))
+      intro r h
+      simpa only [List.nil_append, U32.cast_U64_val_eq] using h
+    · always "If it has not arrived"
+    · always "do not pay again."
+  · each_row i inside
+    · always "This payment may wait"
+    · always "until one coin has"
+    · step as ⟨ text, ht ⟩
+      apply WP.spec_mono (push_number_spec text _ [] ht (by simp))
+      intro r h
+      simpa only [List.nil_append, U32.cast_U64_val_eq] using h
+    · always "confirmations."
+    · always "If it has not arrived"
+    · always "do not pay again."
+  · each_row i inside
     · always "You have now seen all"
     · always "there is to see."
   · simp [meaning, nothing] at inside
@@ -309,7 +331,7 @@ theorem title_spec (topic : core_rs.pages.Topic) :
     core_rs.pages.title topic ⦃ r => Holds r (meaning topic).title ⦄ := by
   unfold core_rs.pages.title
   step as ⟨ text, h0 ⟩
-  rcases topic with ⟨ number, total, amount, d ⟩ | _ | _ | _ | _ | _ | _
+  rcases topic with ⟨ number, total, amount, d ⟩ | _ | _ | _ | _ | _ | _ | _ | _
   · have l1 := decimal_length (UScalar.cast .U64 number)
     have l2 := decimal_length (UScalar.cast .U64 total)
     have c1 : (UScalar.cast .U64 number).val = number.val := usize_as_u64 number
@@ -340,6 +362,8 @@ theorem title_spec (topic : core_rs.pages.Topic) :
   · exact push_all_spec text _ [] (ascii "Warning: high fee") h0 (by rfl) (by simp [ascii])
   · exact push_all_spec text _ [] (ascii "Warning: not change") h0 (by rfl) (by simp [ascii])
   · exact push_all_spec text _ [] (ascii "Warning: no payment") h0 (by rfl) (by simp [ascii])
+  · exact push_all_spec text _ [] (ascii "Block height") h0 (by rfl) (by simp [ascii])
+  · exact push_all_spec text _ [] (ascii "Age of the coins") h0 (by rfl) (by simp [ascii])
   · exact push_all_spec text _ [] (ascii "Sign this transaction?") h0 (by rfl) (by simp [ascii])
   · simpa [meaning, nothing] using h0
 

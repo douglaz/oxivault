@@ -62,6 +62,11 @@ pub struct Review<'a> {
     fee: u64,
     to_others: u64,
     to_ourselves: u64,
+    payments: u64,
+    has_payment: bool,
+    has_own: bool,
+    lock_height: u32,
+    delay: u32,
     hashes: SpentHashes,
 }
 
@@ -86,6 +91,7 @@ impl<'a> Review<'a> {
             return Err(Refusal::NoOutputs);
         }
         refuse_duplicates(file.transaction())?;
+        let (lock_height, delay) = check_locks(file.transaction())?;
         check_funding(file)?;
         let (total_in, limit, hashes) = total_spent(file, wallet)?;
         let totals = total_outputs(file, wallet, limit)?;
@@ -99,6 +105,11 @@ impl<'a> Review<'a> {
             fee: total_in - totals.all,
             to_others: totals.to_others,
             to_ourselves: totals.to_ourselves,
+            payments: totals.payments,
+            has_payment: totals.has_payment,
+            has_own: totals.has_own,
+            lock_height,
+            delay,
             hashes,
         })
     }
@@ -137,6 +148,11 @@ impl<'a> Review<'a> {
             fee: self.fee,
             to_others: self.to_others,
             to_ourselves: self.to_ourselves,
+            payments: self.payments,
+            has_payment: self.has_payment,
+            has_own: self.has_own,
+            lock_height: self.lock_height,
+            delay: self.delay,
         }
     }
 
@@ -163,6 +179,11 @@ pub(crate) struct Facts<'a> {
     pub(crate) fee: u64,
     pub(crate) to_others: u64,
     pub(crate) to_ourselves: u64,
+    pub(crate) payments: u64,
+    pub(crate) has_payment: bool,
+    pub(crate) has_own: bool,
+    pub(crate) lock_height: u32,
+    pub(crate) delay: u32,
 }
 
 /// Permission to sign one transaction. Only [`Review::decide`] makes one.
@@ -172,7 +193,7 @@ pub struct SigningRequest<'a> {
     wallet: Wallet<'a>,
 }
 
-/// One signature to make: ECDSA over `digest` with the private key of `key`.
+/// One signature over `digest`: ECDSA for SegWit v0 or Schnorr for Taproot.
 pub struct ToSign {
     pub key: WalletKey,
     pub digest: [u8; 32],
@@ -252,9 +273,9 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
     }
 }
 
-/// A BIP-143 signature can be used without any of its fellow signatures.
-/// If any input could yield one, require every previous transaction.
-/// Only a BIP-341 key path input can pass ownership with an internal key.
+/// BIP-143 signatures stand alone, so require every previous transaction unless all
+/// inputs claim Taproot (ownership is checked later). If both checks fail, the
+/// refusal reports the second failure, which can differ from the first.
 fn check_funding(file: Psbt<'_>) -> Result<(), Refusal> {
     match require_all(file, PREVIOUS_TRANSACTION) {
         Ok(()) => Ok(()),
@@ -363,6 +384,45 @@ fn is_data(script: &[u8]) -> bool {
     !script.is_empty() && script[0] == OP_RETURN
 }
 
+/// How many confirmations its coin needs before an input with this sequence number is valid (BIP-68). Zero is no
+/// delay. The network asks for it only from version 2 on, and the signer in every version.
+fn delay(sequence: u32) -> Result<u32, Refusal> {
+    let length = sequence % 65536;
+    if sequence >= 0x8000_0000 || length == 0 {
+        return Ok(0);
+    }
+    // A delay in time, in units of 512 seconds.
+    if sequence & 0x0040_0000 != 0 {
+        return Err(Refusal::RelativeLock);
+    }
+    Ok(length)
+}
+
+/// The lock height and the longest delay of the inputs, in blocks. Zero means that there is nothing to show. A final
+/// sequence on every input disables nLockTime.
+fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, u32), Refusal> {
+    let mut active = false;
+    let mut longest = 0;
+    for i in 0..transaction.input_count() {
+        let sequence = transaction.input(i)?.sequence;
+        let blocks = delay(sequence)?;
+        if blocks > longest {
+            longest = blocks;
+        }
+        if sequence != 0xffff_ffff {
+            active = true;
+        }
+    }
+    if !active {
+        return Ok((0, longest));
+    }
+    let lock = transaction.lock_time();
+    if lock >= 500_000_000 {
+        return Err(Refusal::TimeLock);
+    }
+    Ok((lock, longest))
+}
+
 /// Refuses if two inputs spend the same output.
 fn refuse_duplicates(transaction: UnsignedTransaction<'_>) -> Result<(), Refusal> {
     for i in 0..transaction.input_count() {
@@ -408,14 +468,21 @@ fn total_spent(
     Ok((total, limit, writer.finish()))
 }
 
-/// Sums of outputs. What is in `all` and in none of the others is change.
+/// What the outputs come to. What is in `all` and in neither `to_others` nor `to_ourselves` is change.
 struct Totals {
     all: u64,
     to_others: u64,
     to_ourselves: u64,
+    /// The part of `to_others` that goes to addresses, and not to data.
+    payments: u64,
+    /// Whether an output pays an address of others. One of zero counts.
+    has_payment: bool,
+    /// Whether an output pays an address of our own that is not change.
+    has_own: bool,
 }
 
-/// Checks every output, and adds them up.
+/// Checks every output, and adds them up. What the pages tell about all of them together is found here once, for
+/// each look at an output goes through the maps of the file from their start.
 fn total_outputs(
     file: Psbt<'_>,
     wallet: Wallet<'_>,
@@ -424,18 +491,32 @@ fn total_outputs(
     let mut all = 0;
     let mut to_others = 0;
     let mut to_ourselves = 0;
+    let mut payments = 0;
+    let mut has_payment = false;
+    let mut has_own = false;
     for i in 0..file.transaction().output_count() {
         let output = shown(file, wallet, limit, i)?;
         all = money::add(all, output.amount)?;
         match output.destination {
             Destination::Change(_) => {}
-            Destination::OwnAddress(_, _) => to_ourselves += output.amount,
-            Destination::Address(_) | Destination::Data(_) => to_others += output.amount,
+            Destination::OwnAddress(_, _) => {
+                to_ourselves += output.amount;
+                has_own = true;
+            }
+            Destination::Address(_) => {
+                to_others += output.amount;
+                payments += output.amount;
+                has_payment = true;
+            }
+            Destination::Data(_) => to_others += output.amount,
         }
     }
     Ok(Totals {
         all,
         to_others,
         to_ourselves,
+        payments,
+        has_payment,
+        has_own,
     })
 }

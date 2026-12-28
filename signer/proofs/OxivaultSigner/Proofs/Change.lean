@@ -124,6 +124,13 @@ theorem allows_spec (limit : ChangeLimit) (path : core_rs.derive.KeyPath) (used 
       obtain ⟨ p, hp ⟩ := List.exists_mem_of_ne_nil _ some_input
       exact no ((h.2.1 p hp).symm.trans (same p hp))
     rename_i e
+    split
+    swap
+    · rename_i far
+      simp only [WP.spec_ok, Bool.false_eq_true, false_iff]
+      exact fun h => far (by have : path.index.val < 100000 := h.2.2.1; scalar_tac)
+    rename_i bounded
+    have bound : path.index.val < 100000 := by scalar_tac
     have gap : core_rs.change.GAP.val = 100 := by simp [core_rs.change.GAP]
     step*
     simp only [decide_eq_true_eq, UScalar.le_equiv]
@@ -131,11 +138,11 @@ theorem allows_spec (limit : ChangeLimit) (path : core_rs.derive.KeyPath) (used 
     rw [near]
     constructor
     · intro le
-      refine ⟨ change, fun p hp => by rw [same p hp, e], ?_ ⟩
+      refine ⟨ change, fun p hp => by rw [same p hp, e], bound, ?_ ⟩
       rcases h3 with ⟨ none, - ⟩ | ⟨ p, hp, e ⟩
       · exact absurd none some_input
       · exact ⟨ p, hp, by rw [e]; exact le ⟩
-    · rintro ⟨ -, -, p, hp, le ⟩
+    · rintro ⟨ -, -, -, p, hp, le ⟩
       exact le.trans (Nat.add_le_add_right (h2 p hp) _)
   · obtain ⟨ p, hp, q, hq, other ⟩ := h1
     simp only [WP.spec_ok, Bool.false_eq_true, false_iff]

@@ -134,6 +134,17 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
             b.press("down");
         }
         b.press("enter");
+        // While it still draws a page, the official firmware can miss a key. Then a user presses it again.
+        for _ in 0..50 {
+            if b.says(words) {
+                break;
+            }
+            b.run(100);
+        }
+        if !b.says(words) {
+            println!("Enter once more for {words:?}");
+            b.press("enter");
+        }
         b.wait(words, 30);
         b.run(500);
         b.picture("official");
@@ -593,7 +604,7 @@ enum Cut {
 use Cut::*;
 
 /// The boot program takes a second to verify the image, and then writes it. Our image has 256 KB. The
-/// flash behind it still has the official firmware, so after 256 KB everything is there.
+/// flash behind it still has the official firmware, which is written once more, so it has holes meanwhile.
 const CUTS: [Cut; 15] = [
     Reading(300),
     Reading(1500),
@@ -647,6 +658,12 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
         .zip(trial.chunks(1024))
         .filter(|(now, old)| now != old)
         .count();
+    let new = inside(official);
+    let missing = flash(b, IMAGE, new.len())
+        .chunks(1024)
+        .zip(new.chunks(1024))
+        .filter(|(now, new)| now != new)
+        .count();
     // Without the card, to see whether the device needs it.
     b.d.wallet_mut().eject_card(0).expect("the card");
     b.d.wallet_mut().power_cycle().expect("off and on");
@@ -655,7 +672,7 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
     });
     b.picture("start");
     println!(
-        "cut at {:?}, {written} KB of the flash are new",
+        "cut at {:?}, {written} KB of the flash are new, {missing} KB are missing",
         CUTS[point]
     );
     if b.says(TRIAL) {
@@ -667,7 +684,7 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
         return;
     }
     if b.says("Insert Card") {
-        assert!(matches!(CUTS[point], Written(_)));
+        assert!(written > 0 && missing > 0, "it has a whole image");
         if CUTS[point] == Written(100) {
             // Another good file does not help. With the right one 20 seconds are more than enough.
             b.card(0, &[("firmware.dfu", &files.image("signer"))]);

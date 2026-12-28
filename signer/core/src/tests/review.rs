@@ -98,6 +98,13 @@ fn change_stays_close_to_the_inputs() {
     let limit = crate::change::ChangeLimit::new().with_input(taproot);
     assert!(limit.allows(taproot));
     assert!(!limit.allows(legacy));
+    let far = limit.with_input(KeyPath {
+        index: 2_000_000_000,
+        ..taproot
+    });
+    for index in [99_999, 100_000, 2_000_000_100] {
+        assert_eq!(far.allows(KeyPath { index, ..taproot }), index < 100_000);
+    }
     let mixed = limit.with_input(legacy);
     assert!(!mixed.allows(legacy) && !mixed.allows(taproot));
 

@@ -4,6 +4,8 @@ use crate::pixels;
 use oxivault_signer_screen::{
     Color, Font, BODY, BODY_AT, HEIGHT, KEYS_AT, SIDE, TITLE, TITLE_AT, WIDTH,
 };
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// The text on a frame, without the spaces at the ends of the lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,10 +54,22 @@ pub fn read(frame: &[u8]) -> Option<Seen> {
     })
 }
 
+/// The character at a place. The same few come again and again, and finding one takes long.
+fn letter(pixels: &[u8], x: usize, y: usize, font: &Font) -> Option<char> {
+    type Known = HashMap<(usize, Vec<u8>), Option<char>>;
+    thread_local!(static KNOWN: RefCell<Known> = RefCell::default());
+    let row = |down| &pixels[(y + down) * WIDTH + x..][..font.step];
+    let cell = (0..font.height).flat_map(row).copied().collect();
+    KNOWN.with_borrow_mut(|known| {
+        let cell = known.entry((font.step, cell));
+        *cell.or_insert_with_key(|(_, cell)| find(cell, font))
+    })
+}
+
 /// The one character whose ink is exactly where these pixels have one colour, and all others have
 /// another one.
-fn letter(pixels: &[u8], x: usize, y: usize, font: &Font) -> Option<char> {
-    let at = |right: usize, down: usize| pixels[(y + down) * WIDTH + x + right];
+fn find(cell: &[u8], font: &Font) -> Option<char> {
+    let at = |right: usize, down: usize| cell[down * font.step + right];
     let paper = at(0, 0);
     let places =
         || (0..font.height).flat_map(|down| (0..font.step).map(move |right| (right, down)));
