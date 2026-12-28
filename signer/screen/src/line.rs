@@ -48,6 +48,10 @@ impl<const N: usize> Line<N> {
         Some(byte)
     }
 
+    pub fn is_full(&self) -> bool {
+        self.length == N
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.length]
     }

@@ -70,10 +70,14 @@ JOBS=${JOBS:-6}
 sh "$WORK/one.sh" there
 # While one job makes the open wallet, the others do what does not need it.
 if [ -n "$signer" ]; then
-  sh "$WORK/one.sh" signer &
-  first=$!
-  several $((JOBS - 1)) $back $broken
-  wait "$first"
+  if [ "$JOBS" -eq 1 ]; then
+    several 1 signer $back $broken
+  else
+    sh "$WORK/one.sh" signer &
+    first=$!
+    several $((JOBS - 1)) $back $broken
+    wait "$first"
+  fi
   several "$JOBS" $signer
 else
   several "$JOBS" $back

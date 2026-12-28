@@ -192,10 +192,18 @@ impl Card {
         })
     }
 
+    fn address(&self, block: u32) -> Result<u32, CardError> {
+        if self.in_blocks {
+            Ok(block)
+        } else {
+            block.checked_mul(BLOCK as u32).ok_or(CardError::Broken)
+        }
+    }
+
     fn write_once(&mut self, block: u32, bytes: &[u8; BLOCK]) -> Result<(), CardError> {
+        let place = self.address(block)?;
         SD_DLEN.write(BLOCK as u32);
         SD_DCTRL.write(9 << 4);
-        let place = if self.in_blocks { block } else { block * 512 };
         let asked = self.command(24, place, Answer::Short);
         let sent = match asked {
             Ok([status, ..]) if status & CARD_ERRORS == 0 => self.send(bytes),
@@ -257,10 +265,9 @@ impl Card {
     fn read_once(&mut self, block: u32, bytes: &mut [u8; BLOCK]) -> Result<(), CardError> {
         // The data path must wait before the card is asked. Command 17 has the bit that starts it, so
         // the control register must not start it on its own.
+        let place = self.address(block)?;
         SD_DLEN.write(BLOCK as u32);
         SD_DCTRL.write(1 << 1 | 9 << 4);
-        // A card that counts in bytes has at most 2 GB, so this does not overflow.
-        let place = if self.in_blocks { block } else { block * 512 };
         let asked = self.command(17, place, Answer::Short);
         let result = asked.and_then(|_| self.receive(bytes));
         // Whatever is left must not become the start of the next block.

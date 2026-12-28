@@ -177,7 +177,7 @@ pub struct SigningRequest<'a> {
     wallet: Wallet<'a>,
 }
 
-/// One signature to make: ECDSA over `digest` with the private key of `key`.
+/// One signature over `digest`: ECDSA for SegWit v0 or Schnorr for Taproot.
 pub struct ToSign {
     pub key: WalletKey,
     pub digest: [u8; 32],
@@ -257,9 +257,9 @@ pub(crate) fn spent(file: Psbt<'_>, wallet: Wallet<'_>, i: usize) -> Result<Spen
     }
 }
 
-/// A BIP-143 signature can be used without any of its fellow signatures.
-/// If any input could yield one, require every previous transaction.
-/// Only a BIP-341 key path input can pass ownership with an internal key.
+/// BIP-143 signatures stand alone, so require every previous transaction unless all
+/// inputs claim Taproot (ownership is checked later). If both checks fail, the
+/// refusal reports the second failure, which can differ from the first.
 fn check_funding(file: Psbt<'_>) -> Result<(), Refusal> {
     match require_all(file, PREVIOUS_TRANSACTION) {
         Ok(()) => Ok(()),

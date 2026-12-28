@@ -82,9 +82,10 @@ fn sign(from: &str, to: &str) -> Result<(), String> {
     let master = master?;
 
     let mut keys = [WalletKey::EMPTY; MAX_INPUTS + MAX_OUTPUTS];
-    let review = Psbt::parse(&file)
-        .and_then(|psbt| Review::new(&Secp256k1, &master.0, psbt, &mut keys))
-        .map_err(why)?;
+    let review =
+        Psbt::parse(&file).and_then(|psbt| Review::new(&Secp256k1, &master.0, psbt, &mut keys));
+    wipe_stack(STACK);
+    let review = review.map_err(why)?;
     let request = read_through(&mut input, Session::new(review).map_err(why)?)?;
     let mut space = [Signature::EMPTY; MAX_INPUTS];
     let mut out = vec![0; file.len() + SIGNATURE_FIELD * request.input_count()];

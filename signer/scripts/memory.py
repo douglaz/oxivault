@@ -5,7 +5,12 @@ not show the words, and that it shows again what is typed if the program is stop
 words are from the test vectors of BIP-39.
 """
 
-import hashlib, hmac, os, pty, re, signal, subprocess, sys, termios
+import os, pty, re, signal, struct, subprocess, sys, termios
+from pathlib import Path
+from taproot import maps
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "journeys" / "disco"))
+from wallet import keys
 
 SIGNER, FILE = sys.argv[1:]
 WORDS = b"legal winner thank year wave sausage worth useful legal winner thank yellow"
@@ -61,11 +66,21 @@ while not shown.endswith(b"or b to go back: "):
 assert b"Fee" in shown and b"sausage" not in shown and PASSPHRASE not in shown, shown
 print("a terminal does not show the words")
 
-seed = hashlib.pbkdf2_hmac("sha512", WORDS, b"mnemonic" + PASSPHRASE, 2048)
-master = hmac.digest(b"Bitcoin seed", seed, "sha512")
+# The regtest payment has BIP-174 origins for the input and change.
+paths = []
+for fields in maps(Path(FILE).read_bytes())[1:]:
+    for key, value in fields.items():
+        if len(key) == 34 and key[0] in (2, 6):
+            steps = struct.unpack("<5I", value[4:])
+            paths.append("/".join(str(n & 0x7fffffff) + ("h" if n >> 31 else "") for n in steps))
+assert len(paths) >= 2
+_, seed, pairs = keys(WORDS.decode().split(), PASSPHRASE.decode(), paths)
 secrets = {"the words": WORDS[:32], "half of the words": WORDS[40:], "the seed": seed[:32],
-           "the seed's end": seed[32:], "the master key": master[:32],
-           "the master chain code": master[32:]}
+           "the seed's end": seed[32:], "the master key": pairs[0][0],
+           "the master chain code": pairs[0][1]}
+for i, (child, chain) in enumerate(pairs[1:]):
+    secrets[f"child key {i}"] = child
+    secrets[f"child chain code {i}"] = chain
 found = dict.fromkeys(secrets, 0)
 
 
@@ -96,4 +111,4 @@ assert program.wait() == 1 and not os.path.exists(FILE + ".never")
 print("copies in memory:", ", ".join(f"{name} {count}" for name, count in found.items()))
 # The master key has to be there once, for the signatures. This also shows that the search finds things.
 assert found["the master key"] == found["the master chain code"] == 1
-assert not any(found[name] for name in list(secrets)[:4]), found
+assert sum(found.values()) == 2, found
