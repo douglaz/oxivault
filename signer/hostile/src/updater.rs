@@ -12,7 +12,7 @@ use crate::seen;
 use bitcoin::hashes::{sha256d, Hash};
 use k256::ecdsa::signature::hazmat::PrehashVerifier;
 use oxivault_signer_curve::Secp256k1;
-use oxivault_signer_files::{Block, Blocks, CardError, BLOCK};
+use oxivault_signer_files::{Block, Blocks, CardError, CardError::*, BLOCK};
 use oxivault_signer_image::send::{send, Plug, User};
 use oxivault_signer_image::{image, sign, sum_again, wrap_for, Header, FLASH};
 use oxivault_signer_screen::{Event, Frame, Off, Panel, Press};
@@ -473,6 +473,8 @@ fn from_card<'a>(bench: &mut Bench<'a>, mut input: Input<'a>, file: &[u8], good:
             1 => {
                 let at = input.half() as usize % 1500;
                 bench.disk.fails = at..at + input.below(20);
+                let errors = [Broken, Missing, Strange, Locked];
+                bench.disk.error = errors[input.below(4)];
             }
             _ => {}
         }
