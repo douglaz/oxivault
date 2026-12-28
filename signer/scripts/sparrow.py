@@ -6,6 +6,9 @@ payment, saves it, gets it back signed and broadcasts it. A second payment goes 
 them from Sparrow's window for the simulator. There is no camera for the way back, so Sparrow's own
 decoder gets what ZBar reads from the simulator's pictures, and the window loads the result as a file.
 
+Against fee sniping Sparrow gives a Taproot payment either a lock height or, as BIP-326 says, one input a delay in
+blocks. A coin is tossed for each payment. So payments go on until both kinds were shown, signed and mined.
+
 Everything runs in a network of its own that leads nowhere: see window.sh.
 """
 
@@ -214,8 +217,9 @@ def shown(said, start):
     return [(title, [row.strip() for row in rows.split(" / ")]) for title, rows, *_ in lines[first:]]
 
 
-def signed_by_simulator(folder, name, load, file, amount, shop):
-    """Reads through the pages and signs. Gives the signed file and the pictures of its codes."""
+def signed_by_simulator(folder, name, load, file, amount, shop, node):
+    """Reads through the pages and signs. Gives the signed file, the texts of its codes, and whether the payment has
+    a lock height and a delay."""
     card, frames, said = simulator(folder, name, [*load, "enter 9", "type y", "enter", "enter", "down",
                                                   "enter", "tick 20"], file)
     pages = shown(said, "Output 1")
@@ -224,8 +228,16 @@ def signed_by_simulator(folder, name, load, file, amount, shop):
     assert program("".join(rows[1:]).replace(" ", "")) == program(shop), rows
     assert any(title.endswith(": change") for title, _ in pages)
     [signed] = card.glob("*-signed.psbt")
+    # A lock has its page exactly if the file has the lock, with the same number.
+    tx = node("decodepsbt", base64.b64encode(signed.read_bytes()).decode())["tx"]
+    sequences = [i["sequence"] for i in tx["vin"]]
+    height = tx["locktime"] if min(sequences) < 0xffffffff else 0
+    delay = max(0 if s >> 31 or s >> 22 & 1 else s & 0xffff for s in sequences)
+    review = pages[:[title for title, _ in pages].index("Sign this transaction?")]
+    for title, row, number in ("Block height", 3, height), ("Age of the coins", 2, delay):
+        assert [rows[row] for t, rows in review if t == title] == ([str(number)] if number else []), (review, tx)
     pictures = [frames / f"{line[:4]}.png" for line in said.splitlines() if "(QR code)" in line]
-    return signed, sorted({text for picture in pictures for text in codes(picture)})
+    return signed, sorted({text for picture in pictures for text in codes(picture)}), (height > 0, delay > 0)
 
 
 def run(folder, node, sparrow, taproot):
@@ -259,12 +271,14 @@ def run(folder, node, sparrow, taproot):
         node("sendtoaddress", address, amount, wallet="miner")
     node("generatetodescriptor", 1, "raw(51)")
 
-    def pay(name, amount, balance):
+    def pay(name, amount):
         """Makes a payment up to the page with the buttons for the signer. Gives who is paid."""
+        # What Bitcoin Core finds in the blocks for this account.
+        balance = node("scantxoutset", "start", [export.read_text().strip()])["total_amount"]
         shop = node("getnewaddress", "", "bech32", wallet="miner")
         # Sparrow does not look again at an amount for which it had not seen the coins yet.
         sparrow.click("Transactions")
-        sparrow.see("#balance", seconds=60, good=lambda text: text.startswith(balance))
+        sparrow.see("#balance", seconds=60, good=lambda text: text == f"{balance} BTC")
         sparrow.see("#mempoolBalance", seconds=60, good=lambda text: text == "0 BTC")
         sparrow.click("Send")
         form = {"#address|Pay to:": shop, "#label|Label:": name, "#amount|Amount:": str(amount)}
@@ -297,11 +311,11 @@ def run(folder, node, sparrow, taproot):
         assert [(d["address"], d["amount"]) for d in got["details"]] == [(shop, amount)], got
 
     # ---- A payment with files ----
-    shop = pay("lunch", 1.8, "2.6")
+    shop = pay("lunch", 1.8)
     sparrow.click("Save Transaction")
     unsigned = folder / "lunch.psbt"
     sparrow.file("Save PSBT", unsigned)
-    signed, texts = signed_by_simulator(folder, "files", ["enter", "enter"], unsigned, 1.8, shop)
+    signed, texts, first = signed_by_simulator(folder, "files", ["enter", "enter"], unsigned, 1.8, shop, node)
     # The same file as codes. Each program has its own order of the fields, and Bitcoin Core sorts them.
     ordered = lambda text: node("combinepsbt", [text])
     decoded = sparrow.ask("decode " + " ".join(texts))
@@ -312,7 +326,7 @@ def run(folder, node, sparrow, taproot):
     # ---- A payment with QR codes ----
     # Sparrow goes back to the wallet with a click on its tab.
     sparrow.click(export.name)
-    shop = pay("dinner", 0.3, "0.79")
+    shop = pay("dinner", 0.3)
     # The button leaves the previous transactions out, and this cannot be changed.
     sparrow.click("Show QR")
     short = sparrow.codes(folder)
@@ -329,13 +343,33 @@ def run(folder, node, sparrow, taproot):
         sparrow.click("Show PSBT as QR...")
         full = sparrow.codes(folder)
     (folder / "codes").write_text("\n".join(full))
-    signed, texts = signed_by_simulator(folder, "scanned", ["down", "enter", "scan codes"],
-                                        folder / "codes", 0.3, shop)
+    signed, texts, second = signed_by_simulator(folder, "scanned", ["down", "enter", "scan codes"],
+                                                folder / "codes", 0.3, shop, node)
     # The way back would need a camera. Sparrow's own decoder gets the texts instead.
     back = folder / "dinner-signed.psbt"
     back.write_bytes(base64.b64decode(sparrow.ask("decode " + " ".join(texts))))
     broadcast("dinner", back, 0.3, shop)
     print(f"mined      a payment that went to the signer as {len(full)} and back as {len(texts)} codes")
+
+    # ---- Both ways against fee sniping ----
+    height, delay = (True, False), (False, True)
+    seen = [first, second]
+    if not taproot:
+        assert seen == [height] * 2, seen
+        return
+    # Forty fair coins fall on the same side once in 5 * 10^11 runs.
+    while not {height, delay} <= set(seen) and len(seen) < 40:
+        name = f"payment-{len(seen) + 1}"
+        sparrow.click(export.name)
+        shop = pay(name, 0.001)
+        sparrow.click("Save Transaction")
+        unsigned = folder / f"{name}.psbt"
+        sparrow.file("Save PSBT", unsigned)
+        signed, _, locks = signed_by_simulator(folder, name, ["enter", "enter"], unsigned, 0.001, shop, node)
+        broadcast(name, signed, 0.001, shop)
+        seen.append(locks)
+    assert set(seen) == {height, delay}, seen
+    print(f"mined      payments with a lock height and with a delay in blocks, both within {len(seen)} payments")
 
 
 if __name__ == "__main__":
