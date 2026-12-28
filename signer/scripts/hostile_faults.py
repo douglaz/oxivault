@@ -3,7 +3,7 @@
 hostile_faults.py SIGNER [NAME...]
 
 Each fault is one that a rule of a target is there for. The target gets the inputs that are stored for it, and
-those of the long runs if there are some. It must break one of its rules. Without a fault, it must not.
+not those of long runs, which others do not have. It must break one of its rules. Without a fault, it must not.
 """
 
 import os
@@ -85,10 +85,9 @@ def replay(target):
                            cwd=COPY / "hostile", text=True, capture_output=True)
     if build.returncode:
         sys.exit(f"does not compile\n{build.stderr}")
-    folders = [SIGNER / "hostile" / "corpus" / target, WORK / target]
     program = Path(os.environ["CARGO_TARGET_DIR"]) / "release" / "examples" / "replay"
     try:
-        run = subprocess.run([program, target, *(folder for folder in folders if folder.is_dir())],
+        run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
                              text=True, capture_output=True, errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
         return "no end"
