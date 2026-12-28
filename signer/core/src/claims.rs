@@ -5,9 +5,36 @@
 
 use crate::curve::Curve;
 use crate::derive::{KeyPath, Master};
-use crate::keys::{claimed_path, Wallet, WalletKey, INPUT_KEY, OUTPUT_KEY};
+use crate::keys::{claimed_path, pay_to, Wallet, WalletKey, INPUT_KEY, OUTPUT_KEY};
 use crate::psbt::Psbt;
-use crate::Refusal;
+use crate::{address, Refusal, Text};
+
+/// The test-network address at `m/purpose'/1'/account'/0/index`.
+///
+/// The purpose is 84 for SegWit and 86 for Taproot. The account and index must be below 2^31.
+pub fn receiving_address<C: Curve>(
+    curve: &C,
+    master: &Master,
+    taproot: bool,
+    account: u32,
+    index: u32,
+) -> Result<Text, Refusal> {
+    let key = derive_one(
+        curve,
+        master,
+        KeyPath {
+            taproot,
+            account,
+            change: false,
+            index,
+        },
+    )?;
+    if taproot {
+        address(&key.tap_script)
+    } else {
+        address(&pay_to(&key.public_key))
+    }
+}
 
 /// Derives the key for each path that the file claims for this wallet, and writes it to `space`. Nothing
 /// that was there before counts.

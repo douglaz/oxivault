@@ -50,6 +50,8 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.p1_one_meaning
 #print axioms Theorems.a1_address
 #print axioms Theorems.a1_one_address
+#print axioms Theorems.r1_receiving_address
+#print axioms Theorems.r2_own_output
 #print axioms Theorems.t1_private_keys
 #print axioms Theorems.t1_account
 #print axioms Theorems.t1_new

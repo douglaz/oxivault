@@ -25,6 +25,12 @@ from pathlib import Path
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("R1", "receiving-change-branch", "claims", "            change: false,", "            change: true,"),
+    ("R1", "receiving-other-kind", "claims", "            taproot,\n            account,",
+     "            taproot: !taproot,\n            account,"),
+    ("R1", "receiving-previous-index", "claims", "            index,",
+     "            index: if index == 0 { 0 } else { index - 1 },"),
+    ("R1", "receiving-first-account", "claims", "            account,", "            account: 0,"),
     # BIP-340 tagged hashes and BIP-341 key-only outputs.
     ("G1", "single-tag-prefix", "taproot", "    state.update(&prefix);\n    state.update(message);",
      "    state.update(message);"),

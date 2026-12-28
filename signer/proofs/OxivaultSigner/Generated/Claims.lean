@@ -5,6 +5,7 @@ public import Aeneas
 public import OxivaultSigner.Generated.Common
 public import OxivaultSigner.Generated.Hash
 public import OxivaultSigner.Generated.Derive
+public import OxivaultSigner.Generated.Address
 public import OxivaultSigner.Generated.File
 public import OxivaultSigner.Generated.Taproot
 @[expose] public section
@@ -26,7 +27,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::claims::derive_one]:
-    Source: 'src/claims.rs', lines 58:0-74:1 -/
+    Source: 'src/claims.rs', lines 85:0-101:1 -/
 def claims.derive_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (path : derive.KeyPath) :
@@ -58,8 +59,35 @@ def claims.derive_one
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       keys.WalletKey (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::claims::receiving_address]:
+    Source: 'src/claims.rs', lines 15:0-37:1
+    Visibility: public -/
+def claims.receiving_address
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (master : derive.Master) (taproot : Bool) (account : Std.U32)
+  (index : Std.U32) :
+  Result (core.result.Result address.Text refusal.Refusal)
+  := do
+  let r ←
+    claims.derive_one curveCurveInst curve master
+      { account, change := false, index, taproot }
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if taproot
+    then let s ← lift (Array.to_slice val.tap_script)
+         address.address s
+    else
+      let s ← lift (Array.to_slice val.public_key)
+      let a ← keys.pay_to s
+      let s1 ← lift (Array.to_slice a)
+      address.address s1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      address.Text (core.convert.FromSame refusal.Refusal) residual
+
 /-- [oxivault_signer_core::claims::path_at]:
-    Source: 'src/claims.rs', lines 49:0-56:1 -/
+    Source: 'src/claims.rs', lines 76:0-83:1 -/
 def claims.path_at
   (file : psbt.Psbt) (i : Std.Usize) (fingerprint : Array Std.U8 4#usize) :
   Result (core.result.Result (Option derive.KeyPath) refusal.Refusal)
@@ -90,7 +118,7 @@ def claims.path_at
         residual
 
 /-- [oxivault_signer_core::claims::derive_all]: loop 0:
-    Source: 'src/claims.rs', lines 36:4-46:1 -/
+    Source: 'src/claims.rs', lines 63:4-73:1 -/
 @[rust_loop]
 def claims.derive_all_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
@@ -157,7 +185,7 @@ def claims.derive_all_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::claims::derive_all]:
-    Source: 'src/claims.rs', lines 29:0-46:1 -/
+    Source: 'src/claims.rs', lines 56:0-73:1 -/
 def claims.derive_all
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (file : psbt.Psbt) (space : Slice keys.WalletKey) :
@@ -175,7 +203,7 @@ def claims.derive_all
     file.transaction.lock_time file.inputs file.outputs space 0#usize
 
 /-- [oxivault_signer_core::claims::derive_claimed]:
-    Source: 'src/claims.rs', lines 14:0-26:1 -/
+    Source: 'src/claims.rs', lines 41:0-53:1 -/
 def claims.derive_claimed
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (file : psbt.Psbt) (space : Slice keys.WalletKey) :

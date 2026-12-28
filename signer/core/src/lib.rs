@@ -52,6 +52,7 @@ mod word_list;
 mod words;
 
 pub use address::{address, Text};
+pub use claims::receiving_address;
 pub use curve::Curve;
 pub use derive::{KeyPath, Master, PrivateKey};
 pub use hash::{hash160, hash256, ripemd160, sha256, sha512};

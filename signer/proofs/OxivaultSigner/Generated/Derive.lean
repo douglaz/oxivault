@@ -46,13 +46,6 @@ structure derive.Master where
   key : derive.PrivateKey
   fingerprint : Array Std.U8 4#usize
 
-/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
-    Source: 'src/derive.rs', lines 103:4-105:5
-    Visibility: public -/
-def derive.Master.impl.fingerprint
-  (self : derive.Master) : Result (Array Std.U8 4#usize) := do
-  ok self.fingerprint
-
 /-- Trait declaration: [oxivault_signer_core::curve::Curve]
     Source: 'src/curve.rs', lines 6:0-30:1
     Visibility: public -/
@@ -249,6 +242,13 @@ def derive.PrivateKey.public_key
   Result (core.result.Result (Array Std.U8 33#usize) refusal.Refusal)
   := do
   derive.public_key curveCurveInst curve self.secret
+
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
+    Source: 'src/derive.rs', lines 103:4-105:5
+    Visibility: public -/
+def derive.Master.impl.fingerprint
+  (self : derive.Master) : Result (Array Std.U8 4#usize) := do
+  ok self.fingerprint
 
 /-- [oxivault_signer_core::derive::{impl core::clone::Clone for oxivault_signer_core::derive::KeyPath}::clone]:
     Source: 'src/derive.rs', lines 13:9-13:14

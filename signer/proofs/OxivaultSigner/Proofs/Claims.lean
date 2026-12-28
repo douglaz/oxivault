@@ -101,12 +101,11 @@ theorem path_at_spec (file : core_rs.psbt.Psbt) (i : Usize) (fingerprint : Array
 
 variable {C : Type} {inst : core_rs.curve.Curve C} {c : C}
 
-@[step]
-theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
+theorem derive_one_valid_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
     (m : Bip32.PrivateKey) (is : Derive.IsMaster w m) (path : core_rs.derive.KeyPath) :
     core_rs.claims.derive_one inst c w path ⦃ r =>
       match r with
-      | Ok key => key.path = path ∧ (walletOf m).HasKey (Meaning.key key)
+      | Ok key => key.path = path ∧ (walletOf m).HasKey (Meaning.key key) ∧ (Meaning.path path).Valid
       | Err _ => (Meaning.path path).Valid →
           ∀ K S, ¬ (walletOf m).HasKey { path := Meaning.path path, publicKey := K, script := S } ⦄ := by
   unfold core_rs.claims.derive_one
@@ -119,7 +118,7 @@ theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
     · exact h v
     · rw [show Bip32.derive m (Meaning.path path).numbers = some k from hk] at h; simp at h
   question_mark
-  obtain ⟨ -, -, hk ⟩ := h
+  obtain ⟨ valid, -, hk ⟩ := h
   unfold core_rs.derive.PrivateKey.public_key
   step with Derive.public_key_spec laws key.secret as ⟨ r, h ⟩
   rcases r with K | e
@@ -141,12 +140,76 @@ theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
       have none : Spec.Taproot.script (Meaning.privateKey key).k = none := hs.symm
       simp [spendingScript, Meaning.path, tap, Option.some.inj hk, none] at eq
     · simp only [WP.spec_ok]
-      refine ⟨trivial, _, _, hk, h, rfl, ?_⟩
+      refine ⟨trivial, ⟨_, _, hk, h, rfl, ?_⟩, valid⟩
       simp [spendingScript, Meaning.key, Meaning.path, tap, Meaning.privateKey, ← hs]
   · rename_i legacy
     simp only [WP.spec_ok]
-    refine ⟨trivial, _, _, hk, h, rfl, ?_⟩
+    refine ⟨trivial, ⟨_, _, hk, h, rfl, ?_⟩, valid⟩
     simp [spendingScript, Meaning.key, Meaning.path, legacy]
+
+@[step]
+theorem derive_one_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
+    (m : Bip32.PrivateKey) (is : Derive.IsMaster w m) (path : core_rs.derive.KeyPath) :
+    core_rs.claims.derive_one inst c w path ⦃ r =>
+      match r with
+      | Ok key => key.path = path ∧ (walletOf m).HasKey (Meaning.key key)
+      | Err _ => (Meaning.path path).Valid →
+          ∀ K S, ¬ (walletOf m).HasKey { path := Meaning.path path, publicKey := K, script := S } ⦄ := by
+  apply WP.spec_mono (derive_one_valid_spec laws w m is path)
+  rintro (key | e) h
+  · exact ⟨h.1, h.2.1⟩
+  · exact h
+
+theorem receiving_address_spec (laws : CurveLaws inst c) (w : core_rs.derive.Master)
+    (m : Bip32.PrivateKey) (is : Derive.IsMaster w m) (taproot : Bool) (account index : U32) :
+    core_rs.claims.receiving_address inst c w taproot account index ⦃ r =>
+      match r with
+      | Ok t => ∃ text, Holds t text ∧ ReceivesAt m taproot account.val index.val text
+      | Err _ => ∀ text, ¬ ReceivesAt m taproot account.val index.val text ⦄ := by
+  let path : core_rs.derive.KeyPath := { account, change := false, index, taproot }
+  unfold core_rs.claims.receiving_address
+  step with derive_one_valid_spec laws w m is path as ⟨ r, h ⟩
+  rcases r with key | e
+  swap
+  · question_mark
+    rintro text ⟨valid, publicKey, script, has, -⟩
+    exact h valid publicKey script has
+  question_mark
+  obtain ⟨same, has, valid⟩ := h
+  have keyPath : (Meaning.key key).path = receivingPath taproot account.val index.val :=
+    congrArg Meaning.path same
+  have done : ∀ script : Slice U8, Meaning.bytes script.val = (Meaning.key key).script →
+      core_rs.address.address script ⦃ r =>
+        match r with
+        | Ok t => ∃ text, Holds t text ∧ ReceivesAt m taproot account.val index.val text
+        | Err _ => ∀ text, ¬ ReceivesAt m taproot account.val index.val text ⦄ := by
+    intro script eq
+    apply WP.spec_mono (address_spec script)
+    rw [eq]
+    rintro (t | e) h
+    · obtain ⟨text, addr, holds⟩ := h
+      exact ⟨text, holds, valid, (Meaning.key key).publicKey, (Meaning.key key).script,
+        by rw [← keyPath]; exact has, addr⟩
+    · rintro text ⟨-, pubKey, script', hk, addr⟩
+      obtain ⟨sk, pub, hsk, hpub, -, hs⟩ := has
+      obtain ⟨sk', pub', hsk', hpub', -, hs'⟩ := hk
+      change Bip32.derive m (receivingPath taproot account.val index.val).numbers = some sk' at hsk'
+      rw [← keyPath, hsk] at hsk'
+      cases Option.some.inj hsk'
+      rw [hpub] at hpub'
+      cases Option.some.inj hpub'
+      change spendingScript taproot sk.k pub = some script' at hs'
+      rw [show taproot = (Meaning.key key).path.taproot by rw [keyPath]; rfl, hs] at hs'
+      exact h text (by rwa [Option.some.inj hs'])
+  have kind : key.path.taproot = taproot := congrArg core_rs.derive.KeyPath.taproot same
+  split
+  · rename_i tap
+    simp only [lift, Std.bind_ok]
+    exact done key.tap_script.to_slice (by simp [Meaning.key, kind, tap])
+  · rename_i segwit
+    simp only [lift, Std.bind_ok]
+    step with pay_to_spec key.public_key.to_slice as ⟨ script, hs ⟩
+    exact done script.to_slice (by simp [Meaning.key, kind, segwit, hs])
 
 /-! ## All of them -/
 

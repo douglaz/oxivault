@@ -3,9 +3,9 @@
 use bip39::Mnemonic;
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv, Xpub};
 use bitcoin::secp256k1::Secp256k1;
-use bitcoin::{CompressedPublicKey, Network, ScriptBuf};
+use bitcoin::{Address, CompressedPublicKey, Network, ScriptBuf};
 use miniscript::{Descriptor, DescriptorPublicKey};
-use oxivault_signer_core::Master;
+use oxivault_signer_core::{receiving_address, Master, Refusal};
 use oxivault_signer_screen::{checksum, descriptor, descriptor_for};
 
 mod common;
@@ -61,7 +61,7 @@ fn random_accounts() {
             let branches = parsed.into_single_descriptors().unwrap();
             assert_eq!(branches.len(), 2);
             for (branch, change) in branches.iter().zip(0..) {
-                let index = random.next() as u32 >> 1;
+                let index = [0, 1, 19, random.next() as u32 >> 1, (1 << 31) - 1][round % 5];
                 let steps = [change, index].map(|n| ChildNumber::from_normal_idx(n).unwrap());
                 let ours = CompressedPublicKey(key.derive_pub(&secp, &steps).unwrap().public_key);
                 let theirs = branch.at_derivation_index(index).unwrap().script_pubkey();
@@ -71,6 +71,13 @@ fn random_accounts() {
                     ScriptBuf::new_p2wpkh(&ours.wpubkey_hash())
                 };
                 assert_eq!(theirs, expected);
+                if change == 0 {
+                    let address = Address::from_script(&expected, Network::Testnet).unwrap();
+                    assert_eq!(
+                        accepted(receiving_address(curve, &master, tap, account, index)).as_bytes(),
+                        address.to_string().as_bytes()
+                    );
+                }
             }
         }
     }
@@ -83,4 +90,12 @@ fn refuses_a_hardened_account() {
     let master = accepted(Master::from_words(curve, words, b""));
     let answer = descriptor(curve, &master, 1 << 31);
     assert_eq!(answer.err().map(name).as_deref(), Some("UnexpectedPath"));
+    for tap in [false, true] {
+        for (account, index) in [(1 << 31, 0), (0, 1 << 31), (0, u32::MAX)] {
+            assert!(matches!(
+                receiving_address(curve, &master, tap, account, index),
+                Err(Refusal::UnexpectedPath)
+            ));
+        }
+    }
 }
