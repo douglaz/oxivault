@@ -119,11 +119,11 @@ keys. They sample memory at selected points and cannot prove erasure.
 These are emulator measurements. Discovery's longest feed gap was 444 ms.
 The stack high-water marks including wiping were 32,328 bytes on the Q
 and 30,360 on Discovery at all three sizes, within their 64 KiB stacks.
-Static analysis of the linked Cortex-M4 signer gives 10,388 bytes.
+Static analysis of the linked Cortex-M4 signer gives 10,412 bytes.
 The existing HACL* ECDSA frame uses 5,688 bytes of its 5,700-byte
 allowance. No new frame exceeds 4 KiB.
 
-The ESP32-S3 core uses 5,232 of 24,576 bytes on its deepest compiled
+The ESP32-S3 core uses 5,248 of 24,576 bytes on its deepest compiled
 path. The check follows relocations including Xtensa literal pools, counts
 tail calls as nested calls and charges the page callback to the signing
 entry. It excludes external curve calls, compiler helpers and display code.

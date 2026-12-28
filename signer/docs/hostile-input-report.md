@@ -96,11 +96,12 @@ Lines of the signer that some input reaches (`hostile.sh coverage`):
 | F8, P1 | On a FAT32 card whose folder goes on in its own start or in a file, saving wrote over that file or over the folder | The folder must go on in a cluster of its own, or the signer does not save |
 | F9, P3 | The journey `cut-14` expected the wrong end, so that not all journeys passed. The boot program was right | The journey expects what the boot program should do |
 | F10, P1 | The first rule about delays refused all of them, and so about half of Sparrow's Taproot payments, which ask for a delay in blocks that is over already (BIP-326) | A delay in blocks is shown, and only one in time is refused |
+| F11, P1 | Comparing the fee only with payments to others went through all outputs once more for every look at the pages. The file of F3 left the Q's watchdog waiting for 2,095 ms, and our own limit is 2,000 | The check of the outputs finds this in the one pass that it makes anyway: 1,608 ms, and on the Specter board 594 instead of 767 |
 
 F1, F2, F7 and F8 came from the fuzzer, and their inputs are stored. F3 to F6 came from reading the code for the
-targets, F9 from running every journey. The full gate found F10, with the real Sparrow. Each has a test. The first fix of
-F3 allowed 100 fields. A measurement on the emulated Q showed that it was not enough: 3.4 s of 4. The journeys of both
-boards now measure the worst file.
+targets, F9 from running every journey. The full gate found F10, with the real Sparrow, and F11. Each has a test. The
+first fix of F3 allowed 100 fields. A measurement on the emulated Q showed that it was not enough: 3.4 s of 4. The
+journeys of both boards now measure the worst file.
 
 ## A dishonest computer
 
