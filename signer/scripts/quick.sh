@@ -42,6 +42,8 @@ firmware() {
   # Cargo would want the emulator, which only the full gate needs.
   rustfmt --check --edition 2021 "$SIGNER/journeys/src/main.rs"
   (cd "$SIGNER/image" && cargo clippy --quiet --all-targets --locked -- -D warnings)
+  cd "$SIGNER/curve"
+  cargo test --quiet --locked --lib
   cd "$SIGNER/files"
   cargo clippy --quiet --all-targets --locked -- -D warnings
   cargo test --quiet --locked
@@ -68,8 +70,10 @@ disco() {
   done
 }
 
-# The pages of the signer for a touch screen.
+# The shared screens and the pages for a touch screen.
 glass() {
+  cd "$SIGNER/screen"
+  cargo test --quiet --locked
   cd "$SIGNER/touch"
   cargo fmt --check
   cargo clippy --quiet --all-targets --locked -- -D warnings

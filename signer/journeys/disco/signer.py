@@ -489,9 +489,22 @@ def secrets(run):
     save(device)
     device.tap("Done", "Sign a file")
     is_open("after saving the Taproot payment")
+    device.tap("Show the account", "Address type")
+    device.tap("SegWit (tb1q)", "Account for watching")
+    device.tap("Go on", "Save to the card")
+    device.tap("Show as QR codes", "Done")
+    device.tap("Done", "Save to the card")
+    device.tap("Done", "Sign a file")
+    payment = run.file("tap-1")
+    key = run.descriptor("0").split("]")[1].split("/")[0].encode()
+    require(payment in device.dump("sram") and key in device.dump("sdram"), "Missing payment or account before Forget")
     device.tap("Forget the words", "Oxivault signer")
     require(device.page.rows == first, "The first page has other pixels than before")
     search(device, secret, "after Forget the words")
+    memory = [device.dump(region) for region in ("sram", "ccm", "sdram")]
+    remaining = [name for name, data in (("payment", payment), ("account key", key))
+                 if any(data in region for region in memory)]
+    require(not remaining, f"After Forget the words: {remaining}")
 
     unlock_again(device)
     device.tap("Switch off", "Switched off")
