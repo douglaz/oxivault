@@ -14,7 +14,8 @@ The trial image stops PIN attempts over the cable when seven remain, leaving tho
 to sign again, because both can go through and the signer keeps no record of what it signed.
 
 **Get ready.** `sh signer/scripts/twice.sh` leaves `trial.dfu` and `signer.dfu` in `signer/.work/images`. Put them on
-card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only the official file,
+card **A**, with [payment.psbt](first-device/payment.psbt). It may have at most 256 GB: a larger one can be read, but
+the signer cannot write to it. Card **B** has only the official file,
 `2026-09-30T2025-v1.5.3Q-q1-coldcard.dfu`. Use fresh batteries, and always the **upper slot**.
 
 **Never interrupt an installation.** It begins when you confirm it, and ends when the device has started again and shows a
