@@ -39,6 +39,11 @@ recheck() {
   cut -d' ' -f2 OxivaultSigner.lean | xargs -P 4 -n 1 lake env leanchecker
   echo "$(wc -l <OxivaultSigner.lean) modules replayed"
 }
+# Damaged and hostile input: the attacks by hand, every stored input once more, and a short look for new ones.
+hostile() {
+  (cd "$SIGNER/hostile" && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked)
+  sh "$S/hostile.sh" short 20
+}
 # The images of the firmware, and then the journeys, which use them.
 device() {
   sh "$S/twice.sh"
@@ -58,12 +63,13 @@ PARTS=
 start quick-from-clean sh "$S/quick.sh"
 start compare compare
 start screens screens
+start hostile hostile
 start window sh "$S/window.sh"
 start builds sh "$S/builds.sh"
 start secrets sh "$S/secrets.sh"
 start regtest sh "$S/regtest.sh"
 finish || { PARTS="device disco"; finish; exit 1; }
-cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" "$LOGS/window.log"
+cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" "$LOGS/window.log" "$LOGS/hostile.log"
 grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log"
 
 # Both read the proofs that were just built.
