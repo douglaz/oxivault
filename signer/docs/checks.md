@@ -15,6 +15,7 @@ Run the scripts in `signer/scripts/` from the [pinned shell](../README.md#how-to
 | `twice.sh` | Builds the images in two folders, compares every byte, and checks their size, their stack and that only the trial image has USB |
 | `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind, `journeys.sh all` every one |
 | `disco.sh` | The same for the Specter DIY board, on both of its panels |
+| `hostile.sh` | Fuzzes six targets with damaged and hostile input: `short` for the full gate, `long TARGET SECONDS` for a campaign, `keep` to store what reaches more, `coverage` by file, `faults` to see that their rules notice deliberate faults. See the [report](hostile-input-report.md) |
 | `full.sh` | All of it from a clean build, plus the comparison with other crates and a second check of every proof by Lean's own checker |
 
 `Q_JOURNEYS=all` makes the full gate run every Q journey, with the longer repetitions.

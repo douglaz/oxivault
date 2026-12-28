@@ -189,6 +189,7 @@ faults, five target builds and emulated journeys. No hardware is needed.
 Start with [review](core/src/review.rs), [pages](core/src/pages.rs) and [session](core/src/session.rs).
 [The screen](screen/) runs on the [simulator](simulator/), the [Q](firmware/) and the
 [Specter board](specter/). See also the [curve](curve/), [comparisons](compare/),
-[test data](compare/data/README.md), [journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
+[test data](compare/data/README.md), [hostile input](docs/hostile-input-report.md),
+[journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists what comes from others, with the licences.

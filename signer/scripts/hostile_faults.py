@@ -69,6 +69,7 @@ FAULTS = [
      "b'I' => self.install(machine),\n            b'F' => self.updater.use_one().map_err(End::from),"),
     ("updater", "signature-not-checked", "core/src/updater.rs",
      "if !self.back.signed_by(verifier, image.key) {", "if false {"),
+    ("updater", "no-warning-of-no-way-back", "updater/src/flow.rs", "if image.forbids_older {", "if false {"),
     ("updater", "wrong-count-of-files", "updater/src/card.rs", "count += 1;", "count += 2;"),
 ]
 
@@ -94,7 +95,9 @@ def replay(target):
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)
-    return f"{where[1]}: {where[2][:70]}" if where else f"ended with {run.returncode}"
+    what = f"{where[1]}: {where[2][:70]}" if where else f"ended with {run.returncode}"
+    # The replay names each input before it gives it to the target.
+    return f"{what} ({Path(run.stdout.split(chr(10))[-2]).name})"
 
 
 def main():
