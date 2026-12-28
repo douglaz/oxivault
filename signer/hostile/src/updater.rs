@@ -10,7 +10,9 @@ use crate::disk::{Disk, FORMATTED};
 use crate::input::Input;
 use crate::seen;
 use bitcoin::hashes::{sha256d, Hash};
-use k256::ecdsa::signature::hazmat::PrehashVerifier;
+use k256::ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
+use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use oxivault_signer_core::Verifier;
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_files::{Block, Blocks, CardError, CardError::*, BLOCK};
 use oxivault_signer_image::send::{send, Plug, User};
@@ -33,6 +35,36 @@ const DEVELOPER: [u8; 65] = [
     0x47, 0x81, 0x25, 0xed, 0x37, 0x7a, 0x23, 0x9e, 0x4a, 0xaf, 0xb7, 0x18, 0x38, 0xba, 0x38, 0x04,
     0xda,
 ];
+
+/// Stands in for the vendor, whose private keys nobody here has.
+static VENDOR: LazyLock<SigningKey> =
+    LazyLock::new(|| SigningKey::from_slice(&[0x55; 32]).unwrap());
+
+/// Takes the signatures of the stand-in for those of the vendor's own keys.
+struct WithVendor;
+
+impl Verifier for WithVendor {
+    fn verify(&self, key: &[u8; 64], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        if key[..] == DEVELOPER[1..] {
+            return Secp256k1.verify(key, digest, signature);
+        }
+        let point = VENDOR.verifying_key().to_sec1_point(false);
+        Secp256k1.verify(point.as_bytes()[1..].try_into().unwrap(), digest, signature)
+    }
+}
+
+/// What an image has signed.
+fn digest(image: &[u8]) -> [u8; 32] {
+    sha256d::Hash::hash(&[&image[..0x3fc0], &image[0x4000..]].concat()).to_byte_array()
+}
+
+fn sign_as(vendor: bool, image: &mut [u8]) {
+    if !vendor {
+        return sign(image);
+    }
+    let made: Signature = VENDOR.sign_prehash(&digest(image)).unwrap();
+    image[0x3fc0..0x4000].copy_from_slice(&made.to_bytes());
+}
 
 fn number(bytes: &[u8], at: usize) -> usize {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
@@ -59,28 +91,31 @@ fn unwrapped(file: &[u8]) -> Option<&[u8]> {
     good.then_some(image)
 }
 
-/// The version of an image that this device may install. Only the developers' key can have signed one here.
-fn version(image: &[u8]) -> Option<String> {
+/// What the pages must say about an image that this device may install: who has signed it, its version, and
+/// whether it forbids older ones. None for all other images.
+fn version(image: &[u8]) -> Option<(&'static str, String, bool)> {
     let right_size =
         (0x4_0000..=0x1e_0000).contains(&image.len()) && image.len().is_multiple_of(512);
     if !right_size {
         return None;
     }
     let header = &image[0x3f80..0x4000];
+    let official = number(header, 20) != 0;
+    let forbids = number(header, 28) & 1 != 0;
     let good = number(header, 0) == 0xcc00_1234
-        && number(header, 20) == 0
+        && number(header, 20) < 6
         && number(header, 24) == image.len()
-        && number(header, 28) & 1 == 0
+        && (official || !forbids)
         && number(header, 32) & 0x10 != 0;
-    let digest = sha256d::Hash::hash(&[&image[..0x3fc0], &image[0x4000..]].concat());
-    let key = k256::ecdsa::VerifyingKey::from_sec1_bytes(&DEVELOPER).unwrap();
-    let signed = k256::ecdsa::Signature::from_slice(&header[64..]).is_ok_and(|signature| {
-        key.verify_prehash(digest.as_byte_array(), &signature)
-            .is_ok()
-    });
+    let key = match official {
+        true => *VENDOR.verifying_key(),
+        false => VerifyingKey::from_sec1_bytes(&DEVELOPER).unwrap(),
+    };
+    let signed = Signature::from_slice(&header[64..])
+        .is_ok_and(|signature| key.verify_prehash(&digest(image), &signature).is_ok());
     (good && signed).then(|| {
         let letters = header[12..20].iter().take_while(|byte| **byte != 0);
-        letters
+        let version: String = letters
             .map(|byte| {
                 if (b' '..=b'~').contains(byte) {
                     *byte as char
@@ -88,7 +123,9 @@ fn version(image: &[u8]) -> Option<String> {
                     '?'
                 }
             })
-            .collect()
+            .collect();
+        let who = if official { "Official" } else { "Developer" };
+        (who, version, forbids)
     })
 }
 
@@ -107,6 +144,7 @@ fn a_file(input: &mut Input) -> Vec<u8> {
         1 => input.word(),
         _ => input.below(8) as u32,
     };
+    let mut vendor = false;
     match input.below(12) {
         0 => header.magic ^= value(input),
         1 => header.key = value(input),
@@ -114,12 +152,18 @@ fn a_file(input: &mut Input) -> Vec<u8> {
         3 => header.devices = value(input),
         4 => header.version = input.array(),
         5 => header.date = input.array(),
+        6 => {
+            vendor = true;
+            header.key = 1 + input.below(5) as u32;
+            header.flags = input.below(4) as u32;
+        }
         _ => {}
     }
     let mut image = image(
         &PROGRAM[..[0x4_0000, 0x4_0000, 0x4_0200, 0x4_8000][input.below(4)]],
         &header,
     );
+    sign_as(vendor, &mut image);
     match input.below(12) {
         // Another length than the header says, or one that no image may have.
         0 => image.truncate(image.len() - input.half() as usize % 1025),
@@ -127,7 +171,7 @@ fn a_file(input: &mut Input) -> Vec<u8> {
         2 => {
             let at = 0x3f80 + 24;
             image[at..at + 4].copy_from_slice(&value(input).to_le_bytes());
-            sign(&mut image);
+            sign_as(vendor, &mut image);
         }
         3 => {
             let at = if input.flag() {
@@ -142,7 +186,7 @@ fn a_file(input: &mut Input) -> Vec<u8> {
             image.truncate(image.len() - 512 * input.below(3) - input.below(2));
             let length = image.len() as u32;
             image[0x3f80 + 24..][..4].copy_from_slice(&length.to_le_bytes());
-            sign(&mut image);
+            sign_as(vendor, &mut image);
         }
         _ => {}
     }
@@ -383,15 +427,19 @@ impl Machine for Bench<'_> {
         assert!(start == MEMORY.start && length <= MEMORY.end - MEMORY.start);
         let words = &self.words[..length as usize / 4];
         let image: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
-        let version = version(&image).expect("a bad image was to be installed");
+        let (who, version, forbids) = version(&image).expect("a bad image was to be installed");
         if self.usb {
             assert!(self.wanted, "an installation that nobody wanted");
         } else {
             let is_it = format!("Version {version}");
             let row = is_it.trim_end();
             assert!(
-                self.said_yes(&format!("Developer firmware|{row}|")),
+                self.said_yes(&format!("{who} firmware|{row}|")),
                 "nobody has seen this image"
+            );
+            assert!(
+                !forbids || self.said_yes("No way back"),
+                "nobody was warned"
             );
             let (text, yes) = self.page(1);
             assert!(
@@ -490,11 +538,12 @@ fn from_card<'a>(bench: &mut Bench<'a>, mut input: Input<'a>, file: &[u8], good:
     bench.events.input = if straight { Input::new(&[]) } else { input };
     if straight {
         let place = files.iter().position(|name| name == "Image.dfu").unwrap();
-        bench.events.next = the_way(place, bench.blank, bench.left < 8);
+        let warned = good.and_then(version).is_some_and(|(.., forbids)| forbids);
+        bench.events.next = the_way(place, warned, bench.blank, bench.left < 8);
     }
     let first = (reason == Reason::Asked && !files.is_empty() && calm).then_some(files.len());
     let mut frame = Frame::new();
-    let way = update(bench, &mut frame, &Secp256k1, &OWN_DATE, reason);
+    let way = update(bench, &mut frame, &WithVendor, &OWN_DATE, reason);
     if let (Some(count), Way::Off, true) = (first, way, bench.pages.len() == 1) {
         // Nothing but the first page was ever shown.
         let (text, _) = bench.page(0);
@@ -518,7 +567,7 @@ fn is_firmware(name: &str) -> bool {
     (5..=63).contains(&name.len()) && name.to_ascii_lowercase().ends_with(".dfu")
 }
 
-fn the_way(place: usize, blank: bool, few: bool) -> Vec<Press> {
+fn the_way(place: usize, warned: bool, blank: bool, few: bool) -> Vec<Press> {
     let part = |digits: &'static [u8]| {
         digits
             .iter()
@@ -527,7 +576,7 @@ fn the_way(place: usize, blank: bool, few: bool) -> Vec<Press> {
     };
     let pin = || part(PIN[0]).chain(part(PIN[1]));
     let mut keys = vec![Press::Down; place];
-    keys.extend([Press::Enter, Press::Enter]);
+    keys.extend(vec![Press::Enter; 2 + warned as usize]);
     if blank {
         keys.push(Press::Enter);
         keys.extend(pin().chain(pin()));
@@ -560,7 +609,7 @@ impl Wire<'_, '_> {
             _ => {}
         }
         self.answers
-            .extend(self.session.answer(self.bench, &Secp256k1, report));
+            .extend(self.session.answer(self.bench, &WithVendor, report));
     }
 }
 

@@ -26,15 +26,17 @@ export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 
 # Undefined behaviour in the C code stops the program, as a bad address does.
 C_CHECKED="-g -fsanitize=address,undefined -fsanitize-trap=undefined -fsanitize=fuzzer-no-link"
+# Without a look at each comparison the others are three times faster again. They make their inputs by structure,
+# so there is little to guess.
 build() {
   mkdir -p "$BIN"
   for target; do
     case " $SANITIZED " in
-      *" $target "*) kind=address flags=$C_CHECKED ;;
-      *) kind=none flags= ;;
+      *" $target "*) kind=address flags=$C_CHECKED compares= ;;
+      *) kind=none flags= compares=--no-trace-compares ;;
     esac
     (cd "$H" && CFLAGS_x86_64_unknown_linux_gnu=$flags cargo fuzz build --sanitizer "$kind" --fuzz-dir "$H" \
-      --features fuzz --target-dir "$H/target/$kind" "$target")
+      $compares --features fuzz --target-dir "$H/target/$kind" "$target")
     cp "$H/target/$kind/$TRIPLE/release/$target" "$BIN/"
   done
 }

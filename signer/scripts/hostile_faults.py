@@ -55,6 +55,7 @@ FAULTS = [
      "self.ask(&pages::few(self.updater.left()))?;", ""),
     ("updater", "signature-not-checked", "core/src/updater.rs",
      "if !self.back.signed_by(verifier, image.key) {", "if false {"),
+    ("updater", "no-warning-of-no-way-back", "updater/src/flow.rs", "if image.forbids_older {", "if false {"),
     ("updater", "wrong-count-of-files", "updater/src/card.rs", "count += 1;", "count += 2;"),
 ]
 
