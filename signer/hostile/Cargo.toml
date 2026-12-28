@@ -1,0 +1,84 @@
+[package]
+name = "oxivault-signer-hostile"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Damaged and hostile input for every part of the signer that reads some"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# For the shell `hostile` only. The replay of the stored inputs and the attacks need no fuzzer.
+fuzz = ["dep:libfuzzer-sys"]
+
+[dependencies]
+bip39 = { version = "=2.2.2", default-features = false, features = ["std"] }
+bitcoin = { version = "=0.32.7", default-features = false, features = ["std"] }
+fatfs = { version = "=0.3.6", default-features = false, features = ["alloc", "std"] }
+k256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "schnorr"] }
+libfuzzer-sys = { version = "=0.4.13", optional = true }
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
+oxivault-signer-card = { path = "../card" }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-image = { path = "../image" }
+oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-touch = { path = "../touch" }
+oxivault-signer-updater = { path = "../updater", features = ["usb"] }
+
+[[bin]]
+name = "card"
+path = "fuzz_targets/card.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "codes"
+path = "fuzz_targets/codes.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "curve"
+path = "fuzz_targets/curve.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "payment"
+path = "fuzz_targets/payment.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "program"
+path = "fuzz_targets/program.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "updater"
+path = "fuzz_targets/updater.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[profile.release]
+debug = 1
+overflow-checks = true
+
+# The oracles are slow without optimization, and must stop on overflow.
+[profile.test]
+opt-level = 2
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

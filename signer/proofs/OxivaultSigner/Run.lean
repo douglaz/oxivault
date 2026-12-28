@@ -186,7 +186,7 @@ def reasons : refusal.Refusal → Unit
   | .NoPreviousTransaction | .PreviousTransactionMismatch | .PreviousOutputMissing
   | .AmountTooLarge | .OutputsExceedInputs | .WitnessUtxoMismatch | .UnexpectedSighashType
   | .InputNotOurs | .TwoClaims | .UnexpectedPath | .KeyMismatch | .ScriptMismatch | .NotAPsbt
-  | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .PsbtVersion2
+  | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .PsbtVersion2
   | .UnknownPsbtVersion | .NoAddress | .OutOfRange | .Rejected
   | .SignatureCount | .SignatureLength | .AlreadySigned | .OutputTooSmall | .KeySpaceTooSmall
   | .SignatureSpaceTooSmall | .BadSignature

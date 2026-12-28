@@ -77,7 +77,8 @@ The emulator counts instructions. On the Q the same work took about 1.6 cycles f
 The scanner is asked again 0.1 s after each code. At 115,200 bits per second a code of 3,800 letters takes a third of a
 second on the line. The codes on the way out change twice a second, or by hand.
 
-The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions, so 1.3 s at worst.
+The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions for
+an honest file, and 0.68 s for one that was made to be slow, so 2 s at worst.
 
 ## The signer cannot write the flash
 

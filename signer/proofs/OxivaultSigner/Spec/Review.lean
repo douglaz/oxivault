@@ -136,6 +136,7 @@ structure Reviewable (file : List UInt8) (w : Wallet) (p : Psbt) (t : Transactio
     (spent : List (Output × Key)) (destinations : List Destination) : Prop where
   /-- The bytes are this file and no other. -/
   encoded : EncodesPsbt file p t
+  small : p.Small
   hasOutputs : t.outputs ≠ []
   /-- No output is spent twice. -/
   distinctInputs : (t.inputs.map fun i => (i.txid, i.vout)).Nodup

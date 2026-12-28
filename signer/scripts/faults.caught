@@ -95,7 +95,7 @@ hides-false-claim Keys.owner_spec
 hides-payment-to-ourselves Review.shown_spec
 id-covers-witness Previous.previous_output_spec
 id-without-version Previous.txid_of_spec
-ignores-duplicate-key Psbt.read_map_loop_spec
+ignores-duplicate-key Psbt.refuse_double_keys_loop_spec
 ignores-failed-schnorr Schnorr.checked_schnorr_spec
 ignores-first-letters Seed.letter_spec
 ignores-key-data Psbt.refuse_key_data_loop_spec
@@ -151,6 +151,7 @@ omits-all-amounts TapDigest.tap_digest_spec
 omits-all-scripts TapDigest.tap_digest_spec
 omits-legacy-program TapDigest.writer_add
 omits-output-key TapDigest.writer_add
+one-field-less Psbt.skip_map_loop_spec
 one-iteration-less Hmac.pbkdf2_spec
 one-satoshi-too-many Money.max_money
 one-too-few Unsigned.read_count_spec
@@ -198,6 +199,7 @@ swapped-characters Address.charset_is
 swaps-count-bytes Wire.u16_spec
 swaps-ripemd-lines Ripemd160.lines_spec
 takes-any-flag Previous.witness_marker_spec
+takes-any-number-of-fields Psbt.skip_map_loop_spec
 takes-first-output Previous.pick_output_spec
 takes-more-than-the-file Updater.take_story
 takes-other-bytes-for-a-part Joining.is_there_loop_spec

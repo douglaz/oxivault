@@ -170,6 +170,31 @@ impl Card {
         contents.collect()
     }
 
+    /// What can be read of each file, however damaged the card is.
+    fn readable(&mut self) -> Vec<Vec<u8>> {
+        let volume = Volume::open(self).unwrap();
+        let mut files = vec![];
+        volume
+            .each(self, |entry| {
+                files.push(entry.file());
+                false
+            })
+            .unwrap();
+        let mut block = [0; BLOCK];
+        let mut read = |file: oxivault_signer_files::File| {
+            let mut reader = volume.read(&file);
+            let mut content = vec![];
+            while content.len() < file.size as usize
+                && reader.next(&volume, self, &mut block).unwrap()
+            {
+                content.extend(block);
+            }
+            content.truncate(file.size as usize);
+            content
+        };
+        files.into_iter().map(&mut read).collect()
+    }
+
     /// The number of free clusters as the card notes it, and as it is.
     fn free(&self) -> (u32, u32) {
         let mut bytes = self.bytes.clone();
@@ -400,6 +425,79 @@ fn a_full_folder() {
     assert_eq!(noted, counted);
 }
 
+/// A card that was pulled out too early: its table calls a cluster free that something still uses.
+#[test]
+fn free_clusters_that_are_in_use() {
+    for mut card in cards() {
+        let fat32 = card.bytes[17..19] == [0, 0];
+        let half = |at: usize| u16::from_le_bytes([card.bytes[at], card.bytes[at + 1]]) as usize;
+        let table = half(14) * BLOCK;
+        let width = if fat32 { 4 } else { 2 };
+        // The folder of FAT32 has the first cluster, and goes on in one behind the files.
+        for i in 0..if fat32 { 9 } else { 0 } {
+            card.put(&format!("F{i}"), b"");
+        }
+        let old = card.ours();
+        let clean = card.bytes.clone();
+        let used = (2..40).filter(|i| clean[table + i * width..][..width] != [0, 0, 0, 0][..width]);
+        let used: Vec<_> = used.collect();
+        assert!(used.len() > 10);
+        for cluster in used {
+            card.bytes = clean.clone();
+            card.bytes[table + cluster * width..][..width].fill(0);
+            // Some lose the rest of their chain by that. What is left must stay.
+            let before = card.readable();
+            card.create("new.psbt", &content(100)).unwrap();
+            let mut after = card.readable();
+            assert!(after.pop() == Some(content(100)));
+            assert!(after == before, "{cluster}");
+        }
+        card.bytes = clean;
+        card.create("new.psbt", &content(100)).unwrap();
+        assert_eq!(card.ours().len(), old.len() + 1);
+    }
+}
+
+/// The folder's chain goes on where something else is, although the folder ends before that. No reader sees it.
+#[test]
+fn a_folder_that_goes_on_in_something_else() {
+    let [_, mut card] = cards();
+    let table = card.bytes[14] as usize * BLOCK;
+    let next = |card: &mut Card, cluster: usize| {
+        u32::from_le_bytes(card.bytes[table + cluster * 4..][..4].try_into().unwrap()) as usize
+    };
+    // Fifteen of the sixteen entries of the first cluster, and the end of the folder.
+    for i in 0..3 {
+        card.put(&format!("F{i}"), b"");
+    }
+    let large = card.contents()["a much longer name than eight letters.psbt"].clone();
+    let at = card.bytes.windows(100).position(|w| w == &large[..100]);
+    // The files begin behind the folder.
+    let data = card
+        .bytes
+        .windows(11)
+        .position(|w| w == b"NOTES   TXT")
+        .unwrap()
+        / BLOCK;
+    let file = at.unwrap() / BLOCK - data + 2;
+    let (old, clean) = (card.ours(), card.bytes.clone());
+    assert!(next(&mut card, 2) >= 0x0fff_fff8 && next(&mut card, file) == file + 1);
+    // Itself, the first cluster of a file, and one in its middle.
+    for other in [2, file, file + 3] {
+        card.bytes = clean.clone();
+        card.bytes[table + 8..][..4].copy_from_slice(&(other as u32).to_le_bytes());
+        assert_eq!(card.ours(), old);
+        let result = card.create("a new name for it.psbt", &content(100));
+        assert_eq!(result, Err(WriteError::Unsupported), "{other}");
+        assert_eq!(card.ours(), old, "{other}");
+    }
+    // With a cluster of its own behind the first one it goes on there.
+    card.bytes = clean;
+    card.create("a new name for it.psbt", &content(100))
+        .unwrap();
+    assert_eq!(card.ours().len(), old.len() + 1);
+}
+
 #[test]
 fn cards_that_are_not_for_writing() {
     let mut small = Card::new(FatType::Fat12, 2000);
@@ -414,7 +512,14 @@ fn cards_that_are_not_for_writing() {
     wrong.bytes[22..24].copy_from_slice(&(size - 1).to_le_bytes());
     let result = wrong.create("a", b"a");
     assert_eq!(result, Err(WriteError::Card(CardError::Format)));
-    assert!([small, other, wrong].iter().all(|c| c.written.is_empty()));
+    // The first table is where the first block of the volume is, and would be written over it.
+    let mut over = Card::new(FatType::Fat16, 6000);
+    over.bytes[14..16].fill(0);
+    let result = over.create("a", b"a");
+    assert_eq!(result, Err(WriteError::Card(CardError::Format)));
+    assert!([small, other, wrong, over]
+        .iter()
+        .all(|c| c.written.is_empty()));
 }
 
 /// A part of a card that ends just before the last block with a number.
@@ -428,18 +533,67 @@ fn notes_beyond_the_last_number() {
         }
     }
     const CLUSTERS: u32 = 65_525;
-    let start = u32::MAX - CLUSTERS;
+    let start = u32::MAX - CLUSTERS - 1;
     let [mut parts, mut first] = [[0; BLOCK]; 2];
     parts[450] = 0x0c;
     parts[454..458].copy_from_slice(&start.to_le_bytes());
     // Blocks of 512 bytes, one in a cluster, and a table without a size. The notes are at the end.
     first[12] = 2;
     first[13] = 1;
+    first[14] = 1;
     first[16] = 1;
-    first[32..36].copy_from_slice(&CLUSTERS.to_le_bytes());
+    first[32..36].copy_from_slice(&(CLUSTERS + 1).to_le_bytes());
     first[48..50].copy_from_slice(&[0xff; 2]);
     for block in [&mut parts, &mut first] {
         block[510..].copy_from_slice(&[0x55, 0xaa]);
     }
     assert!(Volume::open(&mut Far([parts, first])).is_ok());
+}
+
+/// A card with almost nothing on it, of any size.
+struct Large {
+    blocks: BTreeMap<u32, Block>,
+    reads: usize,
+}
+
+impl Blocks for Large {
+    fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError> {
+        self.reads += 1;
+        *bytes = self.blocks.get(&number).copied().unwrap_or([0; BLOCK]);
+        Ok(())
+    }
+}
+
+impl Store for Large {
+    fn write(&mut self, number: u32, bytes: &Block) -> Result<(), CardError> {
+        self.blocks.insert(number, *bytes);
+        Ok(())
+    }
+}
+
+/// The devices let the watchdog bite after 400,000 blocks without a sign of the user.
+#[test]
+fn large_cards() {
+    let clusters_of_32_kb = |gigabytes: u32| gigabytes << 15;
+    for (gigabytes, expected) in [(256, Ok(())), (2000, Err(WriteError::Unsupported))] {
+        let clusters = clusters_of_32_kb(gigabytes);
+        let table = clusters / 128 + 1;
+        let mut boot = [0; BLOCK];
+        boot[..3].copy_from_slice(&[0xeb, 0x58, 0x90]);
+        // 512 bytes in a block, 64 blocks in a cluster, 32 blocks before two tables.
+        boot[11..17].copy_from_slice(&[0, 2, 64, 32, 0, 2]);
+        boot[32..36].copy_from_slice(&(32 + 2 * table + 64 * clusters).to_le_bytes());
+        boot[36..40].copy_from_slice(&table.to_le_bytes());
+        boot[44] = 2;
+        boot[510..].copy_from_slice(&[0x55, 0xaa]);
+        let used = [0xff; BLOCK];
+        let mut start = [0; BLOCK];
+        start[..12].copy_from_slice(&used[..12]);
+        let blocks = [(0, boot), (32, start), (32 + table, start)].into();
+        let mut card = Large { blocks, reads: 0 };
+        let volume = Volume::open(&mut card).unwrap();
+        let result = volume.create(&mut card, b"new.psbt", &content(300_000));
+        assert_eq!(result, expected, "{gigabytes} GB");
+        assert!(card.reads < 400_000, "{} blocks were read", card.reads);
+    }
 }

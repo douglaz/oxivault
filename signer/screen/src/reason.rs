@@ -36,6 +36,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
             "The file is not honest: a script does not belong to the key that the file names."
         }
         Refusal::NotAPsbt => "This is not a PSBT file. Files in Base64 have to be decoded first.",
+        Refusal::TooManyFields => "A part of the file has over 40 fields.",
         Refusal::DuplicateKey => "A field of the file is there twice.",
         Refusal::UnexpectedKeyData => "A field of the file has a name that is too long.",
         Refusal::NoUnsignedTransaction => "The file has no transaction.",

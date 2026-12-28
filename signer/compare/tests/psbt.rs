@@ -177,7 +177,7 @@ fn random_files(seed: u64) {
     println!("random psbts, seed {seed}: {tally:?}");
     assert!(tally["accepted"] > FILES / 4, "{tally:?}");
     // Every reason that this step can give.
-    assert_eq!(tally.len(), 14, "{tally:?}");
+    assert_eq!(tally.len(), 15, "{tally:?}");
 }
 
 #[test]

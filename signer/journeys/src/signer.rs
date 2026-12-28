@@ -694,7 +694,6 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         b.d.release(key).expect("a key");
         b.run(200);
     };
-    watch::HUNGRY.store(0, Ordering::Relaxed);
     let mut cases = Vec::new();
     if let Some(n) = tap {
         assert!([1, 20, MAX_INPUTS].contains(&n));
@@ -703,6 +702,7 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         b.load(&files.state("signer"));
         b.unlock_but_for_enter();
         measure(b, "making the keys", "enter", "Wallet 1ddb040f");
+        cases.push(("fields".into(), crate::common::full_of_fields()));
         // The last one is as large as a file for this device can be.
         for (inputs, outputs, others) in [
             (2, 2, 0),
@@ -739,9 +739,11 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         measure(b, &format!("signing {what}"), "y", "Save to the card");
         println!("stack after signing {what}: {} bytes", stack_used(b));
         measure(b, &format!("saving {what}"), "enter", "Saved");
+        // Counted from the start of this case.
+        let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;
+        println!("time without food for the watchdog: {hungry} ms at most, of 4000");
+        assert!(hungry < 2000, "too near to a new start");
     }
-    let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;
-    println!("time without food for the watchdog: {hungry} ms at most, of 4000");
 }
 
 /// S3: a scanner that somebody has set to another speed, one that needs its time, texts that break off or

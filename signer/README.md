@@ -46,6 +46,10 @@ The boot program warns about the public key for about 20 seconds. Hold Cancel at
 updater, or choose *Update*. It also opens after a crash. It checks the image on the upper card,
 shows the signer and version, asks for a PIN and confirms before installation.
 
+Leave power connected and the card in the upper slot until the Q restarts and shows a menu or asks
+for the PIN. In the emulator, the boot program was still writing flash 1.7 seconds into installation.
+A power cut then required [the same file on the card](docs/updater-report.md).
+
 The signer cannot install firmware or overwrite a file. *Forget the words*, five minutes idle,
 *Update* and *Switch off* wipe its memory.
 
@@ -147,7 +151,8 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 - **A second file is a second payment** even if the computer says the first failed and asks you
   to sign again, because both can go through and the signer keeps no record of what it signed.
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. A file has at most 160 KB, and has to be on the card itself, not in a folder.
+  Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
+  has at most 160 KB, and has to be on the card itself, not in a folder.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.

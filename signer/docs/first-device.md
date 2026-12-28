@@ -19,8 +19,9 @@ card **A**, with [payment.psbt](first-device/payment.psbt). Card **B** has only 
 
 **Never interrupt an installation.** It begins when you confirm it, and ends when the device has started again and shows a
 menu or asks for the PIN. In between, never switch off, never hold the power button, and leave the batteries and the
-card in, **also if the display is dark or nothing moves**. The flash is being written then. If that is cut off, only the boot
-program can save the device, from the same file on the card, and nobody has seen that work on a real device.
+card in, **also if the display is dark or nothing moves**. The boot program can still be writing flash. In the emulator, a
+power cut even 1.7 seconds into installation left the device asking for the card. Only the boot program can save
+the device then, using the same file on the card. Nobody has seen that work on a real device.
 
 At every start of our firmware a red warning stays for about 20 seconds: wait.
 

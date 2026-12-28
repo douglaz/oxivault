@@ -33,7 +33,7 @@ pub struct Volume {
 #[derive(Clone, Copy)]
 pub struct File {
     pub size: u32,
-    first: u32,
+    pub(crate) first: u32,
 }
 
 /// An entry of the folder that is a file.
@@ -119,6 +119,8 @@ impl Volume {
             || half(block, 11) != BLOCK as u32
             || !per_cluster.is_power_of_two()
             || !matches!(tables, 1 | 2)
+            // Or the first table would begin in this very block.
+            || half(block, 14) == 0
         {
             return None;
         }

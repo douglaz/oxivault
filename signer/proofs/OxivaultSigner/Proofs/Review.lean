@@ -1123,6 +1123,7 @@ theorem review_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (bytes 
   step as ⟨ fee, h6 ⟩
   have good : Reviewable bytes (Meaning.wallet w) p t spent ds := {
     encoded := ⟨ h.valid, e ⟩
+    small := h.small
     hasOutputs := fun n => some_outputs (UScalar.eq_of_val_eq (by rw [count, n]; rfl))
     distinctInputs := h1
     noDelay := delays

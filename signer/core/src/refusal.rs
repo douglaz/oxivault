@@ -52,6 +52,8 @@ pub enum Refusal {
     ScriptMismatch,
     /// The file does not start as a PSBT does.
     NotAPsbt,
+    /// A map has more than 40 fields.
+    TooManyFields,
     /// Two fields of one map have the same key.
     DuplicateKey,
     /// The key of a field holds more than its type, which BIP-174 does not define for this type.

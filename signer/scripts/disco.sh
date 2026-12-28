@@ -72,6 +72,7 @@ otm8009a signer card
 nt35510 signer card
 otm8009a signer times-keys
 otm8009a signer times-payment
+otm8009a signer times-fields
 otm8009a signer times-time-2-2-0
 otm8009a signer times-time-20-2-0
 otm8009a signer times-time-64-2-0

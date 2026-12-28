@@ -131,5 +131,7 @@ ST's RM0432, *DS* the part's data sheet, *EM* seen here in the emulator with the
 | After a power cut the boot program takes the same image from a card in the upper slot | CC, EM | no | **The device is lost.** This is the one fact without a second way |
 
 Where the emulator and the data sheets differ, the firmware follows the data sheets. The emulator forgives
-every rule of the outer memory and does not wait for it. It writes 256 KB of flash in 0.3 seconds, and a real
-chip will need longer, so there the time in which a power cut needs the card is longer too.
+every rule of the outer memory and does not wait for it. It writes the first 256 KB of flash in 0.3 seconds.
+The vendor's boot program then rewrites the rest of the official image, even where the bytes already
+match. A power cut 1.7 seconds into installation still left the emulator asking for the same file on
+a card in the upper slot. A real chip can take longer.

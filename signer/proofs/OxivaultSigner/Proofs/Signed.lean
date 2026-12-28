@@ -72,7 +72,7 @@ theorem byte_of_usize (x : Usize) (h : x.val < 256) : (UScalar.cast .U8 x).val =
 /-! ## One input -/
 
 theorem fields_spec (map : Slice U8) (m : Map) (tail : List UInt8) (f : m.Fits)
-    (h : Meaning.bytes map.val = m.bytes ++ tail) :
+    (small : m.length ≤ maxFields) (h : Meaning.bytes map.val = m.bytes ++ tail) :
     core_rs.psbt.fields map ⦃ r => ∃ s, r = .Ok s ∧
       Meaning.bytes s.val = m.flatMap Pair.bytes ⦄ := by
   unfold core_rs.psbt.fields
@@ -80,10 +80,10 @@ theorem fields_spec (map : Slice U8) (m : Map) (tail : List UInt8) (f : m.Fits)
   step as ⟨ r, r1, h1 ⟩
   rcases r with u | e
   swap
-  · exact absurd (h0.trans h) (h1 _ _ f)
+  · exact absurd (h0.trans h) (h1 _ _ (short ⟨ f, small ⟩))
   question_mark
   obtain ⟨ m', f', h1 ⟩ := h1
-  obtain ⟨ rfl, - ⟩ := unique_map _ _ _ _ f f' ((h0.trans h).symm.trans h1)
+  obtain ⟨ rfl, - ⟩ := unique_fields _ _ _ _ f.1 f'.1 ((h0.trans h).symm.trans h1)
   step with since_spec r1 map m.bytes (by rw [← h0, h1]) as ⟨ whole, h2 ⟩
   have len := congrArg List.length h2
   simp only [bytes_length, Map.bytes, List.length_append, List.length_singleton] at len
@@ -136,11 +136,11 @@ theorem small_script {b : List UInt8} (h : b.length < 0xfd) :
   simp [scriptBytes, compactSize, h, littleEndian, Nat.mod_eq_of_lt (show b.length < 256 by omega)]
 
 theorem write_field_spec (map key value suffix out : Slice U8) (start : Usize)
-    (m : Map) (tail : List UInt8) (fm : m.Fits) (h3 : Meaning.bytes map.val = m.bytes ++ tail)
-    (k : Key) (v : List UInt8)
+    (m : Map) (tail : List UInt8) (fm : m.Fits) (small : m.length ≤ maxFields)
+    (h3 : Meaning.bytes map.val = m.bytes ++ tail) (k : Key) (v : List UInt8)
     (hk : Meaning.bytes key.val = (signatureField k v).key)
     (hv : Meaning.bytes value.val ++ Meaning.bytes suffix.val = (signatureField k v).value)
-    (small : key.val.length < 0xfd) (size : value.val.length + suffix.val.length < 0xfd)
+    (short_key : key.val.length < 0xfd) (size : value.val.length + suffix.val.length < 0xfd)
     (s : List UInt8) (written : Written out start s) :
     core_rs.signed.write_field map key value suffix out start ⦃ r out' =>
       out'.val.length = out.val.length ∧
@@ -170,12 +170,12 @@ theorem write_field_spec (map key value suffix out : Slice U8) (start : Usize)
       Meaning.bytes suffix.val ++ [0] := by
     simp only [Map.bytes, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
       List.append_nil, Pair.bytes, ← hk, ← hv]
-    rw [small_script (by rw [bytes_length]; exact small),
+    rw [small_script (by rw [bytes_length]; exact short_key),
       small_script (by rw [List.length_append, bytes_length, bytes_length]; exact size)]
     simp [bytes_length]
   rw [pieces]
   simp only [Bool.false_eq_true, ite_false, none_yet, true_and, true_implies]
-  step with fields_spec map m tail fm h3 as ⟨ r, body, h_body, h5 ⟩
+  step with fields_spec map m tail fm small h3 as ⟨ r, body, h_body, h5 ⟩
   subst h_body
   question_mark
   step with put_spec out start body s written as ⟨ r, out1, l1, w1 ⟩
@@ -282,6 +282,7 @@ theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i
   question_mark
   obtain ⟨ m', tail, hm', fm, h3 ⟩ := h3
   obtain rfl := Option.some.inj (hm.symm.trans hm')
+  have small := h.small.inputs m (List.mem_of_getElem? hm)
   step as ⟨ value, hpart ⟩
   have part : Meaning.bytes value.val = Meaning.signature sg' := by
     rw [Meaning.signature]
@@ -293,7 +294,7 @@ theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i
   simp only [der, true_and, true_implies, lift, Std.bind_ok]
   split
   · rename_i tap
-    refine write_field_spec _ _ _ _ _ _ m tail fm h3 (Meaning.key sp.key) (Meaning.signature sg') ?_ ?_ ?_ ?_ s written
+    refine write_field_spec _ _ _ _ _ _ m tail fm small h3 (Meaning.key sp.key) (Meaning.signature sg') ?_ ?_ ?_ ?_ s written
     · simp only [signatureField, Meaning.key, Meaning.path, tap, ite_true]
       rfl
     · rw [part]
@@ -305,7 +306,7 @@ theorem write_input_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wallet) (i
   · rename_i legacy
     step with signature_key_spec sp.key.public_key.to_slice (by simp [Array.val_to_slice]) as ⟨ field, hf ⟩
     rw [Array.val_to_slice] at hf
-    refine write_field_spec _ _ _ _ _ _ m tail fm h3 (Meaning.key sp.key) (Meaning.signature sg') ?_ ?_ ?_ ?_ s written
+    refine write_field_spec _ _ _ _ _ _ m tail fm small h3 (Meaning.key sp.key) (Meaning.signature sg') ?_ ?_ ?_ ?_ s written
     · simp [signatureField, Meaning.key, Meaning.path, Spec.originKey, legacy, partialSig_key, Array.val_to_slice, hf]
     · rw [part]
       simp only [signatureField, Meaning.key, Meaning.path, legacy, Bool.false_eq_true, ite_false, partialSig]
