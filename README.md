@@ -35,8 +35,8 @@ signatures assume that the elliptic curve library keeps stated laws. In short, f
 - A payment gets a review exactly if the specification allows one. Among other things, every input must belong to the wallet
   and every output must be of a kind that can be shown. If any input spends from `tb1q`, include every previous
   transaction. An all-Taproot payment can supply the spent outputs alone.
-- The pages show every output, totals, the fee from the reviewed amounts and any effective lock height.
-  The signer refuses relative delays and effective time locks.
+- The pages show every output, totals, the fee from the reviewed amounts, any effective lock height and the
+  longest delay in blocks after a coin. The signer refuses both kinds of lock if they are by time.
 - What is called change pays a key of the wallet.
 - The session gives a signing request only if each page was its current one at least once and the last key was the approval.
   Whether the page was on the glass, and whether anybody read it, is outside of the proof.

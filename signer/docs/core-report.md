@@ -20,9 +20,11 @@ signing gives a file, then the following hold.
 
 - Every page of the review was the current one at least once since the file was loaded, and the last key
   was the approval. The pages hold each output with its exact amount and its full address or path, the
-  totals, the fee computed from the reviewed amounts, the warnings and any effective lock height.
-  Equal pages imply equal values for all of these. The pages do not list raw input sequences.
-- The file is one valid PSBT for one transaction. No input requests a nonzero relative delay.
+  totals, the fee computed from the reviewed amounts, the warnings, any effective lock height and the
+  longest delay in blocks. Equal pages imply equal values for all of these. The pages do not list raw
+  input sequences, nor which input asks for the delay.
+- The file is one valid PSBT for one transaction. No input requests a relative delay in time. If any
+  requests one in blocks, the largest number is shown, also in version 1, where the network ignores it.
   A zero lock time or a final sequence on every input gives no lock page. Otherwise the signer
   refuses a timestamp and shows any block height, even if that block has already been mined.
   The payment can be mined only after that block.
@@ -44,9 +46,17 @@ is the only way to a signing request. The compiler checks that, because Lean doe
 ## Lock checks
 
 The [regtest script](../scripts/regtest.py) checks a payment three blocks ahead with Bitcoin Core.
-It checks refusal before that height and mining in the next block. It also checks both kinds of
-relative delay, an effective time lock and two cases with no effective lock. Four deliberate
-faults remove either refusal, omit the page or change the height.
+It checks refusal before that height and mining in the next block. A Taproot payment that asks for
+two confirmations of its coin is shown and signed. Core refuses it with one confirmation and mines
+the same signed file with two. A delay in time is refused in both versions, as is an effective time
+lock. Two cases have no effective lock.
+
+The [Sparrow script](../scripts/sparrow.py) makes Taproot payments until Sparrow has used both of its
+ways against fee sniping, a lock height and a delay in blocks (BIP-326). Each page must be there exactly if
+the file has that lock. An earlier version refused every relative delay, and with it about half
+of Sparrow's Taproot payments.
+
+Eleven deliberate faults remove a refusal, omit a page, or show another height, another delay or none.
 
 ## Original evidence
 

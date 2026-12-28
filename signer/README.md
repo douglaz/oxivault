@@ -74,7 +74,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | | |
 |---|---|
 | X3 | The headline. If a session gives a signing request, every page of this file's review was the current one at least once since the file was loaded, and the last key was the approval. Joined with E2: a signed file means that pages with exactly these texts were put up and approved. |
-| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee, the warnings and any effective lock height. Nothing is cut off. Identical pages imply identical reviewed values, including the effective lock. |
+| X1, X2 | Each text is the specification's text of its value, and different amounts, paths, addresses and data have different texts. The pages hold every output with its amount and its full address or path, the totals, the fee, the warnings, any effective lock height and the longest delay in blocks. Nothing is cut off. Identical pages imply identical reviewed values, including the lock and that delay. |
 | E2 | If one run from words and a file gives a signed file, then everything in E1 holds, each key is the BIP-32 key of these words at its path, and S1 and W1 hold. |
 | E1 | All of the below but B1 together, for one run from words and a file to the digests. |
 | S1, G4 | Before a byte of the signed file is written, the verifier has accepted one signature for each input, for its digest and the key that owns it. |
@@ -159,10 +159,15 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.
-- The signer refuses nonzero relative delays, even for version 1 transactions. It also refuses
-  a time lock of 500,000,000 or more unless every input sequence is final. With any nonfinal
-  sequence it shows every nonzero lock height before approval. It cannot know the current height.
-  The payment can be mined only after the block shown. Do not pay again if it has yet to arrive.
+- An input can ask that its coin has a number of confirmations first (BIP-68). The page *Age of the coins*
+  shows the largest number of all inputs. Sparrow asks for this in about half of its Taproot payments,
+  with a number that the coin has already (BIP-326). The network ignores it in version 1. The page comes there too.
+  A delay in time instead of blocks is refused in every version.
+- The signer refuses a time lock of 500,000,000 or more unless every input sequence is final. With any
+  nonfinal sequence it shows every nonzero lock height before approval, and the payment can be mined only
+  after that block.
+- The signer knows neither the current height nor the age of a coin. Do not pay again if a payment
+  with one of these pages has yet to arrive.
 - English words. The passphrase is printable ASCII.
 - An output must have an address or start with `OP_RETURN`.
 

@@ -1,9 +1,9 @@
 # Damaged and hostile input
 
-**Verdict: good, after eight fixes.** Eight defects of the signer were found and fixed, four of them serious. None could sign something that was not
+**Verdict: good, after nine fixes.** Nine defects of the signer were found and fixed, five of them serious. None could sign something that was not
 shown, or gave away a secret. The targets know the rules on locks, the fee, far change, the cable and forgetting that
-were made beside them, and found nothing wrong with those. Two facts that the pages leave out stay open. All of this
-ran on a computer and on emulated boards. Nothing has run on a device.
+were made beside them. They found nothing wrong with those, and missed F10, because they had the same wrong rule. Two
+facts that the pages leave out stay open. All of this ran on a computer and on emulated boards. Nothing has run on a device.
 
 ## How
 
@@ -17,7 +17,7 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 | --- | --- | --- |
 | `card` | FAT12, 16 and 32 with damage in the boot block, tables and folder. Cards that fail, change, or lose power in the middle of a write | The files are those that a second reader finds. A new file is there as a whole or not at all, and read back. Everything else is as before |
 | `curve` | Keys, digests, signatures, scalars at the borders, single changed bits | HACL\* and `schnorr.c` accept what both `libsecp256k1` and `k256` accept, with a low S |
-| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
+| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height, longest delay in blocks and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
 | `codes` | BBQr series in any order, repeated, damaged, from two files, with wrong counts | A model over sets of parts takes the same parts and gives the same file. What the signer shows as codes comes back whole |
 | `program` | The whole program on both boards: words, passphrase, keys, touches, cards, codes, waiting, power cuts | A file that leaves was judged good, was shown page by page and was approved at the end, by a whole touch of *Sign* on the touch board. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts |
 | `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted, with a warning if it forbids older ones. With seven attempts at the PIN left or fewer, each needs a question on the device, and the cable gets none, also from a computer with a program of its own |
@@ -26,7 +26,7 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 and run without them, about nine times as fast. The size of the stack is not measured here but by `builds.sh` and the
 journeys.
 
-**The rules can fail.** `hostile.sh faults` puts 37 deliberate faults into a copy of the signer, at least three for
+**The rules can fail.** `hostile.sh faults` puts 39 deliberate faults into a copy of the signer, at least three for
 each target. Every one breaks a rule on a stored input.
 
 ## What ran
@@ -95,10 +95,12 @@ Lines of the signer that some input reaches (`hostile.sh coverage`):
 | F7, P3 | The computer's program for the USB road said "installs it now" although the device had refused | It says so |
 | F8, P1 | On a FAT32 card whose folder goes on in its own start or in a file, saving wrote over that file or over the folder | The folder must go on in a cluster of its own, or the signer does not save |
 | F9, P3 | The journey `cut-14` expected the wrong end, so that not all journeys passed. The boot program was right | The journey expects what the boot program should do |
+| F10, P1 | The first rule about delays refused all of them, and so about half of Sparrow's Taproot payments, which ask for a delay in blocks that is over already (BIP-326) | A delay in blocks is shown, and only one in time is refused |
 
 F1, F2, F7 and F8 came from the fuzzer, and their inputs are stored. F3 to F6 came from reading the code for the
-targets, F9 from running every journey. Each has a test. The first fix of F3 allowed 100 fields. A measurement on the emulated Q showed that it was not
-enough: 3.4 s of 4. The journeys of both boards now measure the worst file.
+targets, F9 from running every journey. The full gate found F10, with the real Sparrow. Each has a test. The first fix of
+F3 allowed 100 fields. A measurement on the emulated Q showed that it was not enough: 3.4 s of 4. The journeys of both
+boards now measure the worst file.
 
 ## A dishonest computer
 
@@ -116,12 +118,12 @@ other coins, paths of change, keys of others.
 1. *Which coins are spent* (P2). A computer that says "that failed, once more" and gives other coins of the same amounts
    gets a second good payment to the same payee, behind the same pages. The [limits](../README.md#limits) and both
    guides for the first try say that a second file is a second payment. The pages show no mark of the coins.
-2. *Version, sequence numbers and order* (P3), as far as they ask for no delay. They decide whether the fee can be raised
-   later.
+2. *Version, sequence numbers and order* (P3), as far as they do not change the longest delay. They decide whether the fee
+   can be raised later, and which coin a delay is about.
 
 **Closed: the lock time** (P2). A payment that is valid only in ten years looked like any other, and the computer could
-keep it. The signer now refuses a delay after the coin and a lock by time, and shows a block height on a page of
-its own before the question.
+keep it. The signer now shows a block height and the longest delay in blocks after a coin, each on a page of its own
+before the question. It refuses a lock and a delay by time.
 
 ## In the gate
 
