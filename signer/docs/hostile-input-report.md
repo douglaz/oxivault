@@ -1,8 +1,9 @@
 # Damaged and hostile input
 
 **Verdict: good, after eight fixes.** Eight defects of the signer were found and fixed, four of them serious. None could sign something that was not
-shown, or gave away a secret. Three facts that the pages leave out are open, for the owner to decide. All of
-this ran on a computer and on emulated boards. Nothing has run on a device.
+shown, or gave away a secret. The targets know the rules on locks, the fee, far change, the cable and forgetting that
+were made beside them, and found nothing wrong with those. Two facts that the pages leave out stay open. All of this
+ran on a computer and on emulated boards. Nothing has run on a device.
 
 ## How
 
@@ -16,46 +17,64 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 | --- | --- | --- |
 | `card` | FAT12, 16 and 32 with damage in the boot block, tables and folder. Cards that fail, change, or lose power in the middle of a write | The files are those that a second reader finds. A new file is there as a whole or not at all, and read back. Everything else is as before |
 | `curve` | Keys, digests, signatures, scalars at the borders, single changed bits | HACL\* and `schnorr.c` accept what both `libsecp256k1` and `k256` accept, with a low S |
-| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change, warnings and digests. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
+| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
 | `codes` | BBQr series in any order, repeated, damaged, from two files, with wrong counts | A model over sets of parts takes the same parts and gives the same file. What the signer shows as codes comes back whole |
-| `program` | The whole program on both boards: words, passphrase, keys, touches, cards, codes, waiting, power cuts | A file that leaves was judged good, was shown page by page and was approved at the end, by a whole touch of *Sign* on the touch board. After five minutes the words are gone. No words or keys in the memory that the program borrows, no picture stays, no file on the card is changed. The watchdog's food lasts |
-| `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted. No attempt at the PIN without a question when few are left |
+| `program` | The whole program on both boards: words, passphrase, keys, touches, cards, codes, waiting, power cuts | A file that leaves was judged good, was shown page by page and was approved at the end, by a whole touch of *Sign* on the touch board. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts |
+| `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted, with a warning if it forbids older ones. With seven attempts at the PIN left or fewer, each needs a question on the device, and the cable gets none, also from a computer with a program of its own |
 
 `curve` and `payment` run C code, with the sanitizers for addresses and undefined behaviour. The others are safe Rust
 and run without them, about nine times as fast. The size of the stack is not measured here but by `builds.sh` and the
 journeys.
 
-**The rules can fail.** `hostile.sh faults` puts 25 deliberate faults into a copy of the signer, at least three for
-each target, and every one breaks a rule.
+**The rules can fail.** `hostile.sh faults` puts 37 deliberate faults into a copy of the signer, at least three for
+each target. Every one breaks a rule on a stored input.
 
 ## What ran
 
-| Target | Processor time | Kept | Code reached (edges) in the last run |
+| Target | Time of all jobs together | Kept | Code reached (edges) in the last run |
 | --- | --- | --- | --- |
 | `card` | 13 h | 181 | 2231 to 2232 in an hour |
 | `curve` | 9 h 45 min | 74 | 1615 to 1616 in an hour |
-| `payment` | 32 h, of these 21 h with sanitizers | 300 | 6084 to 6085 in an hour |
+| `payment` | 39 h, of these 28 h with sanitizers | 340 | 6164 to 6177 in the last hour, then almost nothing in 20 minutes |
 | `codes` | 4 h | 73 | 1401 to 1403 in an hour |
-| `program` | @P@ | 330 | @PE@ |
-| `updater` | @U@ | 210 | @UE@ |
+| `program` | 38 h | 438 | 6857 to 7030 in the last hour, then almost nothing in 20 minutes |
+| `updater` | 12 h | 249 | 2857 to 2880 in half an hour |
 
-@LAST@
+The last runs of `payment`, `program` and `updater` were with the joined rules of this version. The figures of the other
+three targets are from before, and 20 more minutes of each with the joined rules broke none. No run of this version found a
+defect of the signer. `updater` still reached new code in its last half hour.
 
-Every journey of the Q ran once: 83, all as they should be. This took 3 hours on 6 processors.
+Every journey of the Q ran once, before the rules were joined: 83, all as they should be. This took 3 hours on 6 processors.
 
 ## Coverage
 
 Lines of the signer that some input reaches (`hostile.sh coverage`):
 
-@COV@
+| | Lines | Reached |
+| --- | ---: | ---: |
+| The proven core, `core/` | 2,616 | 97.6 % |
+| The card's file system, `files/` | 659 | 99.4 % |
+| Files on the card, for both boards, `card/` | 67 | 100.0 % |
+| The program, and the pages of the Q, `screen/` | 1,206 | 94.2 % |
+| The pages for a finger, `touch/` | 647 | 96.3 % |
+| The updater, `updater/` | 589 | 94.7 % |
+| The image tool and the sender over USB, `image/` | 280 | 57.9 % |
+| Our side of the curve library, and the verifier for BIP-340, `curve/` | 119 | 73.9 % |
+| HACL\*, unchanged, `curve/hacl/` | 2,680 | 69.7 % |
 
 **What no target reaches:**
 
+- *What only others call*: single numbers of a review, for the command line and the comparisons, and `image/src/wrong.rs`,
+  which makes bad images for the journeys.
+- *Three texts about the card*: a file above 160 KB, no FAT format, no place. The target `card` reaches the errors behind
+  them.
 - *Refusals that cannot happen.* Most of the lines in the core that are left refuse what an earlier check has already
   refused, or what the theorems rule out: a buffer too small, an index out of range, a wrong signature from our own
   curve. A few need a hash that nobody can find, such as a key that is no point.
-- *What only the vendor's key opens.* Nobody here can sign an official image, so the pages for it and the page "No way back"
-  are not seen here. The journey back to the official firmware shows them.
+- *The vendor's own signature.* Nobody here can sign an official image. A key of our own stands in for the vendor's, and
+  shows the pages for such an image and the page "No way back". The journeys install the real official firmware.
+- *What is left in two places.* The names of the card's files and the state of the unpacker are wiped as well, but no
+  target can look at them.
 - *What is not there on a computer.* The pauses of the outer memory (`updater/src/outer.rs`), the display's own part of
   `frame.rs`, the blinding of the curve with noise, and all of `firmware/` and `specter/`. The journeys run these
   on the emulated boards, and there only with honest input and with faults of the card, the scanner and the power.
@@ -95,12 +114,14 @@ other coins, paths of change, keys of others.
 **What the pages do not say.** These change what is signed and not what is shown:
 
 1. *Which coins are spent* (P2). A computer that says "that failed, once more" and gives other coins of the same amounts
-   gets a second good payment to the same payee, behind the same pages.
-2. *The lock time* (P2). A payment that is valid only in ten years looks like any other. The computer can keep it.
-3. *Version, sequence numbers and order* (P3). They decide whether the fee can be raised later.
+   gets a second good payment to the same payee, behind the same pages. The [limits](../README.md#limits) and both
+   guides for the first try say that a second file is a second payment. The pages show no mark of the coins.
+2. *Version, sequence numbers and order* (P3), as far as they ask for no delay. They decide whether the fee can be raised
+   later.
 
-**For the owner:** is a sentence in the guide enough for the first, or should the last page show a mark of the coins?
-Should a lock time be shown, or refused? The signer has no clock.
+**Closed: the lock time** (P2). A payment that is valid only in ten years looked like any other, and the computer could
+keep it. The signer now refuses a delay after the coin and a lock by time, and shows a block height on a page of
+its own before the question.
 
 ## In the gate
 

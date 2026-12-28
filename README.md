@@ -72,6 +72,7 @@ test network.
 | [signer/docs/core-report.md](signer/docs/core-report.md) | The evidence for the proven core |
 | [signer/docs/taproot-report.md](signer/docs/taproot-report.md) | Taproot, mixed payments and the fee rule |
 | [signer/docs/updater-report.md](signer/docs/updater-report.md) | The updater of the Coldcard Q, and the way back |
+| [signer/docs/hostile-input-report.md](signer/docs/hostile-input-report.md) | Damaged and hostile input: what was tried, found and fixed |
 | [signer/THIRD-PARTY.md](signer/THIRD-PARTY.md) | What comes from others, and its licences |
 
 ## Development
@@ -82,8 +83,8 @@ sh signer/scripts/setup.sh        # once: fetch Lean's libraries
 sh signer/scripts/quick.sh        # after each change: format, lint, tests, translation, proofs
 ```
 
-GitHub runs the parts of `quick.sh`. `full.sh` adds the emulated devices, Bitcoin Core, Sparrow and the deliberate
-faults that the proofs must catch.
+GitHub runs the parts of `quick.sh`. `full.sh` adds the emulated devices, Bitcoin Core, Sparrow, hostile
+input and the deliberate faults that the proofs must catch.
 
 ## Earlier versions
 

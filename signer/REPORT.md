@@ -14,6 +14,7 @@ after a crash or a hang. **Nothing has run on a device yet.** The limits:
   that was ever used of the stack is 33,064 of its 65,536 bytes.
 
 The reports before this one: [the way back](docs/updater-report.md) and [the signing core](docs/core-report.md). The core now also checks lock times.
+After it came the attacks with [damaged and hostile input](docs/hostile-input-report.md), and every journey ran again.
 
 ## Evidence
 
@@ -76,7 +77,8 @@ the cache it is near the first number, without any help of it at three times tha
 | Reading and checking a file of 156 KB, with large previous transactions | 92 million | 0.8 to 2.3 s |
 
 While it works, a page says at what. The watchdog has 4 s, and gets food only for a block of the card, a finished piece of
-work or a new page. The longest time without was 936 ms.
+work or a new page. The longest time without was 936 ms for honest files, and 1.6 s for
+[the worst file](docs/hostile-input-report.md#findings) that the signer takes.
 
 ## Size
 

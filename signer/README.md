@@ -153,6 +153,7 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
   Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
   has at most 160 KB, and has to be on the card itself, not in a folder.
+- Cards above 256 GB can be read but not written. QR codes are the other way out.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
@@ -182,14 +183,14 @@ sh signer/scripts/full.sh         # all checks
 ```
 
 The [checks](docs/checks.md) cover the translation, proofs, comparisons, deliberate
-faults, five target builds and emulated journeys. No hardware is needed.
+faults, [hostile input](docs/hostile-input-report.md), five target builds and emulated journeys. No hardware is needed.
 
 ## Layout
 
 Start with [review](core/src/review.rs), [pages](core/src/pages.rs) and [session](core/src/session.rs).
 [The screen](screen/) runs on the [simulator](simulator/), the [Q](firmware/) and the
 [Specter board](specter/). See also the [curve](curve/), [comparisons](compare/),
-[test data](compare/data/README.md), [hostile input](docs/hostile-input-report.md),
+[test data](compare/data/README.md), [hostile input](hostile/),
 [journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists what comes from others, with the licences.
