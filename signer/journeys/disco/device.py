@@ -210,11 +210,12 @@ class Device(Board):
         """Every page of a review, to the last one. Gives the texts of each."""
         pages = []
         while True:
-            # The last button comes last. A file with many fields makes the pages slow.
+            # A file with many fields makes the pages slow: the page before may still be there, with its button.
+            # The last button of the new page comes last.
             for _ in range(10):
                 text = self.page.text
                 found = re.search(r"Page (\d+) of (\d+)", " ".join(text))
-                if {"Next", "Sign"} & set(text):
+                if found and int(found[1]) == len(pages) + 1 and {"Next", "Sign"} & set(text):
                     break
                 self.settle()
             pages.append(text)
