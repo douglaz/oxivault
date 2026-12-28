@@ -892,16 +892,18 @@ thread_local! {
     static ROOM: RefCell<Room> = RefCell::new(Room {
         file: Box::new([0; LARGEST]),
         joiner: Box::new(Joiner::new()),
-        painter: Box::new({
-            let mut painter = Painter::new();
-            painter.hurry();
-            painter
-        }),
+        painter: Box::new(new_painter()),
         unpacker: Box::new(Unpacker::new()),
         files: Box::new(Files::new()),
         keys: vec![WalletKey::EMPTY; core::MAX_INPUTS + core::MAX_OUTPUTS],
         signatures: vec![Signature::EMPTY; core::MAX_INPUTS],
     });
+}
+
+fn new_painter() -> Painter {
+    let mut painter = Painter::new();
+    painter.hurry();
+    painter
 }
 
 pub fn run(bytes: &[u8]) {
@@ -993,8 +995,6 @@ fn live(mut input: Input, room: &mut Room) {
     if !locked_out {
         script.next = script.unlock().into();
     }
-    room.file.fill(0);
-    room.joiner.lend().fill(0);
     let food = Food(Cell::new(PORTIONS));
     let mut world = World {
         script,
@@ -1036,14 +1036,36 @@ fn live(mut input: Input, room: &mut Room) {
         before = Disk::new(disk.base);
     }
     card_after(&before, &disk.calm(), &log, trouble != 0);
-    // The program has the words only on its stack, never in the memory that it borrows.
-    let has =
-        |bytes: &[u8], secret: &[u8]| bytes.windows(secret.len()).any(|window| window == secret);
-    for memory in [&room.file[..], room.joiner.lend()] {
-        for secret in [&WORDS.as_bytes()[..12], &WALLET.secret()[..]] {
-            assert!(!has(memory, secret), "a secret stays in the memory");
-        }
-    }
+    nothing_stays(room);
+}
+
+/// The memory that the program has borrowed says nothing about the wallet and its payments. Of the names of the
+/// files and of the state of the unpacker, nothing outside of the program can tell.
+fn nothing_stays(room: &mut Room) {
+    let zero = |bytes: &[u8]| bytes.iter().all(|byte| *byte == 0);
+    assert!(zero(&room.file[..]), "the payment file stays");
+    assert!(
+        zero(room.joiner.lend()),
+        "the codes or the signed file stay"
+    );
+    let empty = |key: &WalletKey| {
+        key.path == WalletKey::EMPTY.path && zero(&key.public_key) && zero(&key.tap_script)
+    };
+    assert!(room.keys.iter().all(empty), "public keys stay");
+    assert!(zero(bytes(&room.signatures)), "signatures stay");
+    assert!(
+        bytes(std::slice::from_ref(&*room.painter)) == bytes(&[new_painter()]),
+        "the last code stays"
+    );
+}
+
+/// How these two kinds of values lie in the memory. Their fields have no gaps between them.
+trait Whole {}
+impl Whole for Signature {}
+impl Whole for Painter {}
+
+fn bytes<T: Whole>(values: &[T]) -> &[u8] {
+    unsafe { std::slice::from_raw_parts(values.as_ptr().cast(), size_of_val(values)) }
 }
 
 /// Every file that was there is as it was, and the new ones are those that the program has made.

@@ -192,9 +192,8 @@ struct Bench<'a> {
     events: Script<'a>,
     installed: Option<Vec<u8>>,
     usb: bool,
-    /// Over USB: the user has said yes to an image, to a dangerous attempt, and to the installation.
+    /// Over USB: the user has said yes to an image.
     wanted: bool,
-    dares: bool,
 }
 
 /// What the user does.
@@ -348,12 +347,12 @@ impl Machine for Bench<'_> {
     fn login(&mut self, pin: &[u8; 32], length: usize) -> Result<bool, i32> {
         assert!(!self.blank && pin[length..].iter().all(|byte| *byte == 0));
         if self.left < 8 {
-            let asked = if self.usb {
-                std::mem::take(&mut self.dares)
-            } else {
-                self.said_yes("Few attempts left")
-            };
-            assert!(asked, "one of the last attempts without a question");
+            // Only the pages of the device can ask, and never the computer.
+            assert!(!self.usb, "one of the last attempts over the cable");
+            assert!(
+                self.said_yes("Few attempts left"),
+                "one of the last attempts without a question"
+            );
         }
         self.pages
             .retain(|(_, answer)| *answer == Some(Event::Key(Press::Enter)));
@@ -437,7 +436,6 @@ pub fn run(bytes: &[u8]) {
         installed: None,
         usb,
         wanted: false,
-        dares: false,
     };
     if usb {
         over_usb(&mut bench, input, &file, good);
@@ -556,11 +554,17 @@ impl Wire<'_, '_> {
         match report[0] {
             b'O' | b'H' => self.bench.wanted = self.bench.wanted && report[0] == b'H',
             b'A' => self.bench.wanted = true,
-            b'F' => self.bench.dares = true,
             _ => {}
         }
-        self.answers
-            .extend(self.session.answer(self.bench, &Secp256k1, report));
+        let few = self.bench.left < 8;
+        let answer = self.session.answer(self.bench, &Secp256k1, report);
+        let refused = answer.is_some_and(|answer| answer[1] != 0);
+        assert!(refused || report[0] != b'F', "F over the cable");
+        assert!(
+            refused || !few || !matches!(report[0], b'A' | b'P'),
+            "the computer may go on with few attempts left"
+        );
+        self.answers.extend(answer);
     }
 }
 
@@ -641,7 +645,9 @@ fn over_usb(bench: &mut Bench, mut input: Input, file: &[u8], good: Option<&[u8]
     });
     let troubles: Vec<_> = troubles.collect();
     let calm = troubles.is_empty();
-    let straight = calm && bench.loses.is_none() && bench.error.is_none() && bench.left > 0;
+    let straight = calm && bench.loses.is_none() && bench.error.is_none();
+    // The last attempts are only for the pages of the device.
+    let good = good.filter(|_| bench.left >= 8);
     let mut wire = Wire {
         bench,
         session: Session::new(),
@@ -651,9 +657,20 @@ fn over_usb(bench: &mut Bench, mut input: Input, file: &[u8], good: Option<&[u8]
         silent: false,
     };
     let straight = straight && input.is_empty();
-    let result = send(&mut wire, &mut Computer(input), file);
+    let mut computer = Computer(input);
+    let result = send(&mut wire, &mut computer, file);
     // The boot program of this model always gives a number, so only a bad wire is silent in the end.
     assert!(result.is_err() || wire.silent && !calm, "not installed");
+    // A dishonest computer goes on where the honest one has stopped.
+    while !computer.0.is_empty() {
+        let mut report: Report = [0; REPORT];
+        report[0] = b"HOEAFPIP"[computer.0.below(8)];
+        report[1] = 2;
+        report[2..4].copy_from_slice(PIN[0]);
+        report[8] = 4;
+        report[9..13].copy_from_slice(if computer.0.flag() { b"7777" } else { PIN[1] });
+        wire.give(&report);
+    }
     if straight {
         assert!(
             bench.installed.as_deref() == good,

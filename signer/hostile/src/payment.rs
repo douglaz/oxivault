@@ -61,7 +61,7 @@ pub fn join(maps: &[Map]) -> Vec<u8> {
 
 fn a_path(input: &mut Input) -> KeyPath {
     let choice = input.byte();
-    let index = [0, 1, 2, 99, 100, 101, 102, 0x7fff_ffff][choice as usize >> 5];
+    let index = [0, 1, 100_000, 99_999, 100, 101, 102, 0x7fff_ffff][choice as usize >> 5];
     KeyPath {
         taproot: choice & 1 != 0,
         change: choice & 2 != 0,
@@ -120,18 +120,42 @@ pub fn an_output(value: u64, script_pubkey: ScriptBuf) -> TxOut {
     }
 }
 
+/// Mostly a block height, and sometimes at the border to a time or beyond.
+fn a_lock_time(word: u32) -> u32 {
+    match word % 8 {
+        0 => word,
+        1 => 499_999_999,
+        2 => 500_000_000,
+        _ => word % 500_000_000,
+    }
+}
+
+/// Mostly without a delay after the coin, and sometimes with one, or almost.
+fn a_sequence(word: u32) -> u32 {
+    match word % 8 {
+        0 => word,
+        1 => word >> 8 & 0x40_0001,
+        2 => word & 0x7fff_0000,
+        3 | 4 => u32::MAX,
+        _ => word | 1 << 31,
+    }
+}
+
 fn a_transaction(input: &mut Input, coins: Vec<OutPoint>, output: Vec<TxOut>) -> Transaction {
     let plain = input.flag();
-    let mut other = |usual: u32| if plain { usual } else { input.word() };
+    let mut other = |usual: u32, unusual: fn(u32) -> u32| match plain {
+        true => usual,
+        false => unusual(input.word()),
+    };
     Transaction {
-        version: transaction::Version(other(2) as i32),
-        lock_time: absolute::LockTime::from_consensus(other(0)),
+        version: transaction::Version(other(2, |word| word) as i32),
+        lock_time: absolute::LockTime::from_consensus(other(0, a_lock_time)),
         input: coins
             .into_iter()
             .map(|previous_output| TxIn {
                 previous_output,
                 script_sig: ScriptBuf::new(),
-                sequence: Sequence(other(0xffff_fffd)),
+                sequence: Sequence(other(0xffff_fffd, a_sequence)),
                 witness: Witness::new(),
             })
             .collect(),
@@ -250,6 +274,7 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         out_maps.push(map);
     }
     let unsigned = a_transaction(input, coins, paid);
+    good &= lock_height(&unsigned).is_some();
     // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
     let global = vec![(vec![0], serialize(&unsigned))];
     ([vec![global], ins_maps, out_maps].concat(), good)
@@ -376,6 +401,8 @@ pub struct Expected {
     pub tx: Transaction,
     pub spent: Vec<(TxOut, Key)>,
     pub to: Vec<To>,
+    /// The payment is not valid before the block after this one. 0 is no lock.
+    pub height: u32,
 }
 
 /// The value of a type without key data. The outer `None` means that the file must be refused.
@@ -436,6 +463,25 @@ fn coin(map: &Map, point: OutPoint) -> Option<TxOut> {
         .then_some(coin)
 }
 
+/// The height that the user must see, or 0. Nothing if a lock is of a kind that the signer must refuse, whatever
+/// the version of the transaction says about delays.
+fn lock_height(tx: &Transaction) -> Option<u32> {
+    let delay = |input: &TxIn| input.sequence.to_relative_lock_time();
+    if tx
+        .input
+        .iter()
+        .filter_map(delay)
+        .any(|delay| delay.to_consensus_u32() & 0xffff != 0)
+    {
+        return None;
+    }
+    match tx.lock_time {
+        _ if !tx.is_lock_time_enabled() => Some(0),
+        absolute::LockTime::Blocks(height) => Some(height.to_consensus_u32()),
+        absolute::LockTime::Seconds(_) => None,
+    }
+}
+
 /// Nothing if the signer must refuse the file.
 pub fn judge(file: &[u8]) -> Option<Expected> {
     let maps = split(file)?;
@@ -463,6 +509,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
     if !within || points.len() != tx.input.len() {
         return None;
     }
+    let height = lock_height(&tx)?;
     let (inputs, outputs) = maps[1..].split_at(tx.input.len());
     // The amount of one input is no secret between Taproot inputs, but it is between others.
     let all = |kind| {
@@ -487,6 +534,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
     let near = |path: KeyPath| {
         let same = |p: &KeyPath| (p.account, p.taproot) == (path.account, path.taproot);
         path.change
+            && path.index < 100_000
             && used.iter().all(same)
             && used
                 .iter()
@@ -519,6 +567,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
         tx,
         spent,
         to,
+        height,
     })
 }
 
@@ -568,7 +617,7 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
             20,
         )
     };
-    let (mut change, mut own, mut others) = (0, 0, 0);
+    let (mut change, mut own, mut others, mut data) = (0, 0, 0, 0);
     for (i, (output, to)) in expected.tx.output.iter().zip(&expected.to).enumerate() {
         let amount = output.value.to_sat();
         let (word, sum, rows) = match to {
@@ -579,11 +628,11 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
             ),
             To::Own(path, address) => ("yourself", &mut own, [groups(address), place(path)]),
             To::Address(address) => ("payment", &mut others, [groups(address), vec![]]),
-            To::Data(data) => {
-                let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+            To::Data(bytes) => {
+                let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
                 (
                     "data",
-                    &mut others,
+                    &mut data,
                     [vec!["is lost, with data".into()], groups(&hex)],
                 )
             }
@@ -597,10 +646,13 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
         .iter()
         .map(|(coin, _)| coin.value.to_sat())
         .sum();
-    let (fee, paid) = (spent - change - own - others, own + others);
+    let fee = spent - change - own - others - data;
+    // What goes to others, and only without any such address what goes to our own.
+    let pays_others = expected.to.iter().any(|to| matches!(to, To::Address(_)));
+    let paid = if pays_others { others } else { own };
     let words = |rows: &[&str]| rows.iter().map(|row| row.to_string()).collect::<Vec<_>>();
     let [fee_text, paid_text] = [fee, paid].map(bitcoins);
-    let [others, own] = [others, own].map(bitcoins);
+    let [others, own] = [others + data, own].map(bitcoins);
     topic(
         "Totals",
         words(&[
@@ -632,11 +684,22 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
         ];
         topic("Warning: not change", words(&rows));
     }
-    if !expected.to.iter().any(|to| matches!(to, To::Address(_))) {
+    if !pays_others {
         topic(
             "Warning: no payment",
             words(&["No output pays", "anybody else."]),
         );
+    }
+    if expected.height != 0 {
+        let rows = [
+            "The network accepts",
+            "this payment only",
+            "after block",
+            &expected.height.to_string(),
+            "If it has not arrived",
+            "do not pay again.",
+        ];
+        topic("Block height", words(&rows));
     }
     topic(
         "Sign this transaction?",
