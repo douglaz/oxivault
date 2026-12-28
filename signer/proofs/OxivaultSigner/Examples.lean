@@ -155,7 +155,7 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
 
 /-- Key 14 is near enough to the keys 1 and 2 of the inputs. -/
 theorem near : Spec.MayBeChange [path 1, path 2] (path 14) :=
-  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], path 2, by simp, by simp [path] ⟩
+  ⟨ rfl, by simp [path, Spec.KeyPath.accountId], by decide, path 2, by simp, by simp [path] ⟩
 
 /-- With a claim for the output that goes back, the file may be reviewed, and that output is change. -/
 theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).bytes

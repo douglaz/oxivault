@@ -107,7 +107,8 @@ structure About (facts : core_rs.review.Facts) (told : Told) : Prop where
   ourselves : facts.to_ourselves.val = told.ourselves
   fee : facts.fee.val = told.fee
   height : facts.lock_height.val = told.lockHeight
-  possible : told.payments ≤ maxMoney ∧ told.fee ≤ maxMoney
+  possible : told.others + told.ourselves ≤ maxMoney ∧
+    (paymentsToOthers told.outputs).sum ≤ maxMoney ∧ told.fee ≤ maxMoney
   few : told.outputs.length ≤ maxOutputs
   countable : told.pages.length ≤ Usize.max
 
@@ -177,11 +178,55 @@ theorem has_spec (h : About facts told) (kind : core_rs.pages.Kind) :
     core_rs.unsigned.UnsignedTransaction.impl.output_count] using
     has_loop_spec h { start := 0#usize, «end» := facts.file.transaction.output_count } kind h.count
 
+theorem payments_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize)
+    (paid : U64) (found : Bool) (last : iter.end.val = told.outputs.length)
+    (small : paid.val + (paymentsToOthers (told.outputs.drop iter.start.val)).sum ≤ maxMoney) :
+    core_rs.pages.payments_loop iter facts.file.head facts.file.transaction.version
+      facts.file.transaction.input_count facts.file.transaction.inputs
+      facts.file.transaction.output_count facts.file.transaction.outputs
+      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
+      facts.wallet.fingerprint facts.wallet.keys facts.limit facts.to_ourselves paid found ⦃ r =>
+        let rest := paymentsToOthers (told.outputs.drop iter.start.val)
+        ∃ n, r = .Ok n ∧ n.val =
+          if !found && rest.isEmpty then told.ourselves else paid.val + rest.sum ⦄ := by
+  unfold core_rs.pages.payments_loop
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · have inside : iter.start.val < told.outputs.length := by omega
+    step with h.shown iter.start as ⟨ r, h1 ⟩
+    rcases r with s | e
+    swap
+    · exact absurd h1 (by simp only; omega)
+    question_mark
+    obtain ⟨ h1, - ⟩ := h1
+    rw [List.getElem?_eq_getElem inside] at h1
+    rw [List.drop_eq_getElem_cons inside, Option.some.inj h1, ← hs] at small ⊢
+    have max : maxMoney = 2100000000000000 := rfl
+    split <;> rename_i e <;>
+      simp only [e, Meaning.destination, paymentsToOthers, List.filterMap_cons, List.sum_cons] at small ⊢
+    all_goals try exact payments_loop_spec h iter' paid found (by rw [he, last]) small
+    step as ⟨ next, eq ⟩
+    apply WP.spec_mono (payments_loop_spec h iter' next true (by rw [he, last])
+      (by unfold paymentsToOthers; omega))
+    rintro _ ⟨ n, rfl, hn ⟩
+    exact ⟨ n, rfl, by simp [paymentsToOthers] at hn ⊢; omega ⟩
+  · rw [List.drop_eq_nil_of_le (by omega)]
+    cases found <;> simp [paymentsToOthers, h.ourselves]
+termination_by iter.end.val - iter.start.val
+decreasing_by all_goals (rw [he, hs]; omega)
+
+theorem payments_spec (h : About facts told) :
+    core_rs.pages.payments facts ⦃ r => ∃ n, r = .Ok n ∧ n.val = told.payments ⦄ := by
+  unfold core_rs.pages.payments
+  simpa [core_rs.psbt.Psbt.impl.transaction,
+    core_rs.unsigned.UnsignedTransaction.impl.output_count, Told.payments] using
+    payments_loop_spec h { start := 0#usize, «end» := facts.file.transaction.output_count }
+      0#u64 false h.count (by simpa using h.possible.2.1)
+
 theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.outputs.length + 6) :
     core_rs.pages.topic facts i ⦃ r => ∃ topic, r = .Ok topic ∧ Good topic ∧
       (topics told)[i.val]? = some (meaning topic) ⦄ := by
   have max : maxMoney = 2100000000000000 := rfl
-  have payments : told.payments = told.others + told.ourselves := rfl
   have possible := h.possible
   have count := h.count
   have e1 := h.others
@@ -205,7 +250,6 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
     simp [outputTopic, meaning, h1, count]
   rename_i ge
   have ge : told.outputs.length ≤ i.val := by rw [← count]; scalar_tac
-  step as ⟨ paid, h1 ⟩
   step as ⟨ k, h2 ⟩
   have h2 : k.val = i.val - told.outputs.length := by rw [← count]; scalar_tac
   have there : (topics told)[i.val]? = (last told)[k.val]? := by
@@ -217,17 +261,20 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last, meaning, e1, e2, e3] ⟩
   · simp only
+    step with payments_spec h as ⟨ r, paid, eq, h1 ⟩
+    subst eq
+    question_mark
     step as ⟨ twenty, h3 ⟩
     have is_high : told.HighFee ↔ twenty > paid := by
       simp only [Told.HighFee, gt_iff_lt, UScalar.lt_equiv]
-      rw [h3, h1, e1, e2, payments, e3]
+      rw [h3, h1, e3]
       have : (20#u64).val = 20 := rfl
       omega
     split
     · rename_i high
       simp only [WP.spec_ok]
       exact ⟨ _, rfl, trivial, by
-        simp [last, is_high.mpr high, meaning, e3, h1, e1, e2, payments] ⟩
+        simp [last, is_high.mpr high, meaning, e3, h1] ⟩
     · rename_i low
       simp only [WP.spec_ok]
       exact ⟨ _, rfl, trivial, by simp [last, mt is_high.mp low, meaning] ⟩

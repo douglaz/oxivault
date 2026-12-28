@@ -59,6 +59,7 @@ impl ChangeLimit {
             Accounts::One(account, taproot) => {
                 path.change
                     && same_account(path, account, taproot)
+                    && path.index < 100_000
                     && path.index as u64 <= self.highest_index as u64 + GAP
             }
             _ => false,

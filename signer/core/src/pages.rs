@@ -118,24 +118,43 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
             shown: shown(facts.file, facts.wallet, facts.limit, i)?,
         });
     }
-    let payments = facts.to_others + facts.to_ourselves;
     match i - count {
         0 => Ok(Topic::Totals {
             others: facts.to_others,
             ourselves: facts.to_ourselves,
             fee: facts.fee,
         }),
-        // Above 5 % of what the outputs receive that are not change.
-        1 if facts.fee * 20 > payments => Ok(Topic::HighFee {
-            fee: facts.fee,
-            payments,
-        }),
+        1 => {
+            let payments = payments(facts)?;
+            if facts.fee * 20 > payments {
+                Ok(Topic::HighFee {
+                    fee: facts.fee,
+                    payments,
+                })
+            } else {
+                Ok(Topic::Nothing)
+            }
+        }
         2 if has(facts, Kind::OwnAddress)? => Ok(Topic::OwnAddress),
         3 if !has(facts, Kind::Payment)? => Ok(Topic::NoPayment),
         4 if facts.lock_height != 0 => Ok(Topic::Height(facts.lock_height)),
         5 => Ok(Topic::Question),
         _ => Ok(Topic::Nothing),
     }
+}
+
+/// Even a zero-valued payment to another address rules out the fallback.
+fn payments(facts: Facts<'_>) -> Result<u64, Refusal> {
+    let mut paid = 0;
+    let mut found = false;
+    for i in 0..facts.file.transaction().output_count() {
+        let output = shown(facts.file, facts.wallet, facts.limit, i)?;
+        if let Destination::Address(_) = output.destination {
+            paid += output.amount;
+            found = true;
+        }
+    }
+    Ok(if found { paid } else { facts.to_ourselves })
 }
 
 /// What a warning looks for among the outputs.

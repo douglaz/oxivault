@@ -97,7 +97,7 @@ def change.ChangeLimit.new : Result change.ChangeLimit := do
   ok { accounts := change.Accounts.Unknown, highest_index := 0#u32 }
 
 /-- [oxivault_signer_core::change::same_account]:
-    Source: 'src/change.rs', lines 69:0-71:1 -/
+    Source: 'src/change.rs', lines 70:0-72:1 -/
 def change.same_account
   (path : derive.KeyPath) (account : Std.U32) (taproot : Bool) :
   Result Bool
@@ -129,7 +129,7 @@ def change.ChangeLimit.with_input
   else ok { self with accounts }
 
 /-- [oxivault_signer_core::change::{oxivault_signer_core::change::ChangeLimit}::allows]:
-    Source: 'src/change.rs', lines 57:4-66:5 -/
+    Source: 'src/change.rs', lines 57:4-67:5 -/
 def change.ChangeLimit.allows
   (self : change.ChangeLimit) (path : derive.KeyPath) : Result Bool := do
   match self.accounts with
@@ -140,10 +140,13 @@ def change.ChangeLimit.allows
       let b ← change.same_account path account taproot
       if b
       then
-        let i ← lift (UScalar.cast .U64 path.index)
-        let i1 ← lift (UScalar.cast .U64 self.highest_index)
-        let i2 ← i1 + change.GAP
-        ok (i <= i2)
+        if path.index < 100000#u32
+        then
+          let i ← lift (UScalar.cast .U64 path.index)
+          let i1 ← lift (UScalar.cast .U64 self.highest_index)
+          let i2 ← i1 + change.GAP
+          ok (i <= i2)
+        else ok false
       else ok false
     else ok false
   | change.Accounts.Several => ok false

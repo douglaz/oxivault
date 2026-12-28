@@ -24,6 +24,10 @@ key and the script must match its tweak. Reject nonzero leaf counts
 and tree fields even on foreign outputs. Show unclaimed outputs by
 address. K2 and X1 cover both purposes and their path texts. Under L1,
 any difference in input purpose or account number prevents change.
+The change index must be below 100,000 and at most 100 above the
+highest input index. Even an input at a distant index cannot lift the
+first limit. Other claimed wallet outputs show the address and path
+with a warning that they are not change.
 Miniscript checks both exported descriptors and both branches for
 200 accounts.
 

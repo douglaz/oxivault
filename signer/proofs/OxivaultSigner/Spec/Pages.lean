@@ -68,8 +68,17 @@ def Told.sums (told : Told) : List Page :=
       ascii "To you besides change", amountText told.ourselves,
       ascii "Fee", amountText told.fee]
 
-/-- What the outputs receive that are not change. -/
-def Told.payments (told : Told) : Nat := told.others + told.ourselves
+/-- Amounts sent to addresses of others, including zero amounts. -/
+def paymentsToOthers (outputs : List (Nat × Destination)) : List Nat :=
+  outputs.filterMap fun output => match output.2 with
+    | .address _ => some output.1
+    | _ => none
+
+/-- Count our own non-change addresses only in the absence of any outside address.
+Data is never a payment. -/
+def Told.payments (told : Told) : Nat :=
+  let amounts := paymentsToOthers told.outputs
+  if amounts.isEmpty then told.ourselves else amounts.sum
 
 /-- The fee is above 5 % of the payments. -/
 def Told.HighFee (told : Told) : Prop := told.fee * 100 > told.payments * 5

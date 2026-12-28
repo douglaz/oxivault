@@ -289,6 +289,7 @@ fn expected_review(file: &[u8], wallet: &OurWallet) -> Option<Expected> {
         let near = |path: core::KeyPath| {
             path.change
                 && used().all(|p| p.account == path.account)
+                && path.index < 100_000
                 && used().any(|p| path.index <= p.index + 100)
         };
         shown.push(match owner(wallet, map, OUTPUT_KEY, script)? {
@@ -445,8 +446,10 @@ fn same_review(
             bitcoins(fee),
         ],
     );
-    if u128::from(fee) * 100 > u128::from(others + own) * 5 {
-        let paid = bitcoins(others + own);
+    let no_payment = shown.iter().all(|s| s.contains(' '));
+    let paid = if no_payment { own } else { others - to("data") };
+    if u128::from(fee) * 100 > u128::from(paid) * 5 {
+        let paid = bitcoins(paid);
         let rows = [
             "The fee is above 5 %".into(),
             "of what is paid.".into(),
@@ -466,7 +469,7 @@ fn same_review(
         ];
         add_pages(&mut pages, "Warning: not change", &rows.map(String::from));
     }
-    if shown.iter().all(|s| s.contains(' ')) {
+    if no_payment {
         let rows = ["No output pays", "anybody else."];
         add_pages(&mut pages, "Warning: no payment", &rows.map(String::from));
     }

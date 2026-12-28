@@ -71,10 +71,10 @@ def outBip32Derivation : Nat := 0x02
 
 /-- Which paths may be change, if the inputs spend from the keys at the paths in `used`: those on the
 change branch of the one account that all inputs use, with an index at most 100 above the highest one
-among the inputs. -/
+among the inputs and strictly below 100,000. -/
 def MayBeChange (used : List KeyPath) (path : KeyPath) : Prop :=
   path.change = true ∧ (∀ input ∈ used, input.accountId = path.accountId) ∧
-    ∃ input ∈ used, path.index ≤ input.index + 100
+    path.index < 100000 ∧ ∃ input ∈ used, path.index ≤ input.index + 100
 
 /-- What the user is told about where an output goes. -/
 inductive Destination where

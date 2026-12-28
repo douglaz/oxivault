@@ -272,3 +272,25 @@ fn a_new_file_starts_at_its_first_page() {
         });
     });
 }
+
+#[test]
+fn fee_compares_only_with_addresses_paid() {
+    let mut case = Case::new();
+    case.outputs = vec![(1_000, shop()), (50_000, own(5)), (54_000, vec![0x6a])];
+    case.maps[3] = vec![claim(2, 5)];
+    case.maps.push(vec![]);
+    let paid = |c: &Case| {
+        pages(c)
+            .into_iter()
+            .find(|(title, _)| title == "Warning: high fee")
+            .map(|(_, rows)| rows[5].clone())
+    };
+    assert_eq!(paid(&case).as_deref(), Some("0.00001000 BTC"));
+    case.outputs[0].0 = 0;
+    assert_eq!(paid(&case).as_deref(), Some("0.00000000 BTC"));
+    case.outputs.remove(0);
+    case.maps.remove(2);
+    assert_eq!(paid(&case).as_deref(), Some("0.00050000 BTC"));
+    case.outputs[1].0 = 57_500;
+    assert_eq!(paid(&case), None);
+}

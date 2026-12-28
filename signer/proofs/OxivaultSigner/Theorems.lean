@@ -483,13 +483,13 @@ theorem g3_fee (laws : Meaning.CurveLaws inst curve) (review : Review)
   exact ⟨ p, t, spent, ds, _, h.reviewable, rfl, by omega, evidence h.reviewable, h.is.committed ⟩
 
 /-- T5, O1. What is shown as change pays the BIP-84 or BIP-86 script of the wallet's key at that path, which is on
-the change branch. L1 says how far such a path may go. -/
+the change branch at an index below 100,000. L1 also bounds the gap from the inputs. -/
 theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) (i : Usize) (shown : Shown)
     (is_shown : Review.output review i = ok (Ok shown)) (path : KeyPath)
     (as_change : shown.destination = .Change path) :
     ∃ p t o, Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ t.outputs[i.val]? = some o ∧
-      path.change = true ∧ path.index.val < 2 ^ 31 ∧ path.account.val < 2 ^ 31 ∧
+      path.change = true ∧ path.index.val < 100000 ∧ path.index.val < 2 ^ 31 ∧ path.account.val < 2 ^ 31 ∧
       ∃ k K, Spec.Bip32.derive master (Meaning.path path).numbers = some k ∧
         Spec.Secp256k1.publicKey k.k = some K ∧
         Spec.spendingScript path.taproot k.k K = some o.script := by
@@ -502,8 +502,8 @@ theorem o1_change (laws : Meaning.CurveLaws inst curve) (review : Review)
   obtain ⟨ key, ⟨ ⟨ k, K, derived, is_public, -, pays ⟩, valid, -, script, - ⟩, same_path, change ⟩ := goes
   rw [same_path] at derived valid pays
   rw [← script] at pays
-  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, valid.2, valid.1, k, K, derived, is_public,
-    pays ⟩
+  exact ⟨ p, t, o, h.reviewable.encoded, ho, change.1, change.2.2.1, valid.2, valid.1,
+    k, K, derived, is_public, pays ⟩
 
 /-- T5, O1. One false claim, and there is no review: whatever the file claims for this wallet about
 an output is true. -/
@@ -522,7 +522,7 @@ theorem o1_no_false_claim (laws : Meaning.CurveLaws inst curve) (review : Review
   · exact ⟨ _, goes.1 ⟩
 
 /-- L1. What is shown as change is in the one account that all inputs use, on its change branch, and
-at most 100 above their highest index. Every output of our own outside of that is shown as a payment
+below index 100,000 and at most 100 above their highest index. Every output of our own outside of that is shown as a payment
 to ourselves, with its path and its address. -/
 theorem l1_change_is_near (laws : Meaning.CurveLaws inst curve) (review : Review)
     (made : Reviews file inst curve master review) :

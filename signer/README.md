@@ -81,7 +81,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
-| O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index at most 100 above the highest of the inputs. Our other outputs are shown with their paths. |
+| O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
 | T7, D1, G2 | Only approval gives a signing request. Each digest is BIP-143 ALL or BIP-341 DEFAULT for the approved transaction. |
 | U1 to U3 | Installation requires a complete, verified image for this device signed by a known key, a successful PIN result and confirmation for that image. |
@@ -94,6 +94,13 @@ and the files beside them transcribe the BIPs and standards. They mention no Rus
 [`Theorems.lean`](proofs/OxivaultSigner/Theorems.lean) and
 [`UpdaterTheorems.lean`](proofs/OxivaultSigner/UpdaterTheorems.lean), and the folder
 [`Meaning/`](proofs/OxivaultSigner/Meaning), which connects the two.
+
+### When the fee is high
+
+A warning appears when the fee exceeds 5% of the amount paid. It shows both numbers.
+The amount paid is the sum sent to addresses of others. Only when there are no such outputs does it count payments to our own
+addresses besides change. The *To others* total includes amounts lost to data, but the fee
+comparison always excludes them.
 
 ### Why the fee needs the previous transactions
 

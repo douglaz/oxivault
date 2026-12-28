@@ -37,6 +37,7 @@ back-key-approves Session.press_spec
 bits-behind-the-end-ignored Bbqr.data_size_spec
 calls-our-address-change Rows.title_spec
 change-across-purposes Change.same_account
+change-at-limit Change.allows_spec
 change-from-receiving-branch Derive.key_spec
 change-in-another-account Change.allows_spec
 change-key-of-receiving-branch Claims.derive_one_spec
@@ -55,8 +56,10 @@ confirmed-before-the-pin Updater.confirm_spec
 copies-the-first-map Signed.write_input_spec
 counts-block-end-wrong Hash.push_byte_spec
 counts-bytes-not-bits Hash.bits_spec
-counts-change-as-paid Pages.topic_spec
+counts-change-as-paid Pages.payments_loop_spec
+counts-data-as-paid Pages.payments_loop_spec
 counts-output-maps-by-inputs Psbt.psbt_parse_spec
+counts-self-with-payment Pages.payments_loop_spec
 cuts-the-data Review.shown_spec
 data-not-counted Review.total_outputs_loop_spec
 der-swaps-r-and-s Der.encode_spec
@@ -141,6 +144,7 @@ new-file-keeps-old-parts Joining.clear_spec
 new-file-keeps-old-progress Theorems.history
 next-key-skips-a-page Session.press_spec
 no-keys-for-outputs Claims.derive_claimed_spec
+no-self-fallback Pages.payments_loop_spec
 no-word-about-our-address Pages.topic_spec
 old-checksum-for-taproot Address.segwit_spec
 omits-all-amounts TapDigest.tap_digest_spec

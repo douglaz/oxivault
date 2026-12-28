@@ -72,10 +72,11 @@ theorem title_fits {number count : Nat} (d : Destination) (h : number ≤ maxOut
   omega
 
 theorem all_fit {told : Told} (few : told.outputs.length ≤ maxOutputs)
-    (amounts : ∀ o ∈ told.outputs, o.1 ≤ maxMoney) (payments : told.payments ≤ maxMoney)
+    (amounts : ∀ o ∈ told.outputs, o.1 ≤ maxMoney)
+    (totals : told.others + told.ourselves ≤ maxMoney)
+    (paid : (paymentsToOthers told.outputs).sum ≤ maxMoney)
     (fee : told.fee ≤ maxMoney) (height : told.lockHeight < 500000000) :
     ∀ page ∈ told.pages, Fits page := by
-  simp only [Told.payments] at payments
   simp only [Told.pages, List.forall_mem_append]
   refine ⟨ ⟨ ⟨ ⟨ ?_, ?_ ⟩, ?_ ⟩, ?_ ⟩, ?_ ⟩
   · intro page mem
@@ -94,7 +95,7 @@ theorem all_fit {told : Told} (few : told.outputs.length ≤ maxOutputs)
     · refine pagesOf_fits (by decide) ?_
       simp only [List.forall_mem_cons]
       exact ⟨ by decide, by decide, by decide, amount_fits fee, by decide,
-        amount_fits (by simp only [Told.payments]; omega), by simp ⟩
+        amount_fits (by simp only [Told.payments]; split <;> omega), by simp ⟩
     · exact pagesOf_fits (by decide) (by decide)
     · exact pagesOf_fits (by decide) (by decide)
   · unfold heightPages

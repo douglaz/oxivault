@@ -87,6 +87,17 @@ theorem shown_told (h : IsReview review p t spent ds)
   · simp only [tells, List.length_zip, List.length_map, told_length r, Nat.min_self]
     exact h1
 
+theorem payments_le_total (os : List Spec.Output) (ds : List Destination) :
+    (paymentsToOthers ((os.map Output.amount).zip ds)).sum ≤ total os := by
+  induction os generalizing ds with
+  | nil => simp [paymentsToOthers, total]
+  | cons o os ih =>
+    cases ds with
+    | nil => simp [paymentsToOthers]
+    | cons d ds =>
+      have h := ih ds
+      cases d <;> simp [paymentsToOthers, total_cons] at h ⊢ <;> omega
+
 /-- The facts of a review tell what the specification says about the file. -/
 theorem about (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
@@ -108,7 +119,10 @@ theorem about (h : IsReview review p t spent ds)
     others := h.others
     ourselves := h.ourselves
     fee := by simp only [tells]; omega
-    possible := by simp only [Told.payments, tells]; omega
+    possible := by
+      have := payments_le_total t.outputs ds
+      simp only [tells]
+      omega
     few := by rw [outputs]; exact few
     countable := ?_ }
   · rintro (s | e) h1

@@ -101,7 +101,7 @@ def pages.Topic.Insts.CoreMarkerCopy : core.marker.Copy pages.Topic := {
 @[global_simps, irreducible] def pages.LAST_TOPICS : Std.Usize := 6#usize
 
 /-- [oxivault_signer_core::pages::path_rows]:
-    Source: 'src/pages.rs', lines 215:0-217:1 -/
+    Source: 'src/pages.rs', lines 234:0-236:1 -/
 def pages.path_rows (path : derive.KeyPath) : Result Std.Usize := do
   let t ← texts.path_text path
   let s ← address.Text.as_bytes t
@@ -109,14 +109,14 @@ def pages.path_rows (path : derive.KeyPath) : Result Std.Usize := do
   texts.piece_count i pages.PATH_ROW
 
 /-- [oxivault_signer_core::pages::address_rows]:
-    Source: 'src/pages.rs', lines 211:0-213:1 -/
+    Source: 'src/pages.rs', lines 230:0-232:1 -/
 def pages.address_rows («to» : address.Text) : Result Std.Usize := do
   let s ← address.Text.as_bytes «to»
   let i := Slice.len s
   texts.piece_count i pages.ADDRESS_ROW
 
 /-- [oxivault_signer_core::pages::row_count]:
-    Source: 'src/pages.rs', lines 196:0-209:1 -/
+    Source: 'src/pages.rs', lines 215:0-228:1 -/
 def pages.row_count (topic : pages.Topic) : Result Std.Usize := do
   match topic with
   | pages.Topic.Output _ _ s =>
@@ -145,14 +145,14 @@ def pages.row_count (topic : pages.Topic) : Result Std.Usize := do
   | pages.Topic.Nothing => ok 0#usize
 
 /-- [oxivault_signer_core::pages::Kind]
-    Source: 'src/pages.rs', lines 143:0-146:1 -/
+    Source: 'src/pages.rs', lines 162:0-165:1 -/
 @[discriminant isize]
 inductive pages.Kind where
 | OwnAddress : pages.Kind
 | Payment : pages.Kind
 
 /-- [oxivault_signer_core::pages::is]:
-    Source: 'src/pages.rs', lines 159:0-164:1 -/
+    Source: 'src/pages.rs', lines 178:0-183:1 -/
 def pages.is
   (destination : review.Destination) (kind : pages.Kind) : Result Bool := do
   match kind with
@@ -170,7 +170,7 @@ def pages.is
     | review.Destination.Data _ => ok false
 
 /-- [oxivault_signer_core::pages::has]: loop 0:
-    Source: 'src/pages.rs', lines 150:4-157:1 -/
+    Source: 'src/pages.rs', lines 169:4-176:1 -/
 @[rust_loop]
 def pages.has_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -214,7 +214,7 @@ def pages.has_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::pages::has]:
-    Source: 'src/pages.rs', lines 149:0-157:1 -/
+    Source: 'src/pages.rs', lines 168:0-176:1 -/
 def pages.has
   (facts : review.Facts) (kind : pages.Kind) :
   Result (core.result.Result Bool refusal.Refusal)
@@ -228,8 +228,81 @@ def pages.has
     facts.file.inputs facts.file.outputs facts.wallet.master
     facts.wallet.fingerprint facts.wallet.keys facts.limit kind
 
+/-- [oxivault_signer_core::pages::payments]: loop 0:
+    Source: 'src/pages.rs', lines 150:4-158:1 -/
+@[rust_loop]
+def pages.payments_loop
+  (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
+  (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
+  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
+  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (cl : change.ChangeLimit) (paid : Std.U64) (paid1 : Std.U64) (found : Bool) :
+  Result (core.result.Result Std.U64 refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none =>
+    if found
+    then ok (core.result.Result.Ok paid1)
+    else ok (core.result.Result.Ok paid)
+  | some i4 =>
+    let r ←
+      review.shown
+        {
+          head := s,
+          transaction :=
+            {
+              version := i,
+              input_count := i1,
+              inputs := s1,
+              output_count := i2,
+              outputs := s2,
+              lock_time := i3
+            },
+          inputs := s3,
+          outputs := s4
+        } { master := m, fingerprint := a, keys := s5 } cl i4
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue s6 =>
+      match s6.destination with
+      | review.Destination.Change _ =>
+        pages.payments_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl paid paid1
+          found
+      | review.Destination.OwnAddress _ _ =>
+        pages.payments_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl paid paid1
+          found
+      | review.Destination.Address _ =>
+        let paid2 ← paid1 + s6.amount
+        pages.payments_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl paid paid2
+          true
+      | review.Destination.Data _ =>
+        pages.payments_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl paid paid1
+          found
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U64 (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::pages::payments]:
+    Source: 'src/pages.rs', lines 147:0-158:1 -/
+def pages.payments
+  (facts : review.Facts) :
+  Result (core.result.Result Std.U64 refusal.Refusal)
+  := do
+  let ut ← psbt.Psbt.impl.transaction facts.file
+  let i ← unsigned.UnsignedTransaction.impl.output_count ut
+  pages.payments_loop { start := 0#usize, «end» := i } facts.file.head
+    facts.file.transaction.version facts.file.transaction.input_count
+    facts.file.transaction.inputs facts.file.transaction.output_count
+    facts.file.transaction.outputs facts.file.transaction.lock_time
+    facts.file.inputs facts.file.outputs facts.wallet.master
+    facts.wallet.fingerprint facts.wallet.keys facts.limit facts.to_ourselves
+    0#u64 false
+
 /-- [oxivault_signer_core::pages::topic]:
-    Source: 'src/pages.rs', lines 112:0-139:1 -/
+    Source: 'src/pages.rs', lines 112:0-144:1 -/
 def pages.topic
   (facts : review.Facts) (i : Std.Usize) :
   Result (core.result.Result pages.Topic refusal.Refusal)
@@ -248,17 +321,23 @@ def pages.topic
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         pages.Topic (core.convert.FromSame refusal.Refusal) residual
   else
-    let payments ← facts.to_others + facts.to_ourselves
     let i1 ← i - count
     match i1.val with
     | 0 =>
       ok (core.result.Result.Ok (pages.Topic.Totals facts.to_others
         facts.to_ourselves facts.fee))
     | 1 =>
-      let i2 ← facts.fee * 20#u64
-      if i2 > payments
-      then ok (core.result.Result.Ok (pages.Topic.HighFee facts.fee payments))
-      else ok (core.result.Result.Ok pages.Topic.Nothing)
+      let r ← pages.payments facts
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let i2 ← facts.fee * 20#u64
+        if i2 > val
+        then ok (core.result.Result.Ok (pages.Topic.HighFee facts.fee val))
+        else ok (core.result.Result.Ok pages.Topic.Nothing)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          pages.Topic (core.convert.FromSame refusal.Refusal) residual
     | 2 =>
       let r ← pages.has facts pages.Kind.OwnAddress
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
@@ -370,13 +449,13 @@ def pages.Review.page_count
   pages.page_count f
 
 /-- [oxivault_signer_core::pages::fixed]:
-    Source: 'src/pages.rs', lines 315:0-319:1 -/
+    Source: 'src/pages.rs', lines 334:0-338:1 -/
 def pages.fixed (letters : Slice Std.U8) : Result address.Text := do
   let text ← address.Text.new
   texts.push_all text letters
 
 /-- [oxivault_signer_core::pages::path_row]:
-    Source: 'src/pages.rs', lines 311:0-313:1 -/
+    Source: 'src/pages.rs', lines 330:0-332:1 -/
 def pages.path_row
   (path : derive.KeyPath) (n : Std.Usize) : Result address.Text := do
   let t ← texts.path_text path
@@ -384,7 +463,7 @@ def pages.path_row
   texts.piece s pages.PATH_ROW n
 
 /-- [oxivault_signer_core::pages::address_row]:
-    Source: 'src/pages.rs', lines 307:0-309:1 -/
+    Source: 'src/pages.rs', lines 326:0-328:1 -/
 def pages.address_row
   («to» : address.Text) (n : Std.Usize) : Result address.Text := do
   let s ← address.Text.as_bytes «to»
@@ -393,7 +472,7 @@ def pages.address_row
   texts.spaced s1
 
 /-- [oxivault_signer_core::pages::output_row]:
-    Source: 'src/pages.rs', lines 276:0-305:1 -/
+    Source: 'src/pages.rs', lines 295:0-324:1 -/
 def pages.output_row
   (shown : review.Shown) (i : Std.Usize) : Result address.Text := do
   if i = 0#usize
@@ -441,7 +520,7 @@ def pages.output_row
         texts.spaced s
 
 /-- [oxivault_signer_core::pages::row]:
-    Source: 'src/pages.rs', lines 220:0-274:1 -/
+    Source: 'src/pages.rs', lines 239:0-293:1 -/
 def pages.row (topic : pages.Topic) (i : Std.Usize) : Result address.Text := do
   let i1 ← pages.row_count topic
   if i >= i1
@@ -632,7 +711,7 @@ def pages.row (topic : pages.Topic) (i : Std.Usize) : Result address.Text := do
     | pages.Topic.Nothing => address.Text.new
 
 /-- [oxivault_signer_core::pages::title]:
-    Source: 'src/pages.rs', lines 166:0-194:1 -/
+    Source: 'src/pages.rs', lines 185:0-213:1 -/
 def pages.title (topic : pages.Topic) : Result address.Text := do
   let text ← address.Text.new
   match topic with
@@ -835,21 +914,21 @@ def pages.Review.page
   pages.page f n
 
 /-- [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}::clone]:
-    Source: 'src/pages.rs', lines 142:9-142:14
+    Source: 'src/pages.rs', lines 161:9-161:14
     Visibility: public -/
 def pages.Kind.Insts.CoreCloneClone.clone
   (self : pages.Kind) : Result pages.Kind := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Kind}]
-    Source: 'src/pages.rs', lines 142:9-142:14 -/
+    Source: 'src/pages.rs', lines 161:9-161:14 -/
 @[reducible]
 def pages.Kind.Insts.CoreCloneClone : core.clone.Clone pages.Kind := {
   clone := pages.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::pages::{impl core::marker::Copy for oxivault_signer_core::pages::Kind}]
-    Source: 'src/pages.rs', lines 142:16-142:20 -/
+    Source: 'src/pages.rs', lines 161:16-161:20 -/
 @[reducible]
 def pages.Kind.Insts.CoreMarkerCopy : core.marker.Copy pages.Kind := {
   cloneInst := pages.Kind.Insts.CoreCloneClone

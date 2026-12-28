@@ -58,7 +58,7 @@ theorem told_fits (h : IsReview review p t spent ds)
     (r : Reviewable bytes (Meaning.wallet review.wallet) p t spent ds) :
     ∀ page ∈ (tells t (spent.map (·.1)) ds).pages, Fits page := by
   have facts := about h r
-  refine all_fit facts.few ?_ facts.possible.1 facts.possible.2 r.heightOnly
+  refine all_fit facts.few ?_ facts.possible.1 facts.possible.2.1 facts.possible.2.2 r.heightOnly
   rintro ⟨ a, d ⟩ mem
   obtain ⟨ o, in_t, rfl ⟩ := List.mem_map.mp (List.of_mem_zip mem).1
   have : o.amount ≤ total t.outputs := List.le_sum_of_mem (List.mem_map_of_mem in_t)
