@@ -134,6 +134,17 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
             b.press("down");
         }
         b.press("enter");
+        // While it still draws a page, the official firmware can miss a key. Then a user presses it again.
+        for _ in 0..50 {
+            if b.says(words) {
+                break;
+            }
+            b.run(100);
+        }
+        if !b.says(words) {
+            println!("Enter once more for {words:?}");
+            b.press("enter");
+        }
         b.wait(words, 30);
         b.run(500);
         b.picture("official");
