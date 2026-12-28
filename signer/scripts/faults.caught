@@ -1,3 +1,4 @@
+absolute-time-accepted Review.check_locks_loop_spec
 accepts-any-passphrase Seed.check_passphrase_loop_spec
 accepts-bad-checksum Seed.check_spec
 accepts-empty-witness Previous.skip_witnesses_spec
@@ -86,6 +87,7 @@ hashes-key-of-one-block Hmac.key_block_spec
 hashes-once Hash.hash256_spec
 hashes-parity Taproot.tweak_secret_spec
 head-one-byte-longer Unwrapping.unwrap_byte_spec
+height-page-omitted Pages.topic_spec
 hides-false-claim Keys.owner_spec
 hides-payment-to-ourselves Review.shown_spec
 id-covers-witness Previous.previous_output_spec
@@ -165,6 +167,7 @@ receiving-branch-is-change Keys.read_path_spec
 refuses-exact-room Signed.put_spec
 refuses-last-byte Wire.take_spec
 refuses-zero-fee Review.review_spec
+relative-delay-accepted Review.check_locks_loop_spec
 row-shown-twice Pages.page_of_spec
 same-pin-again Updater.answered_story
 says-less-about-data Rows.row_count_spec
@@ -214,6 +217,7 @@ writes-behind-the-memory Claims.derive_all_loop_spec
 writes-every-part-as-the-first Splitting.write_header_spec
 writes-one-letter-less Splitting.part_spec
 writes-past-the-end Signed.put_spec
+wrong-block-height Rows.row_spec
 wrong-check-sum Unwrapping.sum_loop_spec
 wrong-digest-kind Review.to_sign_spec
 wrong-epoch TapDigest.tap_digest_spec
