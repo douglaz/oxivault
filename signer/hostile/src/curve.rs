@@ -91,7 +91,11 @@ fn ecdsa(input: &mut Input) {
     let mut key: [u8; 33] = input.array();
     let mut signature: [u8; 64] = input.array();
     if let Some(public) = Secp256k1.public_key(&secret) {
-        key = public;
+        let unused = std::mem::replace(&mut key, public);
+        if unused[0] & 1 == 1 {
+            // No other first byte stands for a key.
+            key[0] ^= unused[1];
+        }
         signature = Secp256k1.sign(&secret, &digest).unwrap();
         if input.flag() {
             // The other S.
@@ -101,9 +105,6 @@ fn ecdsa(input: &mut Input) {
         }
     }
     change(input, &mut [&mut digest, &mut key, &mut signature]);
-    if input.flag() {
-        key[0] ^= input.byte();
-    }
     let ours = Curve::verify(&Secp256k1, &key, &digest, &signature);
 
     let low = signature[32..] <= HALF[..];

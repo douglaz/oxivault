@@ -345,15 +345,21 @@ impl Script<'_> {
             19 => vec![Step::Unreadable],
             20 => return None,
             21 => {
-                let mut feel = |_| match self.input.below(4) {
-                    0 => Fingers::None,
-                    1 => Fingers::More,
+                let mut feel = |_| match self.input.below(8) {
+                    0..=2 => Fingers::None,
+                    3 => Fingers::More,
+                    // On *Sign*, near it, and on *Next*.
+                    4 => Fingers::One(158, 550),
+                    5 => Fingers::One(158, 480),
+                    6 => Fingers::One(400, LAST + 40),
                     _ => Fingers::One(
                         self.input.half() as usize % WIDTH,
                         self.input.half() as usize % HEIGHT,
                     ),
                 };
-                vec![Step::Feel((0..6).map(&mut feel).collect())]
+                let feel = Step::Feel((0..6).map(&mut feel).collect());
+                let read = self.input.flag();
+                [vec![Step::ReadAll(MOST_PAGES); read as usize], vec![feel]].concat()
             }
             22 => self.row(3),
             _ => self.go_on(),

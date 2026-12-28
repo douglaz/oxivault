@@ -10,7 +10,7 @@ use fatfs::FatType;
 use oxivault_signer_card::{list, read, save};
 use oxivault_signer_files::{Volume, BLOCK};
 use oxivault_signer_screen::{psbt_name, File, FileError, Files, Name, LARGEST};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::rc::Rc;
 
@@ -362,9 +362,12 @@ fn writes(before: &Disk, input: &mut Input, healthy: bool) {
     // Both are in the order of their places.
     let at = |list: &[Entry], place| list.binary_search_by_key(&place, |e| e.place).ok();
     let mut added: Vec<_> = new.iter().filter(|e| at(&old, e.place).is_none()).collect();
+    // If the clusters of a damaged folder go round in a circle, the same entry comes again and again.
+    added.dedup_by_key(|e| e.raw);
     for entry in &old {
         let now = at(&new, entry.place).map(|i| &new[i]);
-        if now != Some(entry) {
+        let same = now.is_some_and(|now| now.raw == entry.raw);
+        if now != Some(entry) && !(same && goes_through_folder(before, entry)) {
             let written = &disk.written;
             panic!("another file has changed: {result:?}, {written:?}\n{entry:?}\n{now:?}");
         }
@@ -384,7 +387,11 @@ fn writes(before: &Disk, input: &mut Input, healthy: bool) {
     }
     assert!(added.is_empty());
     let same = |n: &&String| n.as_bytes().eq_ignore_ascii_case(name.as_bytes());
-    assert!(new_names.values().filter(same).count() <= 1 || old_names.values().any(|n| same(&n)));
+    let called_so = new
+        .iter()
+        .filter(|e| new_names.get(&e.place).is_some_and(|n| same(&n)));
+    let called_so: BTreeSet<_> = called_so.map(|e| e.raw).collect();
+    assert!(called_so.len() <= 1 || old_names.values().any(|n| same(&n)));
     if result == Err(FileError::Exists) {
         assert!(disk.written.is_empty());
     }
@@ -394,6 +401,16 @@ fn writes(before: &Disk, input: &mut Input, healthy: bool) {
         let expected = matches!(before.base.kind, FatType::Fat12);
         assert_eq!(result == Err(FileError::OnlyReading), expected);
     }
+}
+
+/// On a damaged card the clusters of a file may be those of the folder. It changes when the folder does.
+fn goes_through_folder(disk: &Disk, entry: &Entry) -> bool {
+    let layout = layout(disk).unwrap();
+    let first = number(&entry.raw, 26, 2) | number(&entry.raw, 20, 2) << 16;
+    let size = number(&entry.raw, 28, 4) as usize;
+    let (file, _) = layout.chain(disk, first, size.div_ceil(BLOCK));
+    let folder = layout.root.map(|root| layout.chain(disk, root, 4096).0);
+    folder.is_some_and(|folder| file.iter().any(|block| folder.contains(block)))
 }
 
 fn library_agrees(mut disk: Disk, ours: &[Entry], names: &BTreeMap<u32, String>) {
