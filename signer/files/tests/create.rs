@@ -458,6 +458,46 @@ fn free_clusters_that_are_in_use() {
     }
 }
 
+/// The folder's chain goes on where something else is, although the folder ends before that. No reader sees it.
+#[test]
+fn a_folder_that_goes_on_in_something_else() {
+    let [_, mut card] = cards();
+    let table = card.bytes[14] as usize * BLOCK;
+    let next = |card: &mut Card, cluster: usize| {
+        u32::from_le_bytes(card.bytes[table + cluster * 4..][..4].try_into().unwrap()) as usize
+    };
+    // Fifteen of the sixteen entries of the first cluster, and the end of the folder.
+    for i in 0..3 {
+        card.put(&format!("F{i}"), b"");
+    }
+    let large = card.contents()["a much longer name than eight letters.psbt"].clone();
+    let at = card.bytes.windows(100).position(|w| w == &large[..100]);
+    // The files begin behind the folder.
+    let data = card
+        .bytes
+        .windows(11)
+        .position(|w| w == b"NOTES   TXT")
+        .unwrap()
+        / BLOCK;
+    let file = at.unwrap() / BLOCK - data + 2;
+    let (old, clean) = (card.ours(), card.bytes.clone());
+    assert!(next(&mut card, 2) >= 0x0fff_fff8 && next(&mut card, file) == file + 1);
+    // Itself, the first cluster of a file, and one in its middle.
+    for other in [2, file, file + 3] {
+        card.bytes = clean.clone();
+        card.bytes[table + 8..][..4].copy_from_slice(&(other as u32).to_le_bytes());
+        assert_eq!(card.ours(), old);
+        let result = card.create("a new name for it.psbt", &content(100));
+        assert_eq!(result, Err(WriteError::Unsupported), "{other}");
+        assert_eq!(card.ours(), old, "{other}");
+    }
+    // With a cluster of its own behind the first one it goes on there.
+    card.bytes = clean;
+    card.create("a new name for it.psbt", &content(100))
+        .unwrap();
+    assert_eq!(card.ours().len(), old.len() + 1);
+}
+
 #[test]
 fn cards_that_are_not_for_writing() {
     let mut small = Card::new(FatType::Fat12, 2000);

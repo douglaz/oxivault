@@ -403,14 +403,20 @@ fn writes(before: &Disk, input: &mut Input, healthy: bool) {
     }
 }
 
-/// On a damaged card the clusters of a file may be those of the folder. It changes when the folder does.
+/// On a damaged card a cluster of a file may be one that the folder really uses. It changes when the folder does.
 fn goes_through_folder(disk: &Disk, entry: &Entry) -> bool {
     let layout = layout(disk).unwrap();
     let first = number(&entry.raw, 26, 2) | number(&entry.raw, 20, 2) << 16;
     let size = number(&entry.raw, 28, 4) as usize;
     let (file, _) = layout.chain(disk, first, size.div_ceil(BLOCK));
-    let folder = layout.root.map(|root| layout.chain(disk, root, 4096).0);
-    folder.is_some_and(|folder| file.iter().any(|block| folder.contains(block)))
+    let Some(root) = layout.root else {
+        return false;
+    };
+    let folder = layout.chain(disk, root, 4096).0;
+    let ends = |block: &u32| disk.get(*block).unwrap().chunks(32).any(|e| e[0] == 0);
+    let end = folder.iter().position(ends).unwrap_or(folder.len());
+    let used = (end + 1).next_multiple_of(layout.per_cluster as usize);
+    folder.iter().take(used).any(|block| file.contains(block))
 }
 
 fn library_agrees(mut disk: Disk, ours: &[Entry], names: &BTreeMap<u32, String>) {

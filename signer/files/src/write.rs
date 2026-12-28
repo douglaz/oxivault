@@ -42,8 +42,9 @@ const MOST: usize = 6;
 /// How often the table may be wrong about a free place. Each time takes two looks at all of it.
 const TRIES: u32 = 8;
 /// So many blocks of the table may be read to find a place. Whoever runs this has to feed a watchdog, and
-/// does so only for some hundred thousand blocks. The table of a card of 256 GB has 65,536.
-const MOST_READ: u32 = 150_000;
+/// does so only for some hundred thousand blocks: two such places and one more look at the whole table. The
+/// table of a card of 256 GB has 65,536.
+const MOST_READ: u32 = 132_000;
 /// The longest name of a new file.
 pub(crate) const LONGEST: usize = (MOST - 1) * LETTERS;
 
@@ -106,6 +107,9 @@ impl Volume {
                 self.place(card, entries.count)?.ok_or(WriteError::Full)?
             }
         };
+        if let Some(number) = place.next.or(place.behind) {
+            self.belongs_to_folder(card, number)?;
+        }
 
         let start = self.data + first.saturating_sub(2) * self.per_cluster;
         for (block, part) in (start..).zip(bytes.chunks(BLOCK)) {
@@ -195,11 +199,33 @@ impl Volume {
     /// card was pulled out too early. Only a file in another folder that begins in one of them is not seen.
     fn claimed<S: Store>(&self, card: &mut S, run: Range<u32>) -> Result<Option<u32>, CardError> {
         let mut last = None;
-        let mut look = |cluster: u32| {
+        self.each_use(card, |cluster| {
             if run.contains(&cluster) {
                 last = last.max(Some(cluster));
             }
-        };
+        })?;
+        Ok(last)
+    }
+
+    /// The folder may go on in a cluster behind its end. No reader comes there, so nobody has noticed if a
+    /// damaged table leads to a file, or back to the folder's own start.
+    fn belongs_to_folder<S: Store>(&self, card: &mut S, number: u32) -> Result<(), WriteError> {
+        let from_data = number.wrapping_sub(self.data);
+        // The folder of FAT16 is before the data, in one piece.
+        if self.kind != Kind::Fat32 || !from_data.is_multiple_of(self.per_cluster) {
+            return Ok(());
+        }
+        let cluster = from_data / self.per_cluster + 2;
+        let mut uses = 0;
+        self.each_use(card, |used| uses += (used == cluster) as u32)?;
+        if uses > 1 || cluster == self.root {
+            return Err(WriteError::Unsupported);
+        }
+        Ok(())
+    }
+
+    /// Every cluster that a file or folder begins with, and every one that follows another one.
+    fn each_use<S: Store>(&self, card: &mut S, mut look: impl FnMut(u32)) -> Result<(), CardError> {
         self.each_entry(card, |entry| {
             let File { size, first } = entry.file();
             // A folder has no size.
@@ -216,7 +242,7 @@ impl Volume {
             }
             look(self.get(&block, cluster));
         }
-        Ok(last)
+        Ok(())
     }
 
     fn per_table_block(&self) -> u32 {

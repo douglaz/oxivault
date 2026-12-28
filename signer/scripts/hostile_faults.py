@@ -19,6 +19,7 @@ FAULTS = [
     ("card", "writes-over-used-clusters", "files/src/write.rs",
      "Some(last) => from = last + 1,", "Some(_) => return Ok(first),"),
     ("card", "table-in-the-boot-block", "files/src/read.rs", "|| half(block, 14) == 0", ""),
+    ("card", "folder-goes-on-in-a-file", "files/src/write.rs", "if uses > 1 || cluster == self.root {", "if false {"),
     ("card", "file-of-another-card", "card/src/lib.rs",
      "found = same.then(|| entry.file());", "found = Some(entry.file());\n            let _ = same;"),
     ("card", "accepts-half-a-file", "card/src/lib.rs", "return Err(FileError::Broken);", "break;"),
