@@ -546,6 +546,7 @@ struct Wire<'a, 'b> {
     /// What happens to the report with this number.
     troubles: Vec<(usize, u8, Report)>,
     sent: usize,
+    silent: bool,
 }
 
 impl Wire<'_, '_> {
@@ -588,7 +589,9 @@ impl Plug for Wire<'_, '_> {
         Ok(())
     }
     fn receive(&mut self) -> Result<Report, String> {
-        self.answers.pop_front().ok_or("silence".into())
+        let answer = self.answers.pop_front();
+        self.silent = answer.is_none();
+        answer.ok_or("silence".into())
     }
     fn again(&mut self) -> Result<(), String> {
         Err("it was the updater".into())
@@ -635,19 +638,20 @@ fn over_usb(bench: &mut Bench, mut input: Input, file: &[u8], good: Option<&[u8]
         (at, input.byte() % 4, other)
     });
     let troubles: Vec<_> = troubles.collect();
-    let straight =
-        troubles.is_empty() && bench.loses.is_none() && bench.error.is_none() && bench.left > 0;
+    let calm = troubles.is_empty();
+    let straight = calm && bench.loses.is_none() && bench.error.is_none() && bench.left > 0;
     let mut wire = Wire {
         bench,
         session: Session::new(),
         answers: Default::default(),
         troubles,
         sent: 0,
+        silent: false,
     };
     let straight = straight && input.is_empty();
     let result = send(&mut wire, &mut Computer(input), file);
-    // The boot program of this model always gives a number.
-    assert!(result.is_err());
+    // The boot program of this model always gives a number, so only a bad wire is silent in the end.
+    assert!(result.is_err() || wire.silent && !calm, "not installed");
     if straight {
         assert!(
             bench.installed.as_deref() == good,

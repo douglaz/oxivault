@@ -83,8 +83,9 @@ pub fn send(plug: &mut impl Plug, user: &mut impl User, file: &[u8]) -> Result<(
     plug.send(&report)?;
     // Silence is good: the boot program is at work.
     match plug.receive() {
+        Err(_) => Ok(()),
         Ok(answer) if answer[0] == b'I' => Err(refusal(&answer)),
-        _ => Ok(()),
+        Ok(_) => Err("the device answers something else".into()),
     }
 }
 
