@@ -118,7 +118,7 @@ theorem h2_pbkdf2 (password label salt : Slice U8) (iterations : U32) :
 /-! ## P1. PSBT files
 
 A file is accepted exactly if the specification writes it for some maps and some transaction, and no map
-has more than 100 fields. Then the transaction that comes out is that one. -/
+has more than 40 fields. Then the transaction that comes out is that one. -/
 
 section
 open core_rs.psbt (Psbt)

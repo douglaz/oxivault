@@ -97,7 +97,7 @@ structure Psbt.For (p : Psbt) (t : Transaction) : Prop where
   inputMaps : p.inputs.length = t.inputs.length
   outputMaps : p.outputs.length = t.outputs.length
 
-def maxFields : Nat := 100
+def maxFields : Nat := 40
 
 /-- The signer's own limit, which the format does not have. Every key is compared with all others of its map,
 and that must not take long. -/

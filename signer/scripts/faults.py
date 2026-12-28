@@ -251,7 +251,7 @@ FAULTS = [
     ("psbt", "ignores-key-data", "psbt", "if pair.kind == kind && !pair.data.is_empty() {",
      "if pair.kind == kind && pair.data.len() > 1 {"),
     ("psbt", "takes-any-number-of-fields", "psbt", "if count == MAX_FIELDS {", "if count == 1000 {"),
-    ("psbt", "one-field-less", "psbt", "MAX_FIELDS: usize = 100;", "MAX_FIELDS: usize = 99;"),
+    ("psbt", "one-field-less", "psbt", "MAX_FIELDS: usize = 40;", "MAX_FIELDS: usize = 39;"),
     ("psbt", "accepts-trailing-map", "psbt", "reader.finish()?;\n        Ok(Psbt {", "Ok(Psbt {"),
     ("psbt", "counts-output-maps-by-inputs", "psbt",
      "read_maps(&mut reader, transaction.output_count())?;",

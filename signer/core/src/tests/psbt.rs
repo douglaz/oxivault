@@ -29,8 +29,8 @@ fn refuses_files_with_another_shape() {
     let duplicate = refusal(|c| c.maps[2] = vec![(vec![9], vec![]); 2]);
     assert_eq!(duplicate, Some(Refusal::DuplicateKey));
     let many = |n: u8| refusal(|c| c.maps[1] = (0..n).map(|i| (vec![0x20, i], vec![])).collect());
-    assert_eq!(many(100), Some(Refusal::NoPreviousTransaction));
-    assert_eq!(many(101), Some(Refusal::TooManyFields));
+    assert_eq!(many(40), Some(Refusal::NoPreviousTransaction));
+    assert_eq!(many(41), Some(Refusal::TooManyFields));
     assert_eq!(refusal(|c| drop(c.maps.pop())), Some(Refusal::Truncated));
     let trailing = refusal(|c| c.maps.push(vec![]));
     assert_eq!(trailing, Some(Refusal::TrailingBytes));

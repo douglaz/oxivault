@@ -232,7 +232,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 #guard refuses (parse (fileFor first).bytes) .InputScriptNotEmpty
 #guard refuses (parse (usual.bytes.set 4 0xfe)) .NotAPsbt
 #guard refuses (parse (withGlobal ⟨ 0x77, [1, 2], [] ⟩).bytes) .DuplicateKey
-#guard refuses (parse { usual with global := (List.range 101).map (⟨ ·, [], [] ⟩) }.bytes) .TooManyFields
+#guard refuses (parse { usual with global := (List.range 41).map (⟨ ·, [], [] ⟩) }.bytes) .TooManyFields
 #guard refuses (parse (withGlobal ⟨ 0x00, [1], [] ⟩).bytes) .UnexpectedKeyData
 #guard refuses (parse { usual with global := [] }.bytes) .NoUnsignedTransaction
 #guard refuses (parse { fileFor payment with

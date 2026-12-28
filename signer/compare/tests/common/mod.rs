@@ -105,7 +105,7 @@ pub fn expected(file: &[u8]) -> Option<Transaction> {
     let mut maps = split(file)?;
     for map in &maps {
         let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
-        if keys.len() != map.len() || map.len() > 100 || !types_readable(map) {
+        if keys.len() != map.len() || map.len() > 40 || !types_readable(map) {
             return None;
         }
     }

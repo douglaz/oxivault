@@ -35,7 +35,7 @@ structure unsigned.UnsignedTransaction where
   lock_time : Std.U32
 
 /-- [oxivault_signer_core::psbt::Psbt]
-    Source: 'src/psbt.rs', lines 20:0-28:1
+    Source: 'src/psbt.rs', lines 21:0-29:1
     Visibility: public -/
 structure psbt.Psbt where
   head : Slice Std.U8
@@ -73,7 +73,7 @@ def unsigned.UnsignedTransaction.impl.input_count
   ok self.input_count
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::transaction]:
-    Source: 'src/psbt.rs', lines 58:4-60:5
+    Source: 'src/psbt.rs', lines 59:4-61:5
     Visibility: public -/
 def psbt.Psbt.impl.transaction
   (self : psbt.Psbt) : Result unsigned.UnsignedTransaction := do
@@ -287,7 +287,7 @@ def wire.Reader.script
     ok (r1, self1)
 
 /-- [oxivault_signer_core::psbt::Pair]
-    Source: 'src/psbt.rs', lines 104:0-109:1 -/
+    Source: 'src/psbt.rs', lines 105:0-110:1 -/
 structure psbt.Pair where
   key : Slice Std.U8
   kind : Std.U64
@@ -295,7 +295,7 @@ structure psbt.Pair where
   value : Slice Std.U8
 
 /-- [oxivault_signer_core::psbt::read_pair]:
-    Source: 'src/psbt.rs', lines 112:0-127:1 -/
+    Source: 'src/psbt.rs', lines 113:0-128:1 -/
 def psbt.read_pair
   (reader : wire.Reader) :
   Result ((core.result.Result (Option psbt.Pair) refusal.Refusal) ×
@@ -339,11 +339,11 @@ def psbt.read_pair
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::MAX_FIELDS]
-    Source: 'src/psbt.rs', lines 12:0-12:30 -/
-@[global_simps, irreducible] def psbt.MAX_FIELDS : Std.Usize := 100#usize
+    Source: 'src/psbt.rs', lines 13:0-13:29 -/
+@[global_simps, irreducible] def psbt.MAX_FIELDS : Std.Usize := 40#usize
 
 /-- [oxivault_signer_core::psbt::skip_map]: loop 0:
-    Source: 'src/psbt.rs', lines 141:4-148:1 -/
+    Source: 'src/psbt.rs', lines 142:4-149:1 -/
 @[rust_loop]
 def psbt.skip_map_loop
   (reader : wire.Reader) (count : Std.Usize) :
@@ -368,7 +368,7 @@ def psbt.skip_map_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map]:
-    Source: 'src/psbt.rs', lines 139:0-148:1 -/
+    Source: 'src/psbt.rs', lines 140:0-149:1 -/
 @[reducible]
 def psbt.skip_map
   (reader : wire.Reader) :
@@ -377,7 +377,7 @@ def psbt.skip_map
   psbt.skip_map_loop reader 0#usize
 
 /-- [oxivault_signer_core::psbt::skip_map_list]: loop 0:
-    Source: 'src/psbt.rs', lines 194:4-198:1 -/
+    Source: 'src/psbt.rs', lines 195:4-199:1 -/
 @[rust_loop]
 def psbt.skip_map_list_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -401,7 +401,7 @@ def psbt.skip_map_list_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map_list]:
-    Source: 'src/psbt.rs', lines 193:0-198:1 -/
+    Source: 'src/psbt.rs', lines 194:0-199:1 -/
 @[reducible]
 def psbt.skip_map_list
   (reader : wire.Reader) (count : Std.Usize) :
@@ -410,7 +410,7 @@ def psbt.skip_map_list
   psbt.skip_map_list_loop { start := 0#usize, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::skip_maps]:
-    Source: 'src/psbt.rs', lines 187:0-191:1 -/
+    Source: 'src/psbt.rs', lines 188:0-192:1 -/
 def psbt.skip_maps
   (maps : Slice Std.U8) (count : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -427,7 +427,7 @@ def psbt.skip_maps
       (Slice Std.U8) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::output_map]:
-    Source: 'src/psbt.rs', lines 71:4-76:5 -/
+    Source: 'src/psbt.rs', lines 72:4-77:5 -/
 def psbt.Psbt.output_map
   (self : psbt.Psbt) (i : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -438,7 +438,7 @@ def psbt.Psbt.output_map
   else psbt.skip_maps self.outputs i
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::input_map]:
-    Source: 'src/psbt.rs', lines 63:4-68:5 -/
+    Source: 'src/psbt.rs', lines 64:4-69:5 -/
 def psbt.Psbt.input_map
   (self : psbt.Psbt) (i : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -1419,7 +1419,7 @@ def keys.own_key
   keys.own_key_loop iter path public_key script refusal.Refusal.KeyMismatch
 
 /-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
-    Source: 'src/psbt.rs', lines 215:4-221:1 -/
+    Source: 'src/psbt.rs', lines 216:4-222:1 -/
 @[rust_loop]
 def psbt.refuse_key_data_loop
   (kind : Std.U64) (reader : wire.Reader) :
@@ -1445,7 +1445,7 @@ def psbt.refuse_key_data_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::refuse_key_data]:
-    Source: 'src/psbt.rs', lines 213:0-221:1 -/
+    Source: 'src/psbt.rs', lines 214:0-222:1 -/
 def psbt.refuse_key_data
   (map : Slice Std.U8) (kind : Std.U64) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -1454,7 +1454,7 @@ def psbt.refuse_key_data
   psbt.refuse_key_data_loop kind reader
 
 /-- [oxivault_signer_core::psbt::find]: loop 0:
-    Source: 'src/psbt.rs', lines 205:4-211:1 -/
+    Source: 'src/psbt.rs', lines 206:4-212:1 -/
 @[rust_loop]
 def psbt.find_loop
   (kind : Std.U64) (reader : wire.Reader) :
@@ -1476,7 +1476,7 @@ def psbt.find_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::find]:
-    Source: 'src/psbt.rs', lines 202:0-211:1 -/
+    Source: 'src/psbt.rs', lines 203:0-212:1 -/
 def psbt.find
   (map : Slice Std.U8) (kind : Std.U64) :
   Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
@@ -1740,29 +1740,29 @@ def psbt.MAGIC : Array Std.U8 5#usize :=
   Array.make 5#usize [ 112#u8, 115#u8, 98#u8, 116#u8, 255#u8 ]
 
 /-- [oxivault_signer_core::psbt::UNSIGNED_TX]
-    Source: 'src/psbt.rs', lines 15:0-15:30 -/
+    Source: 'src/psbt.rs', lines 16:0-16:30 -/
 @[global_simps, irreducible] def psbt.UNSIGNED_TX : Std.U64 := 0#u64
 
 /-- [oxivault_signer_core::psbt::VERSION]
-    Source: 'src/psbt.rs', lines 16:0-16:26 -/
+    Source: 'src/psbt.rs', lines 17:0-17:26 -/
 @[global_simps, irreducible] def psbt.VERSION : Std.U64 := 251#u64
 
 /-- [oxivault_signer_core::psbt::{impl core::clone::Clone for oxivault_signer_core::psbt::Psbt<'a>}::clone]:
-    Source: 'src/psbt.rs', lines 19:9-19:14
+    Source: 'src/psbt.rs', lines 20:9-20:14
     Visibility: public -/
 def psbt.Psbt.Insts.CoreCloneClone.clone
   (self : psbt.Psbt) : Result psbt.Psbt := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::psbt::{impl core::clone::Clone for oxivault_signer_core::psbt::Psbt<'a>}]
-    Source: 'src/psbt.rs', lines 19:9-19:14 -/
+    Source: 'src/psbt.rs', lines 20:9-20:14 -/
 @[reducible]
 def psbt.Psbt.Insts.CoreCloneClone : core.clone.Clone psbt.Psbt := {
   clone := psbt.Psbt.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::psbt::{impl core::marker::Copy for oxivault_signer_core::psbt::Psbt<'a>}]
-    Source: 'src/psbt.rs', lines 19:16-19:20 -/
+    Source: 'src/psbt.rs', lines 20:16-20:20 -/
 @[reducible]
 def psbt.Psbt.Insts.CoreMarkerCopy : core.marker.Copy psbt.Psbt := {
   cloneInst := psbt.Psbt.Insts.CoreCloneClone
@@ -1938,7 +1938,7 @@ def unsigned.UnsignedTransaction.parse
       residual
 
 /-- [oxivault_signer_core::psbt::has_key]: loop 0:
-    Source: 'src/psbt.rs', lines 163:4-169:1 -/
+    Source: 'src/psbt.rs', lines 164:4-170:1 -/
 @[rust_loop]
 def psbt.has_key_loop
   (key : Slice Std.U8) (reader : wire.Reader) :
@@ -1961,7 +1961,7 @@ def psbt.has_key_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::has_key]:
-    Source: 'src/psbt.rs', lines 161:0-169:1 -/
+    Source: 'src/psbt.rs', lines 162:0-170:1 -/
 def psbt.has_key
   (map : Slice Std.U8) (key : Slice Std.U8) :
   Result (core.result.Result Bool refusal.Refusal)
@@ -1970,7 +1970,7 @@ def psbt.has_key
   psbt.has_key_loop key reader
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]: loop 0:
-    Source: 'src/psbt.rs', lines 152:4-158:1 -/
+    Source: 'src/psbt.rs', lines 153:4-159:1 -/
 @[rust_loop]
 def psbt.refuse_double_keys_loop
   (s : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
@@ -1998,14 +1998,14 @@ def psbt.refuse_double_keys_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]:
-    Source: 'src/psbt.rs', lines 150:0-158:1 -/
+    Source: 'src/psbt.rs', lines 151:0-159:1 -/
 def psbt.refuse_double_keys
   (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
   let reader ← wire.Reader.new map
   psbt.refuse_double_keys_loop reader.rest
 
 /-- [oxivault_signer_core::psbt::read_map]:
-    Source: 'src/psbt.rs', lines 130:0-134:1 -/
+    Source: 'src/psbt.rs', lines 131:0-135:1 -/
 def psbt.read_map
   (reader : wire.Reader) :
   Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
@@ -2024,7 +2024,7 @@ def psbt.read_map
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::read_maps]: loop 0:
-    Source: 'src/psbt.rs', lines 180:4-184:1 -/
+    Source: 'src/psbt.rs', lines 181:4-185:1 -/
 @[rust_loop]
 def psbt.read_maps_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -2048,7 +2048,7 @@ def psbt.read_maps_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::read_maps]:
-    Source: 'src/psbt.rs', lines 179:0-184:1 -/
+    Source: 'src/psbt.rs', lines 180:0-185:1 -/
 @[reducible]
 def psbt.read_maps
   (reader : wire.Reader) (count : Std.Usize) :
@@ -2057,7 +2057,7 @@ def psbt.read_maps
   psbt.read_maps_loop { start := 0#usize, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::check_version]:
-    Source: 'src/psbt.rs', lines 87:0-101:1 -/
+    Source: 'src/psbt.rs', lines 88:0-102:1 -/
 def psbt.check_version
   (version : Option (Slice Std.U8)) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -2086,7 +2086,7 @@ def psbt.check_version
         Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::read_magic]:
-    Source: 'src/psbt.rs', lines 79:0-84:1 -/
+    Source: 'src/psbt.rs', lines 80:0-85:1 -/
 def psbt.read_magic
   (reader : wire.Reader) :
   Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
@@ -2109,7 +2109,7 @@ def psbt.read_magic
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::parse]:
-    Source: 'src/psbt.rs', lines 32:4-55:5
+    Source: 'src/psbt.rs', lines 33:4-56:5
     Visibility: public -/
 def psbt.Psbt.parse
   (file : Slice Std.U8) :
@@ -2196,7 +2196,7 @@ def psbt.Psbt.parse
       psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::fields]:
-    Source: 'src/psbt.rs', lines 172:0-177:1 -/
+    Source: 'src/psbt.rs', lines 173:0-178:1 -/
 def psbt.fields
   (map : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)

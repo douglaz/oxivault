@@ -132,7 +132,7 @@ The proofs rest on Lean's three standard axioms and nothing else. The gate check
 ## Limits
 
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. The global part, each input and each output has at most 100 fields. A file
+  Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
   has at most 160 KB, and has to be on the card itself, not in a folder.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.

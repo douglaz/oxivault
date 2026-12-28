@@ -310,7 +310,7 @@ fn change(input: &mut Input, maps: &mut Vec<Map>) {
         }
         (9, _) => {
             // Up to as many as the largest file can have. The fuzzer notices if one takes long.
-            let most = if input.below(4) == 0 { 32_000 } else { 110 };
+            let most = if input.below(4) == 0 { 32_000 } else { 50 };
             let count = input.below(most) as u16;
             let key = |i: u16| [&[0x40][..], &i.to_be_bytes()].concat();
             maps[from].extend((0..count).map(|i| (key(i), vec![])));
@@ -443,7 +443,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
         let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
         // The crate reads only the first byte of a type.
         let readable = |key: &[u8]| bitcoin::consensus::deserialize_partial::<VarInt>(key).is_ok();
-        if keys.len() != map.len() || map.len() > 100 || !keys.iter().all(|key| readable(key)) {
+        if keys.len() != map.len() || map.len() > 40 || !keys.iter().all(|key| readable(key)) {
             return None;
         }
     }
