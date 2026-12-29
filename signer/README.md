@@ -167,8 +167,8 @@ explains the assumptions. The file alone cannot establish that a coin exists.
 - Stack use, timing, wiping of memory, and anything the compiler does after the Rust source.
 - That the translation is right. We trust Charon, Aeneas and its definitions of Rust's
   standard library, Lean's kernel, and `rustc`.
-- Lean's libraries. Mathlib and the packages below it come compiled, from Mathlib's own cache, and are not checked
-  again here. `setup.sh` takes them only if all files that Lean reads there give the digest in
+- Lean's libraries. Mathlib v4.37.1 and its dependencies come compiled from Mathlib's own cache.
+  `setup.sh` takes them only if all files that Lean reads there give the digest in
   `proofs/libraries.sha256`, as they did when the proofs were made.
 
 The proofs rest on Lean's three standard axioms and nothing else. The gate checks every declaration.
@@ -207,11 +207,11 @@ The core has no heap, no dependencies and no unsafe code. The screens have no he
 ## How to reproduce
 
 You need Linux on x86-64, [Nix](https://nixos.org/download) with flakes, and about 20 GB of disk.
-Every tool is pinned in [`flake.nix`](flake.nix).
+Every tool is pinned in [`flake.nix`](flake.nix). Lean 4 v4.37.1 checks the proofs.
 
 ```sh
 nix develop ./signer              # enter the pinned tools
-sh signer/scripts/setup.sh        # once: fetch Lean's libraries, prebuilt
+sh signer/scripts/setup.sh        # once: fetch Mathlib and build the Aeneas library
 sh signer/scripts/emulator.sh     # once: the emulator, and the official firmware for it
 sh signer/scripts/factory.sh      # once, an hour: a unit with a PIN, by the official firmware
 sh signer/scripts/quick.sh        # after each change

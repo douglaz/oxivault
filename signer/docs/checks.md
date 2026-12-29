@@ -1,9 +1,11 @@
 # Signing checks
 
 Run the scripts in `signer/scripts/` from the [pinned shell](../README.md#how-to-reproduce).
+The proofs use Lean 4 v4.37.1 and Mathlib v4.37.1.
 
 | Script | What it does |
 |---|---|
+| `setup.sh` | Verifies Mathlib's published build cache against `proofs/libraries.sha256`, then builds the pinned Aeneas Lean library once |
 | `quick.sh` | Format, Clippy, Rust tests including the curve library (official BIP-340 examples) and the shared screens, a fresh translation compared with the committed one, the proofs, the axioms |
 | `translate.sh` | Writes `Generated/` again after the Rust changed, and `split.py` cuts it into one file for each topic. Never edit those files |
 | `faults.sh` | Puts deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |

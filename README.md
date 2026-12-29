@@ -26,7 +26,7 @@ for the [Specter DIY board](signer/docs/first-specter.md).
 
 ## What is proven
 
-The Rust core is translated to [Lean 4](https://lean-lang.org) by
+The Rust core is translated to [Lean 4 v4.37.1](https://lean-lang.org) by
 [Charon and Aeneas](https://github.com/AeneasVerif/aeneas), and the theorems are about that translation. Those on keys and
 signatures assume that the elliptic curve library keeps stated laws. In short, for any words and any file:
 
@@ -79,7 +79,7 @@ test network.
 
 ```sh
 nix develop ./signer
-sh signer/scripts/setup.sh        # once: fetch Lean's libraries
+sh signer/scripts/setup.sh        # once: fetch Mathlib and build the Aeneas library
 sh signer/scripts/quick.sh        # after each change: format, lint, tests, translation, proofs
 ```
 

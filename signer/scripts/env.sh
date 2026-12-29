@@ -9,8 +9,10 @@ mkdir -p "$SIGNER_CACHE"
 export CC_thumbv7em_none_eabihf=arm-none-eabi-gcc
 # Nothing is written next to the scripts.
 export PYTHONDONTWRITEBYTECODE=1
-# Aeneas' prebuilt library has native plugins, which its build leaves out when CI is set.
+# Build and use Aeneas' native plugins, which its build leaves out when CI is set.
 unset CI
+# Lake would first look for a compiled library in a release, which no digest here covers.
+export LAKE_NO_CACHE=1
 
 # Enter the pinned shell if the caller is not in it. A script can ask for another one than the usual.
 if [ "${IN_SIGNER_SHELL:-}" != "${SIGNER_SHELL:-default}" ]; then
