@@ -326,10 +326,10 @@ def run(node, folder):
     assert kept.returncode == 1 and target.read_bytes() == b"mine"
     print("written  the whole file or nothing, and never over another one")
 
-    for length, count in [(12, 50), (24, 99)]:
+    for length, throws_count in [(12, 50), (24, 99)]:
         def dice(text):
             return subprocess.run([SIGNER, "dice", str(length)], input=text, capture_output=True)
-        rolls = ROLLS[:count]
+        rolls = ROLLS[:throws_count]
         done = dice(rolls + b"\n")
         assert done.returncode == 0 and b"Throwaway comparisons only" in done.stderr
         assert done.stdout.decode().strip().split() == sentence(sha256(rolls).digest()[:length * 4 // 3])
