@@ -112,3 +112,6 @@ import OxivaultSigner.Proofs.SharedPath
 import OxivaultSigner.Proofs.SharedInput
 import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedSign
+import OxivaultSigner.Proofs.DescriptorFingerprint
+import OxivaultSigner.Proofs.DescriptorNumber
+import OxivaultSigner.Proofs.DescriptorOrigin

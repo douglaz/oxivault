@@ -25,6 +25,14 @@ from pathlib import Path
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("S1", "shared-checksum-bit", "descriptor", "Some(checksum_text(sum ^ 1))",
+     "Some(checksum_text(sum ^ 2))"),
+    ("S2", "shared-own-chain", "shared_wallet", " || key.chain_code() != stated.chain", ""),
+    ("S3", "shared-sort-reversed", "shared_script", "return left[i] < right[i];",
+     "return left[i] > right[i];"),
+    ("S4", "shared-funding-inverted", "shared_review", "if find(map, 0x00)?.is_none()",
+     "if find(map, 0x00)?.is_some()"),
+    ("S6", "shared-skip-page", "shared_review", "position: 0,", "position: 1,"),
     ("R1", "receiving-change-branch", "claims", "            change: false,", "            change: true,"),
     ("R1", "receiving-other-kind", "claims", "            taproot,\n            account,",
      "            taproot: !taproot,\n            account,"),
@@ -564,7 +572,7 @@ def failed_proof(output, proofs):
     """The first theorem or lemma that no longer checks, as `Module.name`."""
     for file, line in re.findall(r"error: (OxivaultSigner/(?:Proofs/\w+|\w*Theorems)\.lean):(\d+):",
                                  output):
-        names = re.findall(r"^(?:theorem|def|structure) (\S+)", "\n".join(
+        names = re.findall(r"^(?:private )?(?:theorem|def|structure) (\S+)", "\n".join(
             (proofs / file).read_text().splitlines()[:int(line)]), re.M)
         return f"{Path(file).stem}.{names[-1]}" if names else file
     return None

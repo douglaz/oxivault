@@ -117,3 +117,7 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.payment_history
 #print axioms Proofs.Shared.point_in_script
 #print axioms Proofs.Shared.signed_input
+#print axioms Proofs.Shared.fingerprint_spec
+#print axioms Proofs.Shared.number_spec
+#print axioms Proofs.Shared.origin_number_valid
+#print axioms Proofs.Shared.account_number_spec

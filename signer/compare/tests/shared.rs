@@ -294,7 +294,7 @@ fn shared_payment_digest_and_refusals() {
     let master = accepted(Master::from_words(&Secp256k1, WORDS, PASSPHRASE));
     let account = 3;
     let (keys, fprs) = accounts(account, 3);
-    let text = checksummed(&descriptor_body(&keys, &fprs, 2, account));
+    let text = checksummed(&descriptor_body(&keys, &fprs, 3, account));
     let mut session = accepted(WalletSession::new(&Secp256k1, &master, text.as_bytes()));
     while session.position() + 1 < session.page_count() {
         let WalletAnswer::Reading(next) = session.press(Key::Next) else {
@@ -417,6 +417,33 @@ fn shared_payment_digest_and_refusals() {
     expected_maps[1].push(maps[1].last().unwrap().clone());
     assert_eq!(common::join(&expected_maps), file[..size]);
 
+    // The existing signature belongs to this device. Refuse a second insertion.
+    let mut slots = [WalletKey::EMPTY; 3];
+    let replay = accepted(SharedReview::new(
+        &Secp256k1,
+        &wallet,
+        accepted(Psbt::parse(&file[..size])),
+        &mut slots,
+    ));
+    let mut replay = accepted(SharedPaymentSession::new(replay));
+    while replay.position() + 1 < replay.page_count() {
+        let SharedPaymentAnswer::Reading(next) = replay.press(Key::Next) else {
+            panic!()
+        };
+        replay = next;
+    }
+    let SharedPaymentAnswer::Approved(replay) = replay.press(Key::Approve) else {
+        panic!()
+    };
+    assert!(matches!(
+        replay.sign(
+            &Secp256k1,
+            &mut [Signature::EMPTY],
+            &mut vec![0; size + 110]
+        ),
+        Err(Refusal::AlreadySigned)
+    ));
+
     let mut returned = psbt.clone();
     returned.unsigned_tx.output[1].script_pubkey = ScriptBuf::from_bytes(input.program().to_vec());
     returned.outputs[1].bip32_derivation = [claim(0, 0, 4)].into_iter().collect();
@@ -447,6 +474,8 @@ fn shared_payment_digest_and_refusals() {
         (6, Refusal::ScriptMismatch),
         (7, Refusal::UnexpectedPath),
         (8, Refusal::UnexpectedPath),
+        (9, Refusal::ScriptMismatch),
+        (10, Refusal::ScriptMismatch),
     ] {
         let mut bad = psbt.clone();
         match edit {
@@ -454,7 +483,14 @@ fn shared_payment_digest_and_refusals() {
             1 => {
                 bad.inputs[0].witness_script = Some(ScriptBuf::from_bytes(change.bytes().to_vec()))
             }
-            2 => bad.inputs[0].non_witness_utxo = None,
+            2 => {
+                let mut second = bad.unsigned_tx.input[0].clone();
+                second.previous_output.vout = 1;
+                bad.unsigned_tx.input.push(second);
+                let mut missing = bad.inputs[0].clone();
+                missing.non_witness_utxo = None;
+                bad.inputs.push(missing);
+            }
             3 => {
                 bad.inputs[0].bip32_derivation.remove(&claim(0, 0, 4).0);
                 let (_, origin) = claim(0, 0, 4);
@@ -469,23 +505,48 @@ fn shared_payment_digest_and_refusals() {
                     let from = script.windows(33).position(|key| key == other).unwrap();
                     script[from..from + 33].copy_from_slice(&claim(2, 1, 8).0.serialize());
                 } else {
-                    script[0] = 0x51;
+                    script[0] = 0x52; // Same three keys, two signatures instead of three.
                 }
                 bad.unsigned_tx.output[1].script_pubkey = ScriptBuf::from_bytes(script).to_p2wsh();
             }
-            6 => {
+            6 | 9 | 10 => {
+                // The funding transaction actually commits to the altered script.
                 let mut script = input.bytes().to_vec();
-                let (first, rest) = script[2..69].split_at_mut(33);
-                first.swap_with_slice(&mut rest[1..]);
-                bad.inputs[0].witness_script = Some(ScriptBuf::from_bytes(script));
+                if edit == 6 {
+                    let (first, rest) = script[2..69].split_at_mut(33);
+                    first.swap_with_slice(&mut rest[1..]);
+                } else {
+                    // Substitute a cosigner, or remove our key while retaining our claim.
+                    let mut points = [claim(0, 0, 4).0, claim(1, 0, 4).0, claim(2, 0, 4).0];
+                    points[usize::from(edit == 9)] = claim(1, 0, 5).0;
+                    points.sort_unstable();
+                    for (slot, point) in script[1..103]
+                        .as_chunks_mut::<34>()
+                        .0
+                        .iter_mut()
+                        .zip(points)
+                    {
+                        slot[1..].copy_from_slice(&point.serialize());
+                    }
+                }
+                let script = ScriptBuf::from_bytes(script);
+                let prev = bad.inputs[0].non_witness_utxo.as_mut().unwrap();
+                prev.output[0].script_pubkey = script.to_p2wsh();
+                bad.unsigned_tx.input[0].previous_output.txid = prev.compute_txid();
+                bad.inputs[0].witness_script = Some(script);
             }
             7 => {
                 let (own, (fingerprint, origin)) = claim(0, 0, 4);
                 let mut wrong = origin.as_ref().to_vec();
                 wrong[2] = ChildNumber::from_hardened_idx(account + 1).unwrap();
+                let other = accounts(account + 1, 3).0[0]
+                    .derive_pub(&secp, &[wrong[4], wrong[5]])
+                    .unwrap()
+                    .public_key;
+                bad.inputs[0].bip32_derivation.remove(&own);
                 bad.inputs[0]
                     .bip32_derivation
-                    .insert(own, (fingerprint, wrong.into()));
+                    .insert(other, (fingerprint, wrong.into()));
             }
             _ => {
                 let path: DerivationPath = "m/84'/1'/0'/0/0".parse().unwrap();

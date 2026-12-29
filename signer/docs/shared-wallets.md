@@ -34,28 +34,32 @@ combine, finalize, and broadcast on the test chain.
 
 ## Proofs and evidence
 
-The specification defines the descriptor, BIP-32 child keys, witness script,
-review, script code, and partial-signature fields. The descriptor grammar decodes
-at most one list and establishes its bounds, origin metadata, and valid points.
-The code proofs cover unique fingerprint selection, duplicate-key checking,
-public child derivation, BIP-48 account derivation, the version-zero witness
-program, previous-transaction funding, and the BIP-143 digest of the witness
-script in the input map. Both approval transitions require the last page and
-the approval key. The signature proof binds the private child to the reviewed
-public key and checks the result. The input writer preserves the original fields
-and appends one signature field. [Specification](../proofs/OxivaultSigner/Spec/Shared.lean)
-and [proofs](../proofs/OxivaultSigner/Proofs/Shared.lean)
+The [public statements](../proofs/OxivaultSigner/Theorems.lean) use one
+[interpretation of a descriptor](../proofs/OxivaultSigner/Meaning/Shared.lean).
+The [specification](../proofs/OxivaultSigner/Spec/Shared.lean) gives a unique
+meaning to a decoded descriptor and proves its bounds and origin checks.
 
-The key proofs assume the curve interface laws, including the public tweak law
-for valid and invalid compressed points. The test suite compares the public tweak
-with RustCrypto and address and script derivation with Miniscript. Bitcoin Core
-combines, finalizes, and mines payments for two of two, two of three, and three
-of five signers. Payment authorization depends on the user comparing an
-authentic copy of the list.
-The existing signer proof guide covers the curve, toolchain, and transaction
-identifier assumptions. [Proof guide](proofs.md)
+* **S1 and S2.** Lean checks the BIP-380 checksum, Base58Check extended key,
+  hexadecimal fingerprint, decimal reader and BIP-48 account selection on
+  grammatical origins. Given a represented descriptor, the session checks
+  exactly one matching fingerprint and compares the account point and chain
+  code. The proof that the complete Rust descriptor reader implements the
+  grammar remains open. The session theorem still depends on that result.
+* **S3.** For a bound wallet, `s3_script_and_address` covers both branches,
+  every index, duplicate rejection, sorting the derived points, the exact
+  script bytes, the witness program and the receiving address.
+* **S4.** Given the wallet's cached branches, each successfully checked input
+  binds the previous transaction, witness script, path and public child.
+  The full review equivalence, output classification and totals remain open.
+* **S5 and S6.** The list history covers all pages of a represented list.
+  Approval of a payment requires visiting every position with the same review.
+  For a reviewed input and its derived private branches, the signature proof
+  checks the signing call, digest and verification against a point pushed in
+  that script. The writer proof covers one input map. Payment page contents
+  and the complete signed file still need an end-to-end proof.
 
-Open proof obligations include full descriptor equivalence, binding the entire
-accepted list to the seed, witness-key sorting, full payment review, and a joined
-proof from every approval page through writing the complete signed file. The
-shared-wallet screens and registration file belong to the next milestone.
+The [proof guide](proofs.md) describes the curve, toolchain and transaction
+identifier assumptions. The shared proofs also use the public tweak law,
+including failure on invalid points. They do not assume agreement between
+private and public derivation. Compare an authentic copy of the list before
+approving it. Shared screens and registration belong to the next milestone.

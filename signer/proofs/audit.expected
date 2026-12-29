@@ -86,6 +86,10 @@
 'Proofs.Shared.payment_history' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.point_in_script' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.signed_input' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.fingerprint_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.origin_number_valid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.account_number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
 Public functions in the translated core:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
