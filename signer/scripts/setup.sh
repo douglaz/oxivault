@@ -47,15 +47,14 @@ LC_ALL=C sort -z -o "$LOGS/names" "$LOGS/names"
 xargs -0 sha256sum <"$LOGS/names" >"$LOGS/files"
 sha256sum <"$LOGS/files" >"$LOGS/libraries"
 diff "$SIGNER/proofs/libraries.sha256" "$LOGS/libraries" || {
-  echo "Lean's prebuilt libraries are not the ones of proofs/libraries.sha256" >&2; exit 1
+  echo "Lean's prebuilt libraries are not the ones of proofs/libraries.sha256." >&2
+  echo "If an earlier run was cut off, \"lake exe cache get!\" in signer/proofs unpacks them again." >&2; exit 1
 }
 
 cd "$SIGNER/proofs"
 lake --no-build build @mathlib/Mathlib
 
-if [ "$(cat "$LEAN_DEPS/.ready" 2>/dev/null || true)" != "$AENEAS_LEAN" ]; then
-  began=$(date +%s)
-  lake build @aeneas
-  printf '%s\n' "$AENEAS_LEAN" >"$LEAN_DEPS/.ready"
-  echo "Aeneas Lean library built in $(( $(date +%s) - began ))s"
-fi
+began=$(date +%s)
+lake build @aeneas
+printf '%s\n' "$AENEAS_LEAN" >"$LEAN_DEPS/.ready"
+echo "Aeneas' library is built, in $(( $(date +%s) - began )) s"
