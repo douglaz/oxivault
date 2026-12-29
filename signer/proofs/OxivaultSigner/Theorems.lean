@@ -1,5 +1,5 @@
 import OxivaultSigner.Proofs.DescriptorReader
-import OxivaultSigner.Proofs.SharedReview
+import OxivaultSigner.Proofs.SharedPages
 import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedInput
 import OxivaultSigner.Proofs.SharedAccount
@@ -1509,7 +1509,7 @@ end Theorems
 
 /-! ## Shared wallets
 
-S1, S2 and S3 are established below. S4 and S6 remain proof obligations. S5 covers the signed file.
+S1 through S3, S5 and S6 are proved below. S4 still needs acceptance of every specified payment.
 The list and payment histories start at the actual sessions returned by the constructors. -/
 
 namespace Theorems.Shared
@@ -1644,31 +1644,9 @@ theorem s5_signed_file (laws : Meaning.CurveLaws inst c) (request : SharedSignin
       | Err _ => True ⦄ :=
   Proofs.Shared.signed_file laws request slots valid space out
 
-/-- The two histories and the file. This includes the list text, each payment position
-and the shared funding, claim and script of each input. Payment page contents
-are a separate obligation in S6. -/
-theorem signed_after_approvals : Meaning.CurveLaws inst c →
-  ∀ (words passphrase text file : Slice U8) (master : Master)
-    (first last : WalletSession) listSeen listKey wallet psbt keys afterKeys r
-    (start finish : SharedPaymentSession) paySeen payKey request space afterSpace out after length,
-    Master.from_words inst c words passphrase = ok (Ok master) →
-    WalletSession.new inst c master text = ok (Ok first) →
-    Walk listStep first last listSeen → WalletSession.press last listKey = ok (.Approved wallet) →
-    Psbt.parse file = ok (Ok psbt) →
-    SharedReview.new inst c wallet psbt keys = ok (Ok r, afterKeys) →
-    SharedPaymentSession.new r = ok (Ok start) → Walk payStep start finish paySeen →
-    SharedPaymentSession.press finish payKey = ok (.Approved request) →
-    SharedSigningRequest.sign inst request c space out = ok (Ok length, afterSpace, after) →
-    listKey = .Approve ∧ payKey = .Approve ∧ request.review = r ∧ wallet = first.wallet ∧
-    ∃ m w signer p t inputs ds, masterOf words passphrase = some m ∧
-      read (Meaning.bytes text.val) = some w ∧ Bound wallet m w ∧
-      w.signers[wallet.own.val]? = some signer ∧ ListSeen w wallet.own.val last listSeen ∧
-      Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val) p t inputs ds ∧
-      Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
-      finish.position.val + 1 = start.count.val ∧
-      (∀ i < start.count.val, ∃ s ∈ paySeen, s.review = r ∧ s.count = start.count ∧
-        s.position.val = i) ∧ length.val ≤ after.val.length ∧
-      S5 inst c m p t inputs ((Meaning.bytes after.val).take length.val) := by
+/-- S6. Both approvals follow every required page. The checked signatures and the
+unchanged fields belong to the payment those pages described. -/
+theorem s6_signed_after_approvals : S6 inst c := by
   intro laws words passphrase text file master first last listSeen listKey wallet psbt keys
     afterKeys r start finish paySeen payKey request space afterSpace out after length
     made opened walked approved decoded reviewed started moved accepted signed
@@ -1687,6 +1665,7 @@ theorem signed_after_approvals : Meaning.CurveLaws inst c →
     (by rw [checked.same, checked.account]; exact checked.slots)
     (by rw [checked.key]; exact good) space out) signed
   exact ⟨listKey, payKey, rfl, rfl, m, w, signer, p, t, inputs, ds, leads, parsedList, bound,
-    named, list, bytes ▸ checked.payment, checked.shows, lastPage, seen, written⟩
+    named, list, bytes ▸ checked.payment, checked.shows,
+    Proofs.Shared.all_pages checked started lastPage seen, written⟩
 
 end Theorems.Shared

@@ -125,3 +125,5 @@ import OxivaultSigner.Proofs.SharedRows
 import OxivaultSigner.Proofs.SharedDestination
 import OxivaultSigner.Proofs.SharedOutputs
 import OxivaultSigner.Proofs.SharedReview
+import OxivaultSigner.Proofs.SharedTopic
+import OxivaultSigner.Proofs.SharedPages

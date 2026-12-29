@@ -106,7 +106,7 @@
 'Proofs.Shared.signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.review_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s5_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Theorems.Shared.signed_after_approvals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s6_signed_after_approvals' depends on axioms: [propext, Classical.choice, Quot.sound]
 Public functions in the translated core:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
