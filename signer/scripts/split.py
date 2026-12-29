@@ -15,6 +15,7 @@ TOPICS = [
     ("Hash", ["hash", "hmac", "ripemd160", "sha256", "sha512"], ["Common"]),
     ("WordList", ["word_list"], []),
     ("Words", ["words"], ["Common", "Hash", "WordList"]),
+    ("Dice", ["dice"], ["Hash", "WordList"]),
     ("Derive", ["curve", "derive"], ["Common", "Hash", "Words"]),
     ("Taproot", ["taproot"], ["Hash", "Derive"]),
     ("Address", ["address"], ["Common", "Hash"]),

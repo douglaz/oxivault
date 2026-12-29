@@ -2,6 +2,7 @@ import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Derive
+import OxivaultSigner.Proofs.Dice
 import OxivaultSigner.Proofs.Laws
 import OxivaultSigner.Proofs.Signing
 import OxivaultSigner.Proofs.History
@@ -227,6 +228,56 @@ theorem k1_seed (words passphrase : Slice U8) :
       | Err _ => ¬ (Spec.Bip39.IsSentence (Meaning.bytes words.val) ∧
           Spec.Bip39.Printable (Meaning.bytes passphrase.val)) :=
   Proofs.comes_back (Proofs.Seed.seed_from_words_spec words passphrase)
+
+/-! ## Dice D1–D3. The BIP-39 sentence of ordered ASCII throws -/
+
+/-- Every input returns, with the specified reason for refusal or exactly the BIP-39 sentence of
+the first 16 or 32 bytes of the SHA-256 digest. -/
+theorem dice_d1_words (rolls : Slice U8) (length : core_rs.dice.DiceLength)
+    (space : Array U64 24#usize) :
+    ∃ result, core_rs.dice.words_from_dice rolls length space = ok result ∧
+      Proofs.Dice.answer length result =
+        Spec.Dice.fromThrows (Proofs.Dice.size length) (Meaning.bytes rolls.val) :=
+  Proofs.comes_back (Proofs.Dice.words_spec rolls length space)
+
+/-- Every generated sentence, entered with a printable passphrase, gives its BIP-39 seed. -/
+theorem dice_d2_seed (rolls words passphrase : Slice U8) (length : core_rs.dice.DiceLength)
+    (space : Array U64 24#usize) (result)
+    (generated : core_rs.dice.words_from_dice rolls length space = ok result)
+    (typed : Proofs.Dice.answer length result = .ok (Meaning.bytes words.val))
+    (printable : Spec.Bip39.Printable (Meaning.bytes passphrase.val)) :
+    ∃ seed, core_rs.words.seed_from_words words passphrase = ok (Ok seed) ∧
+      Meaning.bytes seed.val = Spec.Bip39.seed (Meaning.bytes words.val) (Meaning.bytes passphrase.val) := by
+  have exact_words := of_ok (Proofs.Dice.words_spec rolls length space) generated
+  rw [typed, Spec.Dice.fromThrows] at exact_words
+  split at exact_words
+  · contradiction
+  · have is : Spec.Bip39.IsSentence (Meaning.bytes words.val) := by
+      refine ⟨ Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val), ?_,
+        Except.ok.inj exact_words ⟩
+      cases length <;> simp [Spec.Dice.entropy, Proofs.Dice.size, Spec.Dice.Length.entropyBytes]
+    obtain ⟨ answer, eq, valid ⟩ := k1_seed words passphrase
+    cases answer with
+    | Ok seed => exact ⟨ seed, eq, valid.2.2 ⟩
+    | Err e => exact (valid ⟨ is, printable ⟩).elim
+
+/-- The dice check has exactly its specified two tests. With enough valid throws in the allowed
+range, their only effect is to refuse the list. -/
+theorem dice_d3_quality (rolls : Slice U8) (length : core_rs.dice.DiceLength)
+    (least : (Proofs.Dice.size length).minimum ≤ rolls.val.length)
+    (limit : rolls.val.length ≤ Spec.Dice.limit)
+    (digits : (Meaning.bytes rolls.val).all Spec.Dice.isThrow = true) :
+    ∃ bad, core_rs.dice.bad_dice rolls length = ok bad ∧
+      bad = Spec.Dice.badDice (Proofs.Dice.size length) (Meaning.bytes rolls.val) ∧
+      Spec.Dice.fromThrows (Proofs.Dice.size length) (Meaning.bytes rolls.val) =
+        if bad then .error .badDice
+        else .ok (Spec.Bip39.sentence
+          (Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val))) := by
+  obtain ⟨ bad, result, exact_check ⟩ :=
+    Proofs.comes_back (Proofs.Dice.bad_dice_spec rolls length limit)
+  refine ⟨ bad, result, exact_check, ?_ ⟩
+  cases bad <;> simp [Spec.Dice.fromThrows, Spec.Dice.check, Proofs.bytes_length,
+    Nat.not_lt_of_ge least, Nat.not_lt_of_ge limit, digits, ← exact_check]
 
 /-! ## K2. From a seed to the keys
 

@@ -65,3 +65,114 @@ fn random_words() {
     println!("random words: {tally:?}");
     assert_eq!(tally.len(), 4, "every answer came up");
 }
+
+fn dice_sentence(throws: &[u8], length: core::DiceLength) -> Result<String, core::DiceRefusal> {
+    let mut packed = [u64::MAX; 24];
+    let result = core::words_from_dice(throws, length, &mut packed);
+    if result.is_err() {
+        assert_eq!(packed, [0; 24]);
+    }
+    result?;
+    assert!(packed[length.word_count()..].iter().all(|word| *word == 0));
+    let words: Vec<String> = packed[..length.word_count()]
+        .iter()
+        .map(|word| {
+            word.to_be_bytes()
+                .into_iter()
+                .filter(|&byte| byte != 0)
+                .map(char::from)
+                .collect()
+        })
+        .collect();
+    Ok(words.join(" "))
+}
+
+fn independent_dice(throws: &[u8], bytes: usize) -> Mnemonic {
+    use sha2::{Digest, Sha256};
+    Mnemonic::from_entropy(&Sha256::digest(throws)[..bytes]).unwrap()
+}
+
+#[test]
+fn published_dice_example() {
+    // The reference calculation has no minimum. The signer refuses these six throws.
+    // https://coldcard.com/docs/verifying-dice-roll-math/#verify-dice-rolls-only
+    assert_eq!(
+        independent_dice(b"123456", 32).to_string(),
+        "mirror reject rookie talk pudding throw happy era myth already payment own \
+         sentence push head sting video explain letter bomb casual hotel rather garment"
+    );
+    assert_eq!(
+        independent_dice(b"123456", 16).to_string(),
+        "mirror reject rookie talk pudding throw happy era myth already payment owner"
+    );
+    assert!(matches!(
+        dice_sentence(b"123456", core::DiceLength::Twelve),
+        Err(core::DiceRefusal::TooFew)
+    ));
+}
+
+#[test]
+fn dice_checks_and_comparison() {
+    use core::DiceLength::{Twelve, TwentyFour};
+    use core::DiceRefusal;
+    let fixture = include_str!("../data/dice.txt").trim_end().as_bytes();
+    assert_eq!(fixture.len(), core::MAX_THROWS);
+    let mut random = Random(50);
+    for (length, minimum, bytes) in [(Twelve, 50, 16), (TwentyFour, 99, 32)] {
+        assert_eq!(length.minimum(), minimum);
+        assert!(matches!(
+            dice_sentence(&fixture[..minimum - 1], length),
+            Err(DiceRefusal::TooFew)
+        ));
+        assert!(matches!(
+            dice_sentence(&[b'2'; core::MAX_THROWS + 1], length),
+            Err(DiceRefusal::TooMany)
+        ));
+        for bad in [
+            vec![b'4'; minimum],
+            b"123456".repeat(minimum)[..minimum].to_vec(),
+        ] {
+            assert!(matches!(
+                dice_sentence(&bad, length),
+                Err(DiceRefusal::BadDice)
+            ));
+        }
+        let two_faces: Vec<_> = fixture[..minimum].iter().map(|b| b'1' + b % 2).collect();
+        assert!(matches!(
+            dice_sentence(&two_faces, length),
+            Err(DiceRefusal::BadDice)
+        ));
+        let mut not_dice = fixture[..minimum].to_vec();
+        not_dice[minimum - 1] = 6;
+        assert!(matches!(
+            dice_sentence(&not_dice, length),
+            Err(DiceRefusal::InvalidThrow)
+        ));
+        for throws in [
+            &fixture[..minimum],
+            fixture,
+            &fixture
+                .iter()
+                .copied()
+                .filter(|b| *b != b'6')
+                .collect::<Vec<_>>(),
+        ] {
+            let theirs = independent_dice(throws, bytes);
+            let ours = dice_sentence(throws, length).ok().expect("valid fixture");
+            assert_eq!(ours, theirs.to_string());
+            assert_eq!(
+                core::seed_from_words(ours.as_bytes(), b"throwaway").ok(),
+                Some(theirs.to_seed("throwaway"))
+            );
+        }
+        for count in minimum..=fixture.len() {
+            let throws: Vec<_> = (0..count).map(|_| b'1' + random.below(6) as u8).collect();
+            assert_eq!(
+                dice_sentence(&throws, length)
+                    .ok()
+                    .expect("valid test throws"),
+                independent_dice(&throws, bytes).to_string()
+            );
+        }
+    }
+}

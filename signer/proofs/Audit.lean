@@ -41,6 +41,9 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.h2_hmac_sha512
 #print axioms Theorems.h2_pbkdf2
 #print axioms Theorems.k1_seed
+#print axioms Theorems.dice_d1_words
+#print axioms Theorems.dice_d2_seed
+#print axioms Theorems.dice_d3_quality
 #print axioms Theorems.k2_master
 #print axioms Theorems.k2_keys
 #print axioms Theorems.curve_laws_can_hold

@@ -9,6 +9,9 @@
 'Theorems.h2_hmac_sha512' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h2_pbkdf2' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k1_seed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.dice_d1_words' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.dice_d2_seed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.dice_d3_quality' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_master' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_keys' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.curve_laws_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -67,7 +70,7 @@
 'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u4_login' depends on axioms: [propext, Classical.choice, Quot.sound]
-Public functions, all covered by T1, G1, R1 or U1:
+Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
@@ -92,6 +95,13 @@ Public functions, all covered by T1, G1, R1 or U1:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::dice::words_from_dice]:
+[oxivault_signer_core::dice::words_from_dice]:
+[oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceLength}::clone]:
+[oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceRefusal}::clone]:
+[oxivault_signer_core::dice::{impl core::cmp::PartialEq<oxivault_signer_core::dice::DiceRefusal> for oxivault_signer_core::dice::DiceRefusal}::eq]:
+[oxivault_signer_core::dice::{oxivault_signer_core::dice::DiceLength}::minimum]:
+[oxivault_signer_core::dice::{oxivault_signer_core::dice::DiceLength}::word_count]:
 [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
 [oxivault_signer_core::hash::hash160]:
 [oxivault_signer_core::hash::hash256]:

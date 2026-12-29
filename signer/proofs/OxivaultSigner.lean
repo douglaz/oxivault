@@ -4,6 +4,7 @@ import OxivaultSigner.Generated.WordList
 import OxivaultSigner.Generated.Codes
 import OxivaultSigner.Generated.Words
 import OxivaultSigner.Generated.Derive
+import OxivaultSigner.Generated.Dice
 import OxivaultSigner.Generated.Address
 import OxivaultSigner.Generated.File
 import OxivaultSigner.Generated.Claims
@@ -24,6 +25,7 @@ import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Ripemd160
 import OxivaultSigner.Spec.Transaction
 import OxivaultSigner.Spec.Psbt
+import OxivaultSigner.Spec.Dice
 import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.Address
 import OxivaultSigner.Spec.Wallet
@@ -34,6 +36,7 @@ import OxivaultSigner.Spec.Pages
 import OxivaultSigner.Spec.Firmware
 import OxivaultSigner.Meaning.Bytes
 import OxivaultSigner.Meaning.Curve
+import OxivaultSigner.Meaning.Dice
 import OxivaultSigner.Meaning.File
 import OxivaultSigner.Meaning.Review
 import OxivaultSigner.Meaning.Signing
@@ -48,6 +51,7 @@ import OxivaultSigner.Proofs.Hmac
 import OxivaultSigner.Proofs.WordList
 import OxivaultSigner.Proofs.Seed
 import OxivaultSigner.Proofs.Derive
+import OxivaultSigner.Proofs.Dice
 import OxivaultSigner.Proofs.Laws
 import OxivaultSigner.Proofs.Money
 import OxivaultSigner.Proofs.Format
