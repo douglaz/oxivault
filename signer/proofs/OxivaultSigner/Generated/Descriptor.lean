@@ -142,8 +142,16 @@ def descriptor.ExtendedPublicKey.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := descriptor.ExtendedPublicKey.Insts.CoreCloneClone
 }
 
+/-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::ExtendedPublicKey}::EMPTY]
+    Source: 'src/descriptor.rs', lines 37:4-40:6 -/
+@[global_simps, irreducible]
+def descriptor.ExtendedPublicKey.EMPTY : descriptor.ExtendedPublicKey :=
+  let a := Array.repeat 33#usize 0#u8
+  let a1 := Array.repeat 32#usize 0#u8
+  { point := a, chain := a1 }
+
 /-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::ExtendedPublicKey}::child]:
-    Source: 'src/descriptor.rs', lines 38:4-50:5 -/
+    Source: 'src/descriptor.rs', lines 43:4-55:5 -/
 def descriptor.ExtendedPublicKey.child
   {C : Type _} (curveCurveInst : curve.Curve C)
   (self : descriptor.ExtendedPublicKey) (curve : C) (number : Std.U32) :
@@ -167,21 +175,19 @@ def descriptor.ExtendedPublicKey.child
     | some point => ok (core.result.Result.Ok { point, chain })
 
 /-- [oxivault_signer_core::descriptor::EMPTY_SIGNER]
-    Source: 'src/descriptor.rs', lines 53:0-61:2 -/
+    Source: 'src/descriptor.rs', lines 58:0-63:2 -/
 @[global_simps, irreducible]
 def descriptor.EMPTY_SIGNER : descriptor.DescriptorSigner :=
   let a := Array.repeat 4#usize 0#u8
-  let a1 := Array.repeat 33#usize 0#u8
-  let a2 := Array.repeat 32#usize 0#u8
   {
     fingerprint := a,
     origin_start := 0#usize,
     origin_end := 0#usize,
-    key := { point := a1, chain := a2 }
+    key := descriptor.ExtendedPublicKey.EMPTY
   }
 
 /-- [oxivault_signer_core::descriptor::step]:
-    Source: 'src/descriptor.rs', lines 397:0-416:1 -/
+    Source: 'src/descriptor.rs', lines 420:0-439:1 -/
 def descriptor.step (sum : Std.U64) (symbol : Std.U64) : Result Std.U64 := do
   let top ← sum >>> 35#i32
   let i ← 1#u64 <<< 35#i32
@@ -214,7 +220,7 @@ def descriptor.step (sum : Std.U64) (symbol : Std.U64) : Result Std.U64 := do
   else ok result4
 
 /-- [oxivault_signer_core::descriptor::position]: loop 0:
-    Source: 'src/descriptor.rs', lines 304:4-311:1 -/
+    Source: 'src/descriptor.rs', lines 327:4-334:1 -/
 @[rust_loop]
 def descriptor.position_loop
   (alphabet : Slice Std.U8) (byte : Std.U8) (i : Std.Usize) :
@@ -232,14 +238,14 @@ def descriptor.position_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::position]:
-    Source: 'src/descriptor.rs', lines 302:0-311:1 -/
+    Source: 'src/descriptor.rs', lines 325:0-334:1 -/
 @[reducible]
 def descriptor.position
   (alphabet : Slice Std.U8) (byte : Std.U8) : Result (Option Std.Usize) := do
   descriptor.position_loop alphabet byte 0#usize
 
 /-- [oxivault_signer_core::descriptor::checksum_body]: loop 0:
-    Source: 'src/descriptor.rs', lines 377:4-395:1 -/
+    Source: 'src/descriptor.rs', lines 400:4-418:1 -/
 @[rust_loop]
 def descriptor.checksum_body_loop
   (iter : core.slice.iter.Iter Std.U8) (sum : Std.U64) (groups : Std.U64)
@@ -274,7 +280,7 @@ def descriptor.checksum_body_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::checksum_body]:
-    Source: 'src/descriptor.rs', lines 375:0-395:1 -/
+    Source: 'src/descriptor.rs', lines 398:0-418:1 -/
 def descriptor.checksum_body
   (body : Slice Std.U8) : Result (Option Std.U64) := do
   let iter ←
@@ -283,7 +289,7 @@ def descriptor.checksum_body
   descriptor.checksum_body_loop iter 1#u64 0#u64 0#i32
 
 /-- [oxivault_signer_core::descriptor::checksum_text]: loop 0:
-    Source: 'src/descriptor.rs', lines 367:4-370:5 -/
+    Source: 'src/descriptor.rs', lines 390:4-393:5 -/
 @[rust_loop]
 def descriptor.checksum_text_loop
   (iter : core.ops.range.Range Std.Usize) (sum : Std.U64)
@@ -305,7 +311,7 @@ def descriptor.checksum_text_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::checksum_text]:
-    Source: 'src/descriptor.rs', lines 365:0-372:1 -/
+    Source: 'src/descriptor.rs', lines 388:0-395:1 -/
 def descriptor.checksum_text
   (sum : Std.U64) : Result (Array Std.U8 8#usize) := do
   let text := Array.repeat 8#usize 0#u8
@@ -313,7 +319,7 @@ def descriptor.checksum_text
     text
 
 /-- [oxivault_signer_core::descriptor::checksum]: loop 0:
-    Source: 'src/descriptor.rs', lines 359:4-361:5
+    Source: 'src/descriptor.rs', lines 382:4-384:5
     Visibility: public -/
 @[rust_loop]
 def descriptor.checksum_loop
@@ -328,7 +334,7 @@ def descriptor.checksum_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::checksum]:
-    Source: 'src/descriptor.rs', lines 355:0-363:1
+    Source: 'src/descriptor.rs', lines 378:0-386:1
     Visibility: public -/
 def descriptor.checksum
   (body : Slice Std.U8) : Result (Option (Array Std.U8 8#usize)) := do
@@ -343,7 +349,7 @@ def descriptor.checksum
     ok (some a)
 
 /-- [oxivault_signer_core::descriptor::expect]:
-    Source: 'src/descriptor.rs', lines 283:0-292:1 -/
+    Source: 'src/descriptor.rs', lines 306:0-315:1 -/
 def descriptor.expect
   (text : Slice Std.U8) (start : Std.Usize) («prefix» : Slice Std.U8) :
   Result (core.result.Result Std.Usize refusal.Refusal)
@@ -372,7 +378,7 @@ def descriptor.expect
       else ok (core.result.Result.Ok «end»)
 
 /-- [oxivault_signer_core::descriptor::number]: loop 0:
-    Source: 'src/descriptor.rs', lines 265:4-281:1 -/
+    Source: 'src/descriptor.rs', lines 288:4-304:1 -/
 @[rust_loop]
 def descriptor.number_loop
   (text : Slice Std.U8) (start : Std.Usize) (n : Std.U64) («end» : Std.Usize)
@@ -418,7 +424,7 @@ def descriptor.number_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::number]:
-    Source: 'src/descriptor.rs', lines 262:0-281:1 -/
+    Source: 'src/descriptor.rs', lines 285:0-304:1 -/
 @[reducible]
 def descriptor.number
   (text : Slice Std.U8) (start : Std.Usize) :
@@ -427,7 +433,7 @@ def descriptor.number
   descriptor.number_loop text start 0#u64 start
 
 /-- [oxivault_signer_core::descriptor::at]:
-    Source: 'src/descriptor.rs', lines 294:0-300:1 -/
+    Source: 'src/descriptor.rs', lines 317:0-323:1 -/
 def descriptor.at (text : Slice Std.U8) (i : Std.Usize) : Result Std.U8 := do
   let i1 := Slice.len text
   if i >= i1
@@ -435,7 +441,7 @@ def descriptor.at (text : Slice Std.U8) (i : Std.Usize) : Result Std.U8 := do
   else Slice.index_usize text i
 
 /-- [oxivault_signer_core::descriptor::push_base58]: loop 0:
-    Source: 'src/descriptor.rs', lines 340:4-345:5 -/
+    Source: 'src/descriptor.rs', lines 363:4-368:5 -/
 @[rust_loop]
 def descriptor.push_base58_loop
   (iter : core.ops.range.Range Std.Usize) (bytes : Array Std.U8 82#usize)
@@ -460,7 +466,7 @@ def descriptor.push_base58_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::push_base58]:
-    Source: 'src/descriptor.rs', lines 339:0-350:1 -/
+    Source: 'src/descriptor.rs', lines 362:0-373:1 -/
 def descriptor.push_base58
   (bytes : Array Std.U8 82#usize) (carry : Std.U16) :
   Result (core.result.Result (Array Std.U8 82#usize) refusal.Refusal)
@@ -473,7 +479,7 @@ def descriptor.push_base58
   else ok (core.result.Result.Ok bytes1)
 
 /-- [oxivault_signer_core::descriptor::extended_key]: loop 0:
-    Source: 'src/descriptor.rs', lines 315:4-337:1 -/
+    Source: 'src/descriptor.rs', lines 338:4-360:1 -/
 @[rust_loop]
 def descriptor.extended_key_loop
   (iter : core.slice.iter.Iter Std.U8) (depth : Std.U8) (child : Std.U32)
@@ -605,7 +611,7 @@ def descriptor.extended_key_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::extended_key]:
-    Source: 'src/descriptor.rs', lines 313:0-337:1 -/
+    Source: 'src/descriptor.rs', lines 336:0-360:1 -/
 def descriptor.extended_key
   (text : Slice Std.U8) (depth : Std.U8) (child : Std.U32) :
   Result (core.result.Result descriptor.ExtendedPublicKey refusal.Refusal)
@@ -617,7 +623,7 @@ def descriptor.extended_key
   descriptor.extended_key_loop iter depth child bytes
 
 /-- [oxivault_signer_core::descriptor::hex]:
-    Source: 'src/descriptor.rs', lines 235:0-242:1 -/
+    Source: 'src/descriptor.rs', lines 258:0-265:1 -/
 def descriptor.hex
   (byte : Std.U8) : Result (core.result.Result Std.U8 refusal.Refusal) := do
   if 48#u8 <= byte
@@ -683,7 +689,7 @@ def descriptor.hex
       else ok (core.result.Result.Err refusal.Refusal.DescriptorOrigin)
 
 /-- [oxivault_signer_core::descriptor::hex_pair]:
-    Source: 'src/descriptor.rs', lines 231:0-233:1 -/
+    Source: 'src/descriptor.rs', lines 254:0-256:1 -/
 def descriptor.hex_pair
   (high : Std.U8) (low : Std.U8) :
   Result (core.result.Result Std.U8 refusal.Refusal)
@@ -707,7 +713,7 @@ def descriptor.hex_pair
       Std.U8 (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::descriptor::fingerprint]:
-    Source: 'src/descriptor.rs', lines 222:0-229:1 -/
+    Source: 'src/descriptor.rs', lines 245:0-252:1 -/
 def descriptor.fingerprint
   (digits : Slice Std.U8) :
   Result (core.result.Result (Array Std.U8 4#usize) refusal.Refusal)
@@ -754,7 +760,7 @@ def descriptor.fingerprint
       (Array Std.U8 4#usize) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::descriptor::origin_number]:
-    Source: 'src/descriptor.rs', lines 252:0-260:1 -/
+    Source: 'src/descriptor.rs', lines 275:0-283:1 -/
 def descriptor.origin_number
   (text : Slice Std.U8) (start : Std.Usize) :
   Result (core.result.Result (Std.U32 × Std.Usize) refusal.Refusal)
@@ -782,7 +788,7 @@ def descriptor.origin_number
       (Std.U32 × Std.Usize) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::descriptor::next_origin_number]:
-    Source: 'src/descriptor.rs', lines 244:0-250:1 -/
+    Source: 'src/descriptor.rs', lines 267:0-273:1 -/
 def descriptor.next_origin_number
   (text : Slice Std.U8) (start : Std.Usize) :
   Result (core.result.Result (Option (Std.U32 × Std.Usize)) refusal.Refusal)
@@ -803,7 +809,7 @@ def descriptor.next_origin_number
   else ok (core.result.Result.Ok none)
 
 /-- [oxivault_signer_core::descriptor::read_origin]: loop 0:
-    Source: 'src/descriptor.rs', lines 211:4-220:1 -/
+    Source: 'src/descriptor.rs', lines 234:4-243:1 -/
 @[rust_loop]
 def descriptor.read_origin_loop
   (text : Slice Std.U8) (depth : Std.U8) (child : Std.U32)
@@ -830,7 +836,7 @@ def descriptor.read_origin_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::read_origin]:
-    Source: 'src/descriptor.rs', lines 209:0-220:1 -/
+    Source: 'src/descriptor.rs', lines 232:0-243:1 -/
 @[reducible]
 def descriptor.read_origin
   (text : Slice Std.U8) (start : Std.Usize) :
@@ -839,7 +845,7 @@ def descriptor.read_origin
   descriptor.read_origin_loop text 0#u8 0#u32 start
 
 /-- [oxivault_signer_core::descriptor::read_signer]:
-    Source: 'src/descriptor.rs', lines 181:0-207:1 -/
+    Source: 'src/descriptor.rs', lines 204:0-230:1 -/
 def descriptor.read_signer
   (text : Slice Std.U8) (start : Std.Usize) :
   Result (core.result.Result (descriptor.DescriptorSigner × Std.Usize)
@@ -927,7 +933,7 @@ def descriptor.read_signer
       refusal.Refusal) residual
 
 /-- [oxivault_signer_core::descriptor::next_signer]:
-    Source: 'src/descriptor.rs', lines 173:0-179:1 -/
+    Source: 'src/descriptor.rs', lines 196:0-202:1 -/
 def descriptor.next_signer
   (text : Slice Std.U8) (start : Std.Usize) :
   Result (core.result.Result (Option (descriptor.DescriptorSigner ×
@@ -949,7 +955,7 @@ def descriptor.next_signer
   else ok (core.result.Result.Ok none)
 
 /-- [oxivault_signer_core::descriptor::distinct_from]: loop 0:
-    Source: 'src/descriptor.rs', lines 165:4-171:1 -/
+    Source: 'src/descriptor.rs', lines 188:4-194:1 -/
 @[rust_loop]
 def descriptor.distinct_from_loop
   (iter : core.slice.iter.Iter descriptor.DescriptorSigner)
@@ -969,7 +975,7 @@ def descriptor.distinct_from_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::distinct_from]:
-    Source: 'src/descriptor.rs', lines 164:0-171:1 -/
+    Source: 'src/descriptor.rs', lines 187:0-194:1 -/
 def descriptor.distinct_from
   (signers : Slice descriptor.DescriptorSigner) (point : Array Std.U8 33#usize)
   :
@@ -981,7 +987,7 @@ def descriptor.distinct_from
   descriptor.distinct_from_loop iter point
 
 /-- [oxivault_signer_core::descriptor::read_list]: loop 0:
-    Source: 'src/descriptor.rs', lines 149:4-162:1 -/
+    Source: 'src/descriptor.rs', lines 172:4-185:1 -/
 @[rust_loop]
 def descriptor.read_list_loop
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -1030,7 +1036,7 @@ def descriptor.read_list_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::descriptor::read_list]:
-    Source: 'src/descriptor.rs', lines 142:0-162:1 -/
+    Source: 'src/descriptor.rs', lines 165:0-185:1 -/
 def descriptor.read_list
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (body : Slice Std.U8) (next : Std.Usize) :
@@ -1041,7 +1047,7 @@ def descriptor.read_list
   descriptor.read_list_loop curveCurveInst curve body next signers 0#usize
 
 /-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::read]:
-    Source: 'src/descriptor.rs', lines 65:4-98:5
+    Source: 'src/descriptor.rs', lines 67:4-100:5
     Visibility: public -/
 def descriptor.Descriptor.read
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -1156,15 +1162,68 @@ def descriptor.Descriptor.read
               descriptor.Descriptor (core.convert.FromSame refusal.Refusal)
               residual
 
+/-- [oxivault_signer_core::descriptor::find_fingerprint]: loop 0:
+    Source: 'src/descriptor.rs', lines 151:4-163:1 -/
+@[rust_loop]
+def descriptor.find_fingerprint_loop
+  (iter : core.ops.range.Range Std.Usize)
+  (signers : Slice descriptor.DescriptorSigner)
+  (fingerprint : Array Std.U8 4#usize) (found : Option Std.Usize) :
+  Result (core.result.Result Std.Usize refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none =>
+    match found with
+    | none => ok (core.result.Result.Err refusal.Refusal.SignerMissing)
+    | some i => ok (core.result.Result.Ok i)
+  | some i =>
+    let ds ← Slice.index_usize signers i
+    let b ←
+      core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 ds.fingerprint
+        fingerprint
+    if b
+    then
+      let b1 := core.option.Option.is_some found
+      if b1
+      then ok (core.result.Result.Err refusal.Refusal.SignerRepeated)
+      else descriptor.find_fingerprint_loop iter1 signers fingerprint o
+    else descriptor.find_fingerprint_loop iter1 signers fingerprint found
+partial_fixpoint
+
+/-- [oxivault_signer_core::descriptor::find_fingerprint]:
+    Source: 'src/descriptor.rs', lines 149:0-163:1 -/
+def descriptor.find_fingerprint
+  (signers : Slice descriptor.DescriptorSigner)
+  (fingerprint : Array Std.U8 4#usize) :
+  Result (core.result.Result Std.Usize refusal.Refusal)
+  := do
+  let i := Slice.len signers
+  descriptor.find_fingerprint_loop { start := 0#usize, «end» := i } signers
+    fingerprint none
+
+/-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::own_signer]:
+    Source: 'src/descriptor.rs', lines 102:4-104:5 -/
+def descriptor.Descriptor.own_signer
+  (self : descriptor.Descriptor) (fingerprint : Array Std.U8 4#usize) :
+  Result (core.result.Result Std.Usize refusal.Refusal)
+  := do
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice
+      descriptor.DescriptorSigner)) self.signers { «end» := self.count }
+  descriptor.find_fingerprint s fingerprint
+
 /-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::threshold]:
-    Source: 'src/descriptor.rs', lines 101:4-103:5
+    Source: 'src/descriptor.rs', lines 107:4-109:5
     Visibility: public -/
 def descriptor.Descriptor.threshold
   (self : descriptor.Descriptor) : Result (Std.U8 × Std.Usize) := do
   ok (self.required, self.count)
 
 /-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::public_child]:
-    Source: 'src/descriptor.rs', lines 106:4-121:5
+    Source: 'src/descriptor.rs', lines 112:4-127:5
     Visibility: public -/
 def descriptor.Descriptor.public_child
   {C : Type _} (curveCurveInst : curve.Curve C) (self : descriptor.Descriptor)
@@ -1200,7 +1259,7 @@ def descriptor.Descriptor.public_child
           residual
 
 /-- [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::signer]:
-    Source: 'src/descriptor.rs', lines 124:4-139:5
+    Source: 'src/descriptor.rs', lines 130:4-145:5
     Visibility: public -/
 def descriptor.Descriptor.signer
   (self : descriptor.Descriptor) (position : Std.Usize) :

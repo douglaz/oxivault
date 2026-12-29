@@ -69,6 +69,8 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::DescriptorOrigin => "A signer origin is invalid or disagrees with its key.",
         Refusal::DescriptorExtendedKey => "A signer needs a valid test-network extended public key.",
         Refusal::DuplicateSigner => "Two signers have the same public key.",
+        Refusal::SignerMissing => "The shared wallet does not contain this signer.",
+        Refusal::SignerRepeated => "This signer's fingerprint appears more than once.",
         Refusal::Rejected => "Rejected. Nothing is signed.",
     }
 }

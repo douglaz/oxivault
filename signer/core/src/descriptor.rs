@@ -15,12 +15,12 @@ const CHECKSUM_OUTPUT: [u8; 32] = *b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 pub struct Descriptor<'a> {
     pub(crate) required: u8,
     pub(crate) count: usize,
-    signers: [DescriptorSigner; MAX_SIGNERS],
+    pub(crate) signers: [DescriptorSigner; MAX_SIGNERS],
     text: &'a [u8],
 }
 
 #[derive(Clone, Copy)]
-struct DescriptorSigner {
+pub(crate) struct DescriptorSigner {
     pub(crate) fingerprint: [u8; 4],
     origin_start: usize,
     origin_end: usize,
@@ -34,6 +34,11 @@ pub(crate) struct ExtendedPublicKey {
 }
 
 impl ExtendedPublicKey {
+    pub(crate) const EMPTY: Self = ExtendedPublicKey {
+        point: [0; 33],
+        chain: [0; 32],
+    };
+
     /// BIP-32 CKDpub, for the unhardened branch and address number.
     pub(crate) fn child<C: Curve>(&self, curve: &C, number: u32) -> Result<Self, Refusal> {
         if number >= HARDENED {
@@ -54,10 +59,7 @@ const EMPTY_SIGNER: DescriptorSigner = DescriptorSigner {
     fingerprint: [0; 4],
     origin_start: 0,
     origin_end: 0,
-    key: ExtendedPublicKey {
-        point: [0; 33],
-        chain: [0; 32],
-    },
+    key: ExtendedPublicKey::EMPTY,
 };
 
 impl<'a> Descriptor<'a> {
@@ -95,6 +97,10 @@ impl<'a> Descriptor<'a> {
             signers,
             text: body,
         })
+    }
+
+    pub(crate) fn own_signer(&self, fingerprint: [u8; 4]) -> Result<usize, Refusal> {
+        find_fingerprint(&self.signers[..self.count], fingerprint)
     }
 
     /// The threshold and the number of signers.
@@ -136,6 +142,23 @@ impl<'a> Descriptor<'a> {
             &self.text[start..end],
             &self.text[end + 1..end + 112],
         ))
+    }
+}
+
+#[allow(clippy::needless_range_loop)] // The translation does not model enumerate.
+fn find_fingerprint(signers: &[DescriptorSigner], fingerprint: [u8; 4]) -> Result<usize, Refusal> {
+    let mut found = None;
+    for i in 0..signers.len() {
+        if signers[i].fingerprint == fingerprint {
+            if found.is_some() {
+                return Err(Refusal::SignerRepeated);
+            }
+            found = Some(i);
+        }
+    }
+    match found {
+        Some(i) => Ok(i),
+        None => Err(Refusal::SignerMissing),
     }
 }
 

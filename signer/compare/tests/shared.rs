@@ -109,3 +109,121 @@ fn descriptor_refusals() {
     }
     assert_eq!(descriptor_checksum(b"raw(deadbeef)"), Some(*b"89f8spxm"));
 }
+
+const WORDS: &[u8] = b"legal winner thank year wave sausage worth useful legal winner thank yellow";
+const PASSPHRASE: &[u8] = b"TREZOR";
+
+fn descriptor_body(
+    keys: &[Xpub],
+    fingerprints: &[bitcoin::bip32::Fingerprint],
+    required: usize,
+    account: u32,
+) -> String {
+    let signers = keys
+        .iter()
+        .zip(fingerprints)
+        .map(|(key, fp)| format!("[{fp}/48h/1h/{account}'/2h]{key}/<0;1>/*"))
+        .collect::<Vec<_>>();
+    format!("wsh(sortedmulti({required},{}))", signers.join(","))
+}
+
+fn accounts(account: u32, signers: usize) -> (Vec<Xpub>, Vec<bitcoin::bip32::Fingerprint>) {
+    let secp = Context::new();
+    let path = [48, 1, account, 2].map(|n| ChildNumber::from_hardened_idx(n).unwrap());
+    let seed = accepted(oxivault_signer_core::seed_from_words(WORDS, PASSPHRASE));
+    (0..signers)
+        .map(|i| {
+            let other = [i as u8; 32];
+            let seed = if i == 0 { seed.as_slice() } else { &other };
+            let root = Xpriv::new_master(NetworkKind::Test, seed).unwrap();
+            (
+                Xpub::from_priv(&secp, &root.derive_priv(&secp, &path).unwrap()),
+                root.fingerprint(&secp),
+            )
+        })
+        .unzip()
+}
+
+#[test]
+fn wallet_approval_and_sorted_scripts() {
+    use miniscript::{Descriptor as Reference, DescriptorPublicKey};
+    use oxivault_signer_core::{Key, Master, WalletAnswer, WalletPage, WalletSession};
+    let master = accepted(Master::from_words(&Secp256k1, WORDS, PASSPHRASE));
+    for (required, signers) in [(2, 2), (2, 3), (3, 5)] {
+        let account = signers as u32;
+        let (keys, fprs) = accounts(account, signers);
+        let text = checksummed(&descriptor_body(&keys, &fprs, required, account));
+        let mut session = accepted(WalletSession::new(&Secp256k1, &master, text.as_bytes()));
+        let (mut seen, mut warned) = (0, false);
+        for _ in 1..session.page_count() {
+            match accepted(session.page()) {
+                WalletPage::Signer {
+                    this_device,
+                    number,
+                    tpub,
+                    ..
+                } => {
+                    assert_eq!(tpub, keys[number - 1].to_string().as_bytes());
+                    assert_eq!(this_device, number == 1);
+                    seen += 1;
+                }
+                WalletPage::AllSignersRequired => warned = true,
+                _ => {}
+            }
+            let WalletAnswer::Reading(same) = session.press(Key::Approve) else {
+                panic!("early approval");
+            };
+            let WalletAnswer::Reading(next) = same.press(Key::Next) else {
+                panic!("next page");
+            };
+            session = next;
+        }
+        assert_eq!((seen, warned), (signers, required == signers));
+        assert!(matches!(accepted(session.page()), WalletPage::Approve));
+        let WalletAnswer::Approved(wallet) = session.press(Key::Approve) else {
+            panic!("last page did not approve");
+        };
+        let branches = text
+            .parse::<Reference<DescriptorPublicKey>>()
+            .unwrap()
+            .into_single_descriptors()
+            .unwrap();
+        for (branch, descriptor) in branches.iter().enumerate() {
+            for index in [0, 1, 20, 99_999, 2_147_483_647] {
+                let expected = descriptor.at_derivation_index(index).unwrap();
+                let witness = accepted(wallet.witness_script(&Secp256k1, branch != 0, index));
+                assert_eq!(
+                    witness.bytes(),
+                    expected.explicit_script().unwrap().as_bytes()
+                );
+                assert_eq!(
+                    witness.program().as_slice(),
+                    expected.script_pubkey().as_bytes()
+                );
+                if branch == 0 {
+                    let text = accepted(wallet.receiving_address(&Secp256k1, index));
+                    assert_eq!(
+                        text.as_bytes(),
+                        expected
+                            .address(bitcoin::Network::Testnet)
+                            .unwrap()
+                            .to_string()
+                            .as_bytes()
+                    );
+                }
+            }
+        }
+        let mut wrong = keys.clone();
+        wrong[0].chain_code = [99; 32].into();
+        let bad = checksummed(&descriptor_body(&wrong, &fprs, required, account));
+        assert!(
+            WalletSession::new(&Secp256k1, &master, bad.as_bytes()).err()
+                == Some(Refusal::KeyMismatch)
+        );
+        let bad = checksummed(&descriptor_body(&keys, &fprs, required, account + 1));
+        assert!(
+            WalletSession::new(&Secp256k1, &master, bad.as_bytes()).err()
+                == Some(Refusal::KeyMismatch)
+        );
+    }
+}

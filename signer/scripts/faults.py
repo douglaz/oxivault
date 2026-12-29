@@ -98,9 +98,10 @@ FAULTS = [
     # The wallet's keys
     ("K2", "hardened-step-done-as-normal", "derive", "let parent = if number >= HARDENED {",
      "let parent = if number > HARDENED {"),
-    ("K2", "main-network-keys", "derive", ".child(curve, HARDENED + 1)", ".child(curve, HARDENED)"),
-    ("K2", "account-not-hardened", "derive", ".child(curve, HARDENED + account)",
-     ".child(curve, account)"),
+    ("K2", "main-network-keys", "derive", ".child(curve, HARDENED + 1)\n    }",
+     ".child(curve, HARDENED)\n    }"),
+    ("K2", "account-not-hardened", "derive", "self.coin(curve, taproot)?.child(curve, HARDENED + account)",
+     "self.coin(curve, taproot)?.child(curve, account)"),
     ("K2", "child-without-its-parent", "derive", "Some(secret) => Ok(PrivateKey { secret, chain_code }),",
      "Some(_) => Ok(PrivateKey { secret: tweak, chain_code }),"),
     ("K2", "keeps-chain-code", "derive", "Some(secret) => Ok(PrivateKey { secret, chain_code }),",

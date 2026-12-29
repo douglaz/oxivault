@@ -160,4 +160,39 @@ theorem meaning_unique {text : List UInt8} {a b : Wallet}
     (ha : Encodes text a) (hb : Encodes text b) : a = b :=
   Option.some.inj (ha.symm.trans hb)
 
+/-- The BIP-48 origin for native SegWit shared wallets on test networks. -/
+def accountPath (account : Nat) : List Nat :=
+  [2 ^ 31 + 48, 2 ^ 31 + 1, 2 ^ 31 + account, 2 ^ 31 + 2]
+
+/-- Exactly one signer has the master fingerprint, and its extended key matches the
+specified private derivation at its origin. A fingerprint alone carries no authority. -/
+def OwnSigner (master : Bip32.PrivateKey) (wallet : Wallet) (own account : Nat) : Prop :=
+  account < 2 ^ 31 ∧
+  ∃ signer root derived,
+    wallet.signers[own]? = some signer ∧ signer.path = accountPath account ∧
+    Secp256k1.publicKey master.k = some root ∧ signer.fingerprint = Bip32.fingerprint root ∧
+    (∀ i other, wallet.signers[i]? = some other → other.fingerprint = signer.fingerprint → i = own) ∧
+    Bip32.derive master signer.path = some derived ∧
+    Secp256k1.publicKey derived.k = some signer.key.point ∧ derived.c = signer.key.chain
+
+/-- BIP-389 expands the two branches in order, and BIP-32 derives the indexed child. -/
+def childAt (key : ExtendedPublicKey) (change : Bool) (index : Nat) : Option PublicChild := do
+  let branch ← ckdPub ⟨key.point, key.chain⟩ (if change then 1 else 0)
+  ckdPub branch index
+
+/-- BIP-67 sorts the compressed public keys by their byte encoding, after public derivation.
+BIP-383 uses a direct push of every key and OP_CHECKMULTISIG. -/
+def sortedScript (required : Nat) (keys : List (List UInt8)) : List UInt8 :=
+  let sorted := keys.mergeSort (fun a b => decide (ofBigEndian a ≤ ofBigEndian b))
+  UInt8.ofNat (0x50 + required) ::
+    sorted.flatMap (fun key => 0x21 :: key) ++ [UInt8.ofNat (0x50 + keys.length), 0xae]
+
+def witnessScript (wallet : Wallet) (change : Bool) (index : Nat) : Option (List UInt8) := do
+  let children ← wallet.signers.mapM fun signer => childAt signer.key change index
+  let keys := children.map (·.point)
+  if keys.Nodup then some (sortedScript wallet.required keys) else none
+
+/-- BIP-141 P2WSH commits to the entire witness script. -/
+def program (script : List UInt8) : List UInt8 := [0, 32] ++ sha256 script
+
 end Spec.Shared

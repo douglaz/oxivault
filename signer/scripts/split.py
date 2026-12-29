@@ -28,6 +28,8 @@ TOPICS = [
     ("Texts", ["texts"], ["Common", "Hash", "Derive", "Address"]),
     ("Pages", ["pages", "session"], ["Common", "Hash", "Derive", "Address", "File", "Claims",
                                      "Review", "Texts"]),
+    ("SharedWallet", ["shared_wallet", "shared_script"],
+     ["Common", "Hash", "Derive", "Descriptor", "Address", "Pages"]),
     ("Codes", ["bbqr", "joining", "splitting"], ["Common", "Hash", "Address"]),
     ("Updater", ["image", "problem", "unwrapping", "updater"], ["Common", "Hash"]),
 ]

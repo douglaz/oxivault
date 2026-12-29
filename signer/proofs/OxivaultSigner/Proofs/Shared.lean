@@ -1,4 +1,4 @@
-import OxivaultSigner.Generated.Descriptor
+import OxivaultSigner.Generated.SharedWallet
 import OxivaultSigner.Proofs.Derive
 import OxivaultSigner.Proofs.Equal
 import OxivaultSigner.Spec.Shared
@@ -86,5 +86,111 @@ theorem distinct_from_spec (keys : Slice descriptor.DescriptorSigner) (point : A
   unfold descriptor.distinct_from
   step as ⟨ iter, h1, h2 ⟩
   simpa [h1, h2, Different] using distinct_loop_spec iter point
+
+
+/-- All four private steps are the BIP-48 account path. -/
+theorem shared_account_spec {C : Type} {inst : curve.Curve C} {c : C}
+    (laws : CurveLaws inst c) (master : derive.Master) (account : U32)
+    (valid : Derive.Valid master.key) :
+    derive.Master.shared_account inst master c account ⦃ answer =>
+      match answer with
+      | Ok key => account.val < 2 ^ 31 ∧ Derive.Valid key ∧
+          Bip32.derive (Meaning.privateKey master.key) (Spec.Shared.accountPath account.val) =
+            some (Meaning.privateKey key)
+      | Err _ => 2 ^ 31 ≤ account.val ∨
+          Bip32.derive (Meaning.privateKey master.key) (Spec.Shared.accountPath account.val) = none ⦄ := by
+  unfold derive.Master.shared_account
+  simp only [derive.HARDENED]
+  split
+  · rename_i large
+    simp only [WP.spec_ok]
+    exact Or.inl (by simpa using large)
+  rename_i small
+  have small : account.val < 2 ^ 31 := by simpa using small
+  step as ⟨ n1, b1 ⟩
+  have eq1 : n1.val = 2 ^ 31 + 48 := by rw [b1]; rfl
+  step with Derive.child_spec laws master.key valid n1 as ⟨ r1, k1 ⟩
+  rw [eq1] at k1
+  rcases r1 with key1 | e
+  swap
+  · question_mark
+    exact Or.inr (by simp only [Bip32.derive, Spec.Shared.accountPath, List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, Option.bind_none, k1])
+  question_mark
+  obtain ⟨ v1, k1 ⟩ := k1
+  step as ⟨ n2, b2 ⟩
+  have eq2 : n2.val = 2 ^ 31 + 1 := by rw [b2]; rfl
+  step with Derive.child_spec laws key1 v1 n2 as ⟨ r2, k2 ⟩
+  rw [eq2] at k2
+  rcases r2 with key2 | e
+  swap
+  · question_mark
+    exact Or.inr (by simp only [Bip32.derive, Spec.Shared.accountPath, List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, Option.bind_none, k1, k2])
+  question_mark
+  obtain ⟨ v2, k2 ⟩ := k2
+  step as ⟨ n3, b3 ⟩
+  have eq3 : n3.val = 2 ^ 31 + account.val := by rw [b3]; rfl
+  step with Derive.child_spec laws key2 v2 n3 as ⟨ r3, k3 ⟩
+  rw [eq3] at k3
+  rcases r3 with key3 | e
+  swap
+  · question_mark
+    exact Or.inr (by simp only [Bip32.derive, Spec.Shared.accountPath, List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, Option.bind_none, k1, k2, k3])
+  question_mark
+  obtain ⟨ v3, k3 ⟩ := k3
+  step as ⟨ n4, b4 ⟩
+  have eq4 : n4.val = 2 ^ 31 + 2 := by rw [b4]; rfl
+  step with Derive.child_spec laws key3 v3 n4 as ⟨ r4, k4 ⟩
+  rw [eq4] at k4
+  rcases r4 with key4 | e
+  · exact ⟨small, k4.1, by simp only [Bip32.derive, Spec.Shared.accountPath, List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, k1, k2, k3, k4.2] <;> rfl⟩
+  · exact Or.inr (by simp only [Bip32.derive, Spec.Shared.accountPath, List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, Option.bind_none, k1, k2, k3, k4])
+
+theorem witness_program_spec (script : shared_script.WitnessScript)
+    (size : script.length.val ≤ 173) :
+    shared_script.WitnessScript.program script ⦃ result =>
+      Meaning.bytes result.val = Spec.Shared.program (Meaning.bytes (script.bytes.val.take script.length.val)) ⦄ := by
+  unfold shared_script.WitnessScript.program shared_script.WitnessScript.impl.bytes
+  step as ⟨ first, h1 ⟩
+  step as ⟨ dst, back, hd, hd', hb ⟩
+  step as ⟨ src, hs ⟩
+  step as ⟨ digest, hh ⟩
+  simp only [lift, Std.bind_ok]
+  rw [Derive.copy_whole _ _ _ (by scalar_tac)]
+  simp only [Std.bind_ok, WP.spec_ok, hb, h1]
+  simp only [Array.val_to_slice, List.slice, List.drop_zero, Nat.sub_zero] at hs
+  rw [Spec.Shared.program, ← hs, ← hh, Array.val_to_slice, Array.set_val_eq, Array.repeat_val]
+  have len : digest.val.length = 32 := by simp
+  simp [List.setSlice!, List.replicate, len, Meaning.bytes]
+  exact ⟨rfl, rfl⟩
+
+/-- The only transition to a wallet approval is the final approval key. -/
+theorem wallet_approval_only_last (s : shared_wallet.WalletSession) (key : session.Key)
+    (count : Usize) (pages : shared_wallet.WalletSession.page_count s = ok count)
+    (inside : s.position.val < count.val) :
+    shared_wallet.WalletSession.press s key ⦃ answer =>
+      match answer with
+      | .Approved wallet => key = .Approve ∧ s.position.val + 1 = count.val ∧ wallet = s.wallet
+      | _ => True ⦄ := by
+  unfold shared_wallet.WalletSession.press
+  cases key
+  · simp only
+    step as ⟨ next, h ⟩
+    rw [pages]
+    simp only [Std.bind_ok]
+    split <;> simp
+  · simp only
+    split
+    · step as ⟨ previous, _ ⟩
+    · simp
+  · simp only
+    step as ⟨ next, h ⟩
+    rw [pages]
+    simp only [Std.bind_ok]
+    split
+    · rename_i final
+      simp only [WP.spec_ok, true_and, and_true]
+      simpa [← h] using congrArg UScalar.val final
+    · simp
+  · simp
 
 end Proofs.Shared

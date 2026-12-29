@@ -165,6 +165,18 @@ Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::press]:
 [oxivault_signer_core::sha256::{impl core::clone::Clone for oxivault_signer_core::sha256::Sha256}::clone]:
 [oxivault_signer_core::sha512::{impl core::clone::Clone for oxivault_signer_core::sha512::Sha512}::clone]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::bytes]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::program]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::receiving_address]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::witness_script]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::account]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::fingerprint]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::threshold]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::new]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page_count]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::position]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::press]:
 [oxivault_signer_core::signed::{impl core::clone::Clone for oxivault_signer_core::signed::Signature}::clone]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::new]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::part]:

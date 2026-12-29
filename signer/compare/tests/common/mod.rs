@@ -34,7 +34,7 @@ pub fn name(refusal: Refusal) -> String {
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
         CodesTooLarge RelativeLock TimeLock
         DescriptorChecksum DescriptorForm DescriptorThreshold DescriptorOrigin
-        DescriptorExtendedKey DuplicateSigner
+        DescriptorExtendedKey DuplicateSigner SignerMissing SignerRepeated
     )
     .into()
 }

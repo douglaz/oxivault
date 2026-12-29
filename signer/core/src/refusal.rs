@@ -114,6 +114,10 @@ pub enum Refusal {
     DescriptorExtendedKey,
     /// Two signers have the same compressed public key.
     DuplicateSigner,
+    /// The signer list has no entry with this device's fingerprint.
+    SignerMissing,
+    /// The signer list has more than one entry with this device's fingerprint.
+    SignerRepeated,
     /// The user rejected the review.
     Rejected,
 }

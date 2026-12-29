@@ -178,3 +178,19 @@
 //!     let _ = session.press(Key::Approve);
 //! }
 //! ```
+//!
+//! Only a checked wallet session can make the approval token.
+//!
+//! ```compile_fail,E0451
+//! # use oxivault_signer_core::*;
+//! fn swap(wallet: SharedWallet<'_>) -> SharedWallet<'_> {
+//!     SharedWallet { account: 1, ..wallet }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! # use oxivault_signer_core::*;
+//! fn skip(session: &mut WalletSession<'_>) {
+//!     session.position = 9;
+//! }
+//! ```

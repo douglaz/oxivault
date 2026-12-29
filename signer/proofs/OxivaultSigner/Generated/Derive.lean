@@ -68,7 +68,7 @@ structure curve.Curve (Self : Type _) where
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:
-    Source: 'src/derive.rs', lines 147:0-151:1 -/
+    Source: 'src/derive.rs', lines 163:0-167:1 -/
 def derive.zero_first
   (secret : Array Std.U8 32#usize) : Result (Array Std.U8 33#usize) := do
   let bytes := Array.repeat 33#usize 0#u8
@@ -81,7 +81,7 @@ def derive.zero_first
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::derive::public_key]:
-    Source: 'src/derive.rs', lines 139:0-144:1 -/
+    Source: 'src/derive.rs', lines 155:0-160:1 -/
 def derive.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (secret : Array Std.U8 32#usize) :
@@ -93,7 +93,7 @@ def derive.public_key
   | some key => ok (core.result.Result.Ok key)
 
 /-- [oxivault_signer_core::derive::halves]:
-    Source: 'src/derive.rs', lines 153:0-158:1 -/
+    Source: 'src/derive.rs', lines 169:0-174:1 -/
 def derive.halves
   (bytes : Array Std.U8 64#usize) :
   Result ((Array Std.U8 32#usize) × (Array Std.U8 32#usize))
@@ -207,7 +207,7 @@ def derive.Master.account
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
-    Source: 'src/derive.rs', lines 129:4-136:5
+    Source: 'src/derive.rs', lines 145:4-152:5
     Visibility: public -/
 def derive.Master.impl.key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -462,5 +462,42 @@ def derive.Master.from_words
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       derive.Master (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_account]:
+    Source: 'src/derive.rs', lines 129:4-142:5 -/
+def derive.Master.shared_account
+  {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
+  (curve : C) (account : Std.U32) :
+  Result (core.result.Result derive.PrivateKey refusal.Refusal)
+  := do
+  if account >= derive.HARDENED
+  then ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
+  else
+    let i ← derive.HARDENED + 48#u32
+    let r ← derive.PrivateKey.child curveCurveInst self.key curve i
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let i1 ← derive.HARDENED + 1#u32
+      let r1 ← derive.PrivateKey.child curveCurveInst val curve i1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let i2 ← derive.HARDENED + account
+        let r2 ← derive.PrivateKey.child curveCurveInst val1 curve i2
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let i3 ← derive.HARDENED + 2#u32
+          derive.PrivateKey.child curveCurveInst val2 curve i3
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 end core_rs
