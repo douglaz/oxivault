@@ -176,6 +176,14 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     let flash_before = roads::flash(b, 0x0800_0000, 2 << 20);
     let pictures = std::cell::RefCell::new(Vec::<Vec<u8>>::new());
     let inspect = |b: &Bench, place: &str, open: bool| {
+        if let Some(frame) = b.frame() {
+            for picture in pictures.borrow().iter() {
+                assert!(
+                    !frame.windows(picture.len()).any(|pixels| pixels == picture),
+                    "{place}: a secret still on the display"
+                );
+            }
+        }
         let mut found = 0;
         for (name, _, bytes) in memories(b) {
             if name == "the flash" {
@@ -227,8 +235,16 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
             inspect(b, &format!("after cancelling {page}"), false);
             b.d.load_state(&snapshot).expect("restore checkpoint");
             b.d.wallet_mut().power_cycle().expect("off and on");
-            b.wait("For test coins only", 60);
             inspect(b, &format!("after cutting power at {page}"), false);
+            if page == "backup-0" {
+                // Also let the boot program bring up the signer once with the words gone.
+                b.wait("For test coins only", 60);
+                inspect(b, "after starting again", false);
+                b.d.load_state(&snapshot).expect("restore checkpoint");
+                b.goto(NOWHERE);
+                b.wait("stopped by a mistake", 60);
+                inspect(b, "after a crash with the words on the screen", false);
+            }
             b.d.load_state(&snapshot).expect("restore checkpoint");
         }
     };
@@ -353,7 +369,7 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         inspect(b, "after Forget the words", false);
         b.d.load_state(&snapshot).expect("restore checkpoint");
         menu(b, "Update");
-        b.wait("Here you install another", 60);
+        b.wait("There is no firmware on this card", 60);
         inspect(b, "at the updater", false);
         b.d.load_state(&snapshot).expect("restore checkpoint");
         b.goto(NOWHERE);

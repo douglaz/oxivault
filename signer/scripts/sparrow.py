@@ -21,7 +21,9 @@ from screen import Display
 
 SIMULATOR = None
 PICTURES = None
-UNLOCK = []
+# From the test vectors of BIP-39. The receiving faults use these words.
+WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
+UNLOCK = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter", "enter"]
 
 
 def dice_unlock(length):
