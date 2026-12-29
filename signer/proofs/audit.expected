@@ -78,6 +78,10 @@
 'Proofs.Shared.sorted_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.account_after_reader' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s3_script_and_address' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.shared_path_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.checked_key_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.signature_room' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.checked_input_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 Public functions in the translated core:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:

@@ -109,3 +109,7 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.sorted_eq
 #print axioms Theorems.Shared.account_after_reader
 #print axioms Theorems.Shared.s3_script_and_address
+#print axioms Proofs.Shared.shared_path_spec
+#print axioms Proofs.Shared.checked_key_sound
+#print axioms Proofs.Shared.signature_room
+#print axioms Proofs.Shared.checked_input_sound

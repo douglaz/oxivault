@@ -108,3 +108,5 @@ import OxivaultSigner.Proofs.DescriptorBase58
 import OxivaultSigner.Proofs.SharedAccount
 import OxivaultSigner.Proofs.SharedSort
 import OxivaultSigner.Proofs.SharedScript
+import OxivaultSigner.Proofs.SharedPath
+import OxivaultSigner.Proofs.SharedInput
