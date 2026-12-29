@@ -207,3 +207,34 @@ fn random_schnorr() {
     }
     println!("random schnorr: {{accepted: 500, refused: 500}}");
 }
+
+#[test]
+fn public_tweak_matches_k256() {
+    use k256::elliptic_curve::ff::PrimeField;
+    use k256::{ProjectivePoint, PublicKey, Scalar};
+
+    let mut random = Random(32);
+    for case in 0..500 {
+        let secret = random.bytes();
+        let mut point = Secp256k1.public_key(&secret).unwrap();
+        let mut tweak = random.bytes();
+        match case % 8 {
+            0 => tweak = [0; 32],
+            1 => tweak = bytes(&order()),
+            2 => tweak = Secp256k1.negate(&secret).unwrap(),
+            3 => point[0] = random.next() as u8,
+            4 => point[1..].fill(0xff),
+            5 => point[1..].copy_from_slice(&random.bytes::<32>()),
+            _ => {}
+        }
+        let expected = (|| {
+            let base = PublicKey::from_sec1_bytes(&point).ok()?;
+            let scalar = Option::<Scalar>::from(Scalar::from_repr(tweak.into()))?;
+            let sum =
+                ProjectivePoint::from(*base.as_affine()) + ProjectivePoint::GENERATOR * scalar;
+            let key = PublicKey::from_affine(sum.to_affine()).ok()?;
+            key.to_compressed_point().as_slice().try_into().ok()
+        })();
+        assert_eq!(Secp256k1.tweak_public(&point, &tweak), expected);
+    }
+}

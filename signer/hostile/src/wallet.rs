@@ -44,6 +44,9 @@ impl Curve for Remembers {
             curve::Secp256k1.public_key(secret)
         })
     }
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        curve::Secp256k1.tweak_public(key, tweak)
+    }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         curve::Secp256k1.negate(secret)
     }

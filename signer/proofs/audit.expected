@@ -95,6 +95,14 @@ Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::descriptor::checksum]:
+[oxivault_signer_core::descriptor::checksum]:
+[oxivault_signer_core::descriptor::{impl core::clone::Clone for oxivault_signer_core::descriptor::DescriptorSigner}::clone]:
+[oxivault_signer_core::descriptor::{impl core::clone::Clone for oxivault_signer_core::descriptor::ExtendedPublicKey}::clone]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::public_child]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::read]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::signer]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::threshold]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceLength}::clone]:

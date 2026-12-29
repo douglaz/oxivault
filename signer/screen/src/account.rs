@@ -2,7 +2,7 @@
 
 use crate::line::{decimal, hex};
 use crate::{Line, Secret};
-use oxivault_signer_core::{hash256, Curve, Master, Refusal};
+use oxivault_signer_core::{descriptor_checksum, hash256, Curve, Master, Refusal};
 
 const HARDENED: u32 = 1 << 31;
 
@@ -39,7 +39,7 @@ pub fn descriptor_for<C: Curve>(
         b"/<0;1>/*)",
     ]);
     let text = text.expect("there is room for it");
-    let checksum = checksum(text.as_bytes()).expect("all characters are allowed");
+    let checksum = descriptor_checksum(text.as_bytes()).expect("all characters are allowed");
     Ok(Descriptor::of(&[text.as_bytes(), b"#", &checksum]).expect("there is room for it"))
 }
 
@@ -81,53 +81,4 @@ fn base58check(bytes: &[u8; 78]) -> Line<112> {
         text.push(DIGITS[*digit as usize]);
     }
     text
-}
-
-/// The checksum of a descriptor (BIP-380, "Checksum"). Nothing if it has a character that descriptors
-/// do not have.
-pub fn checksum(descriptor: &[u8]) -> Option<[u8; 8]> {
-    const INPUT: &[u8] = b"0123456789()[],'/*abcdefgh@:$%{}\
-        IJKLMNOPQRSTUVWXYZ&+-.;<=>?!^_|~ijklmnopqrstuvwxyzABCDEFGH`#\"\\ ";
-    const OUTPUT: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-    let mut sum = 1;
-    // Three characters give one more symbol, from the groups of 32 that they are in.
-    let (mut groups, mut count) = (0, 0);
-    for character in descriptor {
-        let at = INPUT.iter().position(|c| c == character)? as u64;
-        sum = step(sum, at % 32);
-        groups = groups * 3 + at / 32;
-        count += 1;
-        if count == 3 {
-            sum = step(sum, groups);
-            (groups, count) = (0, 0);
-        }
-    }
-    if count > 0 {
-        sum = step(sum, groups);
-    }
-    for _ in 0..8 {
-        sum = step(sum, 0);
-    }
-    sum ^= 1;
-    Some(core::array::from_fn(|i| {
-        OUTPUT[(sum >> (5 * (7 - i)) & 31) as usize]
-    }))
-}
-
-/// One step of the checksum: the remainder of a polynomial, with one more symbol of 5 bits.
-fn step(sum: u64, symbol: u64) -> u64 {
-    const GENERATOR: [u64; 5] = [
-        0xf5dee51989,
-        0xa9fdca3312,
-        0x1bab10e32d,
-        0x3706b1677a,
-        0x644d626ffd,
-    ];
-    let top = sum >> 35;
-    let shifted = ((sum % (1 << 35)) << 5) ^ symbol;
-    let chosen = GENERATOR
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| (top >> i) % 2 == 1);
-    chosen.fold(shifted, |sum, (_, g)| sum ^ g)
 }

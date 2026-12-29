@@ -17,6 +17,7 @@ struct Library;
 mod outside {
     extern "Rust" {
         pub fn public_key(secret: &[u8; 32]) -> Option<[u8; 33]>;
+        pub fn tweak_public(key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]>;
         pub fn negate(secret: &[u8; 32]) -> Option<[u8; 32]>;
         pub fn add(secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]>;
         pub fn sign_schnorr(secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]>;
@@ -31,6 +32,9 @@ impl oxivault_signer_core::Curve for Library {
     // SAFETY: nothing defines these functions, so nothing that calls them can be linked and run.
     fn public_key(&self, secret: &[u8; 32]) -> Option<[u8; 33]> {
         unsafe { outside::public_key(secret) }
+    }
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        unsafe { outside::tweak_public(key, tweak) }
     }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         unsafe { outside::negate(secret) }

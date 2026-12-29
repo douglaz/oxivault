@@ -47,13 +47,15 @@ structure derive.Master where
   fingerprint : Array Std.U8 4#usize
 
 /-- Trait declaration: [oxivault_signer_core::curve::Curve]
-    Source: 'src/curve.rs', lines 6:0-30:1
+    Source: 'src/curve.rs', lines 6:0-34:1
     Visibility: public -/
 structure curve.Curve (Self : Type _) where
   public_key : Self → Array Std.U8 32#usize → Result (Option (Array Std.U8
     33#usize))
   add : Self → Array Std.U8 32#usize → Array Std.U8 32#usize → Result
     (Option (Array Std.U8 32#usize))
+  tweak_public : Self → Array Std.U8 33#usize → Array Std.U8 32#usize →
+    Result (Option (Array Std.U8 33#usize))
   negate : Self → Array Std.U8 32#usize → Result (Option (Array Std.U8
     32#usize))
   sign : Self → Array Std.U8 32#usize → Array Std.U8 32#usize → Result

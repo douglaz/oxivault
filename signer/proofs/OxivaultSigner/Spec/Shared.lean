@@ -1,0 +1,163 @@
+import OxivaultSigner.Spec.Bip32
+import OxivaultSigner.Spec.Sha256
+
+/-!
+# Shared test-network wallets
+
+BIP-380 defines a key origin with an eight-character fingerprint and a path, and an eight-character
+checksum following a hash sign. BIP-383 defines "sortedmulti(k,KEY,KEY,...,KEY)" and sorts the
+derived keys. BIP-389 expands "/<0;1>/*" into the receiving and change branches in that order.
+A wallet here has two to five keys and requires at least two signatures.
+-/
+
+namespace Spec.Shared
+
+def ascii (s : String) : List UInt8 := s.toList.map fun c => UInt8.ofNat c.toNat
+
+/-- The descriptor encoding is over ASCII, including the space at the end of this alphabet. -/
+def inputAlphabet : List UInt8 :=
+  ascii ("0123456789()[],'/*abcdefgh@:$%{}" ++
+    "IJKLMNOPQRSTUVWXYZ&+-.;<=>?!^_|~ijklmnopqrstuvwxyzABCDEFGH`#\"\\ ")
+
+def checksumAlphabet : List UInt8 := ascii "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+private def checksumSymbols : List Nat → List Nat
+  | a :: b :: c :: rest => a % 32 :: b % 32 :: c % 32 ::
+      (a / 32 * 9 + b / 32 * 3 + c / 32) :: checksumSymbols rest
+  | [a, b] => [a % 32, b % 32, a / 32 * 3 + b / 32]
+  | [a] => [a % 32, a / 32]
+  | [] => []
+
+private def polymod (sum symbol : Nat) : Nat :=
+  let generators := [0xf5dee51989, 0xa9fdca3312, 0x1bab10e32d, 0x3706b1677a, 0x644d626ffd]
+  generators.zipIdx.foldl
+    (fun acc (g, bit) => if (sum >>> 35).testBit bit then acc ^^^ g else acc)
+    (((sum % (2 ^ 35)) <<< 5) ^^^ symbol)
+
+/-- BIP-380 groups the input characters in threes and adds eight zero symbols to the polynomial. -/
+def checksum (body : List UInt8) : Option (List UInt8) := do
+  let positions ← body.mapM fun ch => inputAlphabet.idxOf? ch
+  let sum := ((checksumSymbols positions ++ List.replicate 8 0).foldl polymod 1) ^^^ 1
+  (List.range 8).mapM fun i => checksumAlphabet[(sum >>> (5 * (7 - i))) % 32]?
+
+def base58Alphabet : List UInt8 := ascii "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+def base58 (text : List UInt8) : Option Nat := do
+  let digits ← text.mapM fun ch => base58Alphabet.idxOf? ch
+  pure (digits.foldl (fun n digit => 58 * n + digit) 0)
+
+/-- BIP-32 serialization: version, depth, parent fingerprint, child number, chain code, public key.
+The Base58 checksum uses the first four bytes of the double SHA-256 of those 78 bytes. -/
+structure ExtendedPublicKey where
+  point : List UInt8
+  chain : List UInt8
+  depth : Nat
+  parent : List UInt8
+  child : Nat
+  deriving DecidableEq
+
+def tpub (text : List UInt8) : Option ExtendedPublicKey := do
+  let number ← base58 text
+  if text.length ≠ 111 ∨ number ≥ 256 ^ 82 then none else
+  let all := bigEndian 82 number
+  let bytes := all.take 78
+  if bytes.take 4 ≠ [0x04, 0x35, 0x87, 0xcf] ∨ all.drop 78 ≠ (hash256 bytes).take 4 then none else
+  some {
+    point := bytes.drop 45
+    chain := (bytes.drop 13).take 32
+    depth := ofBigEndian ((bytes.drop 4).take 1)
+    parent := (bytes.drop 5).take 4
+    child := ofBigEndian ((bytes.drop 9).take 4) }
+
+structure PublicChild where
+  point : List UInt8
+  chain : List UInt8
+
+/-- BIP-32 CKDpub is defined only for normal children. A tweak outside the scalar range or
+a sum at infinity gives no key. -/
+def ckdPub (parent : PublicChild) (i : Nat) : Option PublicChild := do
+  if 2 ^ 31 ≤ i then none else
+  let I := hmacSha512 parent.chain (parent.point ++ bigEndian 4 i)
+  let point ← Secp256k1.tweakPublic parent.point (ofBigEndian (I.take 32))
+  some ⟨point, I.drop 32⟩
+
+/-- The origin describes the serialized depth and the last child number, or the root metadata. -/
+def MatchesOrigin (path : List Nat) (key : ExtendedPublicKey) : Prop :=
+  key.depth = path.length ∧ key.child = path.getLastD 0 ∧
+    (path.isEmpty → key.parent = [0, 0, 0, 0])
+
+structure Signer where
+  fingerprint : List UInt8
+  path : List Nat
+  key : ExtendedPublicKey
+  deriving DecidableEq
+
+structure Wallet where
+  required : Nat
+  signers : List Signer
+  deriving DecidableEq
+
+/-- BIP-388 requires the keys to be pairwise distinct. The point identifies the public key. -/
+def Wallet.ValidList (wallet : Wallet) : Prop :=
+  2 ≤ wallet.required ∧ wallet.required ≤ wallet.signers.length ∧ wallet.signers.length ≤ 5 ∧
+    (wallet.signers.map (·.key.point)).Nodup ∧
+    ∀ signer ∈ wallet.signers, MatchesOrigin signer.path signer.key
+
+private def decimal (digits : List UInt8) : Option Nat := do
+  if digits.isEmpty then none else
+  let values ← digits.mapM fun b => if 48 ≤ b.toNat ∧ b.toNat ≤ 57 then some (b.toNat - 48) else none
+  let n := values.foldl (fun n d => 10 * n + d) 0
+  if n < 2 ^ 31 then some n else none
+
+private def pathStep (part : List UInt8) : Option Nat :=
+  match part.reverse with
+  | mark :: rest =>
+    if mark = 0x68 ∨ mark = 0x27 then (decimal rest.reverse).map (· + 2 ^ 31)
+    else decimal part
+  | [] => none
+
+private def fingerprint (digits : List UInt8) : Option (List UInt8) := do
+  if digits.length ≠ 8 then none else
+  let values ← digits.mapM fun b =>
+    let alphabet := ascii "0123456789abcdefABCDEF"
+    (alphabet.idxOf? b).map fun d => if d < 16 then d else d - 6
+  (pieces 2 values).mapM fun row => do
+    let a ← row[0]?
+    let b ← row[1]?
+    some (UInt8.ofNat (16 * a + b))
+
+private def parseSigner (text : List UInt8) : Option Signer := do
+  let pieces := text.splitOn 0x5d
+  let [head, tail] := pieces | none
+  if head.head? ≠ some 0x5b ∨ tail.drop 111 ≠ ascii "/<0;1>/*" then none else
+  let origin := (head.drop 1).splitOn 0x2f
+  let f ← fingerprint (origin.headD [])
+  let path ← (origin.drop 1).mapM pathStep
+  let key ← tpub (tail.take 111)
+  if key.depth ≠ path.length ∨ key.child ≠ path.getLastD 0 ∨
+      (path.isEmpty ∧ key.parent ≠ [0, 0, 0, 0]) ∨ (Secp256k1.decompress key.point).isNone then none
+  else some ⟨f, path, key⟩
+
+/-- A checksummed BIP-383 `wsh(sortedmulti(...))` body with BIP-389's two branches and wildcard. -/
+def read (text : List UInt8) : Option Wallet := do
+  if text.length < 9 then none else
+  let body := text.take (text.length - 9)
+  let check ← checksum body
+  if text.drop body.length ≠ 0x23 :: check then none else
+  let opening := ascii "wsh(sortedmulti("
+  let tail := body.drop opening.length
+  if body.take opening.length ≠ opening ∨ tail.reverse.take 2 ≠ ascii "))" then none else
+  let parts := (tail.take (tail.length - 2)).splitOn 0x2c
+  let required ← decimal (parts.headD [])
+  let signers ← (parts.drop 1).mapM parseSigner
+  if 2 ≤ required ∧ required ≤ signers.length ∧ signers.length ≤ 5 ∧
+      (signers.map (·.key.point)).Nodup then some ⟨required, signers⟩ else none
+
+/-- The descriptor denotes its single decoded list and threshold. -/
+def Encodes (text : List UInt8) (wallet : Wallet) : Prop := read text = some wallet
+
+theorem meaning_unique {text : List UInt8} {a b : Wallet}
+    (ha : Encodes text a) (hb : Encodes text b) : a = b :=
+  Option.some.inj (ha.symm.trans hb)
+
+end Spec.Shared

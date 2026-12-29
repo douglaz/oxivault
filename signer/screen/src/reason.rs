@@ -63,6 +63,12 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::CodeDamaged => "The data in this QR code is damaged.",
         Refusal::CodeOfOtherFile => "This QR code belongs to another file. Start again with the first.",
         Refusal::CodesTooLarge => "The file is too large. This signer reads up to 160 KB.",
+        Refusal::DescriptorChecksum => "The wallet descriptor checksum is wrong.",
+        Refusal::DescriptorForm => "Use wsh sortedmulti with /<0;1>/* for each signer.",
+        Refusal::DescriptorThreshold => "Use at least two of two to five signers.",
+        Refusal::DescriptorOrigin => "A signer origin is invalid or disagrees with its key.",
+        Refusal::DescriptorExtendedKey => "A signer needs a valid test-network extended public key.",
+        Refusal::DuplicateSigner => "Two signers have the same public key.",
         Refusal::Rejected => "Rejected. Nothing is signed.",
     }
 }

@@ -59,6 +59,24 @@ theorem publicKey_length (d : Nat) (K : List UInt8) (h : publicKey d = some K) :
       simp
   · simp at h
 
+theorem tweakPublic_length (key : List UInt8) (t : Nat) (out : List UInt8)
+    (h : Spec.Secp256k1.tweakPublic key t = some out) : out.length = 33 := by
+  simp only [Spec.Secp256k1.tweakPublic] at h
+  split at h
+  · simp at h
+  · cases hd : Spec.Secp256k1.decompress key with
+    | none => simp [hd] at h
+    | some p =>
+      rw [hd] at h
+      change (Spec.Secp256k1.add p (Spec.Secp256k1.mul t Spec.Secp256k1.G)).compressed =
+        some out at h
+      cases hp : Spec.Secp256k1.add p (Spec.Secp256k1.mul t Spec.Secp256k1.G) with
+      | infinity => simp [hp, Spec.Secp256k1.Point.compressed] at h
+      | affine x y =>
+        simp only [hp, Spec.Secp256k1.Point.compressed, Option.some.injEq] at h
+        rw [← h]
+        simp
+
 /-- Lean can check a signature by the steps of SEC 1. The examples do so. -/
 instance (Q : Spec.Secp256k1.Point) (digest : List UInt8) (r s : Nat) :
     Decidable (Spec.Secp256k1.Verifies Q digest r s) := by
@@ -75,6 +93,8 @@ noncomputable def library : core_rs.curve.Curve Unit where
     let sum := (Meaning.number tweak + Meaning.number secret) % n
     ok (if n ≤ Meaning.number tweak ∨ sum = 0 then none
       else answer 32#usize (some (Spec.bigEndian 32 sum)))
+  tweak_public _ key tweak := ok (answer 33#usize
+    (Spec.Secp256k1.tweakPublic (Meaning.bytes key.val) (Meaning.number tweak)))
   negate _ secret := ok (answer 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret))))
   sign _ secret digest := ok (answer 64#usize (if h : ∃ signature key,
     publicKey (Meaning.number secret) = some key ∧ Signed key (Meaning.bytes digest.val) signature
@@ -105,6 +125,8 @@ theorem library_laws : Meaning.CurveLaws library () where
       simp only [Option.map_map, Option.map_some] at this
       rw [of_bigEndian _ _ small] at this
       exact this
+  tweak_public key tweak := by
+    simpa [library] using answer_bytes 33#usize _ (tweakPublic_length _ _)
   negate secret _ _ := by
     simp only [library, WP.spec_ok]
     have small : n - Meaning.number secret < 256 ^ 32 :=

@@ -33,6 +33,8 @@ pub fn name(refusal: Refusal) -> String {
         UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
         CodesTooLarge RelativeLock TimeLock
+        DescriptorChecksum DescriptorForm DescriptorThreshold DescriptorOrigin
+        DescriptorExtendedKey DuplicateSigner
     )
     .into()
 }

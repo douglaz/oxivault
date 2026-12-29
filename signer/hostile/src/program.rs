@@ -51,6 +51,10 @@ impl Curve for Working<'_> {
         self.0.earned(OPERATION);
         WALLET.curve.public_key(secret)
     }
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        self.0.earned(OPERATION);
+        WALLET.curve.tweak_public(key, tweak)
+    }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         WALLET.curve.negate(secret)
     }

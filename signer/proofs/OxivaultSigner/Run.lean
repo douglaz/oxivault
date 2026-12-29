@@ -51,6 +51,8 @@ def curve : core_rs.curve.Curve Unit where
     let sum := (Meaning.number tweak + Meaning.number secret) % n
     ok (if n ≤ Meaning.number tweak ∨ sum = 0 then none
       else Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 sum)))
+  tweak_public _ key tweak := ok (Proofs.Laws.answer 33#usize
+    (Spec.Secp256k1.tweakPublic (Meaning.bytes key.val) (Meaning.number tweak)))
   negate _ secret := ok (Proofs.Laws.answer 32#usize (some (Spec.bigEndian 32 (n - Meaning.number secret))))
   sign _ secret digest := ok (Proofs.Laws.answer 64#usize
     (some (signWith (Meaning.number secret) (Meaning.bytes digest.val))))
@@ -196,7 +198,7 @@ def shows (review : Result (core.result.Result Review refusal.Refusal)) (blocks 
 #guard refuses (delayed 5 0x0040ffff) .RelativeLock
 #guard refuses (review (fileFor { payment with lockTime := 500000000 } usual.inputs)) .TimeLock
 
-/-- Every reason is used above. A new reason makes this fail until it has an example. -/
+/-- Every refusal needs an example here or in the comparison suite. -/
 def reasons : refusal.Refusal → Unit
   | .Truncated | .TrailingBytes | .NonMinimalCompactSize | .NoInputs | .EmptyWitness
   | .TooManyInputs | .TooManyOutputs | .InputScriptNotEmpty | .NoOutputs | .DuplicateInput
@@ -213,6 +215,9 @@ def reasons : refusal.Refusal → Unit
   -- Nobody knows a seed or a path that leads to this one. A library that does not sign does.
   | .InvalidKey
   -- The memory of a joiner is too large to be run here. The Rust tests have examples.
-  | .CodeOfOtherFile => ()
+  | .CodeOfOtherFile
+  -- The descriptor comparisons exercise these with independently encoded extended keys.
+  | .DescriptorChecksum | .DescriptorForm | .DescriptorThreshold | .DescriptorOrigin
+  | .DescriptorExtendedKey | .DuplicateSigner => ()
 
 end Examples

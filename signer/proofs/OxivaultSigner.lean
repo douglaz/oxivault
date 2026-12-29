@@ -12,6 +12,7 @@ import OxivaultSigner.Generated.Review
 import OxivaultSigner.Generated.Texts
 import OxivaultSigner.Generated.Pages
 import OxivaultSigner.Generated.Updater
+import OxivaultSigner.Generated.Descriptor
 import OxivaultSigner.Spec.Bytes
 import OxivaultSigner.Spec.Sha256
 import OxivaultSigner.Meaning.Codes
@@ -29,6 +30,7 @@ import OxivaultSigner.Spec.Dice
 import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.Address
 import OxivaultSigner.Spec.Wallet
+import OxivaultSigner.Spec.Shared
 import OxivaultSigner.Spec.Review
 import OxivaultSigner.Spec.Signed
 import OxivaultSigner.Spec.Texts
@@ -87,6 +89,7 @@ import OxivaultSigner.Proofs.Splitting
 import OxivaultSigner.Proofs.Unwrapping
 import OxivaultSigner.Proofs.Image
 import OxivaultSigner.Proofs.Storing
+import OxivaultSigner.Proofs.Shared
 import OxivaultSigner.Proofs.Updater
 import OxivaultSigner.Theorems
 import OxivaultSigner.UpdaterTheorems

@@ -102,6 +102,18 @@ pub enum Refusal {
     CodeOfOtherFile,
     /// A file is too large for QR codes, or for the memory that joins them.
     CodesTooLarge,
+    /// The descriptor lacks a valid BIP-380 checksum.
+    DescriptorChecksum,
+    /// The descriptor does not use the supported sortedmulti form.
+    DescriptorForm,
+    /// The shared wallet must require at least two of its two to five signers.
+    DescriptorThreshold,
+    /// A signer has an invalid origin, or its depth or last child number disagrees.
+    DescriptorOrigin,
+    /// A signer does not have a valid extended test-network public key.
+    DescriptorExtendedKey,
+    /// Two signers have the same compressed public key.
+    DuplicateSigner,
     /// The user rejected the review.
     Rejected,
 }

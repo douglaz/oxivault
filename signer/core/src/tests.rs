@@ -116,6 +116,9 @@ impl Curve for Pretends {
     fn public_key(&self, secret: &[u8; 32]) -> Option<[u8; 33]> {
         Some(core::array::from_fn(|i| secret[i % 32]))
     }
+    fn tweak_public(&self, _: &[u8; 33], _: &[u8; 32]) -> Option<[u8; 33]> {
+        None
+    }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         Some(*secret)
     }
