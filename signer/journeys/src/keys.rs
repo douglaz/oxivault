@@ -33,12 +33,27 @@ pub fn all() -> Vec<(&'static str, Vec<u8>)> {
         "m/86'/1'/0'/1",
         "m/86'/1'/0'/0/0",
         "m/86'/1'/0'/1/4",
+        "m/84'/1'/1'",
+        "m/84'/1'/1'/0",
+        "m/84'/1'/1'/0/0",
+        "m/84'/1'/1'/0/1",
+        "m/84'/1'/1'/0/2147483647",
+        "m/86'/1'/1'",
+        "m/86'/1'/1'/0",
+        "m/86'/1'/1'/0/0",
+        "m/86'/1'/1'/0/1",
+        "m/86'/1'/1'/0/2147483647",
     ] {
         let tap = path.starts_with("m/86'") && path.matches('/').count() == 5;
+        let labels = if path.contains("/1'/1'") {
+            ("a receiving private key", "a receiving chain code")
+        } else {
+            ("a private key", "a chain code")
+        };
         let path = DerivationPath::from_str(path).expect("a path");
         let key = master.derive_priv(&secp, &path).expect("a key");
-        all.push(("a private key", key.private_key.secret_bytes().to_vec()));
-        all.push(("a chain code", key.chain_code.as_bytes().to_vec()));
+        all.push((labels.0, key.private_key.secret_bytes().to_vec()));
+        all.push((labels.1, key.chain_code.as_bytes().to_vec()));
         if tap {
             let pair = key.private_key.keypair(&secp);
             let (internal, _) = pair.x_only_public_key();

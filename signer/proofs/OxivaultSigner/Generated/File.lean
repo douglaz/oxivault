@@ -23,6 +23,29 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
+/-- [oxivault_signer_core::keys::pay_to]:
+    Source: 'src/keys.rs', lines 83:0-88:1 -/
+def keys.pay_to
+  (public_key : Slice Std.U8) : Result (Array Std.U8 22#usize) := do
+  let script := Array.repeat 22#usize 0#u8
+  let script1 ← Array.update script 1#usize 20#u8
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script1
+      { start := 2#usize }
+  let a ← hash.hash160 public_key
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  ok (index_mut_back s2)
+
+/-- [oxivault_signer_core::keys::WalletKey]
+    Source: 'src/keys.rs', lines 18:0-24:1
+    Visibility: public -/
+structure keys.WalletKey where
+  path : derive.KeyPath
+  public_key : Array Std.U8 33#usize
+  tap_script : Array Std.U8 34#usize
+
 /-- [oxivault_signer_core::unsigned::UnsignedTransaction]
     Source: 'src/unsigned.rs', lines 9:0-18:1
     Visibility: public -/
@@ -42,14 +65,6 @@ structure psbt.Psbt where
   transaction : unsigned.UnsignedTransaction
   inputs : Slice Std.U8
   outputs : Slice Std.U8
-
-/-- [oxivault_signer_core::keys::WalletKey]
-    Source: 'src/keys.rs', lines 18:0-24:1
-    Visibility: public -/
-structure keys.WalletKey where
-  path : derive.KeyPath
-  public_key : Array Std.U8 33#usize
-  tap_script : Array Std.U8 34#usize
 
 /-- [oxivault_signer_core::keys::Wallet]
     Source: 'src/keys.rs', lines 42:0-48:1 -/
@@ -1332,21 +1347,6 @@ def keys.Wallet.Insts.CoreCloneClone : core.clone.Clone keys.Wallet := {
 def keys.Wallet.Insts.CoreMarkerCopy : core.marker.Copy keys.Wallet := {
   cloneInst := keys.Wallet.Insts.CoreCloneClone
 }
-
-/-- [oxivault_signer_core::keys::pay_to]:
-    Source: 'src/keys.rs', lines 83:0-88:1 -/
-def keys.pay_to
-  (public_key : Slice Std.U8) : Result (Array Std.U8 22#usize) := do
-  let script := Array.repeat 22#usize 0#u8
-  let script1 ← Array.update script 1#usize 20#u8
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script1
-      { start := 2#usize }
-  let a ← hash.hash160 public_key
-  let s1 ← lift (Array.to_slice a)
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::keys::same_script]:
     Source: 'src/keys.rs', lines 245:0-251:1 -/

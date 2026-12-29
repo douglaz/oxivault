@@ -41,6 +41,9 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.h2_hmac_sha512
 #print axioms Theorems.h2_pbkdf2
 #print axioms Theorems.k1_seed
+#print axioms Theorems.dice_d1_words
+#print axioms Theorems.dice_d2_seed
+#print axioms Theorems.dice_d3_quality
 #print axioms Theorems.k2_master
 #print axioms Theorems.k2_keys
 #print axioms Theorems.curve_laws_can_hold
@@ -50,6 +53,8 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.p1_one_meaning
 #print axioms Theorems.a1_address
 #print axioms Theorems.a1_one_address
+#print axioms Theorems.r1_receiving_address
+#print axioms Theorems.r2_own_output
 #print axioms Theorems.t1_private_keys
 #print axioms Theorems.t1_account
 #print axioms Theorems.t1_new

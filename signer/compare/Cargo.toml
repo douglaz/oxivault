@@ -16,6 +16,7 @@ oxivault-signer-core = { path = "../core" }
 oxivault-signer-curve = { path = "../curve" }
 oxivault-signer-screen = { path = "../screen" }
 serde_json = "=1.0.157"
+sha2 = "=0.11.3"
 
 # The comparison is slow without optimization, and must stop on overflow.
 [profile.test]

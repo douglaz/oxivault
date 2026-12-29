@@ -25,6 +25,12 @@ from pathlib import Path
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("R1", "receiving-change-branch", "claims", "            change: false,", "            change: true,"),
+    ("R1", "receiving-other-kind", "claims", "            taproot,\n            account,",
+     "            taproot: !taproot,\n            account,"),
+    ("R1", "receiving-previous-index", "claims", "            index,",
+     "            index: if index == 0 { 0 } else { index - 1 },"),
+    ("R1", "receiving-first-account", "claims", "            account,", "            account: 0,"),
     # BIP-340 tagged hashes and BIP-341 key-only outputs.
     ("G1", "single-tag-prefix", "taproot", "    state.update(&prefix);\n    state.update(message);",
      "    state.update(message);"),
@@ -56,6 +62,22 @@ FAULTS = [
      "outer.update(&mask(&block, 0x36));"),
     ("H2", "one-iteration-less", "hmac", "for _ in 1..iterations {", "for _ in 2..iterations {"),
     ("H2", "keeps-last-round-only", "hmac", "sum = xor(&sum, &last);", "sum = last;"),
+    # Dice words
+    ("D1 dice", "dice-throw-left-out", "dice", "let mut digest = sha256(rolls);",
+     "let mut digest = sha256(&rolls[1..]);"),
+    ("D1 dice", "dice-throws-reversed", "dice", "let mut digest = sha256(rolls);",
+     "let mut turned = [0; MAX_THROWS];\n"
+     "    for i in 0..rolls.len() { turned[i] = rolls[rolls.len() - 1 - i]; }\n"
+     "    let mut digest = sha256(&turned[..rolls.len()]);"),
+    ("D1 dice", "dice-digits-as-numbers", "dice", "let mut digest = sha256(rolls);",
+     "let mut digits = [0; MAX_THROWS];\n"
+     "    for i in 0..rolls.len() { digits[i] = rolls[i] - b'0'; }\n"
+     "    let mut digest = sha256(&digits[..rolls.len()]);"),
+    ("D1 dice", "dice-last-half", "dice", "&digest[..16]", "&digest[16..]"),
+    ("D1 dice", "dice-49-accepted", "dice", "Self::Twelve => 50,", "Self::Twelve => 49,"),
+    ("D1 dice", "dice-98-accepted", "dice", "Self::TwentyFour => 99,", "Self::TwentyFour => 98,"),
+    ("D1 dice", "dice-wrong-checksum", "dice", "entropy, checksum[0], 11 * i",
+     "entropy, checksum[0] ^ 0x80, 11 * i"),
     # Seed words
     ("K1", "accepts-bad-checksum", "words", "as u32 != reading.waiting {",
      "as u32 != reading.waiting && reading.words != 15 {"),

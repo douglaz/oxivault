@@ -426,6 +426,7 @@ dependencies = [
  "oxivault-signer-curve",
  "oxivault-signer-screen",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

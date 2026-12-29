@@ -80,7 +80,7 @@ pub(crate) fn claimed_path(
 }
 
 /// The P2WPKH script of a public key (BIP-141).
-fn pay_to(public_key: &[u8]) -> [u8; 22] {
+pub(crate) fn pay_to(public_key: &[u8]) -> [u8; 22] {
     let mut script = [0; 22];
     script[1] = 20;
     script[2..].copy_from_slice(&hash160(public_key));

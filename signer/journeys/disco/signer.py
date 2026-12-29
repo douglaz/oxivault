@@ -13,6 +13,7 @@ import traceback
 
 from device import Device, FINGERPRINT, PASSPHRASE, WORDS, card_files, command_line, make_card
 from journey import CARD_SIZE, Failure, Picture, SENTINEL, require, verify_title
+from reader import BIG
 from wallet import Secrets, join, keys, read_code, split
 
 # From the test vectors of BIP-39.
@@ -425,12 +426,14 @@ def typing(run):
     device.close()
 
 
-def search(device, secrets, when, allowed=()):
+def search(device, secrets, when, allowed=(), flash_before=None):
     """Nothing of these secrets is anywhere, but for the kinds that are allowed inside the chip."""
     inside = ("sram", "ccm")
     memories = {name: device.dump(name) for name in (*inside, "sdram", "flash", "backup")}
     if device.card_image.exists():
         memories["card"] = device.card_image.read_bytes()
+    if flash_before is not None:
+        require(memories.pop("flash") == flash_before, f"{when}: the flash was changed")
     found = {name: secrets.find(memory) for name, memory in memories.items()}
     found = {name: kinds for name, kinds in found.items() if kinds}
     print(f"{when}: {found or 'nothing secret'}")
@@ -449,6 +452,77 @@ def no_words_seen(device, when):
 
 
 OPEN = ("a private key", "a chain code")
+
+def receiving(run):
+    device = run.device()
+    device.unlock()
+    device.keep("wallet")
+    wallet = f"Wallet {FINGERPRINT}"
+    tape = " ".join(WORDS) + "\n" + PASSPHRASE + "\n"
+    high = 2147483647
+    secret = Secrets(WORDS, PASSPHRASE, [f"{purpose}h/1h/1h/0/{i}"
+                                        for purpose in (84, 86) for i in (0, 1, high)])
+
+    def type_number(value):
+        for digit in str(value):
+            device.tap_line(device.only(digit, 328))
+
+    def open_address(kind):
+        device.tap("Show an address", "Address type")
+        device.tap(kind, "Receiving account")
+        type_number(1)
+        device.tap("Go on", "Address 0")
+
+    for purpose, kind in [(84, "SegWit (tb1q)"), (86, "Taproot (tb1p)")]:
+        options = ["--taproot"] if purpose == 86 else []
+
+        def check(index):
+            address = subprocess.run([run.tool, "address", *options, "1", str(index)], input=tape,
+                                     capture_output=True, text=True, check=True).stdout.strip()
+            rows = [line.text for line in device.page.lines if line.font is BIG and 72 <= line.y < 432]
+            # The longest path has a second row after the four address rows.
+            require("".join(rows).replace(" ", "") == address + f"m/{purpose}h/1h/1h/0/{index}",
+                    f"{device.page.text}, expected {address}")
+            return address
+
+        open_address(kind)
+        check(0)
+        device.down(*device.page.find("Next").middle)
+        device.run_for(0.05)
+        device.up()
+        elapsed = device.until("Address 1", limit=0.5, step=0.025)
+        print(f"{kind}: next address in at most {elapsed * 1000:.0f} ms")
+        check(1)
+        device.tap("Previous", "Address 0")
+        check(0)
+        device.tap("Index", "Address number")
+        type_number(high + 1)
+        device.tap("Go on")
+        require("Number is too large" in device.page.text, device.page.text)
+        device.tap("Cancel", "Address 0")
+        device.tap("Index", "Address number")
+        type_number(high)
+        device.tap("Go on", f"Address {high}")
+        expected = check(high)
+        device.keep(f"receive-{purpose}")
+        device.tap("QR code", "Back")
+        qr = device.keep(f"receive-{purpose}-qr")
+        require(read_code(qr) == expected, "QR for another address")
+        rows = [line.text for line in device.page.lines if line.font is BIG and 396 <= line.y < 655]
+        require("".join(rows).replace(" ", "") == expected, f"QR text: {rows}")
+        device.tap("Back", f"Address {high}")
+        check(high)
+        device.tap("Wallet", wallet)
+        require(search(device, secret, f"after leaving {kind}", OPEN), "missing master key")
+        print(f"receiving stack: {device.stack_used()} bytes")
+    open_address("Taproot (tb1p)")
+    device.command("machine Reset")
+    # The memory keeps what it had, or the search after the start would show nothing.
+    require(search(device, secret, "after a reset while receiving, before the start", OPEN),
+            "the reset has emptied the memory")
+    device.until("Oxivault signer", limit=8)
+    search(device, secret, "after a reset while receiving")
+    device.close()
 
 
 def secrets(run):
@@ -537,19 +611,195 @@ def unlock_again(device):
     device.tap("Go on", f"Wallet {FINGERPRINT}")
 
 
+def dice_setup(run, length, exits=False):
+    """Numbered words, exact confirmation, and every way out of dice setup."""
+    from hashlib import sha256
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    from dice_reference import ROLLS, sentence
+
+    minimum = 50 if length == 12 else 99
+    rolls = ROLLS[:minimum]
+    digest = sha256(rolls).digest()
+    entropy = digest[:length * 4 // 3]
+    words = sentence(entropy)
+    other_entropy = bytearray(entropy)
+    other_entropy[2] ^= 1
+    wrong = sentence(other_entropy)
+    wrong_at = next(i for i, (a, b) in enumerate(zip(words, wrong), 1) if a != b)
+    assert wrong_at > 1
+    wallet = f"Wallet {keys(words, PASSPHRASE, [])[0]}"
+    repeated = (b"345612" * 17)[:minimum]
+    secret = Secrets(words, PASSPHRASE)
+    secret.add("dice throws", rolls, False)
+    secret.add("repeated dice throws", repeated, False)
+    secret.add("dice digest", digest)
+    secret.add("dice checksum", sha256(entropy).digest())
+    secret.add("words with the wrong word", " ".join(wrong).encode(), False)
+    packed = b"".join(word.encode().rjust(8, b"\0")[::-1] for word in words)
+    for i in range(0, len(packed) - 8, 8):
+        secret.parts[packed[i:i + 16]] = "packed dice words"
+
+    device = run.device({})
+    device.start()
+    device.tap("Go on", "New words from dice")
+    device.keep("start-menu")
+    flash_before = device.dump("flash")
+    checkpoint = device.directory / "dice.save"
+
+    def inspect(when, allowed=()):
+        return search(device, secret, when, allowed, flash_before)
+
+    def restore(before):
+        device.command(f"Load @{checkpoint}")
+        device.command("sysbus.dsi AttachCapture")
+        require(device.look().rows == before, "the checkpoint changed the picture")
+
+    def stop(place):
+        device.keep(place)
+        if not exits:
+            return
+        before = device.page.rows
+        device.command(f"Save @{checkpoint}")
+
+        if place == "type-again":
+            device.tap("Cancel", "Forget these words?")
+            device.tap("Forget them", "New words from dice")
+        elif place == "throws":
+            # One touch too many costs nothing.
+            device.tap("Cancel", "Forget the throws?")
+            device.tap("Go on throwing", f"Throws: {minimum}")
+            device.tap("Cancel", "Forget the throws?")
+            device.tap("Forget them", "New words from dice")
+        else:
+            device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
+        inspect(f"after cancelling {place}")
+        restore(before)
+        device.command("machine Reset")
+        device.until("Oxivault signer", limit=8)
+        inspect(f"after cutting power at {place}")
+        restore(before)
+        if place == "backup-1":
+            device.command("sysbus.cpu PC 0x20000000")
+            device.until("Started again", limit=8)
+            inspect("after a crash with the words on the panel")
+            restore(before)
+        checkpoint.unlink()
+
+    def picture_probe(kind, from_column, to_column):
+        raw = device.dump("sdram")
+        # The framebuffer stores portrait columns as landscape rows, from right to left.
+        pitch = 800 * 2
+        strip = raw[(480 - to_column) * pitch:(480 - from_column) * pitch]
+        require(any(strip), f"no pixels for {kind}")
+        secret.parts[strip] = kind
+
+    def enter(digits):
+        positions = {digit: device.only(digit, 380).middle for digit in "123456"}
+        for digit in digits.decode():
+            device.down(*positions[digit])
+            device.run_for(0.055)
+            device.up()
+            device.run_for(0.16)
+        device.settle()
+
+    def backup(first_copy):
+        for first in range(1, length + 1, 6):
+            title = f"Words {first} to {first + 5}"
+            require(device.page.text[0] == title, f"expected {title}: {device.page.text}")
+            numbered = [f"{first + i} {word}" for i, word in enumerate(words[first - 1:first + 5])]
+            actual = [" ".join(line.text for line in row)
+                      for y, row in itertools.groupby(device.page.lines, key=lambda line: line.y)
+                      if 60 <= y < 700]
+            require(actual == numbered, f"wrong numbered words: {actual}")
+            if first_copy:
+                picture_probe("picture of dice words", 70, 132)
+                stop(f"backup-{first}")
+            button = "Type" if first + 5 == length else "Next"
+            upcoming = "Word 1" if button == "Type" else f"Words {first + 6} to {first + 11}"
+            device.tap(button, upcoming)
+
+    try:
+        device.tap("New words from dice", "How many words?")
+        stop("length")
+        device.tap(f"{length} words", "Throw the dice")
+        if exits:
+            enter(repeated)
+            device.tap("Make", "Bad dice")
+            stop("bad-dice")
+            device.tap("Go on", "New words from dice")
+            device.tap("New words from dice", "How many words?")
+            device.tap(f"{length} words", "Throw the dice")
+        wrong_digit = b"1" if rolls.endswith(b"6") else b"6"
+        enter(rolls[:-1] + wrong_digit)
+        device.tap("Delete", f"Throws: {minimum - 1}")
+        enter(rolls[-1:])
+        require(f"Throws: {minimum}" in device.page.text and rolls[-8:].decode() in device.page.text,
+                f"bad throw count or order: {device.page.text}")
+        picture_probe("picture of throws", 8, 186)
+        stop("throws")
+        device.down(*device.page.find("Make").middle)
+        device.run_for(0.05)
+        device.up()
+        waited = device.until("Keep these private", limit=8, step=0.05)
+        print(f"{length} words from {minimum} throws in {waited:.2f} s")
+        stop("privacy")
+        device.tap("Show", "Words 1 to 6")
+        backup(True)
+        entered = 2 if exits else 0
+        for word in wrong[:entered]:
+            device.type_word(word)
+        stop("type-again")
+        for word in wrong[entered:]:
+            device.type_word(word)
+        title = f"Word {wrong_at} is wrong"
+        device.tap("That was the last", title)
+        stop("wrong-word")
+        device.tap("See the words again", "Words 1 to 6")
+        backup(False)
+        for word in words:
+            device.type_word(word)
+        device.tap("That was the last", "Passphrase")
+        stop("passphrase")
+        device.type_text(PASSPHRASE)
+        device.tap("Go on", wallet)
+
+        device.keep("wallet")
+        require(inspect("with a dice wallet", OPEN), "no master key was found")
+        require(device.files() == OTHERS, "dice setup wrote to the card")
+        used = device.stack_used()
+        print(f"{length} words: {used} bytes of stack")
+        require(used < 64 * 1024, "too much stack")
+        if exits:
+            before = device.page.rows
+            device.command(f"Save @{checkpoint}")
+        device.tap("Forget the words", "Oxivault signer")
+        inspect("after Forget the words")
+        if exits:
+            restore(before)
+            device.tap("Switch off", "Switched off")
+            inspect("after Switch off")
+    finally:
+        checkpoint.unlink(missing_ok=True)
+    device.close()
+
+
 def quiet(run):
     """B6: five minutes without a touch, on the wallet's page."""
     secret = Secrets(WORDS, PASSPHRASE)
     device = run.device()
     device.unlock()
     # A touch counts from the start again, wherever it is. Something that lies on the glass does not.
+    # The title is no button.
     device.run_for(290)
-    device.down(240, 700)
+    title = device.look().lines[0].middle
+    device.down(*title)
     device.run_for(0.1)
     device.up()
     device.run_for(20)
     require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"It did not feel the touch: {device.page.text}")
-    device.down(240, 700)
+    device.down(*title)
     device.run_for(279)
     require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"Too early: {device.page.text}")
     device.until("Locked", limit=25, step=1)
@@ -1076,7 +1326,10 @@ def hands_on(run):
 
 
 JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
+            "receiving": receiving,
             "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
+            "dice-12": lambda run: dice_setup(run, 12),
+            "dice-24": lambda run: dice_setup(run, 24), "dice-exits": lambda run: dice_setup(run, 24, True),
             "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on}
 # These have a word behind their name.
 WITH = {"power": power, "payments": payments, "times": times}

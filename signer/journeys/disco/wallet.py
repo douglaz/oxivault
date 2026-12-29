@@ -58,7 +58,7 @@ def keys(words, passphrase, paths=("84h/1h/0h/0/3", "84h/1h/0h/1/1", "84h/1h/0h/
 class Secrets:
     """Any eight bytes of a secret, as they are, back to front, and in words of 4 or 8 bytes."""
 
-    def __init__(self, words, passphrase):
+    def __init__(self, words, passphrase, receiving=()):
         self.parts, self.passphrase = {}, passphrase.encode()
         self.add("the words", " ".join(words).encode(), False)
         self.add("the letters", "".join(words).encode(), False)
@@ -69,9 +69,13 @@ class Secrets:
         for secret, chain in pairs:
             self.add("a private key", secret)
             self.add("a chain code", chain)
+        if receiving:
+            for secret, chain in keys(words, passphrase, receiving)[2][1:]:
+                self.add("a receiving private key", secret)
+                self.add("a receiving chain code", chain)
         # BIP-341, Computing the output script. Check each endpoint independently.
         tag = hashlib.sha256(b"TapTweak").digest()
-        for path in paths[-2:]:
+        for path in (p for p in (*paths, *receiving) if p.startswith("86h/")):
             secret = int.from_bytes(keys(words, passphrase, [path])[2][-1][0], "big")
             point = public(secret)
             tweak = hashlib.sha256(tag + tag + point[1:]).digest()

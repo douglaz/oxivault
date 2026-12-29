@@ -1,3 +1,4 @@
+import OxivaultSigner.Spec.Address
 import OxivaultSigner.Spec.Taproot
 import OxivaultSigner.Spec.Bip32
 import OxivaultSigner.Spec.Psbt
@@ -71,6 +72,21 @@ def walletOf (m : Bip32.PrivateKey) : Wallet where
   HasKey key := ∃ k P, Bip32.derive m key.path.numbers = some k ∧
     Secp256k1.publicKey k.k = some P ∧ key.publicKey = originKey key.path.taproot P ∧
     spendingScript key.path.taproot k.k P = some key.script
+
+/-! ## Receiving -/
+
+/-- BIP-84 and BIP-86 use the external chain for receiving. BIP-32 reserves the numbers
+from 2^31 on for hardened children. -/
+def receivingPath (taproot : Bool) (account index : Nat) : KeyPath :=
+  { taproot, account, change := false, index }
+
+/-- A test-network receiving address is the address of the wallet's script at the given
+external path. Account and address numbers must be below 2^31. -/
+def ReceivesAt (master : Bip32.PrivateKey) (taproot : Bool) (account index : Nat)
+    (text : List UInt8) : Prop :=
+  let path := receivingPath taproot account index
+  path.Valid ∧ ∃ publicKey script,
+    (walletOf master).HasKey ⟨path, publicKey, script⟩ ∧ IsAddress script text
 
 /-! ## Claims in the file -/
 

@@ -2,6 +2,7 @@ import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Derive
+import OxivaultSigner.Proofs.Dice
 import OxivaultSigner.Proofs.Laws
 import OxivaultSigner.Proofs.Signing
 import OxivaultSigner.Proofs.History
@@ -195,6 +196,25 @@ theorem a1_one_address (script text text' : List UInt8) (h : Spec.IsAddress scri
     (h' : Spec.IsAddress script text') : text = text' :=
   Proofs.address_unique h h'
 
+/-! ## R1. Receiving addresses -/
+
+/-- The result is the address of the test-network key at the requested external path.
+If derivation or encoding fails, including for a hardened account or index, no text is returned. -/
+theorem r1_receiving_address {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
+    (laws : Meaning.CurveLaws inst curve) (wallet : Master) (master : Spec.Bip32.PrivateKey)
+    (is : Proofs.Derive.IsMaster wallet master) (taproot : Bool) (account index : U32) :
+    ∃ answer, core_rs.claims.receiving_address inst curve wallet taproot account index = ok answer ∧
+      match answer with
+      | Ok t => ∃ text, Meaning.Reads t text ∧ Spec.ReceivesAt master taproot account.val index.val text
+      | Err _ => ∀ text, ¬ Spec.ReceivesAt master taproot account.val index.val text := by
+  obtain ⟨answer, e, h⟩ :=
+    Proofs.comes_back (Proofs.Claims.receiving_address_spec laws wallet master is taproot account index)
+  refine ⟨answer, e, ?_⟩
+  rcases answer with t | e
+  · obtain ⟨text, holds, receives⟩ := h
+    exact ⟨text, Proofs.comes_back (Proofs.as_bytes_spec t text holds), receives⟩
+  · exact h
+
 /-! ## K1. From words to a seed -/
 
 /-- The words are accepted exactly if BIP-39 allows them, and the passphrase exactly if it is in
@@ -208,6 +228,56 @@ theorem k1_seed (words passphrase : Slice U8) :
       | Err _ => ¬ (Spec.Bip39.IsSentence (Meaning.bytes words.val) ∧
           Spec.Bip39.Printable (Meaning.bytes passphrase.val)) :=
   Proofs.comes_back (Proofs.Seed.seed_from_words_spec words passphrase)
+
+/-! ## Dice D1–D3. The BIP-39 sentence of ordered ASCII throws -/
+
+/-- Every input returns, with the specified reason for refusal or exactly the BIP-39 sentence of
+the first 16 or 32 bytes of the SHA-256 digest. -/
+theorem dice_d1_words (rolls : Slice U8) (length : core_rs.dice.DiceLength)
+    (space : Array U64 24#usize) :
+    ∃ result, core_rs.dice.words_from_dice rolls length space = ok result ∧
+      Proofs.Dice.answer length result =
+        Spec.Dice.fromThrows (Proofs.Dice.size length) (Meaning.bytes rolls.val) :=
+  Proofs.comes_back (Proofs.Dice.words_spec rolls length space)
+
+/-- Every generated sentence, entered with a printable passphrase, gives its BIP-39 seed. -/
+theorem dice_d2_seed (rolls words passphrase : Slice U8) (length : core_rs.dice.DiceLength)
+    (space : Array U64 24#usize) (result)
+    (generated : core_rs.dice.words_from_dice rolls length space = ok result)
+    (typed : Proofs.Dice.answer length result = .ok (Meaning.bytes words.val))
+    (printable : Spec.Bip39.Printable (Meaning.bytes passphrase.val)) :
+    ∃ seed, core_rs.words.seed_from_words words passphrase = ok (Ok seed) ∧
+      Meaning.bytes seed.val = Spec.Bip39.seed (Meaning.bytes words.val) (Meaning.bytes passphrase.val) := by
+  have exact_words := of_ok (Proofs.Dice.words_spec rolls length space) generated
+  rw [typed, Spec.Dice.fromThrows] at exact_words
+  split at exact_words
+  · contradiction
+  · have is : Spec.Bip39.IsSentence (Meaning.bytes words.val) := by
+      refine ⟨ Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val), ?_,
+        Except.ok.inj exact_words ⟩
+      cases length <;> simp [Spec.Dice.entropy, Proofs.Dice.size, Spec.Dice.Length.entropyBytes]
+    obtain ⟨ answer, eq, valid ⟩ := k1_seed words passphrase
+    cases answer with
+    | Ok seed => exact ⟨ seed, eq, valid.2.2 ⟩
+    | Err e => exact (valid ⟨ is, printable ⟩).elim
+
+/-- The dice check has exactly its specified two tests. With enough valid throws in the allowed
+range, their only effect is to refuse the list. -/
+theorem dice_d3_quality (rolls : Slice U8) (length : core_rs.dice.DiceLength)
+    (least : (Proofs.Dice.size length).minimum ≤ rolls.val.length)
+    (limit : rolls.val.length ≤ Spec.Dice.limit)
+    (digits : (Meaning.bytes rolls.val).all Spec.Dice.isThrow = true) :
+    ∃ bad, core_rs.dice.bad_dice rolls length = ok bad ∧
+      bad = Spec.Dice.badDice (Proofs.Dice.size length) (Meaning.bytes rolls.val) ∧
+      Spec.Dice.fromThrows (Proofs.Dice.size length) (Meaning.bytes rolls.val) =
+        if bad then .error .badDice
+        else .ok (Spec.Bip39.sentence
+          (Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val))) := by
+  obtain ⟨ bad, result, exact_check ⟩ :=
+    Proofs.comes_back (Proofs.Dice.bad_dice_spec rolls length limit)
+  refine ⟨ bad, result, exact_check, ?_ ⟩
+  cases bad <;> simp [Spec.Dice.fromThrows, Spec.Dice.check, Proofs.bytes_length,
+    Nat.not_lt_of_ge least, Nat.not_lt_of_ge limit, digits, ← exact_check]
 
 /-! ## K2. From a seed to the keys
 
@@ -521,6 +591,58 @@ theorem o1_no_false_claim (laws : Meaning.CurveLaws inst curve) (review : Review
   · obtain ⟨ k, owner, - ⟩ := goes; exact ⟨ _, owner ⟩
   · exact ⟨ _, goes.1 ⟩
   · exact ⟨ _, goes.1 ⟩
+
+/-- R2. An output to a receiving address with its wallet claim is reviewed as our own.
+The path and text are exactly the ones at which the wallet receives. -/
+theorem r2_own_output (laws : Meaning.CurveLaws inst curve) (review : Review)
+    (made : Reviews file inst curve master review) (i : Usize) (shown : Shown)
+    (is_shown : Review.output review i = ok (Ok shown))
+    (p : Spec.Psbt) (t : Spec.Transaction) (m : Spec.Map) (o : Spec.Output)
+    (encoded : Spec.EncodesPsbt (Meaning.bytes file.val) p t)
+    (hm : p.outputs[i.val]? = some m) (ho : t.outputs[i.val]? = some o)
+    (taproot : Bool) (account index : Nat) (text : List UInt8)
+    (valid : (Spec.receivingPath taproot account index).Valid)
+    (address : Spec.IsAddress o.script text)
+    (claim : ∃ data, ⟨taproot, data,
+        Spec.derivation (Spec.walletOf master).fingerprint (Spec.receivingPath taproot account index)⟩ ∈
+      (Spec.walletOf master).claims m Spec.outBip32Derivation) :
+    ∃ path t, shown.destination = .OwnAddress path t ∧
+      Meaning.path path = Spec.receivingPath taproot account index ∧ Meaning.Reads t text := by
+  obtain ⟨p', t', spent, ds, h⟩ := reviewed laws made
+  obtain ⟨rfl, rfl⟩ := Proofs.psbt_unique h.reviewable.encoded encoded
+  obtain ⟨answer, e, h'⟩ := shows h i
+  obtain rfl := Result.ok_injective (e.symm.trans is_shown)
+  obtain ⟨m', o', hm', ho', tells⟩ := h'
+  obtain rfl := Option.some.inj (hm.symm.trans hm')
+  obtain rfl := Option.some.inj (ho.symm.trans ho')
+  obtain ⟨data, claim⟩ := claim
+  have path_is : ∀ {k : Spec.Key},
+      (Spec.walletOf master).Owner m Spec.outBip32Derivation o.script (some k) →
+      k.path = Spec.receivingPath taproot account index := by
+    rintro k ⟨-, vk, claims, -⟩
+    rw [claims, List.mem_singleton, Spec.Claim.mk.injEq] at claim
+    exact (Proofs.derivation_unique ⟨valid, rfl⟩ ⟨vk, claim.1.symm⟩ claim.2.2).symm
+  have no_foreign : ¬ (Spec.walletOf master).Owner m Spec.outBip32Derivation o.script none := by
+    intro h
+    rw [h.1] at claim
+    simp at claim
+  have goes := tells.destination
+  cases dest : shown.destination with
+  | Change path =>
+    rw [dest] at goes
+    obtain ⟨k, owner, path, change⟩ := goes
+    rw [← path, path_is owner] at change
+    cases change.1
+  | OwnAddress path t =>
+    rw [dest] at goes
+    obtain ⟨k, owner, path_eq, -, addr⟩ := goes
+    refine ⟨path, t, rfl, path_eq.symm.trans (path_is owner), ?_⟩
+    have same := Proofs.address_unique addr address
+    rw [← same]
+    exact tells.text t (.inr ⟨path, dest⟩)
+  | Address _ | Data _ =>
+    rw [dest] at goes
+    exact False.elim (no_foreign goes.1)
 
 /-- L1. What is shown as change is in the one account that all inputs use, on its change branch, and
 below index 100,000 and at most 100 above their highest index. Every output of our own outside of that is shown as a payment

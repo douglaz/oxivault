@@ -490,6 +490,334 @@ def hash.hash256
       hasher message
   hash.HasherSha25664.finish_twice hasher1
 
+/-- [oxivault_signer_core::ripemd160::f]:
+    Source: 'src/ripemd160.rs', lines 129:0-137:1 -/
+def ripemd160.f
+  (group : Std.Usize) (x : Std.U32) (y : Std.U32) (z : Std.U32) :
+  Result Std.U32
+  := do
+  match group.val with
+  | 0 => let i ← lift (x ^^^ y)
+         ok (i ^^^ z)
+  | 1 =>
+    let i ← lift (x &&& y)
+    let i1 ← lift (~~~ x)
+    let i2 ← lift (i1 &&& z)
+    ok (i ||| i2)
+  | 2 => let i ← lift (~~~ y)
+         let i1 ← lift (x ||| i)
+         ok (i1 ^^^ z)
+  | 3 =>
+    let i ← lift (x &&& z)
+    let i1 ← lift (~~~ z)
+    let i2 ← lift (y &&& i1)
+    ok (i ||| i2)
+  | _ => let i ← lift (~~~ z)
+         let i1 ← lift (y ||| i)
+         ok (x ^^^ i1)
+
+/-- [oxivault_signer_core::ripemd160::step]:
+    Source: 'src/ripemd160.rs', lines 117:0-126:1 -/
+def ripemd160.step
+  (line : Array Std.U32 5#usize) (group : Std.Usize) (word : Std.U32)
+  (k : Std.U32) (s : Std.U32) :
+  Result (Array Std.U32 5#usize)
+  := do
+  let a ← Array.index_usize line 0#usize
+  let b ← Array.index_usize line 1#usize
+  let c ← Array.index_usize line 2#usize
+  let d ← Array.index_usize line 3#usize
+  let e ← Array.index_usize line 4#usize
+  let i ← ripemd160.f group b c d
+  let i1 ← lift (core.num.U32.wrapping_add a i)
+  let i2 ← lift (core.num.U32.wrapping_add i1 word)
+  let i3 ← lift (core.num.U32.wrapping_add i2 k)
+  let i4 ← lift (core.num.U32.rotate_left i3 s)
+  let t ← lift (core.num.U32.wrapping_add i4 e)
+  let i5 ← lift (core.num.U32.rotate_left c 10#u32)
+  ok (Array.make 5#usize [ e, t, b, i5, d ])
+
+/-- [oxivault_signer_core::ripemd160::words]: loop 0:
+    Source: 'src/ripemd160.rs', lines 105:4-112:5 -/
+@[rust_loop]
+def ripemd160.words_loop
+  (iter : core.ops.range.Range Std.Usize) (block : Array Std.U8 64#usize)
+  (x : Array Std.U32 16#usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok x
+  | some i =>
+    let i1 ← 4#usize * i
+    let i2 ← Array.index_usize block i1
+    let i3 ← i1 + 1#usize
+    let i4 ← Array.index_usize block i3
+    let i5 ← i1 + 2#usize
+    let i6 ← Array.index_usize block i5
+    let i7 ← i1 + 3#usize
+    let i8 ← Array.index_usize block i7
+    let i9 ←
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i2, i4, i6, i8 ]))
+    let a ← Array.update x i i9
+    ripemd160.words_loop iter1 block a
+partial_fixpoint
+
+/-- [oxivault_signer_core::ripemd160::words]:
+    Source: 'src/ripemd160.rs', lines 103:0-114:1 -/
+def ripemd160.words
+  (block : Array Std.U8 64#usize) : Result (Array Std.U32 16#usize) := do
+  let x := Array.repeat 16#usize 0#u32
+  ripemd160.words_loop { start := 0#usize, «end» := 16#usize } block x
+
+/-- [oxivault_signer_core::ripemd160::Ripemd160]
+    Source: 'src/ripemd160.rs', lines 54:0-56:1 -/
+structure ripemd160.Ripemd160 where
+  h : Array Std.U32 5#usize
+
+/-- [oxivault_signer_core::ripemd160::S_PARALLEL]
+    Source: 'src/ripemd160.rs', lines 46:0-52:2 -/
+@[global_simps, irreducible]
+def ripemd160.S_PARALLEL : Array Std.U32 80#usize :=
+  Array.make 80#usize [
+    8#u32, 9#u32, 9#u32, 11#u32, 13#u32, 15#u32, 15#u32, 5#u32, 7#u32, 7#u32,
+    8#u32, 11#u32, 14#u32, 14#u32, 12#u32, 6#u32, 9#u32, 13#u32, 15#u32, 7#u32,
+    12#u32, 8#u32, 9#u32, 11#u32, 7#u32, 7#u32, 12#u32, 7#u32, 6#u32, 15#u32,
+    13#u32, 11#u32, 9#u32, 7#u32, 15#u32, 11#u32, 8#u32, 6#u32, 6#u32, 14#u32,
+    12#u32, 13#u32, 5#u32, 14#u32, 13#u32, 13#u32, 7#u32, 5#u32, 15#u32, 5#u32,
+    8#u32, 11#u32, 14#u32, 14#u32, 6#u32, 14#u32, 6#u32, 9#u32, 12#u32, 9#u32,
+    12#u32, 5#u32, 15#u32, 8#u32, 8#u32, 5#u32, 12#u32, 9#u32, 12#u32, 5#u32,
+    14#u32, 6#u32, 8#u32, 13#u32, 6#u32, 5#u32, 15#u32, 13#u32, 11#u32, 11#u32
+    ]
+
+/-- [oxivault_signer_core::ripemd160::S]
+    Source: 'src/ripemd160.rs', lines 38:0-44:2 -/
+@[global_simps, irreducible]
+def ripemd160.S : Array Std.U32 80#usize :=
+  Array.make 80#usize [
+    11#u32, 14#u32, 15#u32, 12#u32, 5#u32, 8#u32, 7#u32, 9#u32, 11#u32, 13#u32,
+    14#u32, 15#u32, 6#u32, 7#u32, 9#u32, 8#u32, 7#u32, 6#u32, 8#u32, 13#u32,
+    11#u32, 9#u32, 7#u32, 15#u32, 7#u32, 12#u32, 15#u32, 9#u32, 11#u32, 7#u32,
+    13#u32, 12#u32, 11#u32, 13#u32, 6#u32, 7#u32, 14#u32, 9#u32, 13#u32,
+    15#u32, 14#u32, 8#u32, 13#u32, 6#u32, 5#u32, 12#u32, 7#u32, 5#u32, 11#u32,
+    12#u32, 14#u32, 15#u32, 14#u32, 15#u32, 9#u32, 8#u32, 9#u32, 14#u32, 5#u32,
+    6#u32, 8#u32, 6#u32, 5#u32, 12#u32, 9#u32, 15#u32, 5#u32, 11#u32, 6#u32,
+    8#u32, 13#u32, 12#u32, 5#u32, 12#u32, 13#u32, 14#u32, 11#u32, 8#u32, 5#u32,
+    6#u32
+    ]
+
+/-- [oxivault_signer_core::ripemd160::R_PARALLEL]
+    Source: 'src/ripemd160.rs', lines 28:0-34:2 -/
+@[global_simps, irreducible]
+def ripemd160.R_PARALLEL : Array Std.Usize 80#usize :=
+  Array.make 80#usize [
+    5#usize, 14#usize, 7#usize, 0#usize, 9#usize, 2#usize, 11#usize, 4#usize,
+    13#usize, 6#usize, 15#usize, 8#usize, 1#usize, 10#usize, 3#usize, 12#usize,
+    6#usize, 11#usize, 3#usize, 7#usize, 0#usize, 13#usize, 5#usize, 10#usize,
+    14#usize, 15#usize, 8#usize, 12#usize, 4#usize, 9#usize, 1#usize, 2#usize,
+    15#usize, 5#usize, 1#usize, 3#usize, 7#usize, 14#usize, 6#usize, 9#usize,
+    11#usize, 8#usize, 12#usize, 2#usize, 10#usize, 0#usize, 4#usize, 13#usize,
+    8#usize, 6#usize, 4#usize, 1#usize, 3#usize, 11#usize, 15#usize, 0#usize,
+    5#usize, 12#usize, 2#usize, 13#usize, 9#usize, 7#usize, 10#usize, 14#usize,
+    12#usize, 15#usize, 10#usize, 4#usize, 1#usize, 5#usize, 8#usize, 7#usize,
+    6#usize, 2#usize, 13#usize, 14#usize, 0#usize, 3#usize, 9#usize, 11#usize
+    ]
+
+/-- [oxivault_signer_core::ripemd160::R]
+    Source: 'src/ripemd160.rs', lines 20:0-26:2 -/
+@[global_simps, irreducible]
+def ripemd160.R : Array Std.Usize 80#usize :=
+  Array.make 80#usize [
+    0#usize, 1#usize, 2#usize, 3#usize, 4#usize, 5#usize, 6#usize, 7#usize,
+    8#usize, 9#usize, 10#usize, 11#usize, 12#usize, 13#usize, 14#usize,
+    15#usize, 7#usize, 4#usize, 13#usize, 1#usize, 10#usize, 6#usize, 15#usize,
+    3#usize, 12#usize, 0#usize, 9#usize, 5#usize, 2#usize, 14#usize, 11#usize,
+    8#usize, 3#usize, 10#usize, 14#usize, 4#usize, 9#usize, 15#usize, 8#usize,
+    1#usize, 2#usize, 7#usize, 0#usize, 6#usize, 13#usize, 11#usize, 5#usize,
+    12#usize, 1#usize, 9#usize, 11#usize, 10#usize, 0#usize, 8#usize, 12#usize,
+    4#usize, 13#usize, 3#usize, 7#usize, 15#usize, 14#usize, 5#usize, 6#usize,
+    2#usize, 4#usize, 0#usize, 5#usize, 9#usize, 7#usize, 12#usize, 2#usize,
+    10#usize, 14#usize, 1#usize, 3#usize, 8#usize, 11#usize, 6#usize, 15#usize,
+    13#usize
+    ]
+
+/-- [oxivault_signer_core::ripemd160::K_PARALLEL]
+    Source: 'src/ripemd160.rs', lines 16:0-16:85 -/
+@[global_simps, irreducible]
+def ripemd160.K_PARALLEL : Array Std.U32 5#usize :=
+  Array.make 5#usize [
+    1352829926#u32, 1548603684#u32, 1836072691#u32, 2053994217#u32, 0#u32
+    ]
+
+/-- [oxivault_signer_core::ripemd160::K]
+    Source: 'src/ripemd160.rs', lines 15:0-15:76 -/
+@[global_simps, irreducible]
+def ripemd160.K : Array Std.U32 5#usize :=
+  Array.make 5#usize [
+    0#u32, 1518500249#u32, 1859775393#u32, 2400959708#u32, 2840853838#u32
+    ]
+
+/-- [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}::compress]: loop 0:
+    Source: 'src/ripemd160.rs', lines 81:8-90:9 -/
+@[rust_loop]
+def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
+  (iter : core.ops.range.Range Std.Usize) (x : Array Std.U32 16#usize)
+  (left : Array Std.U32 5#usize) (right : Array Std.U32 5#usize) :
+  Result ((Array Std.U32 5#usize) × (Array Std.U32 5#usize))
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (left, right)
+  | some j =>
+    let i ← j / 16#usize
+    let i1 ← Array.index_usize ripemd160.R j
+    let i2 ← Array.index_usize x i1
+    let i3 ← Array.index_usize ripemd160.K i
+    let i4 ← Array.index_usize ripemd160.S j
+    let left1 ← ripemd160.step left i i2 i3 i4
+    let i5 ← 4#usize - i
+    let i6 ← Array.index_usize ripemd160.R_PARALLEL j
+    let i7 ← Array.index_usize x i6
+    let i8 ← Array.index_usize ripemd160.K_PARALLEL i
+    let i9 ← Array.index_usize ripemd160.S_PARALLEL j
+    let right1 ← ripemd160.step right i5 i7 i8 i9
+    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
+      iter1 x left1 right1
+partial_fixpoint
+
+/-- [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}::compress]:
+    Source: 'src/ripemd160.rs', lines 77:4-99:5 -/
+def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress
+  (self : ripemd160.Ripemd160) (block : Array Std.U8 64#usize) :
+  Result ripemd160.Ripemd160
+  := do
+  let x ← ripemd160.words block
+  let (left, right) ←
+    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
+      { start := 0#usize, «end» := 80#usize } x self.h self.h
+  let i ← Array.index_usize self.h 1#usize
+  let i1 ← Array.index_usize left 2#usize
+  let i2 ← lift (core.num.U32.wrapping_add i i1)
+  let i3 ← Array.index_usize right 3#usize
+  let i4 ← lift (core.num.U32.wrapping_add i2 i3)
+  let i5 ← Array.index_usize self.h 2#usize
+  let i6 ← Array.index_usize left 3#usize
+  let i7 ← lift (core.num.U32.wrapping_add i5 i6)
+  let i8 ← Array.index_usize right 4#usize
+  let i9 ← lift (core.num.U32.wrapping_add i7 i8)
+  let i10 ← Array.index_usize self.h 3#usize
+  let i11 ← Array.index_usize left 4#usize
+  let i12 ← lift (core.num.U32.wrapping_add i10 i11)
+  let i13 ← Array.index_usize right 0#usize
+  let i14 ← lift (core.num.U32.wrapping_add i12 i13)
+  let i15 ← Array.index_usize self.h 4#usize
+  let i16 ← Array.index_usize left 0#usize
+  let i17 ← lift (core.num.U32.wrapping_add i15 i16)
+  let i18 ← Array.index_usize right 1#usize
+  let i19 ← lift (core.num.U32.wrapping_add i17 i18)
+  let i20 ← Array.index_usize self.h 0#usize
+  let i21 ← Array.index_usize left 1#usize
+  let i22 ← lift (core.num.U32.wrapping_add i20 i21)
+  let i23 ← Array.index_usize right 2#usize
+  let i24 ← lift (core.num.U32.wrapping_add i22 i23)
+  ok { h := (Array.make 5#usize [ i4, i9, i14, i19, i24 ]) }
+
+/-- Trait implementation: [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}]
+    Source: 'src/ripemd160.rs', lines 76:0-100:1 -/
+@[reducible]
+def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 :
+  hash.Compress ripemd160.Ripemd160 64#usize := {
+  compress :=
+    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress
+}
+
+/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::to_bytes]: loop 0:
+    Source: 'src/ripemd160.rs', lines 65:8-71:9 -/
+@[rust_loop]
+def ripemd160.Ripemd160.to_bytes_loop
+  (iter : core.ops.range.Range Std.Usize) (self : ripemd160.Ripemd160)
+  (bytes : Array Std.U8 20#usize) :
+  Result (Array Std.U8 20#usize)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok bytes
+  | some i =>
+    let i1 ← Array.index_usize self.h i
+    let word ← lift (core.num.U32.to_le_bytes i1)
+    let i2 ← Array.index_usize word 0#usize
+    let i3 ← 4#usize * i
+    let bytes1 ← Array.update bytes i3 i2
+    let i4 ← Array.index_usize word 1#usize
+    let i5 ← i3 + 1#usize
+    let bytes2 ← Array.update bytes1 i5 i4
+    let i6 ← Array.index_usize word 2#usize
+    let i7 ← i3 + 2#usize
+    let bytes3 ← Array.update bytes2 i7 i6
+    let i8 ← Array.index_usize word 3#usize
+    let i9 ← i3 + 3#usize
+    let a ← Array.update bytes3 i9 i8
+    ripemd160.Ripemd160.to_bytes_loop iter1 self a
+partial_fixpoint
+
+/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::to_bytes]:
+    Source: 'src/ripemd160.rs', lines 63:4-73:5 -/
+def ripemd160.Ripemd160.to_bytes
+  (self : ripemd160.Ripemd160) : Result (Array Std.U8 20#usize) := do
+  let bytes := Array.repeat 20#usize 0#u8
+  ripemd160.Ripemd160.to_bytes_loop { start := 0#usize, «end» := 5#usize }
+    self bytes
+
+/-- [oxivault_signer_core::ripemd160::INITIAL]
+    Source: 'src/ripemd160.rs', lines 6:0-12:2 -/
+@[global_simps, irreducible]
+def ripemd160.INITIAL : Array Std.U32 5#usize :=
+  Array.make 5#usize [
+    1732584193#u32, 4023233417#u32, 2562383102#u32, 271733878#u32,
+    3285377520#u32
+    ]
+
+/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::new]:
+    Source: 'src/ripemd160.rs', lines 59:4-61:5 -/
+def ripemd160.Ripemd160.new : Result ripemd160.Ripemd160 := do
+  ok { h := ripemd160.INITIAL }
+
+/-- [oxivault_signer_core::hash::ripemd160]:
+    Source: 'src/hash.rs', lines 113:0-118:1
+    Visibility: public -/
+def hash.ripemd160
+  (message : Slice Std.U8) : Result (Array Std.U8 20#usize) := do
+  let r ← ripemd160.Ripemd160.new
+  let hasher ←
+    hash.Hasher.new
+      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 r
+  let hasher1 ←
+    hash.Hasher.update
+      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher
+      message
+  let i ←
+    hash.Hasher.bits
+      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher1
+  let i1 ← lift (UScalar.cast .U64 i)
+  let a ← lift (core.num.U64.to_le_bytes i1)
+  let s ← lift (Array.to_slice a)
+  let hasher2 ←
+    hash.Hasher.pad
+      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher1 s
+  ripemd160.Ripemd160.to_bytes hasher2.state
+
+/-- [oxivault_signer_core::hash::hash160]:
+    Source: 'src/hash.rs', lines 128:0-130:1
+    Visibility: public -/
+def hash.hash160
+  (message : Slice Std.U8) : Result (Array Std.U8 20#usize) := do
+  let a ← hash.sha256 message
+  let s ← lift (Array.to_slice a)
+  hash.ripemd160 s
+
 /-- [oxivault_signer_core::sha512::big_sigma_1]:
     Source: 'src/sha512.rs', lines 125:0-127:1 -/
 def sha512.big_sigma_1 (x : Std.U64) : Result Std.U64 := do
@@ -942,334 +1270,6 @@ def hmac.hmac_sha512
   let keyed ← hmac.Hmac.new key
   let keyed1 ← hmac.Hmac.update keyed message
   hmac.Hmac.finish keyed1
-
-/-- [oxivault_signer_core::ripemd160::f]:
-    Source: 'src/ripemd160.rs', lines 129:0-137:1 -/
-def ripemd160.f
-  (group : Std.Usize) (x : Std.U32) (y : Std.U32) (z : Std.U32) :
-  Result Std.U32
-  := do
-  match group.val with
-  | 0 => let i ← lift (x ^^^ y)
-         ok (i ^^^ z)
-  | 1 =>
-    let i ← lift (x &&& y)
-    let i1 ← lift (~~~ x)
-    let i2 ← lift (i1 &&& z)
-    ok (i ||| i2)
-  | 2 => let i ← lift (~~~ y)
-         let i1 ← lift (x ||| i)
-         ok (i1 ^^^ z)
-  | 3 =>
-    let i ← lift (x &&& z)
-    let i1 ← lift (~~~ z)
-    let i2 ← lift (y &&& i1)
-    ok (i ||| i2)
-  | _ => let i ← lift (~~~ z)
-         let i1 ← lift (y ||| i)
-         ok (x ^^^ i1)
-
-/-- [oxivault_signer_core::ripemd160::step]:
-    Source: 'src/ripemd160.rs', lines 117:0-126:1 -/
-def ripemd160.step
-  (line : Array Std.U32 5#usize) (group : Std.Usize) (word : Std.U32)
-  (k : Std.U32) (s : Std.U32) :
-  Result (Array Std.U32 5#usize)
-  := do
-  let a ← Array.index_usize line 0#usize
-  let b ← Array.index_usize line 1#usize
-  let c ← Array.index_usize line 2#usize
-  let d ← Array.index_usize line 3#usize
-  let e ← Array.index_usize line 4#usize
-  let i ← ripemd160.f group b c d
-  let i1 ← lift (core.num.U32.wrapping_add a i)
-  let i2 ← lift (core.num.U32.wrapping_add i1 word)
-  let i3 ← lift (core.num.U32.wrapping_add i2 k)
-  let i4 ← lift (core.num.U32.rotate_left i3 s)
-  let t ← lift (core.num.U32.wrapping_add i4 e)
-  let i5 ← lift (core.num.U32.rotate_left c 10#u32)
-  ok (Array.make 5#usize [ e, t, b, i5, d ])
-
-/-- [oxivault_signer_core::ripemd160::words]: loop 0:
-    Source: 'src/ripemd160.rs', lines 105:4-112:5 -/
-@[rust_loop]
-def ripemd160.words_loop
-  (iter : core.ops.range.Range Std.Usize) (block : Array Std.U8 64#usize)
-  (x : Array Std.U32 16#usize) :
-  Result (Array Std.U32 16#usize)
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok x
-  | some i =>
-    let i1 ← 4#usize * i
-    let i2 ← Array.index_usize block i1
-    let i3 ← i1 + 1#usize
-    let i4 ← Array.index_usize block i3
-    let i5 ← i1 + 2#usize
-    let i6 ← Array.index_usize block i5
-    let i7 ← i1 + 3#usize
-    let i8 ← Array.index_usize block i7
-    let i9 ←
-      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i2, i4, i6, i8 ]))
-    let a ← Array.update x i i9
-    ripemd160.words_loop iter1 block a
-partial_fixpoint
-
-/-- [oxivault_signer_core::ripemd160::words]:
-    Source: 'src/ripemd160.rs', lines 103:0-114:1 -/
-def ripemd160.words
-  (block : Array Std.U8 64#usize) : Result (Array Std.U32 16#usize) := do
-  let x := Array.repeat 16#usize 0#u32
-  ripemd160.words_loop { start := 0#usize, «end» := 16#usize } block x
-
-/-- [oxivault_signer_core::ripemd160::Ripemd160]
-    Source: 'src/ripemd160.rs', lines 54:0-56:1 -/
-structure ripemd160.Ripemd160 where
-  h : Array Std.U32 5#usize
-
-/-- [oxivault_signer_core::ripemd160::S_PARALLEL]
-    Source: 'src/ripemd160.rs', lines 46:0-52:2 -/
-@[global_simps, irreducible]
-def ripemd160.S_PARALLEL : Array Std.U32 80#usize :=
-  Array.make 80#usize [
-    8#u32, 9#u32, 9#u32, 11#u32, 13#u32, 15#u32, 15#u32, 5#u32, 7#u32, 7#u32,
-    8#u32, 11#u32, 14#u32, 14#u32, 12#u32, 6#u32, 9#u32, 13#u32, 15#u32, 7#u32,
-    12#u32, 8#u32, 9#u32, 11#u32, 7#u32, 7#u32, 12#u32, 7#u32, 6#u32, 15#u32,
-    13#u32, 11#u32, 9#u32, 7#u32, 15#u32, 11#u32, 8#u32, 6#u32, 6#u32, 14#u32,
-    12#u32, 13#u32, 5#u32, 14#u32, 13#u32, 13#u32, 7#u32, 5#u32, 15#u32, 5#u32,
-    8#u32, 11#u32, 14#u32, 14#u32, 6#u32, 14#u32, 6#u32, 9#u32, 12#u32, 9#u32,
-    12#u32, 5#u32, 15#u32, 8#u32, 8#u32, 5#u32, 12#u32, 9#u32, 12#u32, 5#u32,
-    14#u32, 6#u32, 8#u32, 13#u32, 6#u32, 5#u32, 15#u32, 13#u32, 11#u32, 11#u32
-    ]
-
-/-- [oxivault_signer_core::ripemd160::S]
-    Source: 'src/ripemd160.rs', lines 38:0-44:2 -/
-@[global_simps, irreducible]
-def ripemd160.S : Array Std.U32 80#usize :=
-  Array.make 80#usize [
-    11#u32, 14#u32, 15#u32, 12#u32, 5#u32, 8#u32, 7#u32, 9#u32, 11#u32, 13#u32,
-    14#u32, 15#u32, 6#u32, 7#u32, 9#u32, 8#u32, 7#u32, 6#u32, 8#u32, 13#u32,
-    11#u32, 9#u32, 7#u32, 15#u32, 7#u32, 12#u32, 15#u32, 9#u32, 11#u32, 7#u32,
-    13#u32, 12#u32, 11#u32, 13#u32, 6#u32, 7#u32, 14#u32, 9#u32, 13#u32,
-    15#u32, 14#u32, 8#u32, 13#u32, 6#u32, 5#u32, 12#u32, 7#u32, 5#u32, 11#u32,
-    12#u32, 14#u32, 15#u32, 14#u32, 15#u32, 9#u32, 8#u32, 9#u32, 14#u32, 5#u32,
-    6#u32, 8#u32, 6#u32, 5#u32, 12#u32, 9#u32, 15#u32, 5#u32, 11#u32, 6#u32,
-    8#u32, 13#u32, 12#u32, 5#u32, 12#u32, 13#u32, 14#u32, 11#u32, 8#u32, 5#u32,
-    6#u32
-    ]
-
-/-- [oxivault_signer_core::ripemd160::R_PARALLEL]
-    Source: 'src/ripemd160.rs', lines 28:0-34:2 -/
-@[global_simps, irreducible]
-def ripemd160.R_PARALLEL : Array Std.Usize 80#usize :=
-  Array.make 80#usize [
-    5#usize, 14#usize, 7#usize, 0#usize, 9#usize, 2#usize, 11#usize, 4#usize,
-    13#usize, 6#usize, 15#usize, 8#usize, 1#usize, 10#usize, 3#usize, 12#usize,
-    6#usize, 11#usize, 3#usize, 7#usize, 0#usize, 13#usize, 5#usize, 10#usize,
-    14#usize, 15#usize, 8#usize, 12#usize, 4#usize, 9#usize, 1#usize, 2#usize,
-    15#usize, 5#usize, 1#usize, 3#usize, 7#usize, 14#usize, 6#usize, 9#usize,
-    11#usize, 8#usize, 12#usize, 2#usize, 10#usize, 0#usize, 4#usize, 13#usize,
-    8#usize, 6#usize, 4#usize, 1#usize, 3#usize, 11#usize, 15#usize, 0#usize,
-    5#usize, 12#usize, 2#usize, 13#usize, 9#usize, 7#usize, 10#usize, 14#usize,
-    12#usize, 15#usize, 10#usize, 4#usize, 1#usize, 5#usize, 8#usize, 7#usize,
-    6#usize, 2#usize, 13#usize, 14#usize, 0#usize, 3#usize, 9#usize, 11#usize
-    ]
-
-/-- [oxivault_signer_core::ripemd160::R]
-    Source: 'src/ripemd160.rs', lines 20:0-26:2 -/
-@[global_simps, irreducible]
-def ripemd160.R : Array Std.Usize 80#usize :=
-  Array.make 80#usize [
-    0#usize, 1#usize, 2#usize, 3#usize, 4#usize, 5#usize, 6#usize, 7#usize,
-    8#usize, 9#usize, 10#usize, 11#usize, 12#usize, 13#usize, 14#usize,
-    15#usize, 7#usize, 4#usize, 13#usize, 1#usize, 10#usize, 6#usize, 15#usize,
-    3#usize, 12#usize, 0#usize, 9#usize, 5#usize, 2#usize, 14#usize, 11#usize,
-    8#usize, 3#usize, 10#usize, 14#usize, 4#usize, 9#usize, 15#usize, 8#usize,
-    1#usize, 2#usize, 7#usize, 0#usize, 6#usize, 13#usize, 11#usize, 5#usize,
-    12#usize, 1#usize, 9#usize, 11#usize, 10#usize, 0#usize, 8#usize, 12#usize,
-    4#usize, 13#usize, 3#usize, 7#usize, 15#usize, 14#usize, 5#usize, 6#usize,
-    2#usize, 4#usize, 0#usize, 5#usize, 9#usize, 7#usize, 12#usize, 2#usize,
-    10#usize, 14#usize, 1#usize, 3#usize, 8#usize, 11#usize, 6#usize, 15#usize,
-    13#usize
-    ]
-
-/-- [oxivault_signer_core::ripemd160::K_PARALLEL]
-    Source: 'src/ripemd160.rs', lines 16:0-16:85 -/
-@[global_simps, irreducible]
-def ripemd160.K_PARALLEL : Array Std.U32 5#usize :=
-  Array.make 5#usize [
-    1352829926#u32, 1548603684#u32, 1836072691#u32, 2053994217#u32, 0#u32
-    ]
-
-/-- [oxivault_signer_core::ripemd160::K]
-    Source: 'src/ripemd160.rs', lines 15:0-15:76 -/
-@[global_simps, irreducible]
-def ripemd160.K : Array Std.U32 5#usize :=
-  Array.make 5#usize [
-    0#u32, 1518500249#u32, 1859775393#u32, 2400959708#u32, 2840853838#u32
-    ]
-
-/-- [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}::compress]: loop 0:
-    Source: 'src/ripemd160.rs', lines 81:8-90:9 -/
-@[rust_loop]
-def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
-  (iter : core.ops.range.Range Std.Usize) (x : Array Std.U32 16#usize)
-  (left : Array Std.U32 5#usize) (right : Array Std.U32 5#usize) :
-  Result ((Array Std.U32 5#usize) × (Array Std.U32 5#usize))
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok (left, right)
-  | some j =>
-    let i ← j / 16#usize
-    let i1 ← Array.index_usize ripemd160.R j
-    let i2 ← Array.index_usize x i1
-    let i3 ← Array.index_usize ripemd160.K i
-    let i4 ← Array.index_usize ripemd160.S j
-    let left1 ← ripemd160.step left i i2 i3 i4
-    let i5 ← 4#usize - i
-    let i6 ← Array.index_usize ripemd160.R_PARALLEL j
-    let i7 ← Array.index_usize x i6
-    let i8 ← Array.index_usize ripemd160.K_PARALLEL i
-    let i9 ← Array.index_usize ripemd160.S_PARALLEL j
-    let right1 ← ripemd160.step right i5 i7 i8 i9
-    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
-      iter1 x left1 right1
-partial_fixpoint
-
-/-- [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}::compress]:
-    Source: 'src/ripemd160.rs', lines 77:4-99:5 -/
-def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress
-  (self : ripemd160.Ripemd160) (block : Array Std.U8 64#usize) :
-  Result ripemd160.Ripemd160
-  := do
-  let x ← ripemd160.words block
-  let (left, right) ←
-    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress_loop
-      { start := 0#usize, «end» := 80#usize } x self.h self.h
-  let i ← Array.index_usize self.h 1#usize
-  let i1 ← Array.index_usize left 2#usize
-  let i2 ← lift (core.num.U32.wrapping_add i i1)
-  let i3 ← Array.index_usize right 3#usize
-  let i4 ← lift (core.num.U32.wrapping_add i2 i3)
-  let i5 ← Array.index_usize self.h 2#usize
-  let i6 ← Array.index_usize left 3#usize
-  let i7 ← lift (core.num.U32.wrapping_add i5 i6)
-  let i8 ← Array.index_usize right 4#usize
-  let i9 ← lift (core.num.U32.wrapping_add i7 i8)
-  let i10 ← Array.index_usize self.h 3#usize
-  let i11 ← Array.index_usize left 4#usize
-  let i12 ← lift (core.num.U32.wrapping_add i10 i11)
-  let i13 ← Array.index_usize right 0#usize
-  let i14 ← lift (core.num.U32.wrapping_add i12 i13)
-  let i15 ← Array.index_usize self.h 4#usize
-  let i16 ← Array.index_usize left 0#usize
-  let i17 ← lift (core.num.U32.wrapping_add i15 i16)
-  let i18 ← Array.index_usize right 1#usize
-  let i19 ← lift (core.num.U32.wrapping_add i17 i18)
-  let i20 ← Array.index_usize self.h 0#usize
-  let i21 ← Array.index_usize left 1#usize
-  let i22 ← lift (core.num.U32.wrapping_add i20 i21)
-  let i23 ← Array.index_usize right 2#usize
-  let i24 ← lift (core.num.U32.wrapping_add i22 i23)
-  ok { h := (Array.make 5#usize [ i4, i9, i14, i19, i24 ]) }
-
-/-- Trait implementation: [oxivault_signer_core::ripemd160::{impl oxivault_signer_core::hash::Compress<64usize> for oxivault_signer_core::ripemd160::Ripemd160}]
-    Source: 'src/ripemd160.rs', lines 76:0-100:1 -/
-@[reducible]
-def ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 :
-  hash.Compress ripemd160.Ripemd160 64#usize := {
-  compress :=
-    ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64.compress
-}
-
-/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::to_bytes]: loop 0:
-    Source: 'src/ripemd160.rs', lines 65:8-71:9 -/
-@[rust_loop]
-def ripemd160.Ripemd160.to_bytes_loop
-  (iter : core.ops.range.Range Std.Usize) (self : ripemd160.Ripemd160)
-  (bytes : Array Std.U8 20#usize) :
-  Result (Array Std.U8 20#usize)
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok bytes
-  | some i =>
-    let i1 ← Array.index_usize self.h i
-    let word ← lift (core.num.U32.to_le_bytes i1)
-    let i2 ← Array.index_usize word 0#usize
-    let i3 ← 4#usize * i
-    let bytes1 ← Array.update bytes i3 i2
-    let i4 ← Array.index_usize word 1#usize
-    let i5 ← i3 + 1#usize
-    let bytes2 ← Array.update bytes1 i5 i4
-    let i6 ← Array.index_usize word 2#usize
-    let i7 ← i3 + 2#usize
-    let bytes3 ← Array.update bytes2 i7 i6
-    let i8 ← Array.index_usize word 3#usize
-    let i9 ← i3 + 3#usize
-    let a ← Array.update bytes3 i9 i8
-    ripemd160.Ripemd160.to_bytes_loop iter1 self a
-partial_fixpoint
-
-/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::to_bytes]:
-    Source: 'src/ripemd160.rs', lines 63:4-73:5 -/
-def ripemd160.Ripemd160.to_bytes
-  (self : ripemd160.Ripemd160) : Result (Array Std.U8 20#usize) := do
-  let bytes := Array.repeat 20#usize 0#u8
-  ripemd160.Ripemd160.to_bytes_loop { start := 0#usize, «end» := 5#usize }
-    self bytes
-
-/-- [oxivault_signer_core::ripemd160::INITIAL]
-    Source: 'src/ripemd160.rs', lines 6:0-12:2 -/
-@[global_simps, irreducible]
-def ripemd160.INITIAL : Array Std.U32 5#usize :=
-  Array.make 5#usize [
-    1732584193#u32, 4023233417#u32, 2562383102#u32, 271733878#u32,
-    3285377520#u32
-    ]
-
-/-- [oxivault_signer_core::ripemd160::{oxivault_signer_core::ripemd160::Ripemd160}::new]:
-    Source: 'src/ripemd160.rs', lines 59:4-61:5 -/
-def ripemd160.Ripemd160.new : Result ripemd160.Ripemd160 := do
-  ok { h := ripemd160.INITIAL }
-
-/-- [oxivault_signer_core::hash::ripemd160]:
-    Source: 'src/hash.rs', lines 113:0-118:1
-    Visibility: public -/
-def hash.ripemd160
-  (message : Slice Std.U8) : Result (Array Std.U8 20#usize) := do
-  let r ← ripemd160.Ripemd160.new
-  let hasher ←
-    hash.Hasher.new
-      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 r
-  let hasher1 ←
-    hash.Hasher.update
-      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher
-      message
-  let i ←
-    hash.Hasher.bits
-      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher1
-  let i1 ← lift (UScalar.cast .U64 i)
-  let a ← lift (core.num.U64.to_le_bytes i1)
-  let s ← lift (Array.to_slice a)
-  let hasher2 ←
-    hash.Hasher.pad
-      ripemd160.Ripemd160.Insts.Oxivault_signer_coreHashCompress64 hasher1 s
-  ripemd160.Ripemd160.to_bytes hasher2.state
-
-/-- [oxivault_signer_core::hash::hash160]:
-    Source: 'src/hash.rs', lines 128:0-130:1
-    Visibility: public -/
-def hash.hash160
-  (message : Slice Std.U8) : Result (Array Std.U8 20#usize) := do
-  let a ← hash.sha256 message
-  let s ← lift (Array.to_slice a)
-  hash.ripemd160 s
 
 /-- [oxivault_signer_core::hmac::xor]: loop 0:
     Source: 'src/hmac.rs', lines 89:4-91:5 -/

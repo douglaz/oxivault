@@ -3,14 +3,18 @@
 use crate::account::descriptor_for;
 use crate::codes::{joined, Painter, Unpacker, SIZES};
 use crate::device::{stem, File, Files};
+use crate::dice;
 use crate::face::{Choice, Face, Heard, Progress};
 use crate::line::{decimal, hex};
 use crate::words::{Passphrase, Words};
-use crate::{reason, wipe_stack, Device, FileError, Line, Name, Off, Secret};
+use crate::{
+    reason, wipe_stack, AddressKey, AddressPage, Device, FileError, Line, Name, NumberFor, Off,
+    Secret, LAST_INDEX,
+};
 use core::hint::black_box;
 use oxivault_signer_core::{
-    Answer, Curve, Joiner, Master, Psbt, Refusal, Review, Session, Signature, SigningRequest,
-    Splitter, WalletKey, MAX_INPUTS, MAX_JOINED,
+    receiving_address, Answer, Curve, Joiner, KeyPath, Master, Psbt, Refusal, Review, Session,
+    Signature, SigningRequest, Splitter, Text, WalletKey, MAX_INPUTS, MAX_JOINED,
 };
 use zeroize::Zeroize;
 
@@ -133,6 +137,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     /// From the first screen until the words are forgotten.
+    /// The round's stack frame must end before `run` wipes it.
+    #[inline(never)]
     fn one_wallet(&mut self) -> Result<Next, Off> {
         self.face.tell(
             b"Oxivault signer",
@@ -142,13 +148,24 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let mut wallet: Wallet = None;
         while wallet.is_none() {
             let rows: &[&[u8]] = if F::UPDATES {
-                &[b"Type the words", b"Update", b"Switch off"]
+                &[
+                    b"Type the words",
+                    b"New words from dice",
+                    b"Update",
+                    b"Switch off",
+                ]
             } else {
-                &[b"Type the words", b"Switch off"]
+                &[b"Type the words", b"New words from dice", b"Switch off"]
             };
             match self.face.choose(b"Oxivault signer", rows)? {
                 Choice::Row(0) => self.unlock(&mut wallet)?,
-                Choice::Row(1) if F::UPDATES => return Ok(Next::Update),
+                Choice::Row(1) => {
+                    let made = self.unlock_dice(&mut wallet);
+                    wipe_stack(self.stack);
+                    self.face.blank();
+                    made?;
+                }
+                Choice::Row(2) if F::UPDATES => return Ok(Next::Update),
                 Choice::Row(_) => return Err(Off),
                 Choice::Cancel => {}
             }
@@ -166,16 +183,36 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             if !self.face.enter_words(&mut words)? {
                 return Ok(());
             }
-            let mut passphrase = Secret(Passphrase::new());
-            if !self.face.enter_passphrase(&mut passphrase)? {
-                continue;
+            if self.open_wallet(&words, wallet)? {
+                return Ok(());
             }
-            self.face.wait_for("Making the keys.");
-            let made = make(self.curve, &words, &passphrase, wallet);
-            wipe_stack(self.stack);
-            match made {
-                Ok(()) => return Ok(()),
-                Err(refusal) => self.refuse(refusal)?,
+        }
+    }
+
+    #[inline(never)]
+    fn unlock_dice(&mut self, wallet: &mut Wallet) -> Result<(), Off> {
+        let mut words = Secret(Words::new());
+        let confirmed = dice::confirm(self.face, &mut words, self.stack);
+        wipe_stack(self.stack);
+        if confirmed? {
+            self.open_wallet(&words, wallet)?;
+        }
+        Ok(())
+    }
+
+    fn open_wallet(&mut self, words: &Secret<Words>, wallet: &mut Wallet) -> Result<bool, Off> {
+        let mut passphrase = Secret(Passphrase::new());
+        if !self.face.enter_passphrase(&mut passphrase)? {
+            return Ok(false);
+        }
+        self.face.wait_for("Making the keys.");
+        let made = make(self.curve, words, &passphrase, wallet);
+        wipe_stack(self.stack);
+        match made {
+            Ok(()) => Ok(true),
+            Err(refusal) => {
+                self.refuse(refusal)?;
+                Ok(false)
             }
         }
     }
@@ -188,6 +225,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                     b"Sign a file",
                     b"Sign from QR codes",
                     b"Show the account",
+                    b"Show an address",
                     b"Forget the words",
                     b"Update",
                     b"Switch off",
@@ -197,6 +235,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                     b"Sign a file",
                     b"Sign from QR codes",
                     b"Show the account",
+                    b"Show an address",
                     b"Forget the words",
                     b"Switch off",
                 ]
@@ -205,8 +244,9 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 Choice::Row(0) => self.sign_file(master)?,
                 Choice::Row(1) => self.sign_codes(master)?,
                 Choice::Row(2) => self.show_account(master)?,
-                Choice::Row(3) => return Ok(Next::Start),
-                Choice::Row(4) if F::UPDATES => return Ok(Next::Update),
+                Choice::Row(3) => self.show_receiving(master)?,
+                Choice::Row(4) => return Ok(Next::Start),
+                Choice::Row(5) if F::UPDATES => return Ok(Next::Update),
                 Choice::Row(_) => return Err(Off),
                 // Only the last rows leave the wallet. A key pressed once too often does not.
                 Choice::Cancel => {}
@@ -329,17 +369,25 @@ impl<C: Curve, F: Face> App<'_, C, F> {
 
     // ---- The account ----
 
+    fn address_type(&mut self) -> Result<Option<bool>, Off> {
+        Ok(
+            match self
+                .face
+                .choose(b"Address type", &[b"SegWit (tb1q)", b"Taproot (tb1p)"])?
+            {
+                Choice::Row(0) => Some(false),
+                Choice::Row(1) => Some(true),
+                _ => None,
+            },
+        )
+    }
+
     /// The user chooses the number of an account, for a wallet that watches it.
     fn show_account(&mut self, master: &Master) -> Result<(), Off> {
-        let taproot = match self
-            .face
-            .choose(b"Address type", &[b"SegWit (tb1q)", b"Taproot (tb1p)"])?
-        {
-            Choice::Row(0) => false,
-            Choice::Row(1) => true,
-            _ => return Ok(()),
+        let Some(taproot) = self.address_type()? else {
+            return Ok(());
         };
-        let Some(account) = self.face.enter_account()? else {
+        let Some(account) = self.face.enter_number(NumberFor::WatchAccount)? else {
             return Ok(());
         };
         self.face.wait_for("Making the keys.");
@@ -356,6 +404,49 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let prefix: &[u8] = if taproot { b"tr-" } else { b"watch-" };
         let name: [&[u8]; 4] = [prefix, &fingerprint, b"-", number.as_bytes()];
         self.hand_over(b"Account", bytes.len(), &name, Output::Account)
+    }
+
+    fn show_receiving(&mut self, master: &Master) -> Result<(), Off> {
+        let Some(taproot) = self.address_type()? else {
+            return Ok(());
+        };
+        let Some(account) = self.face.enter_number(NumberFor::ReceiveAccount)? else {
+            return Ok(());
+        };
+        let mut path = KeyPath {
+            taproot,
+            account,
+            change: false,
+            index: 0,
+        };
+        loop {
+            let address = receive(self.curve, master, path);
+            wipe_stack(self.stack);
+            let address = match address {
+                Ok(address) => address,
+                Err(refusal) => return self.refuse(refusal),
+            };
+            let page = AddressPage { path, address };
+            loop {
+                let next = match self.face.receiving(&page)? {
+                    AddressKey::Previous => path.index.checked_sub(1),
+                    AddressKey::Next if path.index < LAST_INDEX => Some(path.index + 1),
+                    AddressKey::Next => None,
+                    AddressKey::Index => self.face.enter_number(NumberFor::Address)?,
+                    AddressKey::Code => {
+                        if let Err(refusal) = self.face.receiving_code(self.painter, &page)? {
+                            self.refuse(refusal)?;
+                        }
+                        None
+                    }
+                    AddressKey::Close => return Ok(()),
+                };
+                if let Some(index) = next {
+                    path.index = index;
+                    break;
+                }
+            }
+        }
     }
 
     // ---- Handing over ----
@@ -491,6 +582,12 @@ fn make<C: Curve>(
     let master = Master::from_words(curve, words, passphrase.0.as_bytes())?;
     *wallet = Some(Secret(master));
     Ok(())
+}
+
+/// Derive afresh and keep all temporary keys below the frame that wipes the stack.
+#[inline(never)]
+fn receive<C: Curve>(curve: &C, master: &Master, path: KeyPath) -> Result<Text, Refusal> {
+    receiving_address(curve, master, path.taproot, path.account, path.index)
 }
 
 /// Shows one page after the other, as the session wants it, until the user approves or cancels.

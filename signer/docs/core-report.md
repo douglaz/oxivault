@@ -58,6 +58,52 @@ of Sparrow's Taproot payments.
 
 Eleven deliberate faults remove a refusal, omit a page, or show another height, another delay or none.
 
+## Receiving addresses
+
+R1 covers the address text of the external branch at
+`m/84'/1'/account'/0/index` or `m/86'/1'/account'/0/index`, under the curve laws.
+The core refuses hardened account and address numbers. R2 connects that address to a review of
+a payment with the same script and wallet claim. The review shows it as a payment to ourselves.
+
+The device derives again for each new number. Only public text stays on the receiving page.
+The derivation runs in a separate frame and the caller wipes the stack before handing the text
+to the display. The text and the QR payload both come from that one address. The drawing,
+scanning, timing and erasure tests are outside the Lean theorems.
+
+The comparisons use the BIP-84 and BIP-86 examples where their mainnet paths allow, and derive
+test-network addresses independently with rust-bitcoin, including index 2^31 − 1.
+Bitcoin Core and Sparrow use `bcrt` on their private regtest chain. The comparison checks the
+same witness programs as the signer's `tb` addresses, and tests the signer's complete address
+strings against rust-bitcoin. ZBar and Sparrow's QR library read the exact `tb` text from the
+receiving pictures.
+
+The Q showed the next SegWit address in 155 ms and the next Taproot address in 210 ms. Both
+Discovery panels took at most 250 ms. The receiving journeys used 31,528 bytes of stack on the
+Q and 29,184 on Discovery. After leaving the receiving page, searches found only the wallet's
+master key and chain code. After power loss the searches found no keys. The whole Cortex-M4
+build has a static stack bound of 10,428 bytes for its checked call paths.
+
+## Dice
+
+The dice theorems cover the calculation, the refusals and accepting the resulting words with a
+printable BIP-39 passphrase. The hash takes the ASCII digits in order. Twelve words use its first
+16 bytes. Twenty-four words use all 32. The known six-throw example checks the calculation only.
+The signer's ordinary entry refuses so few throws. Separate tests compare longer and seeded-random
+lists with `sha2` and `bip39`. [Published dice-only example](https://coldcard.com/docs/verifying-dice-roll-math/#verify-dice-rolls-only)
+
+A face is too frequent if it occurs in at least half of the throws for 12 words, or two fifths
+for 24. The other check refuses an exact period of one through six throws, including a final
+partial repetition. With independent fair throws, at count n and frequency threshold t, the union
+bound for the frequency check is six times the binomial upper tail from t to n with probability
+1/6 per face. The period check adds at most the sum of 6^(p − n) for p from 1 through 6.
+Evaluating this bound for every supported count through 256 gives maxima of 3.45 × 10⁻⁷ for
+12 words at 50 and 1.54 × 10⁻⁷ for 24 words at 100. Bad dice can pass both checks.
+
+The screens keep the throws and words in buffers that are erased. They clear the picture, and their
+callers overwrite the stack used for the calculation. The comparison CLI exposes the words on
+standard output and is for throwaway rolls. Program and emulator journeys check confirmation,
+memory erasure and timing.
+
 ## Original evidence
 
 | | |

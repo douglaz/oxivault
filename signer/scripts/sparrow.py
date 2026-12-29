@@ -14,14 +14,26 @@ Everything runs in a network of its own that leads nowhere: see window.sh.
 
 import base64, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, time
 
+from dice_reference import ROLLS, sentence
+from hashlib import sha256
 from node import Node, program
 from screen import Display
 
-SIMULATOR = sys.argv[1]
-PICTURES = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
-# From the test vectors of BIP-39. Everybody knows these words.
+SIMULATOR = None
+PICTURES = None
+# From the test vectors of BIP-39. The receiving faults use these words.
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
 UNLOCK = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter", "enter"]
+
+
+def dice_unlock(length):
+    """Creates the words in the simulator and retypes the independent calculation."""
+    rolls = ROLLS[:50 if length == 12 else 99]
+    words = sentence(sha256(rolls).digest()[:length * 4 // 3])
+    choice = ["down"] if length == 24 else []
+    return ["enter", "down", "enter", *choice, "enter", f"type {rolls.decode()}", "enter", "enter",
+            *(["down"] * (length // 6 - 1)), "enter",
+            *[step for word in words for step in (f"type {word}", "enter")], "enter", "enter"]
 
 
 def simulator(folder, name, steps, *files):
@@ -267,6 +279,21 @@ def run(folder, node, sparrow, taproot):
     print("read       the same text from the picture of the account's QR code")
 
     # ---- Receive ----
+    _, frames, said = simulator(folder, "receiving", ["down 3", "enter", *choice, "enter 2",
+                                                       "type q", "shot code"])
+    page = shown(said, "Address 0")
+    assert page[0][0] == "Address 0"
+    device_address = "".join(page[0][1][:4]).replace(" ", "")
+    assert device_address.startswith("tb1p" if taproot else "tb1q")
+    assert program(device_address) == program(address)
+    picture = frames / "code.png"
+    if PICTURES:
+        shutil.copy(picture, PICTURES / "device-receiving-qr.png")
+    assert codes(picture) == [device_address]
+    decoded = sparrow.ask(f"picture {picture}")
+    assert decoded == device_address, (decoded, device_address)
+    print("received   the same address on the device and in Sparrow, with the QR read from its pixels")
+
     for amount in "1.5", "0.7", "0.4":
         node("sendtoaddress", address, amount, wallet="miner")
     node("generatetodescriptor", 1, "raw(51)")
@@ -376,10 +403,13 @@ def run(folder, node, sparrow, taproot):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(line_buffering=True)
-    base = PICTURES
+    SIMULATOR = sys.argv[1]
+    base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
     for taproot in (False, True):
         kind = "taproot" if taproot else "segwit"
-        print(f"Sparrow {kind}")
+        length = 24 if taproot else 12
+        UNLOCK = dice_unlock(length)
+        print(f"Sparrow {kind}, from {length} dice words")
         if base:
             PICTURES = base / kind
             PICTURES.mkdir(parents=True, exist_ok=True)

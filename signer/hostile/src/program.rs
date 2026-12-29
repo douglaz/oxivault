@@ -12,6 +12,7 @@ use crate::input::Input;
 use crate::payment::{build, check_signed, join, judge, pages, split, Map, Page};
 use crate::wallet::{PASSPHRASE, WALLET, WORDS};
 use crate::{reader, seen};
+use bitcoin::hashes::{sha256, Hash};
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
 use oxivault_signer_card::{file_error, list, read, save};
@@ -19,9 +20,9 @@ use oxivault_signer_core as core;
 use oxivault_signer_core::{Curve, Joiner, Key, Refusal, Signature, Splitter, WalletKey};
 use oxivault_signer_files::{Blocks, CardError::*, Volume};
 use oxivault_signer_screen::{
-    run as program, run_with_keys, Choice, Device, Event, Face, File, FileError, Files, Frame,
-    Heard, Memory, Name, Off, Painter, Panel, Passphrase, Press, Progress, Secret, Size, Unpacker,
-    Words, LARGEST, LONGEST,
+    run as program, run_with_keys, AddressKey, AddressPage, Choice, Device, Event, Face, File,
+    FileError, Files, Frame, Heard, Memory, Name, NumberFor, Off, Painter, Panel, Passphrase,
+    Press, Progress, Secret, Size, Throws, Unpacker, Words, LARGEST, LONGEST,
 };
 use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::cell::{Cell, RefCell};
@@ -88,6 +89,8 @@ enum Step {
     Ticks(u32),
     Scan(Vec<u8>),
     Unreadable,
+    /// The next page must have this title and, for a backup page, these numbered words.
+    Expect(String, Vec<String>),
 }
 
 struct Script<'a> {
@@ -158,7 +161,28 @@ impl Script<'_> {
 
     fn unlock(&self) -> Vec<Step> {
         let mut steps = [self.go_on(), self.row(0)].concat();
-        for word in WORDS.split(' ') {
+        steps.extend(self.enter_sentence(WORDS.split(' ')));
+        if self.touch {
+            steps.push(beside(1, 4, LAST - HIGH - GAP, HIGH));
+        }
+        for letter in PASSPHRASE.bytes() {
+            let i = letter.wrapping_sub(b'A') as usize;
+            steps.push(match self.touch {
+                true => beside(i % 6, 6, 276 + i / 6 * (60 + GAP), 60),
+                false => Step::Key(Press::Letter(letter)),
+            });
+        }
+        steps.push(if self.touch {
+            beside(3, 4, LAST, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        });
+        steps
+    }
+
+    fn enter_sentence<'a>(&self, words: impl Iterator<Item = &'a str>) -> Vec<Step> {
+        let mut steps = Vec::new();
+        for word in words {
             for letter in word.bytes().take(4) {
                 let i = (letter - b'a') as usize;
                 steps.push(match self.touch {
@@ -175,21 +199,6 @@ impl Script<'_> {
         }
         steps.push(if self.touch {
             beside(0, 1, 120 + HIGH + GAP, HIGH)
-        } else {
-            Step::Key(Press::Enter)
-        });
-        if self.touch {
-            steps.push(beside(1, 4, LAST - HIGH - GAP, HIGH));
-        }
-        for letter in PASSPHRASE.bytes() {
-            let i = letter.wrapping_sub(b'A') as usize;
-            steps.push(match self.touch {
-                true => beside(i % 6, 6, 276 + i / 6 * (60 + GAP), 60),
-                false => Step::Key(Press::Letter(letter)),
-            });
-        }
-        steps.push(if self.touch {
-            beside(3, 4, LAST, HIGH)
         } else {
             Step::Key(Press::Enter)
         });
@@ -394,7 +403,33 @@ impl Script<'_> {
                 ]
                 .concat()
             }
-            22 => self.row(3),
+            22 if self.input.flag() => self.row(4),
+            22 => {
+                let kind = self.input.below(2);
+                let key = |press, place, count, y| {
+                    if self.touch {
+                        beside(place, count, y, HIGH)
+                    } else {
+                        Step::Key(press)
+                    }
+                };
+                [
+                    self.row(3),
+                    self.row(kind),
+                    self.number(&[]),
+                    vec![
+                        key(Press::Right, 2, 3, LAST - HIGH - GAP),
+                        key(Press::Letter(b'i'), 1, 3, LAST - HIGH - GAP),
+                    ],
+                    self.number(&[1, 9]),
+                    vec![
+                        key(Press::Letter(b'q'), 1, 2, LAST),
+                        key(Press::Enter, 0, 1, LAST),
+                        key(Press::Cancel, 0, 2, LAST),
+                    ],
+                ]
+                .concat()
+            }
             _ => self.go_on(),
         })
     }
@@ -417,6 +452,8 @@ struct Log {
     title: String,
     /// What the title of the menu says about the wallet.
     wallet: String,
+    dice_words: Vec<String>,
+    expectations: usize,
     /// Every file that the program wanted to have on the card.
     saves: Vec<(String, Vec<u8>)>,
     /// Quarters of a second since the last key.
@@ -436,6 +473,14 @@ impl Log {
         if let Some(wallet) = title.strip_prefix("Wallet ") {
             self.wallet = wallet.to_string();
         }
+    }
+
+    fn dice_page<'a>(&mut self, title: &str, rows: impl Iterator<Item = &'a str>) {
+        self.page(title);
+        self.dice_words = rows
+            .filter(|row| !row.is_empty())
+            .map(|row| row.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
     }
 
     fn review_page(&mut self, title: String, mut rows: Vec<String>, at: (usize, usize)) {
@@ -563,6 +608,16 @@ impl World<'_> {
                 continue;
             };
             match step {
+                Step::Expect(title, rows) => {
+                    assert_eq!(self.log.title, title, "unexpected page in dice setup");
+                    if !rows.is_empty() {
+                        assert_eq!(
+                            self.log.dice_words, rows,
+                            "different words on the backup page"
+                        );
+                    }
+                    self.log.expectations += 1;
+                }
                 Step::ReadAll(most) => {
                     let (number, count) = self.log.at;
                     if number < count && most > 0 {
@@ -691,6 +746,10 @@ impl Panel for World<'_> {
                 Some((Ok(at), Ok(count))) => {
                     self.log
                         .review_page(seen.title.clone(), seen.rows.to_vec(), (at, count))
+                }
+                _ if seen.title.starts_with("Words ") => {
+                    self.log
+                        .dice_page(&seen.title, seen.rows.iter().map(String::as_str));
                 }
                 _ => self.log.page(&seen.title),
             }
@@ -821,9 +880,47 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Passphrase");
         self.0.enter_passphrase(passphrase)
     }
-    fn enter_account(&mut self) -> Result<Option<u32>, Off> {
-        self.title(b"Account");
-        self.0.enter_account()
+    fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
+        self.title(b"Throw the dice");
+        self.0.enter_throws(throws, minimum)
+    }
+    fn dice_page(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; core::ROWS],
+        back: bool,
+        last: bool,
+        warns: bool,
+    ) -> Result<Key, Off> {
+        let text = |bytes| std::str::from_utf8(bytes).unwrap();
+        self.log()
+            .dice_page(text(title), rows.iter().map(|row| text(row)));
+        self.0.dice_page(title, rows, back, last, warns)
+    }
+    fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
+        self.title(field.title());
+        self.0.enter_number(field)
+    }
+    fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off> {
+        self.title(page.title().as_bytes());
+        if self.log().is_ours() {
+            let expected = bitcoin::Address::from_script(
+                &WALLET.key(page.path).script,
+                bitcoin::Network::Testnet,
+            )
+            .unwrap();
+            assert!(!page.path.change);
+            assert_eq!(page.address.as_bytes(), expected.to_string().as_bytes());
+        }
+        self.0.receiving(page)
+    }
+    fn receiving_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off> {
+        self.title(reader::QR_CODE.as_bytes());
+        self.0.receiving_code(painter, page)
     }
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
         self.title(b"Scan");
@@ -907,7 +1004,13 @@ fn new_painter() -> Painter {
 }
 
 pub fn run(bytes: &[u8]) {
-    ROOM.with_borrow_mut(|room| live(Input::new(bytes), room));
+    ROOM.with_borrow_mut(|room| {
+        if let Some(dice) = bytes.strip_prefix(b"dice") {
+            dice_setup(Input::new(dice), room);
+        } else {
+            live(Input::new(bytes), room);
+        }
+    });
 }
 
 /// The codes of a file, as an honest computer sends them.
@@ -1009,23 +1112,7 @@ fn live(mut input: Input, room: &mut Room) {
         fingers: VecDeque::new(),
         other_card,
     };
-    let memory = Memory {
-        file: &mut room.file,
-        joiner: &mut room.joiner,
-        painter: &mut room.painter,
-        unpacker: &mut room.unpacker,
-        files: &mut room.files,
-        keys: &mut room.keys,
-        signatures: &mut room.signatures,
-        stack: 1,
-    };
-    if touch {
-        program(&Working(&food), &mut Spy(Touch::new(&mut world)), memory);
-    } else {
-        let mut frame = Frame::new();
-        run_with_keys(&Working(&food), &mut world, &mut frame, memory);
-        assert!(frame.bytes() == Frame::new().bytes(), "a picture stays");
-    }
+    run_device(&mut world, room);
     let World {
         disk,
         log,
@@ -1041,6 +1128,142 @@ fn live(mut input: Input, room: &mut Room) {
 
 /// The memory that the program has borrowed says nothing about the wallet and its payments. Of the names of the
 /// files and of the state of the unpacker, nothing outside of the program can tell.
+fn run_device(world: &mut World<'_>, room: &mut Room) {
+    let memory = Memory {
+        file: &mut room.file,
+        joiner: &mut room.joiner,
+        painter: &mut room.painter,
+        unpacker: &mut room.unpacker,
+        files: &mut room.files,
+        keys: &mut room.keys,
+        signatures: &mut room.signatures,
+        stack: 1,
+    };
+    if world.script.touch {
+        program(&Working(world.food), &mut Spy(Touch::new(world)), memory);
+    } else {
+        let mut frame = Frame::new();
+        run_with_keys(&Working(world.food), world, &mut frame, memory);
+        assert!(frame.bytes() == Frame::new().bytes(), "a picture stays");
+    }
+}
+
+fn dice_setup(mut input: Input<'_>, room: &mut Room) {
+    let touch = input.flag();
+    let long = input.flag();
+    let wrong = input.flag();
+    let mut script = Script {
+        input: Input::new(&[]),
+        next: VecDeque::new(),
+        left: 0,
+        touch,
+        series: vec![],
+    };
+    let rolls = include_str!("../../compare/data/dice.txt")
+        .trim_end()
+        .as_bytes();
+    let rolls = &rolls[..if long { 99 } else { 50 }];
+    let hash = sha256::Hash::hash(rolls).to_byte_array();
+    let mut entropy = hash[..if long { 32 } else { 16 }].to_vec();
+    let written = bip39::Mnemonic::from_entropy(&entropy).unwrap().to_string();
+    if wrong {
+        // Both sentences have valid checksums and share their first word.
+        let at = 2 + input.below(entropy.len() - 2);
+        entropy[at] ^= 1;
+    }
+    let typed = bip39::Mnemonic::from_entropy(&entropy).unwrap();
+    let action = |button, press| {
+        if touch {
+            beside(button, 3, LAST, HIGH)
+        } else {
+            Step::Key(press)
+        }
+    };
+    let expect = |title: &str| Step::Expect(title.into(), vec![]);
+    let mut steps = [script.go_on(), script.row(1), script.row(long as usize)].concat();
+    steps.push(expect("Throw the dice"));
+    for digit in rolls {
+        let i = (digit - b'1') as usize;
+        steps.push(if touch {
+            beside(i % 3, 3, 396 + i / 3 * (HIGH + GAP), HIGH)
+        } else {
+            Step::Key(Press::Letter(*digit))
+        });
+    }
+    steps.push(action(2, Press::Enter));
+    steps.push(expect("Keep these private"));
+    steps.push(action(2, Press::Enter));
+    let words: Vec<_> = written.split(' ').collect();
+    for (page, chunk) in words.chunks(6).enumerate() {
+        let first = page * 6 + 1;
+        let end = first + 5;
+        let rows = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, word)| format!("{} {word}", first + i))
+            .collect();
+        steps.push(Step::Expect(format!("Words {first} to {end}"), rows));
+        steps.push(action(
+            2,
+            if end == words.len() {
+                Press::Enter
+            } else {
+                Press::Down
+            },
+        ));
+    }
+    steps.extend(script.enter_sentence(typed.words()));
+    if wrong {
+        let wrong_number = words
+            .iter()
+            .copied()
+            .zip(typed.words())
+            .position(|(a, b)| a != b)
+            .unwrap()
+            + 1;
+        assert!(wrong_number > 1);
+        steps.push(expect(&format!("Word {wrong_number} is wrong")));
+    } else {
+        steps.push(expect("Passphrase"));
+        steps.push(if touch {
+            beside(3, 4, LAST, HIGH)
+        } else {
+            Step::Key(Press::Enter)
+        });
+        let key = bitcoin::bip32::Xpriv::new_master(bitcoin::NetworkKind::Test, &typed.to_seed(""))
+            .unwrap();
+        let fingerprint = key.fingerprint(&bitcoin::secp256k1::Secp256k1::new());
+        steps.push(expect(&format!("Wallet {fingerprint}")));
+    }
+    let expectations = steps
+        .iter()
+        .filter(|step| matches!(step, Step::Expect(..)))
+        .count();
+    script.next = steps.into();
+    let food = Food(Cell::new(PORTIONS));
+    let mut world = World {
+        script,
+        disk: Disk::new(&FORMATTED[0]),
+        food: &food,
+        log: Log::default(),
+        scanning: false,
+        parts: Parts::default(),
+        text: vec![],
+        frame: vec![],
+        read: true,
+        fingers: VecDeque::new(),
+        other_card: None,
+    };
+    run_device(&mut world, room);
+    assert_eq!(
+        world.log.expectations, expectations,
+        "dice setup ended early"
+    );
+    assert!(world.log.saves.is_empty(), "dice setup must use no files");
+    assert_eq!(world.log.wallet.is_empty(), wrong);
+    nothing_stays(room);
+}
+
 fn nothing_stays(room: &mut Room) {
     let zero = |bytes: &[u8]| bytes.iter().all(|byte| *byte == 0);
     assert!(zero(&room.file[..]), "the payment file stays");

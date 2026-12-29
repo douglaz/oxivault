@@ -2,11 +2,13 @@
 #![forbid(unsafe_code)]
 
 use oxivault_signer_core::{
-    Answer, Key, Master, Psbt, Refusal, Review, Session, Signature, SigningRequest, WalletKey,
-    MAX_INPUTS, MAX_OUTPUTS,
+    receiving_address, words_from_dice, Answer, DiceLength, Key, Master, Psbt, Refusal, Review,
+    Session, Signature, SigningRequest, WalletKey, MAX_INPUTS, MAX_OUTPUTS,
 };
 use oxivault_signer_curve::Secp256k1;
-use oxivault_signer_screen::{descriptor_for, reason, wipe_stack, Secret};
+use oxivault_signer_screen::{
+    copy_packed, descriptor_for, dice_refusal, reason, wipe_stack, Secret, Words,
+};
 use rustix::process::{setrlimit, Resource, Rlimit};
 use rustix::termios::{
     isatty, tcgetattr, tcsetattr, LocalModes, OptionalActions, SpecialCodeIndex, Termios,
@@ -23,10 +25,13 @@ For test coins only. Never give it the words of a wallet with real money.
 
   oxivault-signer sign IN.psbt OUT.psbt   review a file, and sign it after a yes
   oxivault-signer descriptor [--taproot] [ACCOUNT]   print a watch-only descriptor
+  oxivault-signer address [--taproot] ACCOUNT INDEX  print a receiving address
+  oxivault-signer dice 12|24              compare disposable throws from one line of standard input
 
 Standard input has the seed words in the first line and the passphrase, which may be empty, in the
 second. To sign, the lines behind them go through the review, one page at a time: an empty line goes
-on, b goes back, the word yes signs on the last page, and everything else cancels.";
+on, b goes back, the word yes signs on the last page, and everything else cancels.
+The dice command takes only digits 1 through 6, in throw order, without spaces.";
 
 /// 24 words of 8 letters fit, and so does a passphrase of a few sentences.
 const LINE: usize = 1024;
@@ -42,10 +47,14 @@ fn main() -> ExitCode {
     let arguments: Option<Vec<_>> = arguments.iter().map(|a| a.to_str()).collect();
     let done = match arguments.as_deref() {
         Some(["sign", from, to]) => sign(from, to),
+        Some(["dice", "12"]) => dice(DiceLength::Twelve),
+        Some(["dice", "24"]) => dice(DiceLength::TwentyFour),
         Some(["descriptor"]) => export(false, "0"),
         Some(["descriptor", "--taproot"]) => export(true, "0"),
         Some(["descriptor", "--taproot", account]) => export(true, account),
         Some(["descriptor", account]) => export(false, account),
+        Some(["address", "--taproot", account, index]) => receive(true, account, index),
+        Some(["address", account, index]) => receive(false, account, index),
         // The arguments are not repeated. They could be words that belong elsewhere.
         _ => Err(HELP.into()),
     };
@@ -62,6 +71,38 @@ fn why(refusal: Refusal) -> String {
     reason(refusal).into()
 }
 
+fn dice(length: DiceLength) -> Result<(), String> {
+    let result = dice_on_stdin(length);
+    wipe_stack(STACK);
+    result
+}
+
+#[inline(never)]
+fn dice_on_stdin(length: DiceLength) -> Result<(), String> {
+    eprintln!("Throwaway comparisons only. Never enter the throws of a wallet in use.");
+    let mut input = Input::open()?;
+    let throws = {
+        let _hidden = input
+            .terminal
+            .then(|| Hidden::new(&input.file))
+            .transpose()?;
+        input.ask("Throws: ");
+        let line = input.line()?.unwrap_or(Line::EMPTY);
+        input.ask("\n");
+        line
+    };
+    if !input.terminal && input.line()?.is_some() {
+        return Err("Enter the throws on just one line.".into());
+    }
+    let mut packed = Secret([0; 24]);
+    words_from_dice(throws.text(), length, &mut packed.0).map_err(dice_refusal)?;
+    let mut words = Secret(Words::new());
+    copy_packed(&packed.0, &mut words.0);
+    let text =
+        std::str::from_utf8(words.0.as_bytes().trim_ascii_end()).map_err(|e| e.to_string())?;
+    writeln!(io::stdout().lock(), "{text}").map_err(|e| e.to_string())
+}
+
 fn export(taproot: bool, account: &str) -> Result<(), String> {
     let account = account.parse().map_err(|_| HELP)?;
     let mut input = Input::open()?;
@@ -70,6 +111,22 @@ fn export(taproot: bool, account: &str) -> Result<(), String> {
     let text = descriptor_for(&Secp256k1, &master?.0, taproot, account);
     wipe_stack(STACK);
     let text = text.map_err(why)?;
+    println!("{}", string(text.as_bytes()));
+    Ok(())
+}
+
+fn receive(taproot: bool, account: &str, index: &str) -> Result<(), String> {
+    let account = account.parse().map_err(|_| HELP)?;
+    let index = index.parse().map_err(|_| HELP)?;
+    let mut input = Input::open()?;
+    let master = wallet(&mut input);
+    wipe_stack(STACK);
+    let text = receiving_address(&Secp256k1, &master?.0, taproot, account, index);
+    wipe_stack(STACK);
+    let text = text.map_err(|refusal| match refusal {
+        Refusal::UnexpectedPath => "Account and address numbers must be below 2147483648.".into(),
+        _ => why(refusal),
+    })?;
     println!("{}", string(text.as_bytes()));
     Ok(())
 }

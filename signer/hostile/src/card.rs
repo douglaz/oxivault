@@ -131,7 +131,9 @@ impl Layout {
         let mut blocks = vec![];
         let mut next = self.first(first);
         let mut cluster = first;
-        while let Some(start) = next {
+        // One that goes round names more clusters than the card has. No file is that long.
+        for _ in 0..=self.clusters {
+            let Some(start) = next else { break };
             for block in start..start + self.per_cluster {
                 if blocks.len() == most {
                     return (blocks, true);

@@ -1,4 +1,8 @@
 import com.sparrowwallet.sparrow.io.bbqr.BBQRDecoder;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -8,6 +12,8 @@ import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.*;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.text.Text;
 import javafx.stage.Window;
 
@@ -19,6 +25,7 @@ import javafx.stage.Window;
  *   find NAME|TEXT the same, but the one in the row of this other text
  *   dump           all texts that can be seen, for a person who has to find out what went wrong
  *   decode TEXT... the file in these QR codes, as Sparrow's own decoder has it
+ *   picture PATH  the text from an address QR picture, as read by Sparrow's QR library
  */
 public class Eyes {
     public static void premain(String port) throws Exception {
@@ -40,6 +47,14 @@ public class Eyes {
 
     static String answer(String question) {
         try {
+            if(question.startsWith("picture ")) {
+                var picture = new Image(new File(question.substring(8)).toURI().toString());
+                int width = (int) picture.getWidth(), height = (int) picture.getHeight();
+                int[] pixels = new int[width * height];
+                picture.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
+                var source = new RGBLuminanceSource(width, height, pixels);
+                return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
+            }
             if(question.startsWith("decode ")) {
                 BBQRDecoder decoder = new BBQRDecoder();
                 Arrays.stream(question.substring(7).split(" ")).forEach(decoder::receivePart);

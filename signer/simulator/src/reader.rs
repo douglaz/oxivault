@@ -2,7 +2,7 @@
 
 use crate::pixels;
 use oxivault_signer_screen::{
-    Color, Font, BODY, BODY_AT, HEIGHT, KEYS_AT, SIDE, TITLE, TITLE_AT, WIDTH,
+    Color, Font, ADDRESS_QR_TEXT_AT, BODY, BODY_AT, HEIGHT, KEYS_AT, SIDE, TITLE, TITLE_AT, WIDTH,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -31,6 +31,18 @@ pub fn read(frame: &[u8]) -> Option<Seen> {
     let mut rows: [String; 6] = Default::default();
     // Nothing else is white in this corner.
     if pixels[0] == Color::White as u8 {
+        if pixels[HEIGHT - 1] == Color::Black as u8 {
+            let (x, top) = ADDRESS_QR_TEXT_AT;
+            for (i, row) in rows.iter_mut().enumerate() {
+                *row = line((x, top + i * TITLE.height), &TITLE, 14)?;
+            }
+            return Some(Seen {
+                title: QR_CODE.into(),
+                warns: false,
+                rows,
+                keys: line(KEYS_AT, &TITLE, 26)?,
+            });
+        }
         let mut beside = (0..7).map(|i| line((HEIGHT + SIDE, i * BODY.height), &BODY, 5));
         for row in &mut rows {
             *row = beside.next()??;

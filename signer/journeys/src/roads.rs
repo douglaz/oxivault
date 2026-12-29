@@ -67,7 +67,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "cut" if !matches!(CUTS[number(rest)], Reading(_)) => "question",
         "usb" | "refused" => "trial",
         "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
-        | "scanner" | "times" => "signer",
+        | "scanner" | "times" | "receiving" | "dice" => "signer",
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -102,6 +102,8 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("scenes", names) => signer::scenes(&mut b, files, names),
         ("payments", folder) => signer::payments(&mut b, files, Path::new(folder), out),
         ("secrets", "") => signer::secrets(&mut b, files),
+        ("dice", mode) => signer::dice(&mut b, files, mode),
+        ("receiving", "") => signer::receiving(&mut b, files),
         ("way", from) => signer::mistakes(&mut b, files, &official, from),
         ("pulled", "") => signer::card_cuts(&mut b, files, false),
         ("dark", "") => signer::card_cuts(&mut b, files, true),
@@ -289,7 +291,7 @@ fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
 
     println!("step 6: back to the official firmware");
     b.card(0, &[("firmware.dfu", official)]);
-    row(b, 4);
+    signer::menu(b, "Update");
     b.wait("File 1 of 1", 60);
     choose(b, "Official firmware");
     install(b);
@@ -328,9 +330,10 @@ fn open(b: &mut Bench, file: &[u8]) {
     if b.says(SIGNER) {
         b.press("enter");
         b.wait("Type the words", 10);
-        b.press("down");
+        signer::menu(b, "Update");
+    } else {
+        answer(b, "Update", "enter");
     }
-    answer(b, "Update", "enter");
     b.wait("File 1 of 1", 60);
 }
 

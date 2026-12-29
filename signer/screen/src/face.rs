@@ -2,8 +2,8 @@
 
 use crate::codes::{Painter, Size};
 use crate::words::{Passphrase, Words};
-use crate::{Device, File, Files, Name, Off, Secret};
-use oxivault_signer_core::{Key, Page, Refusal, Splitter};
+use crate::{AddressKey, AddressPage, Device, File, Files, Name, NumberFor, Off, Secret, Throws};
+use oxivault_signer_core::{Key, Page, Refusal, Splitter, ROWS};
 
 /// What the user wants of a list.
 pub enum Choice {
@@ -39,8 +39,12 @@ pub trait Face {
     const LOCKED: &'static str;
 
     fn device(&mut self) -> &mut Self::Device;
-    /// Nothing that was shown so far stays anywhere.
+    /// Clears the drawing frame.
     fn wipe(&mut self);
+    /// Erases a secret page from the glass as well as from the drawing frame.
+    fn blank(&mut self) {
+        self.wipe();
+    }
     /// Whether the last [`Off`] came because nobody was there for a while.
     fn was_quiet(&mut self) -> bool;
 
@@ -54,8 +58,24 @@ pub trait Face {
     fn enter_words(&mut self, words: &mut Secret<Words>) -> Result<bool, Off>;
     /// The same.
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off>;
-    /// The number of an account, below 2^31.
-    fn enter_account(&mut self) -> Result<Option<u32>, Off>;
+    fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off>;
+    fn dice_page(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        back: bool,
+        last: bool,
+        warns: bool,
+    ) -> Result<Key, Off>;
+    /// An account or address number below 2^31.
+    fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off>;
+    fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off>;
+    /// The code and the full text of the same receiving address.
+    fn receiving_code(
+        &mut self,
+        painter: &mut Painter,
+        page: &AddressPage,
+    ) -> Result<Result<(), Refusal>, Off>;
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off>;
     /// Page `number` of `count` of the review, and what the user does with it.
     fn review(&mut self, page: &Page, number: usize, count: usize) -> Result<Key, Off>;

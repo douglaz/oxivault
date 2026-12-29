@@ -42,7 +42,7 @@ change-at-limit Change.allows_spec
 change-from-receiving-branch Derive.key_spec
 change-in-another-account Change.allows_spec
 change-is-our-address Review.total_outputs_loop_spec
-change-key-of-receiving-branch Claims.derive_one_spec
+change-key-of-receiving-branch Claims.derive_one_valid_spec
 change-one-too-far Change.allows_spec
 change-one-too-near Change.allows_spec
 checks-another-digest Signing.sign_one_spec
@@ -72,6 +72,13 @@ der-swaps-r-and-s Der.encode_spec
 der-with-a-needless-zero Der.needless_loop_spec
 der-without-a-sign-byte Der.needless_loop_spec
 developer-may-lock-out Image.image_spec
+dice-49-accepted Dice.minimum_spec
+dice-98-accepted Dice.minimum_spec
+dice-digits-as-numbers Dice.words_spec
+dice-last-half Dice.words_spec
+dice-throw-left-out Dice.words_spec
+dice-throws-reversed Dice.words_spec
+dice-wrong-checksum Dice.words_loop_spec
 digest-of-first-input Review.to_sign_spec
 digits-of-the-header-swapped Bbqr.two_digits_spec
 does-not-compare-the-memory Updater.check_story
@@ -179,6 +186,10 @@ purpose-crosses-fields Keys.read_path_spec
 reads-another-map Review.shown_spec
 receiving-address-is-change Change.allows_spec
 receiving-branch-is-change Keys.read_path_spec
+receiving-change-branch Claims.receiving_address_spec
+receiving-first-account Claims.receiving_address_spec
+receiving-other-kind Claims.receiving_address_spec
+receiving-previous-index Claims.receiving_address_spec
 refuses-exact-room Signed.put_spec
 refuses-last-byte Wire.take_spec
 refuses-zero-fee Review.review_spec

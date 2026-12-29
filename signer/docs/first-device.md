@@ -37,8 +37,16 @@ At every start of our firmware a red warning stays for about 20 seconds: wait.
    *Official firmware*. Type your PIN, and Enter at [the last question](first-device/install.png). The official firmware
    starts and takes the same PIN.
 4. **Install the signer.** Like step 1, with `signer.dfu`. [Its first page](first-device/signer.png) comes.
-5. **Sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
-   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-device/wallet.png). Card A, *Sign a file*,
+5. **Receive and sign.** *Type the words*: `legal winner thank year wave sausage worth useful legal winner thank yellow`, with the
+   passphrase `TREZOR`. The page must say [Wallet 1ddb040f](first-device/wallet.png).
+
+   Before receiving test coins, export the account to Sparrow and open its *Receive* tab. Choose
+   *Show an address* on the Q, then the kind and account used by Sparrow. Pick Sparrow's address number
+   with the arrows or type it after pressing `i`. Compare every group of four with the address in Sparrow.
+   Press `q` for the code with the full text beside it. Use the number Sparrow shows. By default it
+   looks only 20 addresses beyond the last one it saw used. Cancel goes back to the wallet menu.
+
+   Card A, *Sign a file*,
    `payment.psbt`: [read the pages](first-device/payment.png), then [Y](first-device/sign.png), and
    [save it](first-device/saved.png). On the computer, `cmp` must find it equal to
    [payment-signed.psbt](first-device/payment-signed.psbt).
@@ -52,3 +60,17 @@ the file that was being installed in the upper slot, or give it that one when it
 
 **Stop and write down what you see** if a page differs from its picture, if the time between a key and the next
 page is above 5 seconds, or if the official firmware refuses a file.
+
+
+## Try dice with a disposable test wallet
+
+Choose *New words from dice*. Throw a fair six-sided die at least 50 times for 12 words or 99
+times for 24 words. You can throw one die repeatedly. If you use several, read their results in
+a fixed order. Use the keys 1 to 6 and press Delete to take back the last throw.
+Keep the screen away from other people and cameras. Write the numbered words on paper and type
+them back in order before entering a passphrase.
+
+For a comparison, run an [independent calculation](../README.md#new-words-from-dice) offline with the
+same throwaway throws. Start over with fresh throws for any wallet you intend to use. Never enter
+its throws into a computer. The payment in this guide uses the published test words in the step
+above. Choose *Forget the words* and enter those words before trying that payment.

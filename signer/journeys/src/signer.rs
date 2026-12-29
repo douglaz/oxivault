@@ -7,6 +7,7 @@ use crate::common::{at, payment, psbt, psbt_among, shop, Card, To, WORDS};
 use crate::roads::{self, Files};
 use crate::twin;
 use oxivault_signer_core::{MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_screen::{Color, BODY, BODY_AT, WIDTH};
 use rsemu_dev_stm32::watch;
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,10 +24,7 @@ pub fn first(b: &mut Bench, files: &Files, official: &[u8]) {
     b.save(&files.state("wallet"));
     twin::play(b, "journey", &scene("journey"));
     b.card(0, &[("firmware.dfu", official)]);
-    for _ in 0..4 {
-        b.press("down");
-    }
-    b.press("enter");
+    menu(b, "Update");
     b.wait("File 1 of 1", 60);
     nothing_secret(b, "the updater, asked for from the wallet");
     roads::back_by_card(b, official);
@@ -106,6 +104,295 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
         twin::play(b, name, &scene);
         assert!(b.says("Refused"), "{name}");
         assert_eq!(b.names().len(), 1);
+    }
+}
+
+/// Dice setup, in both lengths and with a cut or cancellation at every page of the longer setup.
+pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
+    use bip39::Mnemonic;
+    use bitcoin::hashes::{sha256, Hash};
+
+    let (length, count, exits) = match mode {
+        "12" => (12, 50, false),
+        "24" => (24, 256, false),
+        "exits" => (24, 99, true),
+        _ => panic!("unknown dice journey {mode}"),
+    };
+    let all = include_str!("../../compare/data/dice.txt").trim_end();
+    let rolls = &all[..count];
+    let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
+    let mut entropy = digest[..length / 3 * 4].to_vec();
+    let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
+    let sentence = mnemonic.to_string();
+    let words: Vec<_> = mnemonic.words().collect();
+    entropy[2] ^= 1;
+    let wrong = Mnemonic::from_entropy(&entropy).unwrap();
+    let wrong_at = words
+        .iter()
+        .copied()
+        .zip(wrong.words())
+        .position(|(a, b)| a != b)
+        .unwrap()
+        + 1;
+    assert!(wrong_at > 1 && wrong_at <= length);
+    let seed = mnemonic.to_seed("");
+    let secp = bitcoin::secp256k1::Secp256k1::new();
+    let master = bitcoin::bip32::Xpriv::new_master(bitcoin::NetworkKind::Test, &seed).unwrap();
+    let wallet = format!("Wallet {}", master.fingerprint(&secp));
+    let mut secrets = Secrets(HashMap::new());
+    secrets.add("dice throws", rolls.as_bytes(), false);
+    let repeated = "345612".repeat(17);
+    secrets.add("repeated dice throws", repeated.as_bytes(), false);
+    secrets.add("dice digest", &digest, true);
+    let checksum = sha256::Hash::hash(&digest[..length / 3 * 4]).to_byte_array();
+    secrets.add("dice checksum", &checksum, true);
+    secrets.add("dice words", sentence.as_bytes(), false);
+    secrets.add(
+        "words with the wrong word",
+        wrong.to_string().as_bytes(),
+        false,
+    );
+    secrets.add("dice seed", &seed, true);
+    secrets.add("private key", &master.private_key.secret_bytes(), true);
+    secrets.add("chain code", master.chain_code.as_bytes(), true);
+    // An individual packed word occurs in the public word list; two adjacent entries identify a copy.
+    let packed: Vec<_> = words
+        .iter()
+        .flat_map(|word| {
+            let mut bytes = [0; 8];
+            bytes[8 - word.len()..].copy_from_slice(word.as_bytes());
+            bytes.reverse();
+            bytes
+        })
+        .collect();
+    let pairs: std::collections::HashSet<[u8; 16]> = packed
+        .windows(16)
+        .step_by(8)
+        .map(|pair| pair.try_into().unwrap())
+        .collect();
+    b.load(&files.state("signer"));
+    b.blank_card(0);
+    b.wait("For test coins only", 60);
+    let flash_before = roads::flash(b, 0x0800_0000, 2 << 20);
+    let pictures = std::cell::RefCell::new(Vec::<Vec<u8>>::new());
+    let inspect = |b: &Bench, place: &str, open: bool| {
+        if let Some(frame) = b.frame() {
+            for picture in pictures.borrow().iter() {
+                assert!(
+                    !frame.windows(picture.len()).any(|pixels| pixels == picture),
+                    "{place}: a secret still on the display"
+                );
+            }
+        }
+        let mut found = 0;
+        for (name, _, bytes) in memories(b) {
+            if name == "the flash" {
+                // A short fragment can occur in the installed programs. Compare every flash byte.
+                assert!(bytes == flash_before, "{place}: the flash was changed");
+                continue;
+            }
+            let detected = secrets.find(&bytes);
+            for (_, kind) in detected {
+                assert!(
+                    open && name == "the inner memory"
+                        && matches!(kind, "private key" | "chain code"),
+                    "{place}: {kind} in {name}"
+                );
+                found += 1;
+            }
+            assert!(
+                !bytes
+                    .windows(16)
+                    .any(|part| pairs.contains(<&[u8; 16]>::try_from(part).unwrap())),
+                "{place}: packed words in {name}"
+            );
+            for picture in pictures.borrow().iter() {
+                assert!(
+                    !bytes.windows(picture.len()).any(|pixels| pixels == picture),
+                    "{place}: a word picture in {name}"
+                );
+            }
+        }
+        assert_eq!(found > 0, open, "{place}");
+        println!("{place}: searched inner and outer memory, flash, retained registers and card");
+    };
+    let stop = |b: &mut Bench, page: &str| {
+        b.picture(page);
+        if page == "throws" || page.starts_with("backup-") {
+            let frame = b.frame().expect("the secret picture");
+            let row = oxivault_signer_screen::WIDTH / 4;
+            let top = oxivault_signer_screen::BODY_AT.1;
+            let line = if page == "throws" { 3 } else { 0 };
+            let from = (top + line * oxivault_signer_screen::BODY.height + 6) * row;
+            let strip = &frame[from..from + 12 * row];
+            let ink = strip.iter().position(|byte| *byte != 0).expect("letters");
+            pictures.borrow_mut().push(strip[ink..].to_vec());
+        }
+        if exits {
+            let snapshot = b.d.save_state().expect("a checkpoint");
+            b.press("cancel");
+            if page == "throws" {
+                // One key too many costs nothing.
+                b.wait("Forget the throws?", 10);
+                b.press("enter");
+                b.wait(&format!("Throws: {count}"), 10);
+                b.press("cancel");
+                b.wait("Forget the throws?", 10);
+                b.press("down");
+                b.press("enter");
+            }
+            b.wait("Type the words", 10);
+            inspect(b, &format!("after cancelling {page}"), false);
+            b.d.load_state(&snapshot).expect("restore checkpoint");
+            b.d.wallet_mut().power_cycle().expect("off and on");
+            b.wait_for("the outer memory after reset", 60, |b| {
+                b.d.wallet().peek(0x9000_0000, &mut [0; 4])
+            });
+            inspect(b, &format!("after cutting power at {page}"), false);
+            if page == "backup-0" {
+                // Also let the boot program bring up the signer once with the words gone.
+                b.wait("For test coins only", 60);
+                inspect(b, "after starting again", false);
+                b.d.load_state(&snapshot).expect("restore checkpoint");
+                b.goto(NOWHERE);
+                b.wait("stopped by a mistake", 60);
+                inspect(b, "after a crash with the words on the screen", false);
+            }
+            b.d.load_state(&snapshot).expect("restore checkpoint");
+        }
+    };
+    let choose = |b: &mut Bench| {
+        b.press("down");
+        b.press("enter");
+        b.wait("How many words?", 10);
+    };
+    let start = |b: &mut Bench| {
+        if length == 24 {
+            b.press("down");
+        }
+        b.press("enter");
+        b.wait("Throw the dice", 10);
+    };
+
+    b.press("enter");
+    b.wait("New words from dice", 10);
+    b.picture("start-menu");
+    choose(b);
+    stop(b, "length");
+    start(b);
+    b.keys(&repeated[..12]);
+    b.wait("Throws: 12", 10);
+    b.press("enter");
+    assert!(
+        b.says("Throw the dice"),
+        "too few throws should keep the page"
+    );
+    if exits {
+        b.keys(&repeated[12..99]);
+        b.press("enter");
+        b.wait("Bad dice", 10);
+        stop(b, "bad-dice");
+        b.press("enter");
+        b.wait("New words from dice", 10);
+        choose(b);
+        start(b);
+    } else {
+        for _ in 0..12 {
+            b.press("delete");
+        }
+    }
+    b.keys(&rolls[..rolls.len() - 1]);
+    b.press("6");
+    b.press("delete");
+    b.keys(&rolls[rolls.len() - 1..]);
+    b.wait(&format!("Throws: {count}"), 10);
+    assert!(b.says(&rolls[rolls.len() - 8..]));
+    stop(b, "throws");
+    let began = b.d.now_ns();
+    let resets = watch::RESETS.load(Ordering::Relaxed);
+    b.press("enter");
+    b.wait("Keep these private", 10);
+    println!(
+        "{length} words from {count} throws in {} ms",
+        (b.d.now_ns() - began) / MS
+    );
+    assert_eq!(
+        watch::RESETS.load(Ordering::Relaxed),
+        resets,
+        "unexpected reset while making words"
+    );
+    stop(b, "privacy");
+    let copy = |b: &mut Bench, shots| {
+        for (page, group) in words.chunks(6).enumerate() {
+            let first = page * 6 + 1;
+            let end = first + 5;
+            b.wait(&format!("Words {first} to {end}"), 10);
+            let text = b.ours().expect("words on the display");
+            for (i, (row, word)) in text.rows.iter().zip(group).enumerate() {
+                assert_eq!(
+                    row.split_ascii_whitespace().collect::<Vec<_>>(),
+                    [(first + i).to_string().as_str(), *word]
+                );
+            }
+            if shots {
+                stop(b, &format!("backup-{page}"));
+            }
+            b.press(if end == length { "enter" } else { "down" });
+        }
+    };
+    let type_words = |b: &mut Bench, mnemonic: &Mnemonic, skip| {
+        for word in mnemonic.words().skip(skip) {
+            b.keys(&word[..word.len().min(4)]);
+            b.press("enter");
+        }
+        b.press("enter");
+    };
+    b.press("enter");
+    copy(b, true);
+    b.wait("Word 1", 10);
+    let entered = if exits {
+        for word in wrong.words().take(2) {
+            b.keys(&word[..word.len().min(4)]);
+            b.press("enter");
+        }
+        b.wait("Word 3", 10);
+        2
+    } else {
+        0
+    };
+    stop(b, "type-again");
+    type_words(b, &wrong, entered);
+    b.wait(&format!("Word {wrong_at} is wrong"), 10);
+    stop(b, "wrong-word");
+    b.press("enter");
+    copy(b, false);
+    type_words(b, &mnemonic, 0);
+    b.wait("Passphrase", 10);
+    stop(b, "passphrase");
+    b.press("enter");
+    b.wait(&wallet, 10);
+    println!("dice setup used {} bytes of stack", stack_used(b));
+    assert!(stack_used(b) < 64 << 10);
+    inspect(b, "with the wallet open", true);
+    assert!(b.names().is_empty(), "dice setup wrote to the card");
+    if exits {
+        let snapshot = b.d.save_state().expect("a checkpoint");
+        menu(b, "Forget the words");
+        b.wait("For test coins only", 10);
+        inspect(b, "after Forget the words", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        menu(b, "Update");
+        b.wait("There is no firmware on this card", 60);
+        inspect(b, "at the updater", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        b.goto(NOWHERE);
+        b.wait("stopped by a mistake", 60);
+        inspect(b, "after a crash", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        b.d.wallet_mut().external_power(false).expect("the power");
+        menu(b, "Switch off");
+        b.wait_for("the end of the power", 10, |b| b.power_cut());
+        inspect(b, "after Switch off", false);
     }
 }
 
@@ -231,10 +518,7 @@ pub fn secrets(b: &mut Bench, files: &Files) {
         b.press("enter");
         b.wait("Forget the words", 60);
         something_secret(b, "after saving");
-        for _ in 0..3 {
-            b.press("down");
-        }
-        b.press("enter");
+        menu(b, "Forget the words");
         b.wait("For test coins only", 60);
         nothing_secret(b, "after Forget the words");
     }
@@ -242,13 +526,13 @@ pub fn secrets(b: &mut Bench, files: &Files) {
     b.load(&wallet);
     // The state may have a card in it, with a firmware file or without.
     b.blank_card(0);
-    menu(b, 4);
+    menu(b, "Update");
     b.wait("There is no firmware on this card", 60);
     nothing_secret(b, "the updater's first page");
 
     for cable in [true, false] {
         b.load(&wallet);
-        switched_off(b, cable, |b| menu(b, 5));
+        switched_off(b, cable, |b| menu(b, "Switch off"));
     }
 }
 
@@ -260,7 +544,9 @@ pub fn off(b: &mut Bench, files: &Files) {
     let ways: [(&str, &str, Way); 3] = [
         ("updater", "the updater", button),
         ("trial", "the trial image", button),
-        ("trial", "the menu of the trial image", |b| menu(b, 5)),
+        ("trial", "the menu of the trial image", |b| {
+            menu(b, "Switch off")
+        }),
     ];
     for (state, place, way) in ways {
         for cable in [true, false] {
@@ -298,11 +584,121 @@ fn stays_on(b: &mut Bench, how: impl Fn(&mut Bench)) {
 }
 
 /// Chooses a row of the wallet's menu, or of the trial image's.
-fn menu(b: &mut Bench, row: usize) {
-    for _ in 0..row {
+pub fn menu(b: &mut Bench, label: &str) {
+    for _ in 0..7 {
+        let frame = b.frame().expect("a menu");
+        let shown = oxivault_signer_simulator::read(&frame).expect("the menu");
+        let selected = shown.rows.iter().enumerate().any(|(row, text)| {
+            let top = BODY_AT.1 + row * BODY.height;
+            text == label && frame[top * WIDTH / 4] == Color::White as u8 * 0x55
+        });
+        if selected {
+            b.press("enter");
+            return;
+        }
         b.press("down");
+        b.settle();
     }
-    b.press("enter");
+    panic!("the menu has no {label:?}");
+}
+
+pub fn receiving(b: &mut Bench, files: &Files) {
+    use bitcoin::bip32::{DerivationPath, Xpriv};
+    use bitcoin::secp256k1::Secp256k1;
+    use bitcoin::{Address, CompressedPublicKey, Network};
+    let seed = bip39::Mnemonic::parse(WORDS).unwrap().to_seed("TREZOR");
+    let master = Xpriv::new_master(Network::Testnet, &seed).unwrap();
+    let secp = Secp256k1::new();
+    for (taproot, kind, purpose) in [(false, "SegWit (tb1q)", 84), (true, "Taproot (tb1p)", 86)] {
+        b.load(&files.state("wallet"));
+        let enter = |b: &mut Bench| {
+            menu(b, "Show an address");
+            b.wait("Address type", 10);
+            menu(b, kind);
+            b.wait("Receiving account", 10);
+            b.keys("1");
+            b.press("enter");
+        };
+        let address = |index| {
+            let path: DerivationPath = format!("m/{purpose}'/1'/1'/0/{index}").parse().unwrap();
+            let key = master
+                .derive_priv(&secp, &path)
+                .unwrap()
+                .private_key
+                .public_key(&secp);
+            if taproot {
+                Address::p2tr(&secp, key.x_only_public_key().0, None, Network::Testnet)
+            } else {
+                Address::p2wpkh(&CompressedPublicKey(key), Network::Testnet)
+            }
+            .to_string()
+        };
+        let check = |b: &mut Bench, index| {
+            let title = format!("Address {index}");
+            b.wait_for(&title, 5, |b| {
+                b.ours().is_some_and(|page| page.title == title)
+            });
+            let page = b.ours().unwrap();
+            assert_eq!(page.rows[..4].concat().replace(' ', ""), address(index));
+            assert_eq!(
+                page.rows[4..].concat(),
+                format!("m/{purpose}h/1h/1h/0/{index}")
+            );
+        };
+        enter(b);
+        check(b, 0);
+        let before = b.d.now_ns();
+        b.d.hold("right").expect("key");
+        while !b.ours().is_some_and(|page| page.title == "Address 1") {
+            b.run(5);
+            assert!(
+                b.d.now_ns() - before < 500 * MS,
+                "deriving the next address took 500 ms"
+            );
+        }
+        println!(
+            "{kind}: next address in {} ms",
+            (b.d.now_ns() - before) / MS
+        );
+        b.d.release("right").expect("key");
+        check(b, 1);
+        b.press("left");
+        check(b, 0);
+        b.press("i");
+        b.wait("Address number", 10);
+        b.keys("2147483648");
+        b.press("enter");
+        b.wait("Number is too large", 10);
+        b.press("cancel");
+        check(b, 0);
+        b.press("i");
+        b.wait("Address number", 10);
+        b.keys("2147483647");
+        b.press("enter");
+        check(b, 2147483647);
+        b.picture(&format!("receive-{purpose}"));
+        b.press("q");
+        b.wait("Enter: back", 10);
+        let expected = address(2147483647);
+        assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
+        b.picture(&format!("receive-{purpose}-qr"));
+        println!("QR {purpose}: {expected}");
+        b.press("enter");
+        check(b, 2147483647);
+        b.press("cancel");
+        b.wait("Wallet 1ddb040f", 10);
+        something_secret(b, "after leaving receiving");
+        assert!(secrets_in(b)
+            .iter()
+            .all(|found| !found.contains("receiving")));
+        assert!(stack_used(b) < 64 << 10);
+        println!("receiving stack: {} bytes", stack_used(b));
+        enter(b);
+        check(b, 0);
+        b.d.wallet_mut().power_cycle().expect("off and on");
+        b.wait("For test coins only", 60);
+        nothing_secret(b, "after losing power while receiving");
+    }
 }
 
 /// So large that writing it takes many blocks.
@@ -395,7 +791,7 @@ pub fn mistakes(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
             }
         }
         "scanning" => {
-            menu(b, 1);
+            menu(b, "Sign from QR codes");
             b.wait("Scan the QR codes", 60);
         }
         _ => panic!("no place {place}"),
@@ -670,9 +1066,9 @@ pub fn no_noise(b: &mut Bench, files: &Files) {
     twin::play(b, "journey", &scene("journey"));
     // Its words are bad, but there are some, and the boot program takes them.
     b.load(&files.state("wallet-no-noise"));
-    switched_off(b, false, |b| menu(b, 5));
+    switched_off(b, false, |b| menu(b, "Switch off"));
     b.load(&files.state("wallet-no-noise"));
-    stays_on(b, |b| menu(b, 5));
+    stays_on(b, |b| menu(b, "Switch off"));
 }
 
 /// How long somebody waits, from the key to the page, in milliseconds and in cycles of the core. The
@@ -752,7 +1148,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
     let part = scenes::codes(&payment()).remove(0);
     let open = |b: &mut Bench| {
         b.load(&files.state("wallet"));
-        menu(b, 1);
+        menu(b, "Sign from QR codes");
     };
     let reads = |b: &mut Bench| {
         b.wait("Hold the scanner to", 30);
@@ -762,7 +1158,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
     for speed in [57_600, 115_200, 38_400, 19_200] {
         b.load(&files.state("wallet"));
         b.scanner().boot_at(speed);
-        menu(b, 1);
+        menu(b, "Sign from QR codes");
         reads(b);
         println!("a scanner at {speed} is found");
     }
@@ -770,7 +1166,7 @@ pub fn scanner(b: &mut Bench, files: &Files) {
 
     b.load(&files.state("wallet"));
     b.scanner().mute(true);
-    menu(b, 1);
+    menu(b, "Sign from QR codes");
     b.wait("Waking the scanner", 5);
     b.picture("waking");
     b.run(1800);

@@ -18,6 +18,7 @@ mod change;
 mod claims;
 mod curve;
 mod derive;
+mod dice;
 mod digest;
 mod hash;
 mod hmac;
@@ -52,8 +53,10 @@ mod word_list;
 mod words;
 
 pub use address::{address, Text};
+pub use claims::receiving_address;
 pub use curve::Curve;
 pub use derive::{KeyPath, Master, PrivateKey};
+pub use dice::{words_from_dice, DiceLength, DiceRefusal, MAX_THROWS};
 pub use hash::{hash160, hash256, ripemd160, sha256, sha512};
 pub use hmac::{hmac_sha512, pbkdf2_hmac_sha512};
 pub use image::{Image, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTEST};

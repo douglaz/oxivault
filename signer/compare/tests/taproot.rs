@@ -3,7 +3,7 @@
 use bitcoin::bip32::Xpriv;
 use bitcoin::hex::FromHex;
 use bitcoin::secp256k1::{Secp256k1 as Library, SecretKey};
-use bitcoin::{Address, Network};
+use bitcoin::{Address, CompressedPublicKey, Network};
 use oxivault_signer_core::{address, tagged_hash, taproot_script, Curve};
 use oxivault_signer_curve::Secp256k1;
 
@@ -38,7 +38,28 @@ fn official_outputs() {
             script[..],
             Vec::from_hex(v["bip86"][i].as_str().unwrap()).unwrap()
         );
+        let published = bitcoin::ScriptBuf::from_bytes(script.to_vec());
+        let expected = Address::from_script(&published, Network::Testnet).unwrap();
+        assert_eq!(
+            common::accepted(address(&script)).as_bytes(),
+            expected.to_string().as_bytes()
+        );
     }
+
+    // BIP-84 sticks to coin type 0 as well. The same script has a different network prefix.
+    let path: bitcoin::bip32::DerivationPath = "m/84'/0'/0'/0/0".parse().unwrap();
+    let key = master.derive_priv(&Library::new(), &path).unwrap();
+    let public = CompressedPublicKey(key.private_key.public_key(&Library::new()));
+    let main = Address::p2wpkh(&public, Network::Bitcoin);
+    assert_eq!(
+        main.to_string(),
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+    );
+    let test = Address::p2wpkh(&public, Network::Testnet);
+    assert_eq!(
+        common::accepted(address(main.script_pubkey().as_bytes())).as_bytes(),
+        test.to_string().as_bytes()
+    );
 }
 
 #[test]

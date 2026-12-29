@@ -237,7 +237,7 @@ cancel",
             &[("1", &codes(&payment())[0])],
             "down\ntick 1199\nenter\ntick 1199\nscan 1\ntick\nenter\n",
         ),
-        "start" => unlocked(&[], "down 3\nenter\nenter\n"),
+        "start" => unlocked(&[], "down 4\nenter\nenter\n"),
         _ => panic!("no scene {name}"),
     }
 }
