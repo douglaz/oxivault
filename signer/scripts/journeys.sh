@@ -18,7 +18,7 @@ go=$SIGNER/.work/journeys-build/release/journeys
 
 # The way back, and what the updater does. These need only the first journey.
 faults="spoiled-watchdog spoiled-bytes spoiled-address"
-back="$faults usb broken-stack refused cut-10 wrong-0 back cut-1 off deep"
+back="$faults usb pin-cancel pin-wrong pin-refused pin-usb broken-stack refused cut-10 wrong-0 back cut-1 off deep"
 # The signer. These need the unit with an open wallet, which the journey `signer` leaves.
 signer="times-64 times-20 times-1 dice-12 dice-24 dice-exits scenes-account+taproot-account scenes-journey+codes+refusals+no-previous+other-wallet+too-large+cancelled payments secrets
   pulled dark scanner noise receiving many-20 way-typing-cancel way-signing-crash way-writing-hang"

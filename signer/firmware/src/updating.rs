@@ -101,19 +101,26 @@ impl Updating {
 impl Updating {
     /// A computer has sent something: from now on it decides, until the device starts again. It must
     /// not come back from here, because the pages do not know what the memory holds now.
-    fn serve(&mut self, mut report: q::Report) -> ! {
+    #[inline(never)]
+    fn serve(&mut self, report: &mut q::Report) -> ! {
         /// So long without a word from the computer, in microseconds, and the device starts again.
         const SILENCE: u32 = 120_000_000;
         let mut session = Session::new();
         loop {
-            let answer = session.answer(self, &Secp256k1, &report);
+            let is_pin = report[0] == b'P';
+            let answer = session.answer(self, &Secp256k1, report);
+            report.fill(0);
+            core::hint::black_box(&mut *report);
+            if is_pin {
+                oxivault_signer_screen::wipe_stack(24);
+            }
             if let Some(answer) = answer {
                 self.usb.send(&answer);
             }
             let mut limit = self.time.limit(SILENCE);
-            report = loop {
-                if let Some(report) = self.usb.poll() {
-                    break report;
+            loop {
+                if self.usb.poll(report) {
+                    break;
                 }
                 if self.power.pressed() {
                     q::switch_off(&mut self.display);
@@ -122,7 +129,7 @@ impl Updating {
                     q::set_mark(q::Mark::Update);
                     q::reset();
                 }
-            };
+            }
         }
     }
 }
@@ -133,10 +140,12 @@ impl Panel for Updating {
     }
 
     fn wait(&mut self) -> Result<Event, Off> {
+        #[cfg(feature = "trial")]
+        let mut report = [0; q::REPORT];
         for _ in 0..TICK {
             #[cfg(feature = "trial")]
-            if let Some(report) = self.usb.poll() {
-                self.serve(report);
+            if self.usb.poll(&mut report) {
+                self.serve(&mut report);
             }
             self.time.wait(LOOK);
             let event = self.keyboard.look(&mut self.keys, &self.power)?;

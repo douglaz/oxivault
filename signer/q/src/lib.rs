@@ -35,7 +35,7 @@ pub use memory::{Outer, WORDS};
 pub use scanner::{Reading, Scanner};
 pub use time::{Limit, Time};
 #[cfg(feature = "usb")]
-pub use usb::{Report, Usb};
+pub use usb::{Report, Usb, REPORT};
 #[cfg(feature = "usb")]
 pub use watchdog::Cause;
 pub use watchdog::{Mark, Watchdog};

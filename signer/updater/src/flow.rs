@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::pages::{self, Page};
 use oxivault_signer_core::{Image, Login, Problem, Step, Updater, Verifier, PIECE_WORDS, START};
 use oxivault_signer_files::{CardError, File, Volume, BLOCK};
-use oxivault_signer_screen::{decimal, Frame, Off, Press, Ui};
+use oxivault_signer_screen::{decimal, wipe_stack, Frame, Off, Press, Secret, Ui};
 
 /// Why the updater is here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +57,7 @@ impl From<Problem> for End {
 
 /// `own` is the date in the header of the running image. The updater never refuses to go on for good:
 /// after every problem the user is back at the card, and can leave from there.
+#[inline(never)]
 pub fn run<M: Machine, V: Verifier>(
     machine: &mut M,
     frame: &mut Frame,
@@ -230,7 +231,9 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
     fn pin(&mut self) -> Result<(), End> {
         let mut pin = self.ui.device.pin().map_err(End::Boot)?;
         if pin.blank {
-            self.first_pin()?;
+            let set = self.first_pin();
+            wipe_stack(24);
+            set?;
             pin = self.ui.device.pin().map_err(End::Boot)?;
         }
         self.updater.agree(pin.left)?;
@@ -239,12 +242,9 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
                 self.ask(&pages::few(self.updater.left()))?;
                 self.updater.use_one()?;
             }
-            let left = Some(self.updater.left());
-            let first = self.digits(b"PIN, first part", left)?;
-            let second = self.digits(b"PIN, second part", left)?;
-            let login = self.updater.typed(first.typed(), second.typed())?;
-            self.wait(b"PIN", "The boot program tries the PIN.");
-            if attempt(&mut self.updater, self.ui.device, &login)? {
+            let right = self.entered_pin();
+            wipe_stack(24);
+            if right? {
                 return Ok(());
             }
             let left = self.updater.left();
@@ -256,7 +256,22 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
         }
     }
 
+    #[inline(never)]
+    fn entered_pin(&mut self) -> Result<bool, End> {
+        let left = Some(self.updater.left());
+        let first = self.digits(b"PIN, first part", left)?;
+        let second = self.digits(b"PIN, second part", left)?;
+        self.wait(b"PIN", "The boot program tries the PIN.");
+        attempt(
+            &mut self.updater,
+            self.ui.device,
+            first.typed(),
+            second.typed(),
+        )
+    }
+
     /// Sets the PIN of a device that has none. After that, the user has to type it once more to log in.
+    #[inline(never)]
     fn first_pin(&mut self) -> Result<(), End> {
         let mut page = Page::new(b"No PIN yet").text(0, pages::NO_PIN);
         page.left = b"Cancel: no";
@@ -267,10 +282,11 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
             let second = self.digits(b"New PIN, second part", None)?;
             let first_again = self.digits(b"Again, first part", None)?;
             let second_again = self.digits(b"Again, second part", None)?;
-            if first == first_again && second == second_again {
-                let (pin, length) = joined(&first, &second);
+            if first.typed() == first_again.typed() && second.typed() == second_again.typed() {
+                let mut pin = Secret([0; 32]);
+                let length = joined(&first, &second, &mut pin.0);
                 self.wait(b"PIN", "The boot program sets the PIN.");
-                return self.ui.device.set_first(&pin, length).map_err(End::Boot);
+                return self.ui.device.set_first(&pin.0, length).map_err(End::Boot);
             }
             self.ask(
                 &Page::new(b"Not the same PIN")
@@ -282,18 +298,21 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
 
     /// One part of a PIN. Enter does nothing before there are enough digits.
     fn digits(&mut self, title: &[u8], left: Option<u32>) -> Result<Digits, End> {
-        let mut digits = Digits::default();
+        let mut digits = Digits {
+            bytes: Secret([0; Digits::MOST]),
+            count: 0,
+        };
         loop {
             self.ui
                 .show(&pages::pin(title, digits.count, left).screen());
             match self.ui.key()? {
                 Press::Letter(digit @ b'0'..=b'9') if digits.count < Digits::MOST => {
-                    digits.bytes[digits.count] = digit;
+                    digits.bytes.0[digits.count] = digit;
                     digits.count += 1;
                 }
                 Press::Delete if digits.count > 0 => {
                     digits.count -= 1;
-                    digits.bytes[digits.count] = 0;
+                    digits.bytes.0[digits.count] = 0;
                 }
                 Press::Enter if digits.count >= Digits::FEWEST => return Ok(digits),
                 Press::Cancel => return Err(End::Back),
@@ -340,12 +359,16 @@ pub(crate) fn read_back<M: Machine>(
 }
 
 /// Has the boot program try a PIN, and tells the updater.
+#[inline(never)]
 pub(crate) fn attempt<M: Machine>(
     updater: &mut Updater,
     machine: &mut M,
-    login: &Login,
+    first: &[u8],
+    second: &[u8],
 ) -> Result<bool, End> {
-    let right = machine.login(&login.pin, login.length).map_err(End::Boot)?;
+    let Login { pin, length } = updater.typed(first, second)?;
+    let pin = Secret(pin);
+    let right = machine.login(&pin.0, length).map_err(End::Boot)?;
     let left = if right {
         updater.left()
     } else {
@@ -356,20 +379,18 @@ pub(crate) fn attempt<M: Machine>(
 }
 
 /// Both parts of a PIN as the boot program wants them.
-fn joined(first: &Digits, second: &Digits) -> ([u8; 32], usize) {
-    let mut pin = [0; 32];
+fn joined(first: &Digits, second: &Digits, pin: &mut [u8; 32]) -> usize {
     let mut length = 0;
     for &byte in [first.typed(), b"-", second.typed()].into_iter().flatten() {
         pin[length] = byte;
         length += 1;
     }
-    (pin, length)
+    length
 }
 
 /// What the user has typed of a PIN. The rest are zeros.
-#[derive(Default, PartialEq)]
 struct Digits {
-    bytes: [u8; Self::MOST],
+    bytes: Secret<[u8; Self::MOST]>,
     count: usize,
 }
 
@@ -378,7 +399,7 @@ impl Digits {
     const MOST: usize = 6;
 
     fn typed(&self) -> &[u8] {
-        &self.bytes[..self.count]
+        &self.bytes.0[..self.count]
     }
 }
 

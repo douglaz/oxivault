@@ -8,6 +8,7 @@ use crate::pins::{Pin, Pull};
 use crate::reg::usb::*;
 use crate::reg::{Reg, PWR_CR2, RCC_AHB2ENR, RCC_APB1ENR1};
 use crate::time::Time;
+use core::hint::black_box;
 
 /// The bytes of a report.
 pub const REPORT: usize = 64;
@@ -149,9 +150,23 @@ impl Usb {
     }
 
     /// Does what is waiting. Gives a report when a whole one has come.
-    pub fn poll(&mut self) -> Option<Report> {
+    pub fn poll(&mut self, report: &mut Report) -> bool {
+        if !self.next() {
+            return false;
+        }
+        report.copy_from_slice(&self.report);
+        self.clear_report();
+        true
+    }
+
+    fn clear_report(&mut self) {
+        self.report.fill(0);
+        black_box(&mut self.report);
+    }
+
+    fn next(&mut self) -> bool {
         if !self.works {
-            return None;
+            return false;
         }
         // Here is somebody who answers.
         DCTL.change(1 << 1, 0);
@@ -160,7 +175,7 @@ impl Usb {
         GINTSTS.write(status);
         if status >> 12 & 1 == 1 {
             self.restart();
-            return None;
+            return false;
         }
         if status >> 13 & 1 == 1 {
             // The speed is agreed: endpoint 0 has packets of 64 bytes.
@@ -173,20 +188,21 @@ impl Usb {
         if status >> 4 & 1 == 1 {
             return self.packet();
         }
-        None
+        false
     }
 
     /// The computer has reset the wire.
     fn restart(&mut self) {
         self.open = false;
         self.length = 0;
+        self.clear_report();
         DCTL.set(1 << 10 | 1 << 8);
         self.empty(16);
         DCFG.change(0x7f << 4, 0);
         await_request();
     }
 
-    fn packet(&mut self) -> Option<Report> {
+    fn packet(&mut self) -> bool {
         const DATA_CAME: u32 = 2;
         const DATA_ENDS: u32 = 3;
         const REQUEST_ENDS: u32 = 4;
@@ -204,13 +220,16 @@ impl Usb {
                 let whole = self.length == REPORT;
                 self.length = 0;
                 await_report();
-                return whole.then_some(self.report);
+                if !whole {
+                    self.clear_report();
+                }
+                return whole;
             }
             _ => {
                 take(&mut [], length);
             }
         }
-        None
+        false
     }
 
     fn answer(&mut self) {
@@ -229,6 +248,7 @@ impl Usb {
                 put(0, &[]);
                 self.open = open;
                 self.length = 0;
+                self.clear_report();
                 // Also when they are open already: the computer starts to count again.
                 let endpoint = ACTIVE | INTERRUPT | EVEN | REFUSE_DATA | REPORT as u32;
                 DIEPCTL[1].write(if open { endpoint | 1 << 22 } else { 0 });
@@ -265,7 +285,9 @@ impl Usb {
         let mut limit = self.time.limit(FETCH_TIME);
         while !self.works || !self.open || !free() {
             // Requests of the computer go on. It sends no report before it has its answer.
-            self.poll();
+            if self.next() {
+                self.clear_report();
+            }
             if limit.over() {
                 return false;
             }
@@ -278,7 +300,9 @@ impl Usb {
     pub fn finish(&mut self) {
         let mut limit = self.time.limit(FETCH_TIME);
         while self.works && !free() && !limit.over() {
-            self.poll();
+            if self.next() {
+                self.clear_report();
+            }
         }
     }
 }

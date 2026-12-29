@@ -442,7 +442,7 @@ impl Secrets {
 }
 
 /// All memories of the unit: the inner ones, the outer one, the flash, and the card.
-fn memories(b: &Bench) -> Vec<(&'static str, u64, Vec<u8>)> {
+pub(crate) fn memories(b: &Bench) -> Vec<(&'static str, u64, Vec<u8>)> {
     let part = |name, from: u64, length| (name, from, roads::flash(b, from, length));
     let mut all = vec![
         part("the inner memory", 0x2000_0000, 640 << 10),

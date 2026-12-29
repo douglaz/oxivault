@@ -42,6 +42,7 @@ impl Session {
     }
 
     /// Does what the computer asks for, and gives the answer.
+    #[inline(never)]
     pub fn answer<M: Machine, V: Verifier>(
         &mut self,
         machine: &mut M,
@@ -147,8 +148,7 @@ impl Session {
             let length = bytes[at] as usize;
             bytes[at + 1..at + 7].get(..length).ok_or(Problem::NoPin)
         };
-        let login = self.updater.typed(part(0)?, part(7)?)?;
-        room[0] = attempt(&mut self.updater, machine, &login)? as u8;
+        room[0] = attempt(&mut self.updater, machine, part(0)?, part(7)?)? as u8;
         room[1] = self.updater.left() as u8;
         Ok(())
     }
