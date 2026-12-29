@@ -59,10 +59,13 @@ meaning to a decoded descriptor and proves its bounds and origin checks.
   sorted script. On success the writer adds exactly these signatures to the
   original PSBT and preserves the remaining fields.
 * **S6.** `s6_signed_after_approvals` joins the words, list text, review and
-  signing calls. Both approvals were on the last page. Each specified
-  list and payment page was current, with its title and rows. This includes
-  the shared-wallet warning, paths, addresses, totals and locks. The proof
-  concerns the core page values. It cannot establish that a person read them.
+  signing calls. Both approvals were on the last page, and every page before
+  it was current. For the list the proof covers the data of each page: the
+  threshold, and the number, fingerprint, path and key of each signer. The
+  command line writes the text around them, which is not proven. For the
+  payment it covers the exact title and rows, with the shared-wallet notice,
+  paths, addresses, totals and locks. It cannot establish that a person read
+  them.
 
 The [proof guide](proofs.md) describes the curve, toolchain and transaction
 identifier assumptions. The shared proofs also use the public tweak law,
