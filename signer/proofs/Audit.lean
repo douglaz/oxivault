@@ -135,6 +135,6 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.Shared.s1_descriptor
 #print axioms Theorems.Shared.s2_session
 #print axioms Proofs.Shared.signed_file
-#print axioms Proofs.Shared.reviewed_slots
+#print axioms Proofs.Shared.review_sound
 #print axioms Theorems.Shared.s5_signed_file
 #print axioms Theorems.Shared.signed_after_approvals

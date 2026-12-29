@@ -122,3 +122,6 @@ import OxivaultSigner.Proofs.DescriptorForm
 import OxivaultSigner.Proofs.DescriptorReader
 import OxivaultSigner.Proofs.SharedFile
 import OxivaultSigner.Proofs.SharedRows
+import OxivaultSigner.Proofs.SharedDestination
+import OxivaultSigner.Proofs.SharedOutputs
+import OxivaultSigner.Proofs.SharedReview

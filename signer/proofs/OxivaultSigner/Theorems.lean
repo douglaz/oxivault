@@ -1,5 +1,5 @@
 import OxivaultSigner.Proofs.DescriptorReader
-import OxivaultSigner.Proofs.SharedRows
+import OxivaultSigner.Proofs.SharedReview
 import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedInput
 import OxivaultSigner.Proofs.SharedAccount
@@ -1645,8 +1645,8 @@ theorem s5_signed_file (laws : Meaning.CurveLaws inst c) (request : SharedSignin
   Proofs.Shared.signed_file laws request slots valid space out
 
 /-- The two histories and the file. This includes the list text, each payment position
-and the shared funding, claim and script of each input. Output and page contents
-are separate obligations in S6. -/
+and the shared funding, claim and script of each input. Payment page contents
+are a separate obligation in S6. -/
 theorem signed_after_approvals : Meaning.CurveLaws inst c →
   ∀ (words passphrase text file : Slice U8) (master : Master)
     (first last : WalletSession) listSeen listKey wallet psbt keys afterKeys r
@@ -1660,11 +1660,11 @@ theorem signed_after_approvals : Meaning.CurveLaws inst c →
     SharedPaymentSession.press finish payKey = ok (.Approved request) →
     SharedSigningRequest.sign inst request c space out = ok (Ok length, afterSpace, after) →
     listKey = .Approve ∧ payKey = .Approve ∧ request.review = r ∧ wallet = first.wallet ∧
-    ∃ m w signer p t inputs, masterOf words passphrase = some m ∧
+    ∃ m w signer p t inputs ds, masterOf words passphrase = some m ∧
       read (Meaning.bytes text.val) = some w ∧ Bound wallet m w ∧
       w.signers[wallet.own.val]? = some signer ∧ ListSeen w wallet.own.val last listSeen ∧
-      Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ inputs.length = p.inputs.length ∧
-      Proofs.Shared.InputRows wallet w signer p t r.facts.wallet.keys inputs ∧
+      Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val) p t inputs ds ∧
+      Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
       finish.position.val + 1 = start.count.val ∧
       (∀ i < start.count.val, ∃ s ∈ paySeen, s.review = r ∧ s.count = start.count ∧
         s.position.val = i) ∧ length.val ≤ after.val.length ∧
@@ -1681,12 +1681,12 @@ theorem signed_after_approvals : Meaning.CurveLaws inst c →
   obtain ⟨p, t, h, bytes⟩ := parsed decoded
   obtain ⟨_, signer, _, _, named, _⟩ := bound.own
   have good : Proofs.Derive.IsMaster first.wallet.master m := same.symm ▸ valid
-  obtain ⟨eqFile, eqMaster, eqAccount, inputs, rows, slots⟩ :=
-    Proofs.Shared.reviewed_slots laws bound named good h reviewed
+  obtain ⟨inputs, ds, checked⟩ := Proofs.Shared.review_sound laws bound named good h reviewed
   have written := of_ok (s5_signed_file inst c laws request
     (p := p) (t := t) (inputs := inputs) (master := m)
-    (by rw [eqFile, eqAccount]; exact slots) (by rw [eqMaster]; exact good) space out) signed
-  exact ⟨listKey, payKey, rfl, rfl, m, w, signer, p, t, inputs, leads, parsedList, bound,
-    named, list, ⟨h.valid, bytes⟩, slots.length, rows, lastPage, seen, written⟩
+    (by rw [checked.same, checked.account]; exact checked.slots)
+    (by rw [checked.key]; exact good) space out) signed
+  exact ⟨listKey, payKey, rfl, rfl, m, w, signer, p, t, inputs, ds, leads, parsedList, bound,
+    named, list, bytes ▸ checked.payment, checked.shows, lastPage, seen, written⟩
 
 end Theorems.Shared
