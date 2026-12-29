@@ -68,9 +68,12 @@
       aeneasLean = pkgs.stdenvNoCC.mkDerivation {
         pname = "aeneas-lean";
         version = aeneasLeanRev;
-        src = pkgs.fetchurl {
-          url = "https://github.com/AeneasVerif/aeneas/archive/${aeneasLeanRev}.tar.gz";
-          sha256 = "7cacd04d9a02e4cefacb074e24e327dbda921d7a83f7665f371d16b4cb204721";
+        # The hash is over the unpacked files, because GitHub may pack them in another way.
+        src = pkgs.fetchFromGitHub {
+          owner = "AeneasVerif";
+          repo = "aeneas";
+          rev = aeneasLeanRev;
+          hash = "sha256-geY9crkVXH69GqkyilQgFQTR3GDR+48zN6sMYdJvrS8=";
         };
         dontBuild = true;
         installPhase = "cp -r backends/lean $out";
