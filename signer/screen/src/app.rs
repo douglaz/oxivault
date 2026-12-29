@@ -3,6 +3,7 @@
 use crate::account::descriptor_for;
 use crate::codes::{joined, Painter, Unpacker, SIZES};
 use crate::device::{stem, File, Files};
+use crate::dice;
 use crate::face::{Choice, Face, Heard, Progress};
 use crate::line::{decimal, hex};
 use crate::words::{Passphrase, Words};
@@ -145,13 +146,24 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let mut wallet: Wallet = None;
         while wallet.is_none() {
             let rows: &[&[u8]] = if F::UPDATES {
-                &[b"Type the words", b"Update", b"Switch off"]
+                &[
+                    b"Type the words",
+                    b"New words from dice",
+                    b"Update",
+                    b"Switch off",
+                ]
             } else {
-                &[b"Type the words", b"Switch off"]
+                &[b"Type the words", b"New words from dice", b"Switch off"]
             };
             match self.face.choose(b"Oxivault signer", rows)? {
                 Choice::Row(0) => self.unlock(&mut wallet)?,
-                Choice::Row(1) if F::UPDATES => return Ok(Next::Update),
+                Choice::Row(1) => {
+                    let made = self.unlock_dice(&mut wallet);
+                    wipe_stack(self.stack);
+                    self.face.blank();
+                    made?;
+                }
+                Choice::Row(2) if F::UPDATES => return Ok(Next::Update),
                 Choice::Row(_) => return Err(Off),
                 Choice::Cancel => {}
             }
@@ -169,16 +181,36 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             if !self.face.enter_words(&mut words)? {
                 return Ok(());
             }
-            let mut passphrase = Secret(Passphrase::new());
-            if !self.face.enter_passphrase(&mut passphrase)? {
-                continue;
+            if self.open_wallet(&words, wallet)? {
+                return Ok(());
             }
-            self.face.wait_for("Making the keys.");
-            let made = make(self.curve, &words, &passphrase, wallet);
-            wipe_stack(self.stack);
-            match made {
-                Ok(()) => return Ok(()),
-                Err(refusal) => self.refuse(refusal)?,
+        }
+    }
+
+    #[inline(never)]
+    fn unlock_dice(&mut self, wallet: &mut Wallet) -> Result<(), Off> {
+        let mut words = Secret(Words::new());
+        let confirmed = dice::confirm(self.face, &mut words, self.stack);
+        wipe_stack(self.stack);
+        if confirmed? {
+            self.open_wallet(&words, wallet)?;
+        }
+        Ok(())
+    }
+
+    fn open_wallet(&mut self, words: &Secret<Words>, wallet: &mut Wallet) -> Result<bool, Off> {
+        let mut passphrase = Secret(Passphrase::new());
+        if !self.face.enter_passphrase(&mut passphrase)? {
+            return Ok(false);
+        }
+        self.face.wait_for("Making the keys.");
+        let made = make(self.curve, words, &passphrase, wallet);
+        wipe_stack(self.stack);
+        match made {
+            Ok(()) => Ok(true),
+            Err(refusal) => {
+                self.refuse(refusal)?;
+                Ok(false)
             }
         }
     }

@@ -463,8 +463,8 @@ fn leaving() {
     let card = Card::new(&[]);
     // From the start, and with a wallet.
     let ends = [
-        ("enter\ndown\nenter\n".into(), End::Update),
-        ("enter\ndown 2\nenter\n".into(), End::Off),
+        ("enter\ndown 2\nenter\n".into(), End::Update),
+        ("enter\ndown 3\nenter\n".into(), End::Off),
         (format!("{UNLOCK}down 5\nenter\n"), End::Update),
         (format!("{UNLOCK}down 6\nenter\n"), End::Off),
     ];

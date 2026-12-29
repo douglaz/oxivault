@@ -67,7 +67,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "cut" if !matches!(CUTS[number(rest)], Reading(_)) => "question",
         "usb" | "refused" => "trial",
         "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
-        | "scanner" | "times" | "receiving" => "signer",
+        | "scanner" | "times" | "receiving" | "dice" => "signer",
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -102,6 +102,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("scenes", names) => signer::scenes(&mut b, files, names),
         ("payments", folder) => signer::payments(&mut b, files, Path::new(folder), out),
         ("secrets", "") => signer::secrets(&mut b, files),
+        ("dice", mode) => signer::dice(&mut b, files, mode),
         ("receiving", "") => signer::receiving(&mut b, files),
         ("way", from) => signer::mistakes(&mut b, files, &official, from),
         ("pulled", "") => signer::card_cuts(&mut b, files, false),

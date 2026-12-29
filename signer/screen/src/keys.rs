@@ -8,10 +8,11 @@ use crate::quiet::Quiet;
 use crate::ui::{Screen, Ui};
 use crate::words::{enter_passphrase, enter_words, Passphrase, Words};
 use crate::{
-    AddressKey, AddressPage, Color, Device, End, Event, File, Files, Frame, Line, Memory, Name,
-    NumberFor, Off, Panel, Press, Secret, HEIGHT, KEYS_AT, LAST_INDEX, TITLE, WIDTH,
+    dice_counts, AddressKey, AddressPage, Color, Device, End, Event, File, Files, Frame, Line,
+    Memory, Name, NumberFor, Off, Panel, Press, Secret, Throws, HEIGHT, KEYS_AT, LAST_INDEX, TITLE,
+    WIDTH,
 };
-use oxivault_signer_core::{Curve, Key, Page, Refusal, Splitter};
+use oxivault_signer_core::{Curve, Key, Page, Refusal, Splitter, ROWS};
 
 /// The program, drawn into this frame.
 pub fn run_with_keys<C: Curve, D: Panel + Device>(
@@ -40,6 +41,11 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
 
     fn wipe(&mut self) {
         *self.frame = Frame::new();
+    }
+
+    fn blank(&mut self) {
+        self.wipe();
+        self.device.show(self.frame);
     }
 
     fn was_quiet(&mut self) -> bool {
@@ -92,6 +98,76 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
 
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
         enter_passphrase(self, passphrase)
+    }
+
+    fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
+        loop {
+            let rolls = throws.0.as_bytes();
+            let [count, needed] = dice_counts(rolls.len(), minimum);
+            let enough = rolls.len() >= minimum;
+            self.show(&Screen {
+                title: b"Throw the dice",
+                rows: [
+                    count.as_bytes(),
+                    needed.as_bytes(),
+                    b"Recent throws:",
+                    &rolls[rolls.len().saturating_sub(8)..],
+                    b"Bad dice can pass.",
+                    if throws.0.is_full() {
+                        b"Limit reached"
+                    } else {
+                        b"Keys 1 to 6"
+                    },
+                ],
+                left: if rolls.is_empty() { b"" } else { b"Delete" },
+                right: if enough { b"Enter: make words" } else { b"" },
+                ..Screen::default()
+            });
+            match self.key()? {
+                Press::Letter(digit @ b'1'..=b'6') => {
+                    throws.0.push(digit);
+                }
+                Press::Delete => {
+                    throws.0.pop();
+                }
+                Press::Enter if enough => return Ok(true),
+                Press::Cancel => return Ok(false),
+                _ => {}
+            }
+        }
+    }
+
+    fn dice_page(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        back: bool,
+        last: bool,
+        warns: bool,
+    ) -> Result<Key, Off> {
+        self.show(&Screen {
+            title,
+            rows: *rows,
+            warns,
+            left: if back { b"Up: back" } else { b"" },
+            right: if warns {
+                b"Enter: show"
+            } else if last {
+                b"Enter: type"
+            } else {
+                b"Down: more"
+            },
+            ..Screen::default()
+        });
+        loop {
+            match self.key()? {
+                Press::Cancel => return Ok(Key::Cancel),
+                Press::Up | Press::Left if back => return Ok(Key::Back),
+                Press::Down | Press::Right if !last => return Ok(Key::Next),
+                Press::Enter => return Ok(Key::Next),
+                _ => {}
+            }
+        }
     }
 
     fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {

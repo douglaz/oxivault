@@ -107,6 +107,247 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
     }
 }
 
+/// Dice setup, in both lengths and with a cut or cancellation at every page of the longer setup.
+pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
+    use bip39::Mnemonic;
+    use bitcoin::hashes::{sha256, Hash};
+
+    let (length, count, exits) = match mode {
+        "12" => (12, 50, false),
+        "24" => (24, 256, false),
+        "exits" => (24, 99, true),
+        _ => panic!("unknown dice journey {mode}"),
+    };
+    let all = include_str!("../../compare/data/dice.txt").trim_end();
+    let rolls = &all[..count];
+    let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
+    let mut entropy = digest[..length / 3 * 4].to_vec();
+    let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
+    let sentence = mnemonic.to_string();
+    let words: Vec<_> = mnemonic.words().collect();
+    entropy[2] ^= 1;
+    let wrong = Mnemonic::from_entropy(&entropy).unwrap();
+    let wrong_at = words
+        .iter()
+        .copied()
+        .zip(wrong.words())
+        .position(|(a, b)| a != b)
+        .unwrap()
+        + 1;
+    assert!(wrong_at > 1 && wrong_at <= length);
+    let seed = mnemonic.to_seed("");
+    let secp = bitcoin::secp256k1::Secp256k1::new();
+    let master = bitcoin::bip32::Xpriv::new_master(bitcoin::NetworkKind::Test, &seed).unwrap();
+    let wallet = format!("Wallet {}", master.fingerprint(&secp));
+    let mut secrets = Secrets(HashMap::new());
+    secrets.add("dice throws", rolls.as_bytes(), false);
+    let repeated = "345612".repeat(17);
+    secrets.add("repeated dice throws", repeated.as_bytes(), false);
+    secrets.add("dice digest", &digest, true);
+    let checksum = sha256::Hash::hash(&digest[..length / 3 * 4]).to_byte_array();
+    secrets.add("dice checksum", &checksum, true);
+    secrets.add("dice words", sentence.as_bytes(), false);
+    secrets.add(
+        "words with the wrong word",
+        wrong.to_string().as_bytes(),
+        false,
+    );
+    secrets.add("dice seed", &seed, true);
+    secrets.add("private key", &master.private_key.secret_bytes(), true);
+    secrets.add("chain code", master.chain_code.as_bytes(), true);
+    // An individual packed word occurs in the public word list; two adjacent entries identify a copy.
+    let packed: Vec<_> = words
+        .iter()
+        .flat_map(|word| {
+            let mut bytes = [0; 8];
+            bytes[8 - word.len()..].copy_from_slice(word.as_bytes());
+            bytes.reverse();
+            bytes
+        })
+        .collect();
+    let pairs: std::collections::HashSet<[u8; 16]> = packed
+        .windows(16)
+        .step_by(8)
+        .map(|pair| pair.try_into().unwrap())
+        .collect();
+    let pictures = std::cell::RefCell::new(Vec::<Vec<u8>>::new());
+    let inspect = |b: &Bench, place: &str, open: bool| {
+        let mut found = 0;
+        for (name, _, bytes) in memories(b) {
+            let detected = secrets.find(&bytes);
+            for (_, kind) in detected {
+                assert!(
+                    open && name == "the inner memory"
+                        && matches!(kind, "private key" | "chain code"),
+                    "{place}: {kind} in {name}"
+                );
+                found += 1;
+            }
+            assert!(
+                !bytes
+                    .windows(16)
+                    .any(|part| pairs.contains(<&[u8; 16]>::try_from(part).unwrap())),
+                "{place}: packed words in {name}"
+            );
+            for picture in pictures.borrow().iter() {
+                assert!(
+                    !bytes.windows(picture.len()).any(|pixels| pixels == picture),
+                    "{place}: a word picture in {name}"
+                );
+            }
+        }
+        assert_eq!(found > 0, open, "{place}");
+        println!("{place}: searched inner and outer memory, flash, retained registers and card");
+    };
+    let stop = |b: &mut Bench, page: &str| {
+        b.picture(page);
+        if page.starts_with("backup-") {
+            let frame = b.frame().expect("the word picture");
+            let row = oxivault_signer_screen::WIDTH / 4;
+            let from = (oxivault_signer_screen::BODY_AT.1 + 6) * row;
+            let strip = &frame[from..from + 12 * row];
+            let ink = strip.iter().position(|byte| *byte != 0).expect("letters");
+            pictures.borrow_mut().push(strip[ink..].to_vec());
+        }
+        if exits {
+            let snapshot = b.d.save_state().expect("a checkpoint");
+            b.press("cancel");
+            b.wait("Type the words", 10);
+            inspect(b, &format!("after cancelling {page}"), false);
+            b.d.load_state(&snapshot).expect("restore checkpoint");
+            b.d.wallet_mut().power_cycle().expect("off and on");
+            b.wait("For test coins only", 60);
+            inspect(b, &format!("after cutting power at {page}"), false);
+            b.d.load_state(&snapshot).expect("restore checkpoint");
+        }
+    };
+    let choose = |b: &mut Bench| {
+        b.press("down");
+        b.press("enter");
+        b.wait("How many words?", 10);
+    };
+    let start = |b: &mut Bench| {
+        if length == 24 {
+            b.press("down");
+        }
+        b.press("enter");
+        b.wait("Throw the dice", 10);
+    };
+
+    b.load(&files.state("signer"));
+    b.blank_card(0);
+    b.wait("For test coins only", 60);
+    b.press("enter");
+    b.wait("New words from dice", 10);
+    b.picture("start-menu");
+    choose(b);
+    stop(b, "length");
+    start(b);
+    b.keys(&repeated[..12]);
+    b.wait("Throws: 12", 10);
+    b.press("enter");
+    assert!(
+        b.says("Throw the dice"),
+        "too few throws should keep the page"
+    );
+    if exits {
+        b.keys(&repeated[12..99]);
+        b.press("enter");
+        b.wait("Bad dice", 10);
+        stop(b, "bad-dice");
+        b.press("enter");
+        b.wait("New words from dice", 10);
+        choose(b);
+        start(b);
+    } else {
+        for _ in 0..12 {
+            b.press("delete");
+        }
+    }
+    b.keys(&rolls[..rolls.len() - 1]);
+    b.press("6");
+    b.press("delete");
+    b.keys(&rolls[rolls.len() - 1..]);
+    b.wait(&format!("Throws: {count}"), 10);
+    assert!(b.says(&rolls[rolls.len() - 8..]));
+    stop(b, "throws");
+    let began = b.d.now_ns();
+    let resets = watch::RESETS.load(Ordering::Relaxed);
+    b.press("enter");
+    b.wait("Keep these private", 10);
+    println!(
+        "{length} words from {count} throws in {} ms",
+        (b.d.now_ns() - began) / MS
+    );
+    assert_eq!(
+        watch::RESETS.load(Ordering::Relaxed),
+        resets,
+        "unexpected reset while making words"
+    );
+    stop(b, "privacy");
+    let copy = |b: &mut Bench, shots| {
+        for (page, group) in words.chunks(6).enumerate() {
+            let first = page * 6 + 1;
+            let end = first + 5;
+            b.wait(&format!("Words {first} to {end}"), 10);
+            let text = b.ours().expect("words on the display");
+            for (i, (row, word)) in text.rows.iter().zip(group).enumerate() {
+                assert_eq!(
+                    row.split_ascii_whitespace().collect::<Vec<_>>(),
+                    [(first + i).to_string().as_str(), *word]
+                );
+            }
+            if shots {
+                stop(b, &format!("backup-{page}"));
+            }
+            b.press(if end == length { "enter" } else { "down" });
+        }
+    };
+    let type_words = |b: &mut Bench, mnemonic: &Mnemonic| {
+        for word in mnemonic.words() {
+            b.keys(&word[..word.len().min(4)]);
+            b.press("enter");
+        }
+        b.press("enter");
+    };
+    b.press("enter");
+    copy(b, true);
+    b.wait("Word 1", 10);
+    stop(b, "type-again");
+    type_words(b, &wrong);
+    b.wait(&format!("Word {wrong_at} is wrong"), 10);
+    stop(b, "wrong-word");
+    b.press("enter");
+    copy(b, false);
+    type_words(b, &mnemonic);
+    b.wait("Passphrase", 10);
+    stop(b, "passphrase");
+    b.press("enter");
+    b.wait(&wallet, 10);
+    println!("dice setup used {} bytes of stack", stack_used(b));
+    assert!(stack_used(b) < 64 << 10);
+    inspect(b, "with the wallet open", true);
+    assert!(b.names().is_empty(), "dice setup wrote to the card");
+    if exits {
+        let snapshot = b.d.save_state().expect("a checkpoint");
+        menu(b, "Forget the words");
+        b.wait("For test coins only", 10);
+        inspect(b, "after Forget the words", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        menu(b, "Update");
+        b.wait("Here you install another", 60);
+        inspect(b, "at the updater", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        b.goto(NOWHERE);
+        b.wait("stopped by a mistake", 60);
+        inspect(b, "after a crash", false);
+        b.d.load_state(&snapshot).expect("restore checkpoint");
+        menu(b, "Switch off");
+        b.wait_for("the end of the power", 10, |b| b.power_cut());
+        inspect(b, "after Switch off", false);
+    }
+}
+
 /// Everything secret that belongs to the test words, and to the keys of [`payment`], in all the ways that
 /// the chip may keep it: as it is, back to front, and in words of 4 or 8 bytes.
 struct Secrets(HashMap<[u8; 8], &'static str>);

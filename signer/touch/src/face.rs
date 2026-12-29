@@ -3,10 +3,11 @@
 use crate::finger::{Finger, Fingers};
 use crate::paint::*;
 use crate::{Event, Glass};
-use oxivault_signer_core::{Key, Page, Refusal, Splitter};
+use oxivault_signer_core::{Key, Page, Refusal, Splitter, ROWS};
 use oxivault_signer_screen::{
-    decimal, wrap, AddressKey, AddressPage, Choice, Device, Face, File, Files, Heard, Line, Name,
-    NumberFor, Off, Painter, Passphrase, Progress, Secret, Size, Words, LAST_INDEX, LONGEST,
+    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Device, Face, File, Files, Heard,
+    Line, Name, NumberFor, Off, Painter, Passphrase, Progress, Secret, Size, Throws, Words,
+    LAST_INDEX, LONGEST,
 };
 
 /// The display under the hands of the user.
@@ -215,6 +216,86 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
 
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
         self.passphrase(passphrase)
+    }
+
+    fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
+        self.page(b"Throw the dice", false);
+        let look = |on| if on { Look::Plain } else { Look::Off };
+        loop {
+            let rolls = throws.0.as_bytes();
+            let [count, needed] = dice_counts(rolls.len(), minimum);
+            self.glass.fill(Area::new(0, TOP, WIDTH, 5 * ROW), BLACK);
+            self.rows(&[
+                count.as_bytes(),
+                needed.as_bytes(),
+                b"Recent throws:",
+                &rolls[rolls.len().saturating_sub(8)..],
+                if throws.0.is_full() {
+                    b"Limit reached"
+                } else {
+                    b"Bad dice can pass."
+                },
+            ]);
+            let mut buttons = Buttons::new();
+            for (i, digit) in b"123456".chunks(1).enumerate() {
+                let area = Area::beside(i % 3, 3, 396 + i / 3 * (HIGH + GAP), HIGH);
+                buttons.add(area, digit, look(!throws.0.is_full()));
+            }
+            let last = |i| Area::beside(i, 3, LAST, HIGH);
+            let cancel = buttons.add(last(0), b"Cancel", Look::Plain);
+            let delete = buttons.add(last(1), b"Delete", look(!rolls.is_empty()));
+            let ready = if rolls.len() >= minimum {
+                Look::Main
+            } else {
+                Look::Off
+            };
+            let done = buttons.add(last(2), b"Make", ready);
+            self.draw(&buttons);
+            match self.pick(&buttons)? {
+                i if i == cancel => return Ok(false),
+                i if i == done => return Ok(true),
+                i if i == delete => {
+                    throws.0.pop();
+                }
+                i => {
+                    throws.0.push(b'1' + i as u8);
+                }
+            }
+        }
+    }
+
+    fn dice_page(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        back: bool,
+        last: bool,
+        warns: bool,
+    ) -> Result<Key, Off> {
+        self.page(title, warns);
+        self.rows(rows);
+        let mut buttons = Buttons::new();
+        let place = |i| Area::beside(i, 3, LAST, HIGH);
+        let cancel = buttons.add(place(0), b"Cancel", Look::Plain);
+        let previous = buttons.add(
+            place(1),
+            b"Back",
+            if back { Look::Plain } else { Look::Off },
+        );
+        let next: &[u8] = if warns {
+            b"Show"
+        } else if last {
+            b"Type"
+        } else {
+            b"Next"
+        };
+        buttons.add(place(2), next, Look::Main);
+        self.draw(&buttons);
+        Ok(match self.pick(&buttons)? {
+            i if i == cancel => Key::Cancel,
+            i if i == previous => Key::Back,
+            _ => Key::Next,
+        })
     }
 
     fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {

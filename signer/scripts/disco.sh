@@ -63,6 +63,9 @@ otm8009a signer power-0
 nt35510 signer power-1
 otm8009a signer power-2
 otm8009a signer secrets
+nt35510 signer dice-12
+otm8009a signer dice-24
+nt35510 signer dice-exits
 nt35510 signer mistakes
 nt35510 signer scanners
 nt35510 signer quiet
