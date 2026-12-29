@@ -137,6 +137,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     /// From the first screen until the words are forgotten.
+    /// The round's stack frame must end before `run` wipes it.
+    #[inline(never)]
     fn one_wallet(&mut self) -> Result<Next, Off> {
         self.face.tell(
             b"Oxivault signer",
