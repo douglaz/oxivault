@@ -29,7 +29,8 @@ every input's witness script. The review derives each claimed address from the
 approved list and checks the actual output script. A false claim for this device
 refuses the file. Change stays within the approved wallet and the ordinary
 change-index limits. The signer checks and adds its own signature to each input.
-The other signatures travel through untouched. Use the coordinating wallet to
+The other signatures travel through untouched and unchecked: the signer does not
+say whether they are valid or how many are missing. Use the coordinating wallet to
 combine, finalize, and broadcast on the test chain.
 
 ## Proofs and evidence
