@@ -120,3 +120,5 @@ import OxivaultSigner.Proofs.DescriptorGrammar
 import OxivaultSigner.Proofs.DescriptorList
 import OxivaultSigner.Proofs.DescriptorForm
 import OxivaultSigner.Proofs.DescriptorReader
+import OxivaultSigner.Proofs.SharedFile
+import OxivaultSigner.Proofs.SharedRows

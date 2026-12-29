@@ -1,5 +1,5 @@
 import OxivaultSigner.Proofs.DescriptorReader
-import OxivaultSigner.Proofs.SharedSign
+import OxivaultSigner.Proofs.SharedRows
 import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedInput
 import OxivaultSigner.Proofs.SharedAccount
@@ -1509,7 +1509,7 @@ end Theorems
 
 /-! ## Shared wallets
 
-S1, S2 and S3 are established below. S4 and S6 remain proof obligations. S5 describes the file.
+S1, S2 and S3 are established below. S4 and S6 remain proof obligations. S5 covers the signed file.
 The list and payment histories start at the actual sessions returned by the constructors. -/
 
 namespace Theorems.Shared
@@ -1629,5 +1629,64 @@ theorem s3_script_and_address : S3 inst c := by
   intro laws wallet m w h i
   exact ⟨fun change => Proofs.Shared.script_spec laws wallet m w h change i,
     Proofs.Shared.address_shared_spec laws wallet m w h i⟩
+
+/-- S5. For a request with checked input slots, the call returns. On success the bytes
+are the original file with exactly the device's checked signatures added. -/
+theorem s5_signed_file (laws : Meaning.CurveLaws inst c) (request : SharedSigningRequest)
+    {p t inputs master}
+    (slots : Proofs.Shared.Slots request.review.facts.file request.review.facts.wallet.keys
+      p t inputs request.review.account.val)
+    (valid : Proofs.Derive.IsMaster request.review.facts.wallet.master master)
+    (space : Slice signed.Signature) (out : Slice U8) :
+    SharedSigningRequest.sign inst request c space out ⦃ r _ after => match r with
+      | Ok n => n.val ≤ after.val.length ∧ S5 inst c master p t inputs
+          ((Meaning.bytes after.val).take n.val)
+      | Err _ => True ⦄ :=
+  Proofs.Shared.signed_file laws request slots valid space out
+
+/-- The two histories and the file. This includes the list text, each payment position
+and the shared funding, claim and script of each input. Output and page contents
+are separate obligations in S6. -/
+theorem signed_after_approvals : Meaning.CurveLaws inst c →
+  ∀ (words passphrase text file : Slice U8) (master : Master)
+    (first last : WalletSession) listSeen listKey wallet psbt keys afterKeys r
+    (start finish : SharedPaymentSession) paySeen payKey request space afterSpace out after length,
+    Master.from_words inst c words passphrase = ok (Ok master) →
+    WalletSession.new inst c master text = ok (Ok first) →
+    Walk listStep first last listSeen → WalletSession.press last listKey = ok (.Approved wallet) →
+    Psbt.parse file = ok (Ok psbt) →
+    SharedReview.new inst c wallet psbt keys = ok (Ok r, afterKeys) →
+    SharedPaymentSession.new r = ok (Ok start) → Walk payStep start finish paySeen →
+    SharedPaymentSession.press finish payKey = ok (.Approved request) →
+    SharedSigningRequest.sign inst request c space out = ok (Ok length, afterSpace, after) →
+    listKey = .Approve ∧ payKey = .Approve ∧ request.review = r ∧ wallet = first.wallet ∧
+    ∃ m w signer p t inputs, masterOf words passphrase = some m ∧
+      read (Meaning.bytes text.val) = some w ∧ Bound wallet m w ∧
+      w.signers[wallet.own.val]? = some signer ∧ ListSeen w wallet.own.val last listSeen ∧
+      Spec.EncodesPsbt (Meaning.bytes file.val) p t ∧ inputs.length = p.inputs.length ∧
+      Proofs.Shared.InputRows wallet w signer p t r.facts.wallet.keys inputs ∧
+      finish.position.val + 1 = start.count.val ∧
+      (∀ i < start.count.val, ∃ s ∈ paySeen, s.review = r ∧ s.count = start.count ∧
+        s.position.val = i) ∧ length.val ≤ after.val.length ∧
+      S5 inst c m p t inputs ((Meaning.bytes after.val).take length.val) := by
+  intro laws words passphrase text file master first last listSeen listKey wallet psbt keys
+    afterKeys r start finish paySeen payKey request space afterSpace out after length
+    made opened walked approved decoded reviewed started moved accepted signed
+  obtain ⟨_, _, m, leads, valid⟩ :=
+    of_ok (Proofs.Derive.from_words_spec laws words passphrase) made
+  obtain ⟨zero, same, w, parsedList, bound⟩ :=
+    of_ok (s2_session inst c laws master m valid text) opened
+  obtain ⟨listKey, rfl, list⟩ := Proofs.Shared.list_history bound.list zero walked approved
+  obtain ⟨payKey, rfl, lastPage, seen⟩ := Proofs.Shared.payment_history started moved accepted
+  obtain ⟨p, t, h, bytes⟩ := parsed decoded
+  obtain ⟨_, signer, _, _, named, _⟩ := bound.own
+  have good : Proofs.Derive.IsMaster first.wallet.master m := same.symm ▸ valid
+  obtain ⟨eqFile, eqMaster, eqAccount, inputs, rows, slots⟩ :=
+    Proofs.Shared.reviewed_slots laws bound named good h reviewed
+  have written := of_ok (s5_signed_file inst c laws request
+    (p := p) (t := t) (inputs := inputs) (master := m)
+    (by rw [eqFile, eqAccount]; exact slots) (by rw [eqMaster]; exact good) space out) signed
+  exact ⟨listKey, payKey, rfl, rfl, m, w, signer, p, t, inputs, leads, parsedList, bound,
+    named, list, ⟨h.valid, bytes⟩, slots.length, rows, lastPage, seen, written⟩
 
 end Theorems.Shared

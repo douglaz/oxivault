@@ -338,4 +338,3 @@ theorem stored_display (d : descriptor.Descriptor) (i : Usize) (s : Signer)
     account_number_spec origin width s.path pathOk⟩
 
 end Proofs.Shared
-

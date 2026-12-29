@@ -48,15 +48,17 @@ meaning to a decoded descriptor and proves its bounds and origin checks.
 * **S3.** For a bound wallet, `s3_script_and_address` covers both branches,
   every index, duplicate rejection, sorting the derived points, the exact
   script bytes, the witness program and the receiving address.
-* **S4.** Given the wallet's cached branches, each successfully checked input
-  binds the previous transaction, witness script, path and public child.
-  The full review equivalence, output classification and totals remain open.
-* **S5 and S6.** The list history covers all pages of a represented list.
-  Approval of a payment requires visiting every position with the same review.
-  For a reviewed input and its derived private branches, the signature proof
-  checks the signing call, digest and verification against a point pushed in
-  that script. The writer proof covers one input map. Payment page contents
-  and the complete signed file still need an end-to-end proof.
+* **S4.** A successful review saves the checked inputs. Each binds the
+  previous transaction, witness script, BIP-48 path and derived public child.
+  Full review equivalence, output classification and totals remain open.
+* **S5.** The signing loop signs each reviewed input's BIP-143 digest with
+  the private child of the master and verifies it against a point in the
+  sorted script. On success the writer adds exactly these signatures to the
+  original PSBT and preserves the remaining fields.
+* **S6.** `signed_after_approvals` joins the words, list text, review and
+  signing calls. Both approvals were on the last page. Every list page had
+  the specified content and every payment position was visited with this
+  review. The payment page contents and full payment relation remain open.
 
 The [proof guide](proofs.md) describes the curve, toolchain and transaction
 identifier assumptions. The shared proofs also use the public tweak law,
