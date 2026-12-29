@@ -516,11 +516,13 @@ def receiving(run):
         require(search(device, secret, f"after leaving {kind}", OPEN), "missing master key")
         print(f"receiving stack: {device.stack_used()} bytes")
     open_address("Taproot (tb1p)")
+    device.command("machine Reset")
+    # The memory keeps what it had, or the search after the start would show nothing.
+    require(search(device, secret, "after a reset while receiving, before the start", OPEN),
+            "the reset has emptied the memory")
+    device.until("Oxivault signer", limit=8)
+    search(device, secret, "after a reset while receiving")
     device.close()
-    restarted = Device(run.folder / "restarted", run.panel, run.image)
-    run.devices.append(restarted)
-    restarted.start()
-    search(restarted, secret, "after losing power while receiving")
 
 
 def secrets(run):
