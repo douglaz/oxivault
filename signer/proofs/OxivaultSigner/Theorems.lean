@@ -1,3 +1,5 @@
+import OxivaultSigner.Proofs.SharedSign
+import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedInput
 import OxivaultSigner.Proofs.SharedAccount
 import OxivaultSigner.Proofs.SharedScript

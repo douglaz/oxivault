@@ -113,3 +113,7 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.checked_key_sound
 #print axioms Proofs.Shared.signature_room
 #print axioms Proofs.Shared.checked_input_sound
+#print axioms Proofs.Shared.list_history
+#print axioms Proofs.Shared.payment_history
+#print axioms Proofs.Shared.point_in_script
+#print axioms Proofs.Shared.signed_input

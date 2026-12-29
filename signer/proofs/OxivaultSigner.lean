@@ -110,3 +110,5 @@ import OxivaultSigner.Proofs.SharedSort
 import OxivaultSigner.Proofs.SharedScript
 import OxivaultSigner.Proofs.SharedPath
 import OxivaultSigner.Proofs.SharedInput
+import OxivaultSigner.Proofs.SharedHistory
+import OxivaultSigner.Proofs.SharedSign

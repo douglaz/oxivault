@@ -350,6 +350,9 @@ theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
     shared_review.sign_one inst c branches item ⦃ answer =>
       match answer with
       | Ok signature => ∃ (parent child : derive.PrivateKey) (raw : Array U8 64#usize), parent ∈ branches.val ∧
+          branches.val[if item.key.path.change then 1 else 0]? = some parent ∧
+          inst.sign c child.secret item.digest = ok (some raw) ∧
+          inst.verify c item.key.public_key item.digest raw = ok true ∧
           Bip32.ckdPriv (Meaning.privateKey parent) item.key.path.index.val = some (Meaning.privateKey child) ∧
           Secp256k1.publicKey (number child.secret) = some (Meaning.bytes item.key.public_key.val) ∧
           Secp256k1.Signed (Meaning.bytes item.key.public_key.val) (Meaning.bytes item.digest.val)
@@ -386,11 +389,17 @@ theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
   rcases candidate with - | raw
   · question_mark
   question_mark
-  step with laws.verify item.key.public_key item.digest raw as ⟨ verified, sound ⟩
+  obtain ⟨verified, checked, sound⟩ := comes_back (laws.verify item.key.public_key item.digest raw)
+  rw [checked, Std.bind_ok]
   split
   · rename_i accepted
     step with Der.encode_spec raw as ⟨ signature, hd, lo, hi ⟩
-    exact ⟨parent, child, raw, mem, derived.2, point, sound accepted, hd, lo, hi⟩
+    refine ⟨parent, child, raw, mem, ?_, made, by rw [checked, accepted],
+      derived.2, point, sound accepted, hd, lo, hi⟩
+    rw [hp, List.getElem?_eq_getElem (by split <;> simp)]
+    have branch : (UScalar.cast_fromBool .Usize item.key.path.change).val =
+        if item.key.path.change then 1 else 0 := by cases item.key.path.change <;> simp [UScalar.cast_fromBool_val_eq]
+    simp [branch]
   · simp
 
 /-- Shared inputs may use the usual funding rules only when they carry the previous transaction. -/
