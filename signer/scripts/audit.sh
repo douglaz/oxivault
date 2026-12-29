@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the axioms behind every declaration, that no proof uses a forbidden shortcut, and that the
-# public functions are the ones that theorems T1, G1, R1 and U1 cover. The lists have the same order on every machine.
+# public functions match the inventory. The lists have the same order on every machine.
 set -eu
 . "$(dirname "$0")/env.sh"
 cd "$SIGNER/proofs"
@@ -22,7 +22,7 @@ fi
 find OxivaultSigner -name '*.lean' | sed 's/\.lean$//; s|/|.|g; s/^/import /' | LC_ALL=C sort >"$LOGS/modules"
 LC_ALL=C sort OxivaultSigner.lean | diff - "$LOGS/modules" || { echo "a module is not listed" >&2; exit 1; }
 lake env lean Audit.lean >"$LOGS/audit"
-echo "Public functions, covered by T1, G1, R1, U1 or Dice D1:" >>"$LOGS/audit"
+echo "Public functions in the translated core:" >>"$LOGS/audit"
 cat OxivaultSigner/Generated/*.lean | grep -B3 'Visibility: public' | grep -o '\[oxivault_signer_core::.*\]:' |
   LC_ALL=C sort >>"$LOGS/audit"
 diff -u audit.expected "$LOGS/audit"

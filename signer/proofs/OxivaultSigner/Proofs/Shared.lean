@@ -2,6 +2,8 @@ import OxivaultSigner.Generated.SharedReview
 import OxivaultSigner.Proofs.Der
 import OxivaultSigner.Proofs.Derive
 import OxivaultSigner.Proofs.Equal
+import OxivaultSigner.Proofs.Digest
+import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Spec.Shared
 
 /-! # Shared wallet descriptor keys -/
@@ -88,6 +90,115 @@ theorem distinct_from_spec (keys : Slice descriptor.DescriptorSigner) (point : A
   step as ⟨ iter, h1, h2 ⟩
   simpa [h1, h2, Different] using distinct_loop_spec iter point
 
+
+private def MatchesBefore (keys : List descriptor.DescriptorSigner)
+    (fingerprint : Array U8 4#usize) (upto : Nat) (found : Option Usize) : Prop :=
+  (∀ i signer, i < upto → keys[i]? = some signer →
+    (Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val ↔
+      found.map UScalar.val = some i)) ∧
+  ∀ j, found = some j → j.val < upto
+
+private theorem fingerprint_loop_spec
+    (keys : Slice descriptor.DescriptorSigner) (fingerprint : Array U8 4#usize)
+    (iter : core.ops.range.Range Usize) (found : Option Usize) (last : iter.end.val = keys.val.length)
+    (bounded : iter.start.val ≤ iter.end.val)
+    (prefixOk : MatchesBefore keys.val fingerprint iter.start.val found) :
+    descriptor.find_fingerprint_loop iter keys fingerprint found ⦃ answer =>
+      match answer with
+      | Ok i => MatchesBefore keys.val fingerprint keys.val.length (some i)
+      | Err _ => True ⦄ := by
+  unfold descriptor.find_fingerprint_loop
+  step as ⟨ o, next, r ⟩
+  rcases r with ⟨ more, rfl, nextStart, nextEnd ⟩ | ⟨ done, rfl ⟩
+  · have inside : iter.start.val < keys.val.length := by omega
+    step as ⟨ signer, atIndex ⟩
+    have atIndex : keys.val[iter.start.val]? = some signer := by
+      simp [List.getElem?_eq_getElem inside, atIndex]
+    step as ⟨ b, equal ⟩
+    have invariant {saved : Option Usize}
+        (earlier : ∀ j, j < iter.start.val → (saved.map UScalar.val = some j ↔ found.map UScalar.val = some j))
+        (selected : Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val ↔
+          saved.map UScalar.val = some iter.start.val)
+        (before : ∀ j, saved = some j → j.val < iter.start.val + 1) :
+        MatchesBefore keys.val fingerprint next.start.val saved := by
+      rw [nextStart]
+      refine ⟨?_, before⟩
+      intro j named lt lookup
+      by_cases earlierIdx : j < iter.start.val
+      · exact (prefixOk.1 j named earlierIdx lookup).trans (earlier j earlierIdx).symm
+      · have same : j = iter.start.val := by omega
+        subst j
+        rw [lookup] at atIndex
+        cases atIndex
+        exact selected
+    split
+    · rename_i yes
+      cases found with
+      | none =>
+        simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, if_false]
+        apply fingerprint_loop_spec keys fingerprint next (some iter.start) (by rw [nextEnd, last]) (by rw [nextEnd, nextStart]; omega)
+        apply invariant
+        · intro j past
+          simp only [Option.map_some, Option.some.injEq, Option.map_none, reduceCtorEq, iff_false]
+          omega
+        · simp [equal.mp yes]
+        · intro j same
+          cases same
+          omega
+      | some earlier => simp
+    · rename_i no
+      apply fingerprint_loop_spec keys fingerprint next found (by rw [nextEnd, last]) (by rw [nextEnd, nextStart]; omega)
+      apply invariant (fun _ _ => Iff.rfl)
+      · simp only [iff_false_intro (fun same => no (equal.mpr same)), false_iff]
+        cases found with
+        | none => simp
+        | some earlier =>
+          have was := prefixOk.2 earlier rfl
+          simp only [Option.map_some, Option.some.injEq]
+          omega
+      · intro j saved
+        have was := prefixOk.2 j saved
+        omega
+  · cases found with
+    | none => simp
+    | some i =>
+      simp only [WP.spec_ok]
+      refine ⟨?_, ?_⟩
+      · intro j signer lt named
+        exact prefixOk.1 j signer (by omega) named
+      · intro j isFound
+        cases isFound
+        have old := prefixOk.2 i rfl
+        omega
+termination_by iter.end.val - iter.start.val
+decreasing_by all_goals simp_all; omega
+
+/-- A successful search identifies the unique signer with the given fingerprint. -/
+theorem find_fingerprint_spec (keys : Slice descriptor.DescriptorSigner)
+    (fingerprint : Array U8 4#usize) :
+    descriptor.find_fingerprint keys fingerprint ⦃ answer =>
+      match answer with
+      | Ok own =>
+        (∃ signer, keys.val[own.val]? = some signer ∧
+          Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val) ∧
+        ∀ i signer, keys.val[i]? = some signer →
+          Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val → i = own.val
+      | Err _ => True ⦄ := by
+  unfold descriptor.find_fingerprint
+  have size : (Slice.len keys).val = keys.val.length := rfl
+  have first : MatchesBefore keys.val fingerprint (0#usize).val none := by
+    constructor <;> simp
+  apply WP.spec_mono (fingerprint_loop_spec keys fingerprint
+    ⟨0#usize, Slice.len keys⟩ none size (by simp) first)
+  rintro (own | e) h
+  · have hi := h.2 own rfl
+    constructor
+    · refine ⟨keys.val[own.val], List.getElem?_eq_getElem hi, ?_⟩
+      exact (h.1 _ _ hi (List.getElem?_eq_getElem hi)).mpr rfl
+    · intro i signer lookup same
+      have lt : i < keys.val.length := List.getElem?_eq_some_iff.mp lookup |>.choose
+      exact (Option.some.inj ((h.1 i signer lt lookup).mp same)).symm
+  · trivial
 
 /-- All four private steps are the BIP-48 account path. -/
 theorem shared_account_spec {C : Type} {inst : curve.Curve C} {c : C}
@@ -269,5 +380,127 @@ theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
     step with Der.encode_spec raw as ⟨ signature, hd, lo, hi ⟩
     exact ⟨parent, child, raw, mem, derived.2, point, sound accepted, hd, lo, hi⟩
   · simp
+
+/-- Shared inputs may use the usual funding rules only when they carry the previous transaction. -/
+theorem shared_funding_spec (file : psbt.Psbt) (i : Usize) (p : Psbt) (t : Spec.Transaction)
+    (h : IsFile file p t) (m : Map) (input : Spec.Input)
+    (atMap : p.inputs[i.val]? = some m) (atInput : t.inputs[i.val]? = some input) :
+    shared_review.shared_funding file i ⦃ answer =>
+      match answer with
+      | Ok spent => (∃ bytes, m.Has inNonWitnessUtxo (some bytes)) ∧
+          Funding m input (Meaning.output spent)
+      | Err _ => ∀ spent, (∃ bytes, m.Has inNonWitnessUtxo (some bytes)) → ¬ Funding m input spent ⦄ := by
+  unfold shared_review.shared_funding
+  step with input_map_spec file i p t h as ⟨ r, contents ⟩
+  rcases r with map | e
+  swap
+  · simp [List.getElem?_eq_none contents] at atMap
+  question_mark
+  obtain ⟨ actual, tail, named, fits, encoding ⟩ := contents
+  obtain rfl := Option.some.inj (atMap.symm.trans named)
+  step with find_spec map 0#u64 _ tail fits encoding as ⟨ r, found ⟩
+  rcases r with (_ | previous) | e
+  · question_mark
+    simp only [Option.isNone_none, ite_true, WP.spec_ok]
+    intro candidate bytes present _
+    have impossible : (none : Option (List UInt8)) = some bytes := has_unique found present
+    cases impossible
+  swap
+  · question_mark
+    intro candidate bytes present _
+    exact found _ present
+  question_mark
+  simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
+    psbt.Psbt.impl.transaction, bind_ok]
+  step with Proofs.input_spec file.transaction i t h.transaction as ⟨ r, named ⟩
+  rcases r with spentInput | e
+  swap
+  · simp [List.getElem?_eq_none named] at atInput
+  question_mark
+  obtain rfl := Option.some.inj (atInput.symm.trans named)
+  apply WP.spec_mono (funding_spec map spentInput m tail fits encoding)
+  rintro (spent | e) proof
+  · exact ⟨⟨_, found⟩, proof⟩
+  · exact fun spent _ _ => proof spent
+
+theorem shared_to_sign_spec (file : psbt.Psbt) (reviewed : Slice keys.WalletKey) (i : Usize)
+    (p : Psbt) (t : Spec.Transaction) (h : IsFile file p t) (m : Map) (input : Spec.Input)
+    (atMap : p.inputs[i.val]? = some m) (atInput : t.inputs[i.val]? = some input)
+    (script : List UInt8) (witness : m.Has 5 (some script)) (short : script.length ≤ 252)
+    (stored : keys.WalletKey) (atKey : reviewed.val[i.val]? = some stored) :
+    shared_review.shared_to_sign file reviewed i ⦃ answer =>
+      match answer with
+      | Ok item => item.key = stored ∧ ∃ spent, Funding m input spent ∧
+          Meaning.bytes item.digest.val = t.witnessDigest input script spent.amount
+      | Err _ => True ⦄ := by
+  unfold shared_review.shared_to_sign
+  step with shared_funding_spec file i p t h m input atMap atInput as ⟨ r, funded ⟩
+  rcases r with spent | e
+  swap
+  · question_mark
+  question_mark
+  step with input_map_spec file i p t h as ⟨ r, contents ⟩
+  rcases r with map | e
+  swap
+  · question_mark
+  question_mark
+  obtain ⟨ actual, tail, named, fits, encoding ⟩ := contents
+  obtain rfl := Option.some.inj (atMap.symm.trans named)
+  step with find_spec map _ _ tail fits encoding as ⟨ r, found ⟩
+  rcases r with (_ | raw) | e
+  · question_mark
+  swap
+  · question_mark
+  question_mark
+  simp only [shared_review.IN_WITNESS_SCRIPT, Option.map_some] at found
+  have bytes : Meaning.bytes raw.val = script := Option.some.inj (has_unique found witness)
+  have bound : raw.val.length ≤ 252 := by rw [← bytes_length, bytes]; exact short
+  have ⟨lt, get⟩ := List.getElem?_eq_some_iff.mp atKey
+  step as ⟨ key, equals ⟩
+  have same : key = stored := equals.trans get
+  simp only [psbt.Psbt.impl.transaction, bind_ok]
+  step with witness_digest_spec file.transaction i raw spent.amount t h.transaction bound as ⟨ r, hashed ⟩
+  rcases r with digest | e
+  swap
+  · question_mark
+  question_mark
+  obtain ⟨ candidate, indexed, hash ⟩ := hashed
+  have sameInput := Option.some.inj (indexed.symm.trans atInput)
+  rw [bytes, sameInput] at hash
+  exact ⟨same, Meaning.output spent, funded.2, hash⟩
+
+/-- The writer copies the original fields and appends exactly one ECDSA partial-signature field. -/
+theorem write_shared_input_spec (map out : Slice U8) (key : keys.WalletKey)
+    (signature : signed.Signature) (start : Usize) (m : Map) (tail : List UInt8)
+    (encoding : Meaning.bytes map.val = m.bytes ++ tail) (fits : m.Fits)
+    (room : m.length ≤ maxFields) (legacy : key.path.taproot = false)
+    (der : FitsBuffer signature) (copied : List UInt8) (written : Written out start copied) :
+    shared_review.write_shared_input map key signature out start ⦃ answer out' =>
+      out'.val.length = out.val.length ∧
+      match answer with
+      | .Ok next => NoneYet m (Meaning.key key) ∧ Written out' next (copied ++
+          Map.bytes (m ++ [signatureField (Meaning.key key) (Meaning.signature signature)]))
+      | .Err _ => NoneYet m (Meaning.key key) → out.val.length <
+          (copied ++ Map.bytes (m ++ [signatureField (Meaning.key key) (Meaning.signature signature)])).length ⦄ := by
+  unfold shared_review.write_shared_input
+  simp only [lift, Std.bind_ok]
+  step with signature_key_spec key.public_key.to_slice (by simp [Array.val_to_slice]) as ⟨ field, hf ⟩
+  have enough := der.2
+  step as ⟨ value, hpart ⟩
+  have part : Meaning.bytes value.val = Meaning.signature signature := by
+    rw [Meaning.signature]
+    simp_all [List.slice]
+  have len : value.val.length ≤ 72 := by
+    rw [← bytes_length, part]
+    simp only [Meaning.signature, bytes_length, List.length_take]
+    omega
+  refine write_field_spec _ _ _ _ _ _ m tail fits room encoding (Meaning.key key)
+    (Meaning.signature signature) ?_ ?_ ?_ ?_ copied written
+  · simp [signatureField, Meaning.key, Meaning.path, Spec.originKey, legacy, partialSig_key, Array.val_to_slice, hf]
+  · rw [part]
+    simp only [signatureField, Meaning.key, Meaning.path, legacy, Bool.false_eq_true, ite_false, partialSig]
+    simp [Array.val_to_slice, Array.make, Meaning.bytes, Meaning.byte, core_rs.digest.SIGHASH_ALL, sighashAll]
+  · simp
+  · simp; omega
 
 end Proofs.Shared

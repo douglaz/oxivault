@@ -23,7 +23,7 @@ def run_shared(node, folder, signer, pages, executable):
     def desc(body):
         return body + "#" + node("getdescriptorinfo", body)["checksum"]
 
-    for required, count, ours_first in [(2, 2, True), (2, 3, False), (3, 5, True)]:
+    for required, count, ours_first in [(2, 2, True), (2, 3, False), (3, 5, False)]:
         print(f"shared   {required} of {count}, signer {'first' if ours_first else 'last'}")
         label = f"shared-{required}-{count}"
         watch = label + "-watch"
@@ -66,6 +66,7 @@ def run_shared(node, folder, signer, pages, executable):
         original = base64.b64decode(funded if ours_first else part)
         rows = maps(original)
         assert b"\0" in rows[1] and b"\x05" in rows[1]
+        assert sum(key[0] == 2 for key in rows[1]) == (0 if ours_first else required - 1)
 
         source, target = state.with_suffix(".psbt"), state.with_suffix(".signed")
         source.write_bytes(original)

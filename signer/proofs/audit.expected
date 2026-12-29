@@ -70,7 +70,7 @@
 'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u4_login' depends on axioms: [propext, Classical.choice, Quot.sound]
-Public functions, covered by T1, G1, R1, U1 or Dice D1:
+Public functions in the translated core:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:

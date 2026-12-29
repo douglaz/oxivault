@@ -157,6 +157,71 @@ def read (text : List UInt8) : Option Wallet := do
 /-- The descriptor denotes its single decoded list and threshold. -/
 def Encodes (text : List UInt8) (wallet : Wallet) : Prop := read text = some wallet
 
+private theorem parse_signer_valid {text : List UInt8} {signer : Signer}
+    (parsed : parseSigner text = some signer) :
+    MatchesOrigin signer.path signer.key ∧ ∃ point, Secp256k1.decompress signer.key.point = some point := by
+  unfold parseSigner at parsed
+  dsimp only at parsed
+  split at parsed <;> try contradiction
+  split at parsed <;> try contradiction
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at parsed
+  obtain ⟨ fp, _, path, _, key, _, parsed ⟩ := parsed
+  split at parsed
+  · contradiction
+  · rename_i accepted
+    obtain rfl := Option.some.inj parsed
+    simp only [not_or, not_not] at accepted
+    constructor
+    · refine ⟨accepted.1, accepted.2.1, ?_⟩
+      intro none
+      by_contra parent
+      exact accepted.2.2.1 ⟨none, parent⟩
+    · cases point : Secp256k1.decompress key.point
+      · simp [point] at accepted
+      · exact ⟨_, rfl⟩
+
+private theorem parsed_signers_valid {parts : List (List UInt8)} {signers : List Signer}
+    (parsed : parts.mapM parseSigner = some signers) :
+    ∀ signer ∈ signers, MatchesOrigin signer.path signer.key ∧
+      ∃ point, Secp256k1.decompress signer.key.point = some point := by
+  induction parts generalizing signers with
+  | nil =>
+    simp_all
+  | cons part rest ih =>
+    rw [List.mapM_cons] at parsed
+    cases parseFirst : parseSigner part with
+    | none => simp [parseFirst] at parsed
+    | some first =>
+      cases parseTail : rest.mapM parseSigner with
+      | none => simp [parseFirst, parseTail] at parsed
+      | some tail =>
+        rw [parseFirst, parseTail] at parsed
+        change some (first :: tail) = some signers at parsed
+        obtain rfl := Option.some.inj parsed
+        intro signer mem
+        rcases List.mem_cons.mp mem with rfl | later
+        · exact parse_signer_valid parseFirst
+        · exact ih parseTail signer later
+
+/-- Every list decoded by the descriptor grammar has the stated bounds and matching origins. -/
+theorem read_valid {text : List UInt8} {wallet : Wallet} (parsed : read text = some wallet) :
+    wallet.ValidList ∧ ∀ signer ∈ wallet.signers, ∃ point, Secp256k1.decompress signer.key.point = some point := by
+  unfold read at parsed
+  split at parsed <;> try contradiction
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at parsed
+  obtain ⟨check, _, parsed⟩ := parsed
+  split at parsed <;> try contradiction
+  split at parsed <;> try contradiction
+  simp only [Option.bind_eq_some_iff] at parsed
+  obtain ⟨required, _, signers, decoded, parsed⟩ := parsed
+  split at parsed
+  · rename_i limits
+    obtain rfl := Option.some.inj parsed
+    have every := parsed_signers_valid decoded
+    exact ⟨⟨limits.1, limits.2.1, limits.2.2.1, limits.2.2.2, fun s h => (every s h).1⟩,
+      fun s h => (every s h).2⟩
+  · contradiction
+
 theorem meaning_unique {text : List UInt8} {a b : Wallet}
     (ha : Encodes text a) (hb : Encodes text b) : a = b :=
   Option.some.inj (ha.symm.trans hb)

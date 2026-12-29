@@ -65,6 +65,44 @@ fn descriptor_and_public_children() {
 }
 
 #[test]
+fn official_public_derivation_steps() {
+    let vectors: Vec<(String, Vec<[String; 3]>)> =
+        serde_json::from_str(include_str!("../data/bip32.json")).unwrap();
+    let secp = Context::new();
+    let other = Xpub::from_priv(
+        &secp,
+        &Xpriv::new_master(NetworkKind::Test, &[42; 32]).unwrap(),
+    );
+    for (vector, parent_index, branch) in [(0, 1, 1), (1, 0, 0), (1, 2, 1)] {
+        let chain = &vectors[vector].1;
+        let [parent_path, parent, _] = &chain[parent_index];
+        let mut parent: Xpub = parent.parse().unwrap();
+        parent.network = NetworkKind::Test;
+        let child: Xpub = chain[parent_index + 1][1].parse().unwrap();
+        assert_eq!(
+            parent
+                .derive_pub(&secp, &[ChildNumber::Normal { index: branch }])
+                .unwrap()
+                .public_key,
+            child.public_key
+        );
+        let origin = &parent_path[1..];
+        let body = format!(
+            "wsh(sortedmulti(2,[11111111{origin}]{parent}/<0;1>/*,[22222222]{other}/<0;1>/*))"
+        );
+        let text = checksummed(&body);
+        let decoded = accepted(Descriptor::read(&Secp256k1, text.as_bytes()));
+        let expected = child
+            .derive_pub(&secp, &[ChildNumber::Normal { index: 37 }])
+            .unwrap();
+        assert_eq!(
+            accepted(decoded.public_child(&Secp256k1, 0, branch == 1, 37)),
+            expected.public_key.serialize()
+        );
+    }
+}
+
+#[test]
 fn descriptor_refusals() {
     let secp = Context::new();
     let a = Xpub::from_priv(
@@ -322,7 +360,7 @@ fn shared_payment_digest_and_refusals() {
     };
     psbt.inputs[0]
         .bip32_derivation
-        .extend([claim(0, 0, 4), claim(1, 1, 99)]);
+        .extend([claim(0, 0, 4), (claim(2, 1, 99).0, claim(1, 0, 4).1)]);
     psbt.outputs[1].bip32_derivation.extend([claim(0, 1, 7)]);
     let original = psbt.serialize();
     let mut room = [WalletKey::EMPTY; 3];
@@ -379,12 +417,36 @@ fn shared_payment_digest_and_refusals() {
     expected_maps[1].push(maps[1].last().unwrap().clone());
     assert_eq!(common::join(&expected_maps), file[..size]);
 
+    let mut returned = psbt.clone();
+    returned.unsigned_tx.output[1].script_pubkey = ScriptBuf::from_bytes(input.program().to_vec());
+    returned.outputs[1].bip32_derivation = [claim(0, 0, 4)].into_iter().collect();
+    let bytes = returned.serialize();
+    let mut room = [WalletKey::EMPTY; 3];
+    let review = accepted(SharedReview::new(
+        &Secp256k1,
+        &wallet,
+        accepted(Psbt::parse(&bytes)),
+        &mut room,
+    ));
+    let Destination::OwnAddress(path, address) = accepted(review.output(1)).destination else {
+        panic!("a receiving output must be shown with its address and path");
+    };
+    assert_eq!((path.change, path.index), (false, 4));
+    assert_eq!(
+        address.as_bytes(),
+        accepted(wallet.receiving_address(&Secp256k1, 4)).as_bytes()
+    );
+
     for (edit, refusal) in [
         (0, Refusal::WitnessScriptMissing),
         (1, Refusal::ScriptMismatch),
         (2, Refusal::NoPreviousTransaction),
         (3, Refusal::KeyMismatch),
         (4, Refusal::ScriptMismatch),
+        (5, Refusal::ScriptMismatch),
+        (6, Refusal::ScriptMismatch),
+        (7, Refusal::UnexpectedPath),
+        (8, Refusal::UnexpectedPath),
     ] {
         let mut bad = psbt.clone();
         match edit {
@@ -400,13 +462,58 @@ fn shared_payment_digest_and_refusals() {
                     .bip32_derivation
                     .insert(claim(2, 0, 4).0, origin);
             }
+            4 | 5 => {
+                let mut script = change.bytes().to_vec();
+                if edit == 4 {
+                    let other = claim(1, 1, 7).0.serialize();
+                    let from = script.windows(33).position(|key| key == other).unwrap();
+                    script[from..from + 33].copy_from_slice(&claim(2, 1, 8).0.serialize());
+                } else {
+                    script[0] = 0x51;
+                }
+                bad.unsigned_tx.output[1].script_pubkey = ScriptBuf::from_bytes(script).to_p2wsh();
+            }
+            6 => {
+                let mut script = input.bytes().to_vec();
+                let (first, rest) = script[2..69].split_at_mut(33);
+                first.swap_with_slice(&mut rest[1..]);
+                bad.inputs[0].witness_script = Some(ScriptBuf::from_bytes(script));
+            }
+            7 => {
+                let (own, (fingerprint, origin)) = claim(0, 0, 4);
+                let mut wrong = origin.as_ref().to_vec();
+                wrong[2] = ChildNumber::from_hardened_idx(account + 1).unwrap();
+                bad.inputs[0]
+                    .bip32_derivation
+                    .insert(own, (fingerprint, wrong.into()));
+            }
             _ => {
-                bad.unsigned_tx.output[1].script_pubkey =
-                    ScriptBuf::from_bytes(input.program().to_vec())
+                let path: DerivationPath = "m/84'/1'/0'/0/0".parse().unwrap();
+                let seed = accepted(oxivault_signer_core::seed_from_words(WORDS, PASSPHRASE));
+                let master = Xpriv::new_master(NetworkKind::Test, &seed).unwrap();
+                let pubkey =
+                    Xpub::from_priv(&secp, &master.derive_priv(&secp, &path).unwrap()).public_key;
+                let mut prev = psbt.inputs[0].non_witness_utxo.clone().unwrap();
+                prev.output[0].script_pubkey =
+                    ScriptBuf::new_p2wpkh(&bitcoin::CompressedPublicKey(pubkey).wpubkey_hash());
+                let outpoint = OutPoint {
+                    txid: prev.compute_txid(),
+                    vout: 0,
+                };
+                bad.unsigned_tx.input.push(TxIn {
+                    previous_output: outpoint,
+                    ..psbt.unsigned_tx.input[0].clone()
+                });
+                let mut single = bitcoin::psbt::Input {
+                    non_witness_utxo: Some(prev),
+                    ..Default::default()
+                };
+                single.bip32_derivation.insert(pubkey, (fprs[0], path));
+                bad.inputs.push(single);
             }
         }
         let file = bad.serialize();
-        let mut room = [WalletKey::EMPTY; 3];
+        let mut room = [WalletKey::EMPTY; 4];
         let parsed = accepted(Psbt::parse(&file));
         assert!(
             SharedReview::new(&Secp256k1, &wallet, parsed, &mut room).err() == Some(refusal),
