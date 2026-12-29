@@ -613,13 +613,15 @@ def quiet(run):
     device = run.device()
     device.unlock()
     # A touch counts from the start again, wherever it is. Something that lies on the glass does not.
+    # The title is no button.
     device.run_for(290)
-    device.down(240, 700)
+    title = device.look().lines[0].middle
+    device.down(*title)
     device.run_for(0.1)
     device.up()
     device.run_for(20)
     require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"It did not feel the touch: {device.page.text}")
-    device.down(240, 700)
+    device.down(*title)
     device.run_for(279)
     require(device.look().text[0] == f"Wallet {FINGERPRINT}", f"Too early: {device.page.text}")
     device.until("Locked", limit=25, step=1)
