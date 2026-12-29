@@ -65,7 +65,7 @@
 'Theorems.verifier_law_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u1_returns' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u1_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Theorems.u1_one_image' depends on axioms: [propext, Quot.sound]
+'Theorems.u1_one_image' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u2_stores' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -17,11 +17,10 @@ def allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def audit : CommandElabM Unit := do
   let env ← getEnv
   let mut checked := 0
-  for entry in env.constants.map₁.toList do
-    let decl := entry.1
+  for (decl, info) in env.constants.map₁ do
     if let some index := env.getModuleIdxFor? decl then
       if (`OxivaultSigner).isPrefixOf env.header.moduleNames[index.toNat]! then
-        if entry.2 matches .axiomInfo _ then throwError "axiom declared here: {decl}"
+        if info matches .axiomInfo _ then throwError "axiom declared here: {decl}"
         for used in ← collectAxioms decl do
           unless allowed.contains used do throwError "{decl} rests on {used}"
         checked := checked + 1
