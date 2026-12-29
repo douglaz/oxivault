@@ -112,7 +112,11 @@ impl<D: Panel> Ui<'_, D> {
             let mut screen = Screen {
                 title,
                 chosen: Some(chosen - top),
-                left: b"Up, Down",
+                left: if top + ROWS < rows.len() {
+                    b"Down: more"
+                } else {
+                    b"Up, Down"
+                },
                 right: b"Enter: choose",
                 ..Screen::default()
             };
