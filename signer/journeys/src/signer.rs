@@ -231,6 +231,16 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         if exits {
             let snapshot = b.d.save_state().expect("a checkpoint");
             b.press("cancel");
+            if page == "throws" {
+                // One key too many costs nothing.
+                b.wait("Forget the throws?", 10);
+                b.press("enter");
+                b.wait(&format!("Throws: {count}"), 10);
+                b.press("cancel");
+                b.wait("Forget the throws?", 10);
+                b.press("down");
+                b.press("enter");
+            }
             b.wait("Type the words", 10);
             inspect(b, &format!("after cancelling {page}"), false);
             b.d.load_state(&snapshot).expect("restore checkpoint");

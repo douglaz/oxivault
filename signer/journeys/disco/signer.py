@@ -664,6 +664,12 @@ def dice_setup(run, length, exits=False):
         if place == "type-again":
             device.tap("Cancel", "Forget these words?")
             device.tap("Forget them", "New words from dice")
+        elif place == "throws":
+            # One touch too many costs nothing.
+            device.tap("Cancel", "Forget the throws?")
+            device.tap("Go on throwing", f"Throws: {minimum}")
+            device.tap("Cancel", "Forget the throws?")
+            device.tap("Forget them", "New words from dice")
         else:
             device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
         inspect(f"after cancelling {place}")

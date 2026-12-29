@@ -233,7 +233,7 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
                 if throws.0.is_full() {
                     b"Limit reached"
                 } else {
-                    b"Bad dice can pass."
+                    b"Use only a fair die."
                 },
             ]);
             let mut buttons = Buttons::new();

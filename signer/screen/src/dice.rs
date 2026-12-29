@@ -46,8 +46,13 @@ fn generate<F: Face>(
     words: &mut Secret<Words>,
 ) -> Result<Result<bool, DiceRefusal>, Off> {
     let mut throws = Secret(Throws::new());
-    if !face.enter_throws(&mut throws, length.minimum())? {
-        return Ok(Ok(false));
+    while !face.enter_throws(&mut throws, length.minimum())? {
+        let rows: [&[u8]; 2] = [b"Go on throwing", b"Forget them"];
+        if throws.0.as_bytes().is_empty()
+            || matches!(face.choose(b"Forget the throws?", &rows)?, Choice::Row(1))
+        {
+            return Ok(Ok(false));
+        }
     }
     face.wait_for("Making the words.");
     let mut packed = Secret([0; 24]);

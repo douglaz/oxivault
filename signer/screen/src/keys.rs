@@ -112,7 +112,7 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
                     needed.as_bytes(),
                     b"Recent throws:",
                     &rolls[rolls.len().saturating_sub(8)..],
-                    b"Bad dice can pass.",
+                    b"Use only a fair die.",
                     if throws.0.is_full() {
                         b"Limit reached"
                     } else {
