@@ -96,9 +96,9 @@ static PAYMENT: LazyLock<Vec<u8>> = LazyLock::new(|| {
 });
 
 fn alter(text: &mut [u8], bytes: &[u8]) {
-    for pair in bytes.chunks_exact(3) {
-        let at = u16::from_le_bytes([pair[0], pair[1]]) as usize % text.len();
-        text[at] ^= pair[2];
+    for &[low, high, change] in bytes.as_chunks().0 {
+        let at = u16::from_le_bytes([low, high]) as usize % text.len();
+        text[at] ^= change;
     }
 }
 
