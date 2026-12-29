@@ -670,7 +670,9 @@ def dice_setup(run, length, exits=False):
             title = f"Words {first} to {first + 5}"
             require(device.page.text[0] == title, f"expected {title}: {device.page.text}")
             numbered = [f"{first + i} {word}" for i, word in enumerate(words[first - 1:first + 5])]
-            actual = [" ".join(row.split()) for row in device.page.text[1:7]]
+            actual = [" ".join(line.text for line in row)
+                      for y, row in itertools.groupby(device.page.lines, key=lambda line: line.y)
+                      if 60 <= y < 700]
             require(actual == numbered, f"wrong numbered words: {actual}")
             if (exits and stop == f"backup-{first}") or (not exits and stop is None):
                 device.keep(f"backup-{first}")
