@@ -295,7 +295,7 @@ fn require_all(file: Psbt<'_>, kind: u64) -> Result<(), Refusal> {
 
 /// BIP-174 inputs. Always check a supplied transaction, even if the
 /// signature would make a false standalone output unusable.
-fn funding(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
+pub(crate) fn funding(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
     match find(map, PREVIOUS_TRANSACTION)? {
         Some(previous) => {
             let (txid, output) = previous_output(previous, input.vout)?;
@@ -344,7 +344,7 @@ fn expected_type(taproot: bool) -> u32 {
 }
 
 /// BIP-174, PSBT_IN_SIGHASH_TYPE, exactly four bytes when present.
-fn check_sighash_type(value: Option<&[u8]>, expected: u32) -> Result<(), Refusal> {
+pub(crate) fn check_sighash_type(value: Option<&[u8]>, expected: u32) -> Result<(), Refusal> {
     match value {
         None => Ok(()),
         Some(value) => {
@@ -380,7 +380,7 @@ pub(crate) fn shown<'a>(
     })
 }
 
-fn is_data(script: &[u8]) -> bool {
+pub(crate) fn is_data(script: &[u8]) -> bool {
     !script.is_empty() && script[0] == OP_RETURN
 }
 
@@ -400,7 +400,7 @@ fn delay(sequence: u32) -> Result<u32, Refusal> {
 
 /// The lock height and the longest delay of the inputs, in blocks. Zero means that there is nothing to show. A final
 /// sequence on every input disables nLockTime.
-fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, u32), Refusal> {
+pub(crate) fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, u32), Refusal> {
     let mut active = false;
     let mut longest = 0;
     for i in 0..transaction.input_count() {
@@ -424,7 +424,7 @@ fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, u32), Refus
 }
 
 /// Refuses if two inputs spend the same output.
-fn refuse_duplicates(transaction: UnsignedTransaction<'_>) -> Result<(), Refusal> {
+pub(crate) fn refuse_duplicates(transaction: UnsignedTransaction<'_>) -> Result<(), Refusal> {
     for i in 0..transaction.input_count() {
         if spent_before(transaction, i, transaction.input(i)?)? {
             return Err(Refusal::DuplicateInput);
@@ -469,16 +469,16 @@ fn total_spent(
 }
 
 /// What the outputs come to. What is in `all` and in neither `to_others` nor `to_ourselves` is change.
-struct Totals {
-    all: u64,
-    to_others: u64,
-    to_ourselves: u64,
+pub(crate) struct Totals {
+    pub(crate) all: u64,
+    pub(crate) to_others: u64,
+    pub(crate) to_ourselves: u64,
     /// The part of `to_others` that goes to addresses, and not to data.
-    payments: u64,
+    pub(crate) payments: u64,
     /// Whether an output pays an address of others. One of zero counts.
-    has_payment: bool,
+    pub(crate) has_payment: bool,
     /// Whether an output pays an address of our own that is not change.
-    has_own: bool,
+    pub(crate) has_own: bool,
 }
 
 /// Checks every output, and adds them up. What the pages tell about all of them together is found here once, for

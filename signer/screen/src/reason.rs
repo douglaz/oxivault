@@ -71,6 +71,8 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::DuplicateSigner => "Two signers have the same public key.",
         Refusal::SignerMissing => "The shared wallet does not contain this signer.",
         Refusal::SignerRepeated => "This signer's fingerprint appears more than once.",
+        Refusal::WitnessScriptMissing => "An input is missing the shared witness script.",
+        Refusal::OpenSharedWallet => "Open and approve the shared wallet before reviewing this payment.",
         Refusal::Rejected => "Rejected. Nothing is signed.",
     }
 }

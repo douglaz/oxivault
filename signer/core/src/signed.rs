@@ -91,7 +91,7 @@ fn write_input(
 
 /// Each length here fits in one CompactSize byte. The type byte, when
 /// present, belongs to the value. The last zero ends the input map.
-fn write_field(
+pub(crate) fn write_field(
     map: &[u8],
     field_key: &[u8],
     encoded: &[u8],
@@ -112,14 +112,14 @@ fn write_field(
 }
 
 /// The key of the field that holds the signature of `public_key`.
-fn signature_key(public_key: &[u8]) -> [u8; 34] {
+pub(crate) fn signature_key(public_key: &[u8]) -> [u8; 34] {
     let mut key = [PARTIAL_SIGNATURE; 34];
     key[1..].copy_from_slice(public_key);
     key
 }
 
 /// Writes `bytes` to `out` from position `at` on, and returns the position behind them.
-fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Refusal> {
+pub(crate) fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Refusal> {
     if bytes.len() > out.len() - at {
         return Err(Refusal::OutputTooSmall);
     }

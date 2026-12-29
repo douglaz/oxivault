@@ -1,5 +1,6 @@
 import OxivaultSigner.Spec.Bip32
-import OxivaultSigner.Spec.Sha256
+import OxivaultSigner.Spec.Review
+import OxivaultSigner.Spec.Signed
 
 /-!
 # Shared test-network wallets
@@ -194,5 +195,72 @@ def witnessScript (wallet : Wallet) (change : Bool) (index : Nat) : Option (List
 
 /-- BIP-141 P2WSH commits to the entire witness script. -/
 def program (script : List UInt8) : List UInt8 := [0, 32] ++ sha256 script
+
+structure Witness where
+  path : Spec.KeyPath
+  point : List UInt8
+  script : List UInt8
+
+/-- BIP-174 derivation for the one device. The other fingerprints carry no claim. -/
+def Matches (wallet : Wallet) (own account : Nat) (signer : Signer) (m : Map) (kind : Nat)
+    (scriptPubkey : List UInt8) (witness : Witness) : Prop :=
+  witness.path.account = account ∧ witness.path.taproot = false ∧
+  wallet.signers[own]? = some signer ∧
+  (childAt signer.key witness.path.change witness.path.index).map (·.point) = some witness.point ∧
+  witnessScript wallet witness.path.change witness.path.index = some witness.script ∧
+  scriptPubkey = program witness.script ∧
+  claimsFor signer.fingerprint kind m =
+    [⟨false, witness.point, signer.fingerprint ++
+      (accountPath account ++ [if witness.path.change then 1 else 0, witness.path.index]).flatMap
+        (littleEndian 4)⟩]
+
+/-- Every input requires its full previous transaction and the witness script. The other
+partial signatures in the map have no bearing on the review. -/
+def SpendsShared (wallet : Wallet) (own account : Nat) (signer : Signer)
+    (m : Map) (input : Input) (spent : Output) (witness : Witness) : Prop :=
+  Funding m input spent ∧ (∃ bytes, m.Has inNonWitnessUtxo (some bytes)) ∧
+  (m.Has inSighashType none ∨ m.Has inSighashType (some (littleEndian 4 sighashAll))) ∧
+  m.Has 0x05 (some witness.script) ∧
+  Matches wallet own account signer m inBip32Derivation spent.script witness
+
+def DestinationOf (wallet : Wallet) (own account : Nat) (signer : Signer) (used : List Spec.KeyPath)
+    (m : Map) (output : Output) : Destination → Prop
+  | .change path => ∃ w, Matches wallet own account signer m outBip32Derivation output.script w ∧
+      (m.Has 0x01 none ∨ m.Has 0x01 (some w.script)) ∧ w.path = path ∧ MayBeChange used path
+  | .own path address => ∃ w, Matches wallet own account signer m outBip32Derivation output.script w ∧
+      (m.Has 0x01 none ∨ m.Has 0x01 (some w.script)) ∧ w.path = path ∧
+      ¬ MayBeChange used path ∧ IsAddress output.script address
+  | .address address => claimsFor signer.fingerprint outBip32Derivation m = [] ∧
+      IsAddress output.script address
+  | .data bytes => claimsFor signer.fingerprint outBip32Derivation m = [] ∧
+      output.script = 0x6a :: bytes
+
+structure Payment (wallet : Wallet) (own account : Nat) (signer : Signer) (bytes : List UInt8)
+    (psbt : Psbt) (tx : Transaction) (inputs : List (Output × Witness))
+    (destinations : List Destination) : Prop where
+  file : EncodesPsbt bytes psbt tx
+  small : psbt.Small
+  signatureRoom : ∀ m ∈ psbt.inputs, m.length < maxFields
+  outputs : tx.outputs ≠ []
+  distinctInputs : (tx.inputs.map fun i => (i.txid, i.vout)).Nodup
+  heightOnly : tx.effectiveLock < 500000000
+  noTimeDelay : ∀ i ∈ tx.inputs, i.NoTimeDelay
+  spends : List.Forall₂ (fun (m, i) (o, w) => SpendsShared wallet own account signer m i o w)
+    (psbt.inputs.zip tx.inputs) inputs
+  goesTo : List.Forall₂
+    (fun (m, o) d => DestinationOf wallet own account signer (inputs.map (·.2.path)) m o d)
+    (psbt.outputs.zip tx.outputs) destinations
+  possible : total (inputs.map (·.1)) ≤ maxMoney
+  covered : total tx.outputs ≤ total (inputs.map (·.1))
+
+/-- BIP-143 ALL encodes the entire witness script as the script code of a shared input. -/
+def signedDigest (tx : Transaction) (input : Input) (spent : Output × Witness) : List UInt8 :=
+  tx.witnessDigest input spent.2.script spent.1.amount
+
+/-- BIP-174 appends one checked partial signature per input and preserves the other fields. -/
+def SignedPayment (p : Psbt) (inputs : List (Output × Witness)) (raw : List (List UInt8))
+    (signed : Psbt) : Prop :=
+  raw.length = p.inputs.length ∧ inputs.length = p.inputs.length ∧
+  signed = p.addToInputs (List.zipWith (fun (_, w) sig => partialSig w.point (der sig)) inputs raw)
 
 end Spec.Shared

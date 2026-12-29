@@ -34,21 +34,30 @@ def scriptCode (keyHash : List UInt8) : List UInt8 :=
 /-- `SIGHASH_ALL` -/
 def sighashAll : Nat := 1
 
-/-- The digest for input `i` of `t`, which spends `amount` satoshis from the key with this hash. -/
-def Transaction.digest (t : Transaction) (i : Input) (keyHash : List UInt8) (amount : Nat) :
+/-- BIP-143 ALL using the serialized script code. -/
+def Transaction.digestWithCode (t : Transaction) (i : Input) (code : List UInt8) (amount : Nat) :
     List UInt8 :=
   hash256 (
     /- 1. nVersion -/ littleEndian 4 t.version ++
     /- 2. hashPrevouts -/ t.hashPrevouts ++
     /- 3. hashSequence -/ t.hashSequence ++
     /- 4. outpoint -/ i.outpoint ++
-    /- 5. scriptCode of the input -/ scriptCode keyHash ++
+    /- 5. scriptCode of the input -/ code ++
     /- 6. value of the output spent by this input -/ littleEndian 8 amount ++
     /- 7. nSequence of the input -/ littleEndian 4 i.sequence ++
     /- 8. hashOutputs -/ t.hashOutputs ++
     /- 9. nLocktime -/ littleEndian 4 t.lockTime ++
     /- 10. sighash type -/ littleEndian 4 sighashAll)
 
+
+/-- The digest for a key hash v0 witness program. -/
+def Transaction.digest (t : Transaction) (i : Input) (keyHash : List UInt8) (amount : Nat) :=
+  t.digestWithCode i (scriptCode keyHash) amount
+
+/-- BIP-143's P2WSH scriptCode is the serialized witness script. In this subset every
+witness script is short enough for its CompactSize length to take one byte. -/
+def Transaction.witnessDigest (t : Transaction) (i : Input) (witnessScript : List UInt8) (amount : Nat) :=
+  t.digestWithCode i (UInt8.ofNat witnessScript.length :: witnessScript) amount
 
 /-! ## BIP-341, Common signature message
 

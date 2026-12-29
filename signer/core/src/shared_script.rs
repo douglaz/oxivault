@@ -84,7 +84,7 @@ fn derive_branch<C: Curve>(
 }
 
 #[allow(clippy::needless_range_loop)]
-fn sorted_children<C: Curve>(
+pub(crate) fn sorted_children<C: Curve>(
     curve: &C,
     branch: &[ExtendedPublicKey],
     own: usize,

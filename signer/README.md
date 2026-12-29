@@ -14,7 +14,7 @@ the desktop too. Files come and go on a card, or as series of QR codes in the BB
 nobody else has reviewed it. [REPORT.md](REPORT.md) has the verdict.
 
 The signer can spend from single-key `tb1p` and `tb1q` addresses in the same payment.
-See the [Taproot report](docs/taproot-report.md) for the checks and their limits.
+See the [Taproot report](docs/taproot-report.md) and the [shared-wallet guide](docs/shared-wallets.md).
 
 ## Try it
 

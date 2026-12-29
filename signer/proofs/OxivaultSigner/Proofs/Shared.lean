@@ -1,4 +1,5 @@
-import OxivaultSigner.Generated.SharedWallet
+import OxivaultSigner.Generated.SharedReview
+import OxivaultSigner.Proofs.Der
 import OxivaultSigner.Proofs.Derive
 import OxivaultSigner.Proofs.Equal
 import OxivaultSigner.Spec.Shared
@@ -191,6 +192,82 @@ theorem wallet_approval_only_last (s : shared_wallet.WalletSession) (key : sessi
       simp only [WP.spec_ok, true_and, and_true]
       simpa [← h] using congrArg UScalar.val final
     · simp
+  · simp
+
+theorem payment_approval_only_last (s : shared_review.SharedPaymentSession) (key : session.Key)
+    (inside : s.position.val < s.count.val) :
+    shared_review.SharedPaymentSession.press s key ⦃ answer =>
+      match answer with
+      | .Approved request =>
+          key = .Approve ∧ s.position.val + 1 = s.count.val ∧ request.review = s.review
+      | _ => True ⦄ := by
+  unfold shared_review.SharedPaymentSession.press
+  cases key
+  · simp only
+    step as ⟨ next, _ ⟩
+    split <;> simp
+  · simp only
+    split
+    · step as ⟨ previous, _ ⟩
+    · simp
+  · simp only
+    step as ⟨ next, h ⟩
+    split
+    · rename_i final
+      simp only [WP.spec_ok, and_true]
+      simpa [← h] using congrArg UScalar.val final
+    · simp
+  · simp
+
+/-- The ECDSA signature is checked against the public child from the reviewed script, and the
+private child used for signing had to serialize to that same public key. -/
+theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
+    (laws : CurveLaws inst c) (branches : Array derive.PrivateKey 2#usize) (item : review.ToSign)
+    (valid : ∀ key ∈ branches.val, Derive.Valid key) :
+    shared_review.sign_one inst c branches item ⦃ answer =>
+      match answer with
+      | Ok signature => ∃ (parent child : derive.PrivateKey) (raw : Array U8 64#usize), parent ∈ branches.val ∧
+          Bip32.ckdPriv (Meaning.privateKey parent) item.key.path.index.val = some (Meaning.privateKey child) ∧
+          Secp256k1.publicKey (number child.secret) = some (Meaning.bytes item.key.public_key.val) ∧
+          Secp256k1.Signed (Meaning.bytes item.key.public_key.val) (Meaning.bytes item.digest.val)
+            (Meaning.bytes raw.val) ∧ Meaning.signature signature = der (Meaning.bytes raw.val) ∧
+          8 ≤ signature.length.val ∧ signature.length.val ≤ 72
+      | Err _ => True ⦄ := by
+  unfold shared_review.sign_one
+  simp only [lift, Std.bind_ok]
+  have small := UScalar.cast_fromBool_bound_eq .Usize item.key.path.change
+  step as ⟨ parent, hp ⟩
+  have mem : parent ∈ branches.val := by rw [hp]; exact List.getElem_mem ..
+  step with Derive.child_spec laws parent (valid _ mem) item.key.path.index as ⟨ r, derived ⟩
+  rcases r with child | e
+  swap
+  · question_mark
+  question_mark
+  simp only [derive.PrivateKey.public_key]
+  step with Derive.public_key_spec laws child.secret as ⟨ r, point ⟩
+  rcases r with pointBytes | e
+  swap
+  · question_mark
+  question_mark
+  step as ⟨ different, compared ⟩
+  split
+  · simp
+  rename_i same
+  have eq : Meaning.bytes pointBytes.val = Meaning.bytes item.key.public_key.val := by
+    by_contra ne
+    exact same (compared.mpr ne)
+  change Secp256k1.publicKey (number child.secret) = some (Meaning.bytes pointBytes.val) at point
+  rw [eq] at point
+  obtain ⟨ candidate, made, - ⟩ := comes_back (laws.sign child.secret item.digest)
+  simp only [derive.PrivateKey.sign, made, Std.bind_ok]
+  rcases candidate with - | raw
+  · question_mark
+  question_mark
+  step with laws.verify item.key.public_key item.digest raw as ⟨ verified, sound ⟩
+  split
+  · rename_i accepted
+    step with Der.encode_spec raw as ⟨ signature, hd, lo, hi ⟩
+    exact ⟨parent, child, raw, mem, derived.2, point, sound accepted, hd, lo, hi⟩
   · simp
 
 end Proofs.Shared

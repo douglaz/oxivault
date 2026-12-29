@@ -38,6 +38,7 @@ mod ripemd160;
 mod session;
 mod sha256;
 mod sha512;
+mod shared_review;
 mod shared_script;
 mod shared_wallet;
 mod signed;
@@ -73,6 +74,9 @@ pub use psbt::Psbt;
 pub use refusal::Refusal;
 pub use review::{Destination, Review, Shown, SigningRequest, ToSign};
 pub use session::{Answer, Key, Session};
+pub use shared_review::{
+    SharedPaymentAnswer, SharedPaymentSession, SharedReview, SharedSigningRequest,
+};
 pub use shared_script::WitnessScript;
 pub use shared_wallet::{SharedWallet, WalletAnswer, WalletPage, WalletSession};
 pub use signed::Signature;

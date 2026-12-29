@@ -107,14 +107,15 @@ theorem hash_sequence_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transac
     (by simp) (by simpa using hh)
 
 @[step]
-theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : Slice U8)
+theorem digest_with_code_spec (tx : unsigned.UnsignedTransaction) (i : Usize)
+    (first middle suffix : Slice U8)
     (amount : U64) (t : Spec.Transaction) (st : Stands tx t) :
-    core_rs.digest.digest tx i key_hash amount ⦃ r =>
+    core_rs.digest.digest_with_code tx i (first, middle, suffix) amount ⦃ r =>
       match r with
       | .Ok d => ∃ input, t.inputs[i.val]? = some input ∧
-          Meaning.bytes d.val = t.digest input (Meaning.bytes key_hash.val) amount.val
+          Meaning.bytes d.val = t.digestWithCode input (Meaning.bytes first.val ++ Meaning.bytes middle.val ++ Meaning.bytes suffix.val) amount.val
       | .Err _ => t.inputs.length ≤ i.val ⦄ := by
-  unfold core_rs.digest.digest
+  unfold core_rs.digest.digest_with_code
   step as ⟨ r, hr ⟩
   rcases r with input | e
   swap
@@ -149,16 +150,59 @@ theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : 
   step with update_hashing h12 _ _ h_h12 as ⟨ h13, h_h13 ⟩
   step with finish_twice_spec h13 _ h_h13 as ⟨ d, hd ⟩
   refine ⟨ _, hr, ?_ ⟩
-  rw [hd, Transaction.digest]
+  rw [hd, Transaction.digestWithCode]
   refine congrArg hash256 ?_
-  have code : Meaning.bytes (Array.make 4#usize [25#u8, 118#u8, 169#u8, 20#u8]).val =
-      [0x19, 0x76, 0xa9, 0x14] := rfl
-  have code' : Meaning.bytes (Array.make 2#usize [136#u8, 172#u8]).val = [0x88, 0xac] := rfl
   have all : (core_rs.digest.SIGHASH_ALL).val = sighashAll := by
     simp [core_rs.digest.SIGHASH_ALL, sighashAll]
-  simp only [u32_bytes, u64_bytes, code, code', all, Array.val_to_slice, hp, hq, h_prevouts, h_sequence,
+  simp only [u32_bytes, u64_bytes, all, Array.val_to_slice, hp, hq, h_prevouts, h_sequence,
     h_outputs, st.outputs, st.version, st.lock_time, List.nil_append, List.append_assoc,
     Transaction.hashOutputs, Transaction.hashPrevouts, Transaction.hashSequence,
-    Transaction.shaPrevouts, Transaction.shaSequences, hash256, scriptCode, Input.outpoint, Meaning.input]
+    Transaction.shaPrevouts, Transaction.shaSequences, hash256, Input.outpoint, Meaning.input]
+
+@[step]
+theorem digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (key_hash : Slice U8)
+    (amount : U64) (t : Spec.Transaction) (st : Stands tx t) :
+    core_rs.digest.digest tx i key_hash amount ⦃ r =>
+      match r with
+      | .Ok d => ∃ input, t.inputs[i.val]? = some input ∧
+          Meaning.bytes d.val = t.digest input (Meaning.bytes key_hash.val) amount.val
+      | .Err _ => t.inputs.length ≤ i.val ⦄ := by
+  unfold core_rs.digest.digest
+  simp only [lift, Std.bind_ok]
+  apply WP.spec_mono (digest_with_code_spec tx i _ key_hash _ amount t st)
+  rintro (d | e) h
+  · obtain ⟨input, at_i, bytes⟩ := h
+    refine ⟨input, at_i, ?_⟩
+    rw [bytes, Transaction.digest]
+    rfl
+  · exact h
+
+@[step]
+theorem witness_digest_spec (tx : unsigned.UnsignedTransaction) (i : Usize) (script : Slice U8)
+    (amount : U64) (t : Spec.Transaction) (st : Stands tx t) (fits : script.val.length ≤ 252) :
+    core_rs.digest.witness_digest tx i script amount ⦃ r =>
+      match r with
+      | .Ok d => ∃ input, t.inputs[i.val]? = some input ∧
+          Meaning.bytes d.val = t.witnessDigest input (Meaning.bytes script.val) amount.val
+      | .Err _ => t.inputs.length ≤ i.val ⦄ := by
+  have short : ¬ script.len > 252#usize := by scalar_tac
+  simp only [core_rs.digest.witness_digest, short, if_false, lift, Std.bind_ok]
+  have byte_eq : Meaning.byte (UScalar.cast .U8 script.len) = UInt8.ofNat script.val.length := by
+    apply UInt8.toNat_inj.mp
+    change (UScalar.cast .U8 script.len).val = (UInt8.ofNat script.val.length).toNat
+    rw [UScalar.cast_val_eq]
+    rfl
+  have empty : Meaning.bytes (Std.Array.empty U8).val = [] := rfl
+  apply WP.spec_mono (digest_with_code_spec tx i _ script _ amount t st)
+  rintro (d | e) answer
+  · obtain ⟨input, at_i, bytes⟩ := answer
+    refine ⟨input, at_i, ?_⟩
+    rw [bytes, Transaction.witnessDigest]
+    apply congrArg (fun code => t.digestWithCode input code amount.val)
+    simp only [Array.val_to_slice, Array.make_val, empty, List.append_nil]
+    change Meaning.byte (UScalar.cast .U8 script.len) :: Meaning.bytes script.val =
+      UInt8.ofNat (Meaning.bytes script.val).length :: Meaning.bytes script.val
+    rw [byte_eq, bytes_length]
+  · exact answer
 
 end Proofs

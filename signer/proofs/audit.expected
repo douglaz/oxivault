@@ -165,6 +165,17 @@ Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::press]:
 [oxivault_signer_core::sha256::{impl core::clone::Clone for oxivault_signer_core::sha256::Sha256}::clone]:
 [oxivault_signer_core::sha512::{impl core::clone::Clone for oxivault_signer_core::sha512::Sha512}::clone]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::new]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page_count]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::position]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::press]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::fee]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::new]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::output]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::input_count]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::sign]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::to_sign]:
 [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::bytes]:
 [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::program]:
 [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::receiving_address]:

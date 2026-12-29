@@ -218,6 +218,7 @@ def reasons : refusal.Refusal → Unit
   | .CodeOfOtherFile
   -- The descriptor comparisons exercise these with independently encoded extended keys.
   | .DescriptorChecksum | .DescriptorForm | .DescriptorThreshold | .DescriptorOrigin
-  | .DescriptorExtendedKey | .DuplicateSigner | .SignerMissing | .SignerRepeated => ()
+  | .DescriptorExtendedKey | .DuplicateSigner | .SignerMissing | .SignerRepeated
+  | .WitnessScriptMissing | .OpenSharedWallet => ()
 
 end Examples

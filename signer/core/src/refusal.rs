@@ -118,6 +118,10 @@ pub enum Refusal {
     SignerMissing,
     /// The signer list has more than one entry with this device's fingerprint.
     SignerRepeated,
+    /// A shared input lacks its witness script.
+    WitnessScriptMissing,
+    /// A BIP-48 claim needs an approved shared wallet.
+    OpenSharedWallet,
     /// The user rejected the review.
     Rejected,
 }

@@ -101,3 +101,4 @@ import OxivaultSigner.Spec.Taproot
 import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.TapDigest
 import OxivaultSigner.Generated.SharedWallet
+import OxivaultSigner.Generated.SharedReview

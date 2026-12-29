@@ -14,6 +14,33 @@ pub(crate) fn digest(
     key_hash: &[u8],
     amount: u64,
 ) -> Result<[u8; 32], Refusal> {
+    digest_with_code(
+        transaction,
+        i,
+        (&[0x19, 0x76, 0xa9, 0x14], key_hash, &[0x88, 0xac]),
+        amount,
+    )
+}
+
+/// Shared wallet script code includes its CompactSize length.
+pub(crate) fn witness_digest(
+    transaction: UnsignedTransaction<'_>,
+    i: usize,
+    script: &[u8],
+    amount: u64,
+) -> Result<[u8; 32], Refusal> {
+    if script.len() > 252 {
+        return Err(Refusal::ScriptMismatch);
+    }
+    digest_with_code(transaction, i, (&[script.len() as u8], script, &[]), amount)
+}
+
+fn digest_with_code(
+    transaction: UnsignedTransaction<'_>,
+    i: usize,
+    code: (&[u8], &[u8], &[u8]),
+    amount: u64,
+) -> Result<[u8; 32], Refusal> {
     let input = transaction.input(i)?;
     let mut hasher = Hasher::new(Sha256::new());
     hasher.update(&transaction.version().to_le_bytes());
@@ -21,10 +48,9 @@ pub(crate) fn digest(
     hasher.update(&sha256(&hash_sequence(transaction)?));
     hasher.update(&input.txid);
     hasher.update(&input.vout.to_le_bytes());
-    // The script that BIP-143 puts in the place of the witness program, after its length.
-    hasher.update(&[0x19, 0x76, 0xa9, 0x14]);
-    hasher.update(key_hash);
-    hasher.update(&[0x88, 0xac]);
+    hasher.update(code.0);
+    hasher.update(code.1);
+    hasher.update(code.2);
     hasher.update(&amount.to_le_bytes());
     hasher.update(&input.sequence.to_le_bytes());
     hasher.update(&hash256(transaction.output_bytes()));

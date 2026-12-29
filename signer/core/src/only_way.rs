@@ -194,3 +194,26 @@
 //!     session.position = 9;
 //! }
 //! ```
+//!
+//! A parsed descriptor cannot open a payment review.
+//!
+//! ```compile_fail,E0308
+//! # use oxivault_signer_core::*;
+//! fn pay<'a, C: Curve>(curve: &C, list: &'a Descriptor<'a>, file: Psbt<'a>, keys: &'a mut [WalletKey]) {
+//!     let _ = SharedReview::new(curve, list, file, keys);
+//! }
+//! ```
+//!
+//! ```compile_fail,E0451
+//! # use oxivault_signer_core::*;
+//! fn skip(review: SharedReview<'_>) -> SharedSigningRequest<'_> {
+//!     SharedSigningRequest { review }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! # use oxivault_signer_core::*;
+//! fn hurry(session: &mut SharedPaymentSession<'_>) {
+//!     session.position = 9;
+//! }
+//! ```

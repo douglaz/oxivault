@@ -26,60 +26,6 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
-/-- [oxivault_signer_core::shared_script::KEY_PUSH]
-    Source: 'src/shared_script.rs', lines 7:0-7:24 -/
-@[global_simps, irreducible] def shared_script.KEY_PUSH : Std.U8 := 33#u8
-
-/-- [oxivault_signer_core::shared_script::OP_1_MINUS_ONE]
-    Source: 'src/shared_script.rs', lines 8:0-8:32 -/
-@[global_simps, irreducible] def shared_script.OP_1_MINUS_ONE : Std.U8 := 80#u8
-
-/-- [oxivault_signer_core::shared_script::OP_CHECKMULTISIG]
-    Source: 'src/shared_script.rs', lines 9:0-9:34 -/
-@[global_simps, irreducible]
-def shared_script.OP_CHECKMULTISIG : Std.U8 := 174#u8
-
-/-- [oxivault_signer_core::shared_script::SCRIPT_SIZE]
-    Source: 'src/shared_script.rs', lines 10:0-10:48 -/
-@[global_simps, irreducible]
-def shared_script.SCRIPT_SIZE : Result Std.Usize := do
-  let i ← 34#usize * descriptor.MAX_SIGNERS
-  3#usize + i
-
-/-- [oxivault_signer_core::shared_script::WitnessScript]
-    Source: 'src/shared_script.rs', lines 12:0-17:1
-    Visibility: public -/
-structure shared_script.WitnessScript where
-  bytes : Array Std.U8 173#usize
-  length : Std.Usize
-  own_key : Array Std.U8 33#usize
-
-/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::bytes]:
-    Source: 'src/shared_script.rs', lines 20:4-22:5
-    Visibility: public -/
-def shared_script.WitnessScript.impl.bytes
-  (self : shared_script.WitnessScript) : Result (Slice Std.U8) := do
-  core.array.Array.index (core.ops.index.IndexSlice
-    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.bytes
-    { «end» := self.length }
-
-/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::program]:
-    Source: 'src/shared_script.rs', lines 24:4-29:5
-    Visibility: public -/
-def shared_script.WitnessScript.program
-  (self : shared_script.WitnessScript) : Result (Array Std.U8 34#usize) := do
-  let script := Array.repeat 34#usize 0#u8
-  let script1 ← Array.update script 1#usize 32#u8
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script1
-      { start := 2#usize }
-  let s1 ← shared_script.WitnessScript.impl.bytes self
-  let a ← hash.sha256 s1
-  let s2 ← lift (Array.to_slice a)
-  let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s2
-  ok (index_mut_back s3)
-
 /-- [oxivault_signer_core::shared_wallet::SharedWallet]
     Source: 'src/shared_wallet.rs', lines 8:0-13:1
     Visibility: public -/
@@ -89,12 +35,106 @@ structure shared_wallet.SharedWallet where
   account : Std.U32
   own : Std.Usize
 
+/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::account]:
+    Source: 'src/shared_wallet.rs', lines 140:4-142:5
+    Visibility: public -/
+def shared_wallet.SharedWallet.impl.account
+  (self : shared_wallet.SharedWallet) : Result Std.U32 := do
+  ok self.account
+
+/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::fingerprint]:
+    Source: 'src/shared_wallet.rs', lines 135:4-137:5
+    Visibility: public -/
+def shared_wallet.SharedWallet.fingerprint
+  (self : shared_wallet.SharedWallet) : Result (Array Std.U8 4#usize) := do
+  derive.Master.impl.fingerprint self.master
+
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::threshold]:
     Source: 'src/shared_wallet.rs', lines 130:4-132:5
     Visibility: public -/
 def shared_wallet.SharedWallet.threshold
   (self : shared_wallet.SharedWallet) : Result (Std.U8 × Std.Usize) := do
   descriptor.Descriptor.threshold self.descriptor
+
+/-- [oxivault_signer_core::shared_script::derive_branch]: loop 0:
+    Source: 'src/shared_script.rs', lines 80:4-84:1 -/
+@[rust_loop]
+def shared_script.derive_branch_loop
+  {C : Type _} (curveCurveInst : curve.Curve C)
+  (iter : core.ops.range.Range Std.Usize) (curve : C)
+  (signers : Slice descriptor.DescriptorSigner) (change : Bool)
+  (keys : Array descriptor.ExtendedPublicKey 5#usize) :
+  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
+    refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (core.result.Result.Ok keys)
+  | some i =>
+    let ds ← Slice.index_usize signers i
+    let i1 ← lift (UScalar.cast_fromBool .U32 change)
+    let r ← descriptor.ExtendedPublicKey.child curveCurveInst ds.key curve i1
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let a ← Array.update keys i val
+      shared_script.derive_branch_loop curveCurveInst iter1 curve signers
+        change a
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Array descriptor.ExtendedPublicKey 5#usize) (core.convert.FromSame
+        refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::shared_script::derive_branch]:
+    Source: 'src/shared_script.rs', lines 74:0-84:1 -/
+def shared_script.derive_branch
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (signers : Slice descriptor.DescriptorSigner) (change : Bool) :
+  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
+    refusal.Refusal)
+  := do
+  let keys := Array.repeat 5#usize descriptor.ExtendedPublicKey.EMPTY
+  let i := Slice.len signers
+  shared_script.derive_branch_loop curveCurveInst
+    { start := 0#usize, «end» := i } curve signers change keys
+
+/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::branch]:
+    Source: 'src/shared_script.rs', lines 50:4-60:5 -/
+def shared_script.SharedWallet.branch
+  {C : Type _} (curveCurveInst : curve.Curve C)
+  (self : shared_wallet.SharedWallet) (curve : C) (change : Bool) :
+  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
+    refusal.Refusal)
+  := do
+  let s ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice
+      descriptor.DescriptorSigner)) self.descriptor.signers
+      { «end» := self.descriptor.count }
+  shared_script.derive_branch curveCurveInst curve s change
+
+/-- [oxivault_signer_core::shared_script::WitnessScript]
+    Source: 'src/shared_script.rs', lines 12:0-17:1
+    Visibility: public -/
+structure shared_script.WitnessScript where
+  bytes : Array Std.U8 173#usize
+  length : Std.Usize
+  own_key : Array Std.U8 33#usize
+
+/-- [oxivault_signer_core::shared_script::OP_CHECKMULTISIG]
+    Source: 'src/shared_script.rs', lines 9:0-9:34 -/
+@[global_simps, irreducible]
+def shared_script.OP_CHECKMULTISIG : Std.U8 := 174#u8
+
+/-- [oxivault_signer_core::shared_script::OP_1_MINUS_ONE]
+    Source: 'src/shared_script.rs', lines 8:0-8:32 -/
+@[global_simps, irreducible] def shared_script.OP_1_MINUS_ONE : Std.U8 := 80#u8
+
+/-- [oxivault_signer_core::shared_script::KEY_PUSH]
+    Source: 'src/shared_script.rs', lines 7:0-7:24 -/
+@[global_simps, irreducible] def shared_script.KEY_PUSH : Std.U8 := 33#u8
 
 /-- [oxivault_signer_core::shared_script::make_script]: loop 0:
     Source: 'src/shared_script.rs', lines 146:4-151:5 -/
@@ -277,6 +317,39 @@ def shared_script.sorted_children
     { start := 0#usize, «end» := i } curve branch own required index sorted
     own_key
 
+/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::bytes]:
+    Source: 'src/shared_script.rs', lines 20:4-22:5
+    Visibility: public -/
+def shared_script.WitnessScript.impl.bytes
+  (self : shared_script.WitnessScript) : Result (Slice Std.U8) := do
+  core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.bytes
+    { «end» := self.length }
+
+/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::program]:
+    Source: 'src/shared_script.rs', lines 24:4-29:5
+    Visibility: public -/
+def shared_script.WitnessScript.program
+  (self : shared_script.WitnessScript) : Result (Array Std.U8 34#usize) := do
+  let script := Array.repeat 34#usize 0#u8
+  let script1 ← Array.update script 1#usize 32#u8
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script1
+      { start := 2#usize }
+  let s1 ← shared_script.WitnessScript.impl.bytes self
+  let a ← hash.sha256 s1
+  let s2 ← lift (Array.to_slice a)
+  let s3 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s2
+  ok (index_mut_back s3)
+
+/-- [oxivault_signer_core::shared_script::SCRIPT_SIZE]
+    Source: 'src/shared_script.rs', lines 10:0-10:48 -/
+@[global_simps, irreducible]
+def shared_script.SCRIPT_SIZE : Result Std.Usize := do
+  let i ← 34#usize * descriptor.MAX_SIGNERS
+  3#usize + i
+
 /-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::witness]:
     Source: 'src/shared_script.rs', lines 62:4-70:5 -/
 def shared_script.SharedWallet.witness
@@ -291,65 +364,6 @@ def shared_script.SharedWallet.witness
       (core.slice.index.SliceIndexRangeToUsizeSlice
       descriptor.ExtendedPublicKey)) branch { «end» := count }
   shared_script.sorted_children curveCurveInst curve s self.own required index
-
-/-- [oxivault_signer_core::shared_script::derive_branch]: loop 0:
-    Source: 'src/shared_script.rs', lines 80:4-84:1 -/
-@[rust_loop]
-def shared_script.derive_branch_loop
-  {C : Type _} (curveCurveInst : curve.Curve C)
-  (iter : core.ops.range.Range Std.Usize) (curve : C)
-  (signers : Slice descriptor.DescriptorSigner) (change : Bool)
-  (keys : Array descriptor.ExtendedPublicKey 5#usize) :
-  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
-    refusal.Refusal)
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok (core.result.Result.Ok keys)
-  | some i =>
-    let ds ← Slice.index_usize signers i
-    let i1 ← lift (UScalar.cast_fromBool .U32 change)
-    let r ← descriptor.ExtendedPublicKey.child curveCurveInst ds.key curve i1
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let a ← Array.update keys i val
-      shared_script.derive_branch_loop curveCurveInst iter1 curve signers
-        change a
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (Array descriptor.ExtendedPublicKey 5#usize) (core.convert.FromSame
-        refusal.Refusal) residual
-partial_fixpoint
-
-/-- [oxivault_signer_core::shared_script::derive_branch]:
-    Source: 'src/shared_script.rs', lines 74:0-84:1 -/
-def shared_script.derive_branch
-  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
-  (signers : Slice descriptor.DescriptorSigner) (change : Bool) :
-  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
-    refusal.Refusal)
-  := do
-  let keys := Array.repeat 5#usize descriptor.ExtendedPublicKey.EMPTY
-  let i := Slice.len signers
-  shared_script.derive_branch_loop curveCurveInst
-    { start := 0#usize, «end» := i } curve signers change keys
-
-/-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::branch]:
-    Source: 'src/shared_script.rs', lines 50:4-60:5 -/
-def shared_script.SharedWallet.branch
-  {C : Type _} (curveCurveInst : curve.Curve C)
-  (self : shared_wallet.SharedWallet) (curve : C) (change : Bool) :
-  Result (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
-    refusal.Refusal)
-  := do
-  let s ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice
-      descriptor.DescriptorSigner)) self.descriptor.signers
-      { «end» := self.descriptor.count }
-  shared_script.derive_branch curveCurveInst curve s change
 
 /-- [oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::witness_script]:
     Source: 'src/shared_script.rs', lines 40:4-47:5
@@ -663,19 +677,5 @@ def shared_wallet.WalletSession.press
     then ok (shared_wallet.WalletAnswer.Approved self.wallet)
     else ok (shared_wallet.WalletAnswer.Reading self)
   | session.Key.Cancel => ok shared_wallet.WalletAnswer.Cancelled
-
-/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::fingerprint]:
-    Source: 'src/shared_wallet.rs', lines 135:4-137:5
-    Visibility: public -/
-def shared_wallet.SharedWallet.fingerprint
-  (self : shared_wallet.SharedWallet) : Result (Array Std.U8 4#usize) := do
-  derive.Master.impl.fingerprint self.master
-
-/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::account]:
-    Source: 'src/shared_wallet.rs', lines 140:4-142:5
-    Visibility: public -/
-def shared_wallet.SharedWallet.impl.account
-  (self : shared_wallet.SharedWallet) : Result Std.U32 := do
-  ok self.account
 
 end core_rs
