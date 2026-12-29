@@ -20,6 +20,7 @@ alone() {
 
 start codes python3 "$S/codes.py" "$PROGRAMS/examples/codes" "$SIMULATOR"
 start simulator alone python3 "$S/window.py" "$SIMULATOR"
+start receiving python3 "$S/receiving_faults.py"
 start sparrow alone python3 "$S/sparrow.py" "$SIMULATOR" "$SIGNER/.work/sparrow"
 finish
-grep -hv -e '^NOTE:' -e '^Openbox' -e '^Obt-' -e '^$' "$LOGS/codes.log" "$LOGS/simulator.log" "$LOGS/sparrow.log"
+grep -hv -e '^NOTE:' -e '^Openbox' -e '^Obt-' -e '^$' "$LOGS/codes.log" "$LOGS/simulator.log" "$LOGS/receiving.log" "$LOGS/sparrow.log"
