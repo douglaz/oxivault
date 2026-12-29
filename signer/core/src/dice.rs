@@ -108,13 +108,20 @@ fn word_number(entropy: &[u8], checksum: u8, start: usize) -> usize {
     number
 }
 
+// Keep the load and the selection distinct. Inlining the mask lets the optimizer skip loads for
+// words other than the one selected.
+#[inline(never)]
+fn masked_word(word: u64, mask: u64) -> u64 {
+    word & mask
+}
+
 /// Reads all entries in the same order regardless of the chosen word. Each entry is the ASCII
 /// letters as a big-endian integer, with any leading zero bytes left out of the sentence.
 fn packed_word(number: usize) -> u64 {
     let mut word = 0;
     for i in 0..2048 {
         let mask = 0u64.wrapping_sub((i == number) as u64);
-        word |= WORDS[i / 32][i % 32] & mask;
+        word |= masked_word(WORDS[i / 32][i % 32], mask);
     }
     word
 }

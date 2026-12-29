@@ -155,6 +155,7 @@ fn dice_checks_and_comparison() {
                 .iter()
                 .copied()
                 .filter(|b| *b != b'6')
+                .take(minimum)
                 .collect::<Vec<_>>(),
         ] {
             let theirs = independent_dice(throws, bytes);

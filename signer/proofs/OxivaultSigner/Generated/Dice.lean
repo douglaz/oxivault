@@ -327,8 +327,13 @@ def dice.word_number
   let i ← start + 11#usize
   dice.word_number_loop { start, «end» := i } entropy checksum 0#usize
 
+/-- [oxivault_signer_core::dice::masked_word]:
+    Source: 'src/dice.rs', lines 114:0-116:1 -/
+def dice.masked_word (word : Std.U64) (mask : Std.U64) : Result Std.U64 := do
+  ok (word &&& mask)
+
 /-- [oxivault_signer_core::dice::packed_word]: loop 0:
-    Source: 'src/dice.rs', lines 115:4-118:5 -/
+    Source: 'src/dice.rs', lines 122:4-125:5 -/
 @[rust_loop]
 def dice.packed_word_loop
   (iter : core.ops.range.Range Std.Usize) (number : Std.Usize) (word : Std.U64)
@@ -346,20 +351,20 @@ def dice.packed_word_loop
     let i3 ← i % 32#usize
     let a ← Array.index_usize word_list.WORDS i2
     let i4 ← Array.index_usize a i3
-    let i5 ← lift (i4 &&& mask)
+    let i5 ← dice.masked_word i4 mask
     let word1 ← lift (word ||| i5)
     dice.packed_word_loop iter1 number word1
 partial_fixpoint
 
 /-- [oxivault_signer_core::dice::packed_word]:
-    Source: 'src/dice.rs', lines 113:0-120:1 -/
+    Source: 'src/dice.rs', lines 120:0-127:1 -/
 @[reducible]
 def dice.packed_word (number : Std.Usize) : Result Std.U64 := do
   dice.packed_word_loop { start := 0#usize, «end» := 2048#usize } number
     0#u64
 
 /-- [oxivault_signer_core::dice::words_from_dice]: loop 0:
-    Source: 'src/dice.rs', lines 137:4-139:5
+    Source: 'src/dice.rs', lines 144:4-146:5
     Visibility: public -/
 @[rust_loop]
 def dice.words_from_dice_loop
@@ -381,7 +386,7 @@ def dice.words_from_dice_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::dice::words_from_dice]:
-    Source: 'src/dice.rs', lines 124:0-145:1
+    Source: 'src/dice.rs', lines 131:0-152:1
     Visibility: public -/
 def dice.words_from_dice
   (rolls : Slice Std.U8) (length : dice.DiceLength)

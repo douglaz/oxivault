@@ -412,6 +412,7 @@ private theorem packed_word_loop_spec (iter : core.ops.range.Range Usize) (numbe
     step as ⟨ col_index, hc ⟩
     step as ⟨ row, hrow ⟩
     step as ⟨ entry, hentry ⟩
+    simp only [masked_word, lift, Std.bind_ok]
     have locate : entry.val = pack wordList[iter.start.val]! := by
       obtain ⟨ correct, eq, value ⟩ :=
         table_get iter.start.val (by omega) row (by rw [← hr, hrow]; exact List.getElem?_eq_getElem _)
