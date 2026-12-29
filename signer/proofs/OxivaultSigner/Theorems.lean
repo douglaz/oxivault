@@ -1,3 +1,5 @@
+import OxivaultSigner.Proofs.SharedAccount
+import OxivaultSigner.Proofs.SharedScript
 import OxivaultSigner.Meaning.Shared
 import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
@@ -1590,5 +1592,31 @@ def S6 : Prop := Meaning.CurveLaws inst c →
       PaymentSeen w (Spec.tells t (inputs.map (·.1)) ds) finish paySeen ∧
       length.val ≤ after.val.length ∧
       S5 inst c m p t inputs ((Meaning.bytes after.val).take length.val)
+
+/-- S2 reduces to S1. In particular the account checks do not remove any accepted origin
+that names this master and its actual extended key. -/
+theorem account_after_reader : S1 inst c → S2 inst c := by
+  intro reader laws master m valid text
+  obtain ⟨answer, parsed, result⟩ := Proofs.comes_back (reader laws text)
+  rcases answer with d | e
+  · obtain ⟨w, decoded, stands⟩ := result
+    apply WP.spec_mono (Proofs.Shared.session_of_descriptor laws master m valid text d w parsed stands)
+    rintro (s | e) h
+    · exact ⟨h.1, h.2.1, w, decoded, h.2.2⟩
+    · rintro ⟨other, i, a, same, own⟩
+      obtain rfl := Option.some.inj (same.symm.trans decoded)
+      exact h ⟨i, a, own⟩
+  · unfold WalletSession.new
+    rw [parsed]
+    question_mark
+    rintro ⟨w, _, _, same, _⟩
+    rw [result] at same
+    contradiction
+
+/-- S3 holds on every bound wallet, for both branches and every 32-bit index. -/
+theorem s3_script_and_address : S3 inst c := by
+  intro laws wallet m w h i
+  exact ⟨fun change => Proofs.Shared.script_spec laws wallet m w h change i,
+    Proofs.Shared.address_shared_spec laws wallet m w h i⟩
 
 end Theorems.Shared

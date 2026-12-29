@@ -105,3 +105,6 @@ import OxivaultSigner.Generated.SharedReview
 import OxivaultSigner.Meaning.Shared
 import OxivaultSigner.Proofs.DescriptorChecksum
 import OxivaultSigner.Proofs.DescriptorBase58
+import OxivaultSigner.Proofs.SharedAccount
+import OxivaultSigner.Proofs.SharedSort
+import OxivaultSigner.Proofs.SharedScript

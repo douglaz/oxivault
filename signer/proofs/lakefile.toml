@@ -8,3 +8,6 @@ path = "../.deps/aeneas-lean"
 
 [[lean_lib]]
 name = "OxivaultSigner"
+# Aeneas emits modules and the handwritten proofs use ordinary imports.
+# Replaying a warning on every import path can exhaust Lake's stack.
+allowNonModules = true

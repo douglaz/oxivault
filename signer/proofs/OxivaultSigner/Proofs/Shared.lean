@@ -98,6 +98,11 @@ private def MatchesBefore (keys : List descriptor.DescriptorSigner)
       found.map UScalar.val = some i)) ∧
   ∀ j, found = some j → j.val < upto
 
+def UniqueFingerprint (keys : List descriptor.DescriptorSigner) (fp : Array U8 4#usize)
+    (own : Nat) : Prop :=
+  (∃ k, keys[own]? = some k ∧ Meaning.bytes k.fingerprint.val = Meaning.bytes fp.val) ∧
+  ∀ i k, keys[i]? = some k → Meaning.bytes k.fingerprint.val = Meaning.bytes fp.val → i = own
+
 private theorem fingerprint_loop_spec
     (keys : Slice descriptor.DescriptorSigner) (fingerprint : Array U8 4#usize)
     (iter : core.ops.range.Range Usize) (found : Option Usize) (last : iter.end.val = keys.val.length)
@@ -106,7 +111,7 @@ private theorem fingerprint_loop_spec
     descriptor.find_fingerprint_loop iter keys fingerprint found ⦃ answer =>
       match answer with
       | Ok i => MatchesBefore keys.val fingerprint keys.val.length (some i)
-      | Err _ => True ⦄ := by
+      | Err _ => ∀ i, ¬ UniqueFingerprint keys.val fingerprint i ⦄ := by
   unfold descriptor.find_fingerprint_loop
   step as ⟨ o, next, r ⟩
   rcases r with ⟨ more, rfl, nextStart, nextEnd ⟩ | ⟨ done, rfl ⟩
@@ -145,7 +150,14 @@ private theorem fingerprint_loop_spec
         · intro j same
           cases same
           omega
-      | some earlier => simp
+      | some earlier =>
+        simp only [core.option.Option.is_some, Option.isSome_some, ite_true, WP.spec_ok]
+        intro i unique
+        have old := prefixOk.2 earlier rfl
+        have lookup := List.getElem?_eq_getElem (l := keys.val) (i := earlier.val) (by omega)
+        have prev := unique.2 _ _ lookup ((prefixOk.1 _ _ old lookup).mpr rfl)
+        have now := unique.2 _ _ atIndex (equal.mp yes)
+        omega
     · rename_i no
       apply fingerprint_loop_spec keys fingerprint next found (by rw [nextEnd, last]) (by rw [nextEnd, nextStart]; omega)
       apply invariant (fun _ _ => Iff.rfl)
@@ -160,7 +172,11 @@ private theorem fingerprint_loop_spec
         have was := prefixOk.2 j saved
         omega
   · cases found with
-    | none => simp
+    | none =>
+      simp only [WP.spec_ok]
+      rintro i ⟨⟨k, h, eq⟩, _⟩
+      have lt := (List.getElem?_eq_some_iff.mp h).choose
+      exact nomatch (prefixOk.1 i k (by omega) h).mp eq
     | some i =>
       simp only [WP.spec_ok]
       refine ⟨?_, ?_⟩
@@ -178,12 +194,8 @@ theorem find_fingerprint_spec (keys : Slice descriptor.DescriptorSigner)
     (fingerprint : Array U8 4#usize) :
     descriptor.find_fingerprint keys fingerprint ⦃ answer =>
       match answer with
-      | Ok own =>
-        (∃ signer, keys.val[own.val]? = some signer ∧
-          Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val) ∧
-        ∀ i signer, keys.val[i]? = some signer →
-          Meaning.bytes signer.fingerprint.val = Meaning.bytes fingerprint.val → i = own.val
-      | Err _ => True ⦄ := by
+      | Ok own => UniqueFingerprint keys.val fingerprint own.val
+      | Err _ => ∀ i, ¬ UniqueFingerprint keys.val fingerprint i ⦄ := by
   unfold descriptor.find_fingerprint
   have size : (Slice.len keys).val = keys.val.length := rfl
   have first : MatchesBefore keys.val fingerprint (0#usize).val none := by
@@ -198,7 +210,7 @@ theorem find_fingerprint_spec (keys : Slice descriptor.DescriptorSigner)
     · intro i signer lookup same
       have lt : i < keys.val.length := List.getElem?_eq_some_iff.mp lookup |>.choose
       exact (Option.some.inj ((h.1 i signer lt lookup).mp same)).symm
-  · trivial
+  · exact h
 
 /-- All four private steps are the BIP-48 account path. -/
 theorem shared_account_spec {C : Type} {inst : curve.Curve C} {c : C}

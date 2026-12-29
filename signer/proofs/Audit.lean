@@ -103,3 +103,9 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.u4_login
 #print axioms Proofs.Shared.checksum_spec
 #print axioms Proofs.Shared.extended_key_spec
+#print axioms Proofs.Shared.session_of_descriptor
+#print axioms Proofs.Shared.less_spec
+#print axioms Proofs.Shared.insert_spec
+#print axioms Proofs.Shared.sorted_eq
+#print axioms Theorems.Shared.account_after_reader
+#print axioms Theorems.Shared.s3_script_and_address
