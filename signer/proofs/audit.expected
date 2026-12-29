@@ -107,7 +107,13 @@
 'Proofs.Shared.review_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s5_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s6_signed_after_approvals' depends on axioms: [propext, Classical.choice, Quot.sound]
-Public functions in the translated core:
+'Proofs.Shared.wallet_fingerprint_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.shared_accessors' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.descriptor_child' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.request_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.review_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s4_review' depends on axioms: [propext, Classical.choice, Quot.sound]
+Each public function below is covered by T1, G1, R1, U1, Dice D1, S1–S6 or the shared accessor proofs (shared_accessors, descriptor_child, wallet_fingerprint_spec, request_digest).
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:

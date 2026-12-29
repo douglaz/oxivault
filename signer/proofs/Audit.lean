@@ -138,3 +138,9 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.review_sound
 #print axioms Theorems.Shared.s5_signed_file
 #print axioms Theorems.Shared.s6_signed_after_approvals
+#print axioms Proofs.Shared.wallet_fingerprint_spec
+#print axioms Proofs.Shared.shared_accessors
+#print axioms Proofs.Shared.descriptor_child
+#print axioms Proofs.Shared.request_digest
+#print axioms Proofs.Shared.review_complete
+#print axioms Theorems.Shared.s4_review

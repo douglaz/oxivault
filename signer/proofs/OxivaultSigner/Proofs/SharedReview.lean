@@ -85,20 +85,23 @@ private theorem bind_success {α β : Type} {f : Result α} {g : α → Result �
   | div => simp at h
   | vis e k => simp at h
 
-private theorem public_cache (bound : Bound wallet master w)
-    (named : w.signers[wallet.own.val]? = some s)
-    (valid : Derive.IsMaster wallet.master master)
+theorem wallet_fingerprint_spec (bound : Bound wallet master w)
+    (named : w.signers[wallet.own.val]? = some s) :
+    shared_wallet.SharedWallet.fingerprint wallet ⦃ fp => Meaning.bytes fp.val = s.fingerprint ⦄ := by
+  obtain ⟨k, _, _, atKey, fp, _⟩ := bound.list.entry wallet.own s named
+  obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp atKey
+  unfold shared_wallet.SharedWallet.fingerprint
+  step as ⟨key, h⟩
+  rw [h, eq]; exact fp
+
+theorem public_cache (wallet : shared_wallet.SharedWallet) (s : Signer)
+    {fp : Array U8 4#usize} (fingerprint : Meaning.bytes fp.val = s.fingerprint)
     {left right}
-    (l : shared_script.SharedWallet.branch inst wallet c false = ok (Ok left))
-    (r : shared_script.SharedWallet.branch inst wallet c true = ok (Ok right)) :
-    Cached inst c ⟨Array.make 2#usize [left,right], wallet.master.fingerprint, wallet.account,
+    (l : shared_script.SharedWallet.branch inst wallet c false = ok left)
+    (r : shared_script.SharedWallet.branch inst wallet c true = ok right) :
+    Cached inst c ⟨Array.make 2#usize [left,right], fp, wallet.account,
       wallet.own, wallet.descriptor.required, wallet.descriptor.count⟩ wallet s := by
-  refine ⟨?_, rfl, rfl, rfl, rfl, ?_⟩
-  · obtain ⟨_, other, root, _, atOwn, _, pub, fp, _⟩ := bound.own
-    obtain rfl := Option.some.inj (atOwn.symm.trans named)
-    obtain ⟨k, pk, f⟩ := valid.fingerprint
-    obtain rfl := Option.some.inj (pk.symm.trans pub)
-    exact f.trans fp.symm
+  refine ⟨fingerprint, rfl, rfl, rfl, rfl, ?_⟩
   · intro change
     let a := Array.make 2#usize [left,right]
     obtain ⟨key, indexed, eq⟩ := comes_back (Array.index_usize_spec a
@@ -137,7 +140,7 @@ structure Reviewed (r : SharedReview) (wallet : shared_wallet.SharedWallet)
     ((t.outputs.map Spec.Output.amount).zip ds)
 
 theorem review_sound (laws : Meaning.CurveLaws inst c) (bound : Bound wallet master w)
-    (named : w.signers[wallet.own.val]? = some s) (valid : Derive.IsMaster wallet.master master)
+    (named : w.signers[wallet.own.val]? = some s)
     (h : IsFile file p t) {space after : Slice keys.WalletKey} {review : SharedReview}
     (made : SharedReview.new inst c wallet file space = ok (Ok review, after)) :
     ∃ inputs ds, Reviewed review wallet w s file p t inputs ds := by
@@ -159,17 +162,11 @@ theorem review_sound (laws : Meaning.CurveLaws inst c) (bound : Bound wallet mas
   swap
   · simp at made
   simp only [shared_wallet.SharedWallet.threshold, descriptor.Descriptor.threshold, Std.bind_ok] at made
-  obtain ⟨(left | _), l, made⟩ := bind_success made <;>
-    simp only [branch_ok, branch_err, residual_err, Std.bind_ok] at made
-  swap
-  · simp at made
-  obtain ⟨(right | _), r, made⟩ := bind_success made <;>
-    simp only [branch_ok, branch_err, residual_err, Std.bind_ok] at made
-  swap
-  · simp at made
-  have cache := public_cache bound named valid l r
-  simp only [shared_wallet.SharedWallet.fingerprint, derive.Master.impl.fingerprint,
-    shared_wallet.SharedWallet.impl.account, Std.bind_ok] at made
+  obtain ⟨left, l, made⟩ := bind_success made
+  obtain ⟨right, r, made⟩ := bind_success made
+  obtain ⟨fp, call, valid⟩ := comes_back (wallet_fingerprint_spec bound named)
+  have cache := public_cache wallet s valid l r
+  simp only [call, shared_wallet.SharedWallet.impl.account, Std.bind_ok] at made
   obtain ⟨⟨slots, back⟩, idx, made⟩ := bind_success made
   obtain ⟨⟨(⟨paid, lim⟩ | _), written⟩, checked, made⟩ := bind_success made <;> simp [branch_ok, branch_err, residual_err] at made
   obtain ⟨⟨outputs, back'⟩, idx', made⟩ := bind_success made

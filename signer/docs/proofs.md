@@ -17,7 +17,8 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | Dice D1 to D3 | Valid throws give the BIP-39 sentence of the specified SHA-256 bytes. The reading of words gives its BIP-39 seed. The dice checks can only refuse the list. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
-| T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
+| S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
+| T1, T3 | Every single-key public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |
@@ -30,6 +31,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 Read the specification first: [`Spec/Review.lean`](../proofs/OxivaultSigner/Spec/Review.lean) says when
 a file may be reviewed, [`Spec/Pages.lean`](../proofs/OxivaultSigner/Spec/Pages.lean) what the user reads,
 and the files beside them transcribe the BIPs and standards. They mention no Rust. Then read
+[`Proofs/Foundations.lean`](../proofs/OxivaultSigner/Proofs/Foundations.lean),
 [`Theorems.lean`](../proofs/OxivaultSigner/Theorems.lean) and
 [`UpdaterTheorems.lean`](../proofs/OxivaultSigner/UpdaterTheorems.lean), and the folder
 [`Meaning/`](../proofs/OxivaultSigner/Meaning), which connects the two.

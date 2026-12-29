@@ -1,4 +1,5 @@
 import OxivaultSigner.Proofs.SharedDestination
+import OxivaultSigner.Proofs.SharedClaim
 
 /-! # Totals and saved output keys -/
 
@@ -45,18 +46,28 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
           totals.to_ourselves.val = ours.val + totalTo Destination.isOwn outputs ds ∧
           Found totals.payments.val totals.has_payment totals.has_own
             (before ++ (outputs.map Spec.Output.amount).zip ds)
-      | Err _ => True ⦄ := by
+      | Err _ => ∀ ds, OutputRows wallet w s used p t iter.start.val ds → maxMoney < sum.val + total outputs ⦄ := by
   unfold review_outputs_loop
   step as ⟨ o, iter', hi ⟩
   rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
   · have hi : iter.start.val < t.outputs.length := by omega
     have hp : iter.start.val < p.outputs.length := by rw [h.valid.outputMaps]; exact hi
     have rows := zip_drop (List.getElem?_eq_getElem hp) (List.getElem?_eq_getElem hi)
-    step with checked_output_sound laws bound named cache h k iter.start
-      (List.getElem?_eq_getElem hp) (List.getElem?_eq_getElem hi) as ⟨r, output⟩
+    obtain ⟨r, check, output⟩ := comes_back (checked_output_sound laws bound named cache h k iter.start
+      (List.getElem?_eq_getElem hp) (List.getElem?_eq_getElem hi))
+    simp only
+    erw [check]
     rcases r with ⟨key, value, pays⟩ | e
     swap
-    · question_mark; exact ⟨size, rfl, trivial⟩
+    · question_mark
+      refine ⟨size, rfl, ?_⟩
+      intro ds okRows
+      rw [OutputRows, rows] at okRows
+      cases okRows with
+      | cons hd _ =>
+        have yes := output_complete laws bound named cache h k iter.start
+          (List.getElem?_eq_getElem hp) (List.getElem?_eq_getElem hi) hd
+        simp [check] at yes
     question_mark
     obtain ⟨d, amount, rfl, goes, display⟩ := output
     step as ⟨_, back, _, set⟩
@@ -67,7 +78,10 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
     step with add_spec sum value small as ⟨r, h2⟩
     rcases r with sum' | e
     swap
-    · question_mark; exact ⟨len, prev, trivial⟩
+    · question_mark
+      refine ⟨len, prev, ?_⟩
+      intro ds _
+      rw [List.drop_eq_getElem_cons hi, total_cons]; omega
     question_mark
     have max : maxMoney = 2100000000000000 := rfl
     have next : ∀ (others1 ours1 paid1 : U64) (payment1 own1 : Bool),
@@ -93,7 +107,7 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
               totals.to_ourselves.val = ours.val + totalTo Destination.isOwn outputs ds ∧
               Found totals.payments.val totals.has_payment totals.has_own
                 (before ++ (outputs.map Spec.Output.amount).zip ds)
-          | Err _ => True ⦄ := by
+          | Err _ => ∀ ds, OutputRows wallet w s used p t iter.start.val ds → maxMoney < sum.val + total outputs ⦄ := by
       intro others1 ours1 paid1 payment1 own1 ho1 ho2 part1 less1 found1
       apply WP.spec_mono (outputs_loop laws bound named cache h k iter' (back key) sum' others1 ours1
         paid1 payment1 own1 _ found1 (by rw [he, h_end]) len h2.2 part1 less1)
@@ -104,7 +118,12 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
         simpa only [List.take_take, Nat.min_eq_left (Nat.le_succ _), prev] using e
       rcases r with totals | e
       swap
-      · trivial
+      · intro ds okRows
+        rw [OutputRows, rows] at okRows
+        cases okRows with
+        | cons _ tl =>
+          have := rest _ tl
+          rw [List.drop_eq_getElem_cons hi, total_cons]; omega
       obtain ⟨ds, g, saved, a, b, c, found'⟩ := rest
       simp only [OutputRows, rows, List.drop_eq_getElem_cons hi]
       refine ⟨d :: ds, .cons goes g, ?_, ?_, ?_, ?_, by simpa only [List.append_assoc,
@@ -159,7 +178,7 @@ theorem outputs_sound (laws : Meaning.CurveLaws inst c) (bound : Bound wallet ma
           totals.to_ourselves.val = totalTo Destination.isOwn t.outputs ds ∧
           Found totals.payments.val totals.has_payment totals.has_own
             ((t.outputs.map Spec.Output.amount).zip ds)
-      | Err _ => True ⦄ := by
+      | Err _ => ∀ ds, OutputRows wallet w s used p t 0 ds → maxMoney < total t.outputs ⦄ := by
   unfold review_outputs
   simpa using outputs_loop laws bound named cache h k ⟨0#usize, space.len⟩ space
     0#u64 0#u64 0#u64 0#u64 false false [] ⟨by simp [paymentsToOthers], by simp, by simp⟩

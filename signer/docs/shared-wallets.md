@@ -48,10 +48,12 @@ meaning to a decoded descriptor and proves its bounds and origin checks.
 * **S3.** For a bound wallet, `s3_script_and_address` covers both branches,
   every index, duplicate rejection, sorting the derived points, the exact
   script bytes, the witness program and the receiving address.
-* **S4.** For a bound wallet with its original master, every successful
-  review describes a shared payment. This includes input funding, paths and
-  witness scripts, output destinations, change limits, totals, fee and locks.
-  Acceptance of every specified payment remains open.
+* **S4.** Given a bound wallet and one key slot per input and output,
+  parsing and review accept exactly the specified shared payments. A
+  successful review shows every destination, both subtotals, fee and locks.
+  The signer checks the previous transaction and witness script of every
+  input, and derives each claimed path. A failed branch derivation matters
+  only when the payment uses that branch.
 * **S5.** The signing loop signs each reviewed input's BIP-143 digest with
   the private child of the master and verifies it against a point in the
   sorted script. On success the writer adds exactly these signatures to the

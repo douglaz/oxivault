@@ -306,6 +306,12 @@ private theorem branch_spec (laws : Meaning.CurveLaws inst c)
     (by simp) (by omega) (by simp))
   rintro (_ | _) hr <;> rw [eq, len] at hr <;> exact hr
 
+theorem branch_returns (laws : Meaning.CurveLaws inst c)
+    (wallet : shared_wallet.SharedWallet) (w : Wallet) (h : Represents wallet.descriptor w)
+    (change : Bool) : ∃ r, SharedWallet.branch inst wallet c change = ok r := by
+  obtain ⟨r, call, _⟩ := comes_back (branch_spec laws wallet w h change)
+  exact ⟨r, call⟩
+
 private theorem twice (ss : List Signer) (change : Bool) (idx : Nat) :
     (ss.mapM fun s => childAt s.key change idx) =
       (ss.mapM (branchOf change)).bind (fun ks => ks.mapM (fun k => ckdPub k idx)) := by

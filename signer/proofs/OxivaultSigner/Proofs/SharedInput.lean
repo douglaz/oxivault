@@ -1,4 +1,3 @@
-
 import OxivaultSigner.Proofs.SharedPath
 import OxivaultSigner.Proofs.SharedScript
 
@@ -20,7 +19,7 @@ structure Cached (inst : curve.Curve C) (c : C) (b : Branches)
   own : b.own = wallet.own
   required : b.required = wallet.descriptor.required
   count : b.count = wallet.descriptor.count
-  branch : ∀ change, ∃ a, SharedWallet.branch inst wallet c change = ok (Ok a) ∧
+  branch : ∀ change, ∃ a, SharedWallet.branch inst wallet c change = ok a ∧
     Array.index_usize b.keys (UScalar.cast_fromBool .Usize change) = ok a
 
 def HasWitness (m : Spec.Map) (kind : U64) (bytes : List UInt8) : Prop :=
@@ -62,6 +61,10 @@ theorem checked_key_sound (laws : Meaning.CurveLaws inst c) (b : Branches)
   question_mark
   obtain ⟨a, branch, indexed⟩ := cache.branch path.change
   simp only [lift, Std.bind_ok, indexed, cache.count, cache.required, cache.own]
+  rcases a with a | err
+  swap
+  · question_mark
+  question_mark
   obtain ⟨r, made, spec⟩ := comes_back (witness_spec laws wallet master w h path.change path.index)
   unfold SharedWallet.witness_script at made
   rw [branch] at made
@@ -144,14 +147,6 @@ theorem checked_key_sound (laws : Meaning.CurveLaws inst c) (b : Branches)
   · rename_i output
     right
     simpa [field, output, OUT_WITNESS_SCRIPT] using has
-
-
-
-
-
-
-
-
 
 private theorem room_loop (reader : wire.Reader) (count : Usize) (m : Spec.Map) (tail : List UInt8)
     (f : Fields m) (h : left reader = m.bytes ++ tail) (small : count.val < Spec.maxFields) :

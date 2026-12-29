@@ -133,7 +133,7 @@ impl SharedWallet<'_> {
 
     /// The fingerprint of this signer.
     pub fn fingerprint(&self) -> [u8; 4] {
-        self.master.fingerprint()
+        self.descriptor.signers[self.own].fingerprint
     }
 
     /// The BIP-48 account of this device's signer.

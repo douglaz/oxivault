@@ -54,7 +54,8 @@ impl<'a> SharedReview<'a> {
         let (lock_height, delay) = check_locks(tx)?;
         let (required, signers) = wallet.threshold();
         let branches = Branches {
-            keys: [wallet.branch(curve, false)?, wallet.branch(curve, true)?],
+            // An invalid child on an unused branch does not invalidate this payment.
+            keys: [wallet.branch(curve, false), wallet.branch(curve, true)],
             fingerprint: wallet.fingerprint(),
             account: wallet.account(),
             own: wallet.own,
@@ -130,7 +131,7 @@ fn payment_topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
 }
 
 struct Branches {
-    keys: [[ExtendedPublicKey; MAX_SIGNERS]; 2],
+    keys: [Result<[ExtendedPublicKey; MAX_SIGNERS], Refusal>; 2],
     fingerprint: [u8; 4],
     account: u32,
     own: usize,
@@ -268,9 +269,10 @@ fn checked_key<C: Curve>(
         return Err(Refusal::UnexpectedPath);
     }
     let path = shared_path(claim.origin, branches.account)?;
+    let branch = branches.keys[path.change as usize]?;
     let script = sorted_children(
         curve,
-        &branches.keys[path.change as usize][..branches.count],
+        &branch[..branches.count],
         branches.own,
         branches.required,
         path.index,

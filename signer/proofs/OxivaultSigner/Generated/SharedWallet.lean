@@ -47,7 +47,8 @@ def shared_wallet.SharedWallet.impl.account
     Visibility: public -/
 def shared_wallet.SharedWallet.fingerprint
   (self : shared_wallet.SharedWallet) : Result (Array Std.U8 4#usize) := do
-  derive.Master.impl.fingerprint self.master
+  let ds ← Array.index_usize self.descriptor.signers self.own
+  ok ds.fingerprint
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::threshold]:
     Source: 'src/shared_wallet.rs', lines 130:4-132:5
