@@ -330,9 +330,10 @@ fn open(b: &mut Bench, file: &[u8]) {
     if b.says(SIGNER) {
         b.press("enter");
         b.wait("Type the words", 10);
-        b.press("down");
+        signer::menu(b, "Update");
+    } else {
+        answer(b, "Update", "enter");
     }
-    answer(b, "Update", "enter");
     b.wait("File 1 of 1", 60);
 }
 
