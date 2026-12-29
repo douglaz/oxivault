@@ -649,6 +649,11 @@ def dice_setup(run, length, exits=False):
     def inspect(when, allowed=()):
         return search(device, secret, when, allowed, flash_before)
 
+    def restore(before):
+        device.command(f"Load @{checkpoint}")
+        device.command("sysbus.dsi AttachCapture")
+        require(device.look().rows == before, "the checkpoint changed the picture")
+
     def stop(place):
         device.keep(place)
         if not exits:
@@ -656,26 +661,22 @@ def dice_setup(run, length, exits=False):
         before = device.page.rows
         device.command(f"Save @{checkpoint}")
 
-        def restore():
-            device.command(f"Load @{checkpoint}")
-            require(device.look().rows == before, f"the checkpoint changed {place}")
-
         if place == "type-again":
             device.tap("Cancel", "Forget these words?")
             device.tap("Forget them", "New words from dice")
         else:
             device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
         inspect(f"after cancelling {place}")
-        restore()
+        restore(before)
         device.command("machine Reset")
         device.until("Oxivault signer", limit=8)
         inspect(f"after cutting power at {place}")
-        restore()
+        restore(before)
         if place == "backup-1":
             device.command("sysbus.cpu PC 0x20000000")
             device.until("Started again", limit=8)
             inspect("after a crash with the words on the panel")
-            restore()
+            restore(before)
         checkpoint.unlink()
 
     def picture_probe(kind, from_column, to_column):
@@ -763,12 +764,12 @@ def dice_setup(run, length, exits=False):
         print(f"{length} words: {used} bytes of stack")
         require(used < 64 * 1024, "too much stack")
         if exits:
+            before = device.page.rows
             device.command(f"Save @{checkpoint}")
         device.tap("Forget the words", "Oxivault signer")
         inspect("after Forget the words")
         if exits:
-            device.command(f"Load @{checkpoint}")
-            device.look()
+            restore(before)
             device.tap("Switch off", "Switched off")
             inspect("after Switch off")
     finally:

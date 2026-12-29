@@ -24,6 +24,13 @@ namespace Antmicro.Renode.Peripherals.Video
 
         public long Size => 0x434;
 
+        // Renode drops the frame callback when it restores a checkpoint.
+        public void AttachCapture()
+        {
+            ltdc.FrameRendered -= Capture;
+            ltdc.FrameRendered += Capture;
+        }
+
         // Reads the glass does not answer, or answers with a number nobody knows: "DB,DA".
         public string Silent { get; set; } = "";
         public string Strange { get; set; } = "";
