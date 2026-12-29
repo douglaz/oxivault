@@ -475,7 +475,7 @@ FAULTS = [
      "Destination::Change(_) => has_own = true,"),
     ("warnings", "no-self-fallback", "pages", "                facts.to_ourselves\n", "                0\n"),
     ("warnings", "no-word-about-our-address", "pages", "2 if facts.has_own =>",
-     "2 if facts.has_own && count > 2 =>"),
+     "2 if facts.has_own && facts.file.transaction().output_count() > 2 =>"),
     ("warnings", "says-nobody-is-paid", "pages", "3 if !facts.has_payment =>", "3 if facts.has_payment =>"),
     # The session
     ("X3", "approval-one-page-early", "session", "Key::Approve if self.position + 1 == self.count =>",
