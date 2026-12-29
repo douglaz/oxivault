@@ -115,3 +115,8 @@ import OxivaultSigner.Proofs.SharedSign
 import OxivaultSigner.Proofs.DescriptorFingerprint
 import OxivaultSigner.Proofs.DescriptorNumber
 import OxivaultSigner.Proofs.DescriptorOrigin
+import OxivaultSigner.Proofs.DescriptorEntry
+import OxivaultSigner.Proofs.DescriptorGrammar
+import OxivaultSigner.Proofs.DescriptorList
+import OxivaultSigner.Proofs.DescriptorForm
+import OxivaultSigner.Proofs.DescriptorReader

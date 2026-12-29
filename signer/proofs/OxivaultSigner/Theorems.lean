@@ -1,3 +1,4 @@
+import OxivaultSigner.Proofs.DescriptorReader
 import OxivaultSigner.Proofs.SharedSign
 import OxivaultSigner.Proofs.SharedHistory
 import OxivaultSigner.Proofs.SharedInput
@@ -1508,7 +1509,7 @@ end Theorems
 
 /-! ## Shared wallets
 
-These are the statements to prove. A definition of a proposition does not establish it.
+S1, S2 and S3 are established below. S4 and S6 remain proof obligations. S5 describes the file.
 The list and payment histories start at the actual sessions returned by the constructors. -/
 
 namespace Theorems.Shared
@@ -1615,6 +1616,13 @@ theorem account_after_reader : S1 inst c → S2 inst c := by
     rintro ⟨w, _, _, same, _⟩
     rw [result] at same
     contradiction
+
+/-- S1. This covers the complete descriptor text, including the checksum, extended
+keys, origins, point validation, threshold and list bounds. -/
+theorem s1_descriptor : S1 inst c := fun laws text => Proofs.Shared.descriptor_spec laws text
+
+/-- S2. Both directions of account and list binding, starting from the original text. -/
+theorem s2_session : S2 inst c := account_after_reader inst c (s1_descriptor inst c)
 
 /-- S3 holds on every bound wallet, for both branches and every 32-bit index. -/
 theorem s3_script_and_address : S3 inst c := by

@@ -39,12 +39,12 @@ The [public statements](../proofs/OxivaultSigner/Theorems.lean) use one
 The [specification](../proofs/OxivaultSigner/Spec/Shared.lean) gives a unique
 meaning to a decoded descriptor and proves its bounds and origin checks.
 
-* **S1 and S2.** Lean checks the BIP-380 checksum, Base58Check extended key,
-  hexadecimal fingerprint, decimal reader and BIP-48 account selection on
-  grammatical origins. Given a represented descriptor, the session checks
-  exactly one matching fingerprint and compares the account point and chain
-  code. The proof that the complete Rust descriptor reader implements the
-  grammar remains open. The session theorem still depends on that result.
+* **S1 and S2.** Every input slice returns a result. The Rust reader accepts
+  exactly the lists in the grammar, including the BIP-380 checksum, Base58Check
+  key, origin metadata, point validation and distinctness. A session opens
+  exactly when one fingerprint matches and the stated BIP-48 account derives
+  the same public point and chain code. The stored entries preserve the text
+  used for display.
 * **S3.** For a bound wallet, `s3_script_and_address` covers both branches,
   every index, duplicate rejection, sorting the derived points, the exact
   script bytes, the witness program and the receiving address.

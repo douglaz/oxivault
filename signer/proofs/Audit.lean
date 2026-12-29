@@ -121,3 +121,16 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.number_spec
 #print axioms Proofs.Shared.origin_number_valid
 #print axioms Proofs.Shared.account_number_spec
+#print axioms Proofs.Shared.read_origin_sound
+#print axioms Proofs.Shared.read_origin_complete
+#print axioms Proofs.Shared.read_signer_sound
+#print axioms Proofs.Shared.read_signer_complete
+#print axioms Proofs.Shared.stored_display
+#print axioms Proofs.Shared.entry_parsed
+#print axioms Proofs.Shared.parsed_entry
+#print axioms Proofs.Shared.list_sound
+#print axioms Proofs.Shared.list_complete
+#print axioms Proofs.Shared.represents_list
+#print axioms Proofs.Shared.descriptor_spec
+#print axioms Theorems.Shared.s1_descriptor
+#print axioms Theorems.Shared.s2_session

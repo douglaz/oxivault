@@ -127,7 +127,7 @@ def fingerprint (digits : List UInt8) : Option (List UInt8) := do
     let b ← row[1]?
     some (UInt8.ofNat (16 * a + b))
 
-private def parseSigner (text : List UInt8) : Option Signer := do
+def parseSigner (text : List UInt8) : Option Signer := do
   let pieces := text.splitOn 0x5d
   let [head, tail] := pieces | none
   if head.head? ≠ some 0x5b ∨ tail.drop 111 ≠ ascii "/<0;1>/*" then none else
@@ -157,7 +157,7 @@ def read (text : List UInt8) : Option Wallet := do
 /-- The descriptor denotes its single decoded list and threshold. -/
 def Encodes (text : List UInt8) (wallet : Wallet) : Prop := read text = some wallet
 
-private theorem parse_signer_valid {text : List UInt8} {signer : Signer}
+theorem parse_signer_valid {text : List UInt8} {signer : Signer}
     (parsed : parseSigner text = some signer) :
     MatchesOrigin signer.path signer.key ∧ ∃ point, Secp256k1.decompress signer.key.point = some point := by
   unfold parseSigner at parsed

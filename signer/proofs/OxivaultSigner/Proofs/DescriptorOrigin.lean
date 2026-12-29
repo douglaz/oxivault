@@ -10,7 +10,7 @@ open Spec.Shared Meaning Meaning.Shared
 
 namespace Proofs.Shared
 
-private theorem decimal_valid {ds : List UInt8} {n : Nat} (h : decimal ds = some n) :
+theorem decimal_valid {ds : List UInt8} {n : Nat} (h : decimal ds = some n) :
     (∀ b ∈ ds, decimalDigit b = true) ∧ n < 2^31 := by
   unfold decimal at h
   split at h
@@ -55,7 +55,7 @@ private theorem path_form {part : List UInt8} {n : Nat} (h : pathStep part = som
         (congrArg List.reverse eq), Or.inr ⟨by simpa using valid, rfl⟩⟩
     · exact ⟨part, n, none, h, by simp [suffix], Or.inl ⟨rfl, rfl⟩⟩
 
-private theorem look (text : Slice U8) (i : Usize) :
+theorem look (text : Slice U8) (i : Usize) :
     descriptor.at text i ⦃ b =>
       byte b = ((bytes text.val).drop i.val).headD 0 ∧ (b ≠ 0#u8 → i.val < text.val.length) ⦄ := by
   unfold descriptor.at
@@ -132,12 +132,11 @@ theorem origin_number_valid (text : Slice U8) (start : Usize) (part rest : List 
     step as ⟨k, hk⟩
     exact ⟨y, k, rfl, hy, by simp [hk, pos, suffix, Nat.add_assoc]⟩
 
-
 private def Remaining (text : Slice U8) (i : Usize) (path : List Nat) : Prop :=
   i.val ≤ text.val.length ∧ ∃ parts : List (List UInt8), parts.mapM pathStep = some path ∧
     (bytes text.val).drop i.val = parts.flatMap (47 :: ·)
 
-private theorem grouped (parts : List (List UInt8)) (h : parts ≠ []) :
+theorem grouped (parts : List (List UInt8)) (h : parts ≠ []) :
     parts.flatMap (47 :: ·) = 47 :: List.intercalate [47] parts := by
   induction parts with
   | nil => contradiction
@@ -209,7 +208,6 @@ private theorem component (text : Slice U8) (i : Usize) (path : List Nat)
     rintro _ ⟨x, k, rfl, rfl, hk⟩
     refine ⟨rest, rfl, by omega, parts, pathRest, ?_⟩
     rw [hk, ← List.drop_drop, input, List.drop_left]
-
 
 
 private theorem at_end {text : Slice U8} {pos : Usize} {path : List Nat} (h : Remaining text pos path) :
@@ -318,5 +316,293 @@ theorem account_number_spec (origin : Slice U8) (len : 8 ≤ origin.val.length) 
   step as ⟨account, ha⟩
   simp [purpose, hp, network, hn, kind, hs]
   scalar_tac
+
+
+
+theorem split_separator {l : List UInt8} (b : UInt8) (r : List UInt8) (absent : b ∉ l) :
+    (l ++ b :: r).splitOn b = l :: r.splitOn b := by
+  unfold List.splitOn
+  induction l with
+  | nil => simp [List.splitOnP_cons_eq_ite_modifyHead]
+  | cons x xs ih =>
+    simp only [List.mem_cons, not_or] at absent
+    simp [List.splitOnP_cons_eq_ite_modifyHead, Ne.symm absent.1, ih absent.2]
+
+private theorem unmarked {ds : List UInt8} {n : Nat} (h : decimal ds = some n) :
+    pathStep ds = some n := by
+  have valid := (decimal_valid h).1
+  unfold pathStep
+  cases he : ds.reverse with
+  | nil =>
+    have : ds = [] := List.reverse_eq_nil_iff.mp he
+    simp [this, decimal] at h
+  | cons b rest =>
+    have mem : b ∈ ds := List.mem_reverse.mp (by rw [he]; simp)
+    have bounds : 48 ≤ b.toNat ∧ b.toNat ≤ 57 := of_decide_eq_true (valid b mem)
+    have ne : ¬(b = 104 ∨ b = 39) := by
+      rintro (rfl | rfl) <;> simp at bounds
+    simp [ne, h]
+
+theorem part_chars {part : List UInt8} {n : Nat} (h : pathStep part = some n)
+    (x : UInt8) (mem : x ∈ part) : decimalDigit x ∨ x = 104 ∨ x = 39 := by
+  obtain ⟨ds, m, mark, dec, rfl, form⟩ := path_form h
+  rcases List.mem_append.mp mem with digit | last
+  · exact Or.inl ((decimal_valid dec).1 _ digit)
+  · rcases form with ⟨rfl, _⟩ | ⟨(rfl | rfl), _⟩ <;> simp [suffix] at last <;> simp [last]
+
+private theorem origin_number_sound (text : Slice U8) (i : Usize) (le : i.val ≤ text.val.length) :
+    descriptor.origin_number text i ⦃ r => match r with
+    | Ok (x, j) => ∃ part, pathStep part = some x.val ∧ j.val = i.val + part.length ∧
+        (bytes text.val).drop i.val = part ++ (bytes text.val).drop j.val ∧ j.val ≤ text.val.length
+    | Err _ => True ⦄ := by
+  unfold descriptor.origin_number
+  step with number_spec text i as ⟨r, num⟩
+  rcases r with ⟨x,j⟩ | e
+  swap
+  · question_mark
+  question_mark
+  let ds := ((bytes text.val).drop i.val).takeWhile decimalDigit
+  obtain ⟨dec, pos, small, more⟩ := num
+  change j.val = i.val + ds.length at pos
+  have splitAt : (bytes text.val).drop i.val = ds ++ (bytes text.val).drop j.val := by
+    rw [pos, ← List.drop_drop]
+    obtain ⟨xs, h⟩ : ds <+: (bytes text.val).drop i.val := List.takeWhile_prefix _
+    rw [← h, List.drop_left]
+  have within : j.val ≤ text.val.length := by
+    have length := congrArg List.length splitAt
+    simp only [List.length_drop, List.length_append, bytes_length] at length
+    omega
+  step with look text j as ⟨b, hb, bound⟩
+  have mark (ne : b ≠ 0#u8) :
+      (bytes text.val).drop j.val = byte b :: (bytes text.val).drop (j.val+1) := by
+    rw [List.drop_eq_getElem_cons (by rw [bytes_length]; exact bound ne)] at hb ⊢
+    rw [hb]; rfl
+  have good (valid : byte b = 104 ∨ byte b = 39) :
+      pathStep (ds ++ [byte b]) = some (x.val + 2^31) := by
+    simp [pathStep, valid, show decimal ds = some x.val from dec]
+  simp only [derive.HARDENED]
+  split
+  · rename_i eq
+    have nonzero : b ≠ 0#u8 := by rw [eq]; decide
+    have inside := bound nonzero
+    step as ⟨m, hm⟩
+    step as ⟨k, hk⟩
+    refine ⟨ds ++ [byte b], ?_, by simp [hk, pos, Nat.add_assoc], ?_, by omega⟩
+    · rw [hm]; exact good (.inl (by rw [eq]; rfl))
+    · rw [hk, splitAt, mark nonzero, List.append_assoc]; rfl
+  split
+  · rename_i eq
+    have nonzero : b ≠ 0#u8 := by rw [eq]; decide
+    have inside := bound nonzero
+    step as ⟨m, hm⟩
+    step as ⟨k, hk⟩
+    refine ⟨ds ++ [byte b], ?_, by simp [hk, pos, Nat.add_assoc], ?_, by omega⟩
+    · rw [hm]; exact good (.inr (by rw [eq]; rfl))
+    · rw [hk, splitAt, mark nonzero, List.append_assoc]; rfl
+  simp only [WP.spec_ok]
+  exact ⟨ds, unmarked dec, pos, splitAt, within⟩
+
+
+def joinedPath (parts : List (List UInt8)) := parts.flatMap (47 :: ·)
+
+private theorem next_step (text : Slice U8) (i : Usize) (_le : i.val ≤ text.val.length) :
+    descriptor.next_origin_number text i ⦃ r => match r with
+    | Ok (some (x,j)) => ∃ part, pathStep part = some x.val ∧ j.val = i.val + 1 + part.length ∧
+        (bytes text.val).drop i.val = 47 :: (part ++ (bytes text.val).drop j.val) ∧
+        j.val ≤ text.val.length
+    | _ => True ⦄ := by
+  unfold descriptor.next_origin_number
+  step with look text i as ⟨b, hb, bound⟩
+  split
+  swap
+  · simp
+  rename_i eq
+  have lt := bound (by rw [eq]; decide)
+  step as ⟨k, hk⟩
+  step with origin_number_sound text k (by omega) as ⟨r, result⟩
+  rcases r with ⟨x,j⟩ | e
+  swap
+  · question_mark
+  question_mark
+  obtain ⟨part, parsed, pos, splitAt, inside⟩ := result
+  refine ⟨part, parsed, by omega, ?_, inside⟩
+  rw [hk] at splitAt
+  rw [List.drop_eq_getElem_cons (by rw [bytes_length]; exact lt)] at hb ⊢
+  rw [splitAt]
+  rw [eq] at hb
+  exact congrArg (· :: _) hb.symm
+
+private theorem read_path_loop (text : Slice U8) (i : Usize) (d : U8) (c : U32)
+    (le : i.val ≤ text.val.length) :
+    descriptor.read_origin_loop text d c i ⦃ r => match r with
+    | Ok (depth, last, j) => ∃ (parts : List (List UInt8)) (path : List Nat),
+        parts.mapM pathStep = some path ∧
+        depth.val = d.val + path.length ∧ last.val = path.getLastD c.val ∧
+        j.val = i.val + (joinedPath parts).length ∧
+        (bytes text.val).drop i.val = joinedPath parts ++ (bytes text.val).drop j.val ∧
+        j.val ≤ text.val.length
+    | Err _ => True ⦄ := by
+  unfold descriptor.read_origin_loop
+  step with next_step text i le as ⟨r, result⟩
+  rcases r with (_ | ⟨x,j⟩) | e
+  · question_mark
+    exact ⟨[], [], rfl, rfl, rfl, rfl, rfl, le⟩
+  swap
+  · question_mark
+  question_mark
+  obtain ⟨p, parsed, pos, splitAt, inside⟩ := result
+  split
+  · simp
+  rename_i notMax
+  have small : d.val ≠ 255 := fun eq => notMax (UScalar.eq_of_val_eq eq)
+  step as ⟨d', hd⟩
+  apply WP.spec_mono (read_path_loop text j d' x inside)
+  rintro (⟨depth, last, k⟩ | e) result
+  swap
+  · trivial
+  obtain ⟨parts, path, ps, depthEq, child, index, tail, bound⟩ := result
+  refine ⟨p :: parts, x.val :: path, by simp [List.mapM_cons, parsed, ps],
+    by simp only [List.length_cons]; omega, by rw [List.getLastD_cons, child], ?_, ?_, bound⟩
+  · simp only [joinedPath, List.flatMap_cons, List.length_append, List.length_cons] at index ⊢
+    omega
+  · rw [splitAt, tail]
+    simp [joinedPath, List.append_assoc]
+termination_by text.val.length - i.val
+decreasing_by omega
+
+
+private theorem path_valid_loop (text : Slice U8) (d : U8) (c : U32) (i : Usize)
+    (parts : List (List UInt8)) (path : List Nat) (rest : List UInt8)
+    (input : (bytes text.val).drop i.val = joinedPath parts ++ 93 :: rest)
+    (parsed : parts.mapM pathStep = some path)
+    (small : d.val + path.length ≤ 255) :
+    descriptor.read_origin_loop text d c i ⦃ r =>
+      ∃ depth last j, r = Ok (depth, last, j) ∧
+        depth.val = d.val + path.length ∧ last.val = path.getLastD c.val ∧
+        j.val = i.val + (joinedPath parts).length ⦄ := by
+  induction parts generalizing i d c path with
+  | nil =>
+    simp at parsed
+    subst path
+    unfold descriptor.read_origin_loop descriptor.next_origin_number
+    step with look text i as ⟨b, hb, _⟩
+    rw [input] at hb
+    have eq : b = 93#u8 := byte_injective hb
+    simp only [eq, show 93#u8 ≠ 47#u8 by decide, ite_false, Std.bind_ok]
+    question_mark
+    exact ⟨d, c, i, rfl, rfl, rfl, rfl⟩
+  | cons p parts ih =>
+    rw [List.mapM_cons] at parsed
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at parsed
+    obtain ⟨n, hp, tail, ps, eq⟩ := parsed
+    cases eq
+    rw [List.length_cons] at small
+    unfold descriptor.read_origin_loop descriptor.next_origin_number
+    step with look text i as ⟨b, hb, bound⟩
+    have joined : joinedPath (p :: parts) = 47 :: (p ++ joinedPath parts) := rfl
+    rw [joined, List.cons_append, List.append_assoc] at input
+    rw [input] at hb
+    have eq : b = 47#u8 := byte_injective hb
+    have lt := bound (by rw [eq]; decide)
+    simp only [eq, ite_true]
+    step as ⟨k, hk⟩
+    have start : (bytes text.val).drop k.val = p ++ (joinedPath parts ++ 93 :: rest) := by
+      rw [hk, ← List.drop_drop, input]
+      rfl
+    have endPart : Delimited (joinedPath parts ++ 93 :: rest) := by
+      cases parts <;> simp [Delimited, joinedPath]
+    obtain ⟨r, read, x, j, rfl, same, hj⟩ := comes_back (origin_number_valid text k _ _ n start hp endPart)
+    subst n
+    simp only [read, Std.bind_ok, branch_ok]
+    have ne : d ≠ core.num.U8.MAX := by
+      intro eq
+      rw [eq] at small
+      change 255 + (tail.length+1) ≤ 255 at small
+      omega
+    simp only [ne, ite_false]
+    step as ⟨next, hn⟩
+    have after : (bytes text.val).drop j.val = joinedPath parts ++ 93 :: rest := by
+      rw [hj, ← List.drop_drop, start, List.drop_left]
+    apply WP.spec_mono (ih next x j tail after ps (by omega))
+    rintro _ ⟨depth, last, z, rfl, hd, hc, hz⟩
+    refine ⟨_, _, _, rfl, ?_, by rw [List.getLastD_cons, hc], ?_⟩
+    · simp only [List.length_cons]; omega
+    · rw [joined, List.length_cons, List.length_append]; omega
+
+
+
+private theorem path_split (parts : List (List UInt8)) (path : List Nat)
+    (h : parts.mapM pathStep = some path) :
+    PathText (joinedPath parts) path ∧
+    ∀ b ∈ joinedPath parts, b ≠ 93 ∧ b ≠ 44 := by
+  induction parts generalizing path with
+  | nil =>
+    simp at h
+    simp [PathText, joinedPath, h]
+  | cons p parts ih =>
+    rw [List.mapM_cons] at h
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨n, part, tail, ps, eq⟩ := h
+    cases eq
+    obtain ⟨valid, clean⟩ := ih _ ps
+    have chars : ∀ b ∈ p, b ≠ 47 ∧ b ≠ 93 ∧ b ≠ 44 := by
+      intro b mem
+      have h := part_chars part b mem
+      refine ⟨?_, ?_, ?_⟩ <;> intro bad <;> subst b <;> revert h <;> decide
+    have shape : joinedPath (p :: parts) = 47 :: (p ++ joinedPath parts) := rfl
+    rw [shape]
+    constructor
+    · right
+      refine ⟨rfl, ?_⟩
+      have no : (47 : UInt8) ∉ p := fun mem => (chars 47 mem).1 rfl
+      rcases valid with ⟨empty, rfl⟩ | ⟨head, pathTail⟩
+      · simp [empty, List.splitOn_eq_singleton no, List.mapM_cons, part]
+      · generalize joinedPath parts = l at head pathTail ⊢
+        cases l with
+        | nil => contradiction
+        | cons b l =>
+          cases Option.some.inj head
+          rw [List.drop_one, List.tail_cons, split_separator _ _ no, List.mapM_cons, part]
+          change (l.splitOn 47).mapM pathStep = some tail at pathTail
+          simp [pathTail]
+    · intro b mem
+      rcases List.mem_cons.mp mem with rfl | mem
+      · decide
+      rcases List.mem_append.mp mem with m | m
+      · exact (chars b m).2
+      · exact clean b m
+
+/-- Whatever the following delimiter, the consumed prefix is a grammatical path.
+The stored depth counts all its steps, and the child number is the last one. -/
+theorem read_origin_sound (text : Slice U8) (i : Usize) (le : i.val ≤ text.val.length) :
+    descriptor.read_origin text i ⦃ r => match r with
+    | Ok (d, c, j) => ∃ (written : List UInt8) (path : List Nat),
+        PathText written path ∧ (∀ b ∈ written, b ≠ 93 ∧ b ≠ 44) ∧
+        d.val = path.length ∧ c.val = path.getLastD 0 ∧ j.val = i.val + written.length ∧
+        (bytes text.val).drop i.val = written ++ (bytes text.val).drop j.val ∧ j.val ≤ text.val.length
+    | Err _ => True ⦄ := by
+  apply WP.spec_mono (read_path_loop text i 0#u8 0#u32 le)
+  rintro (⟨d, c, j⟩ | e) result
+  · obtain ⟨parts, path, parsed, depth, key, endPos, input, inside⟩ := result
+    obtain ⟨valid, chars⟩ := path_split parts path parsed
+    exact ⟨_, path, valid, chars, by simpa using depth, key, endPos, input, inside⟩
+  · trivial
+
+/-- A grammatical path ending at the bracket is consumed exactly, provided its depth
+fits the one-byte BIP-32 metadata field. -/
+theorem read_origin_complete (text : Slice U8) (i : Usize) (written rest : List UInt8)
+    (path : List Nat) (parsed : PathText written path) (small : path.length ≤ 255)
+    (input : (bytes text.val).drop i.val = written ++ 93 :: rest) :
+    descriptor.read_origin text i ⦃ r => ∃ d c j, r = Ok (d, c, j) ∧ d.val = path.length ∧
+      c.val = path.getLastD 0 ∧ j.val = i.val + written.length ⦄ := by
+  have parts : ∃ parts : List (List UInt8), parts.mapM pathStep = some path ∧ written = joinedPath parts := by
+    rcases parsed with ⟨rfl, rfl⟩ | ⟨hd, ps⟩
+    · exact ⟨[], rfl, rfl⟩
+    refine ⟨_, ps, ?_⟩
+    unfold joinedPath
+    rw [grouped ((written.drop 1).splitOn 47) (List.splitOnP_ne_nil _ _), List.intercalate_splitOn]
+    cases written <;> simp_all
+  obtain ⟨parts, ps, rfl⟩ := parts
+  simpa using path_valid_loop text 0#u8 0#u32 i parts path rest input ps (by simpa using small)
 
 end Proofs.Shared

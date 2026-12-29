@@ -90,6 +90,19 @@
 'Proofs.Shared.number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.origin_number_valid' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.account_number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_origin_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_origin_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_signer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_signer_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.stored_display' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.entry_parsed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.parsed_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.list_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.list_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.represents_list' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.descriptor_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s1_descriptor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s2_session' depends on axioms: [propext, Classical.choice, Quot.sound]
 Public functions in the translated core:
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
