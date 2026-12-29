@@ -1,3 +1,4 @@
+import OxivaultSigner.Meaning.Shared
 import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Claims
@@ -1499,3 +1500,95 @@ end
 end
 
 end Theorems
+
+/-! ## Shared wallets
+
+These are the statements to prove. A definition of a proposition does not establish it.
+The list and payment histories start at the actual sessions returned by the constructors. -/
+
+namespace Theorems.Shared
+open core_rs shared_wallet shared_review
+open Spec.Shared Meaning.Shared
+
+variable {C : Type} (inst : curve.Curve C) (c : C)
+
+/-- S1. For every slice the reader returns. Refusal means the grammar has no wallet.
+Success gives its unique wallet, including the account interpretation of every origin. -/
+def S1 : Prop := Meaning.CurveLaws inst c → ∀ text : Slice U8,
+  descriptor.Descriptor.read inst c text ⦃ answer => match answer with
+    | Ok d => ∃ w, read (Meaning.bytes text.val) = some w ∧ Represents d w
+    | Err _ => read (Meaning.bytes text.val) = none ⦄
+
+/-- S2. A session starts exactly for a decoded list with one matching master fingerprint,
+whose point and chain code come from that master's stated BIP-48 account. -/
+def S2 : Prop := Meaning.CurveLaws inst c → ∀ master m, Proofs.Derive.IsMaster master m →
+  ∀ text : Slice U8, WalletSession.new inst c master text ⦃ answer => match answer with
+    | Ok s => s.position.val = 0 ∧ s.wallet.master = master ∧
+        ∃ w, read (Meaning.bytes text.val) = some w ∧ Bound s.wallet m w
+    | Err _ => ¬ ∃ w own account, read (Meaning.bytes text.val) = some w ∧
+        OwnSigner m w own account ⦄
+
+/-- S3. Sort after both derivations. Refusal corresponds to an undefined script.
+The program commits to all its bytes and the address encodes that program. -/
+def S3 : Prop := Meaning.CurveLaws inst c → ∀ wallet m w, Bound wallet m w →
+  ∀ i : U32, (∀ change, shared_script.SharedWallet.witness_script inst wallet c change i
+    ⦃ answer => match answer with
+      | Ok script => ∃ b program, shared_script.WitnessScript.impl.bytes script = ok b ∧
+          witnessScript w change i.val = some (Meaning.bytes b.val) ∧
+          shared_script.WitnessScript.program script = ok program ∧
+          Meaning.bytes program.val = Spec.Shared.program (Meaning.bytes b.val) ∧
+          ∃ signer child, w.signers[wallet.own.val]? = some signer ∧
+            childAt signer.key change i.val = some child ∧
+            child.point = Meaning.bytes script.own_key.val
+      | Err _ => witnessScript w change i.val = none ⦄) ∧
+    shared_script.SharedWallet.receiving_address inst wallet c i ⦃ answer => match answer with
+      | Ok address => ∃ script text, witnessScript w false i.val = some script ∧
+          Meaning.Reads address text ∧ Spec.IsAddress (program script) text
+      | Err _ => witnessScript w false i.val = none ⦄
+
+/-- S4. With one key slot per input and output, the accepted files are exactly the shared
+payments. Every returned review shows their destinations, totals, fee and locks. -/
+def S4 : Prop := Meaning.CurveLaws inst c → ∀ wallet m w, Bound wallet m w →
+  ∀ signer, w.signers[wallet.own.val]? = some signer → ∀ file : Slice U8,
+  ∀ space : Slice WalletKey, (∀ p t, Spec.EncodesPsbt (Meaning.bytes file.val) p t →
+    t.inputs.length + t.outputs.length ≤ space.val.length) →
+  let accepts := fun r => ∃ psbt after, Psbt.parse file = ok (Ok psbt) ∧
+    SharedReview.new inst c wallet psbt space = ok (Ok r, after)
+  let payment := Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val)
+  ((∃ r, accepts r) ↔ ∃ p t inputs ds, payment p t inputs ds) ∧
+  ∀ r, accepts r → ∃ p t inputs ds, payment p t inputs ds ∧
+    Shows r (Spec.tells t (inputs.map (·.1)) ds)
+
+/-- S5. The file is this very PSBT with one checked BIP-143 signature per input. -/
+def S5 (master : Spec.Bip32.PrivateKey) (p : Spec.Psbt) (t : Spec.Transaction)
+    (inputs : List (Spec.Output × Witness)) (written : List UInt8) : Prop :=
+  ∃ raw signed, SignedPayment p inputs raw signed ∧ written = signed.bytes ∧
+    List.Forall₂ (fun (input, spent) sigBytes => Checked inst c master t input spent sigBytes)
+      (t.inputs.zip inputs) raw
+
+/-- S6. From the words, the list and the payment through both approval histories to the file.
+Both approvals were on the last page. Every page of this list and payment was current,
+and S5 holds for this master and the payment these pages describe. -/
+def S6 : Prop := Meaning.CurveLaws inst c →
+  ∀ (words passphrase text file : Slice U8) (master : Master)
+    (first last : WalletSession) listSeen listKey wallet psbt keys afterKeys r
+    (start finish : SharedPaymentSession) paySeen payKey request space afterSpace out after length,
+    Master.from_words inst c words passphrase = ok (Ok master) →
+    WalletSession.new inst c master text = ok (Ok first) →
+    Walk listStep first last listSeen → WalletSession.press last listKey = ok (.Approved wallet) →
+    Psbt.parse file = ok (Ok psbt) →
+    SharedReview.new inst c wallet psbt keys = ok (Ok r, afterKeys) →
+    SharedPaymentSession.new r = ok (Ok start) → Walk payStep start finish paySeen →
+    SharedPaymentSession.press finish payKey = ok (.Approved request) →
+    SharedSigningRequest.sign inst request c space out = ok (Ok length, afterSpace, after) →
+    listKey = .Approve ∧ payKey = .Approve ∧ request.review = r ∧ wallet = first.wallet ∧
+    ∃ m w signer p t inputs ds, masterOf words passphrase = some m ∧
+      read (Meaning.bytes text.val) = some w ∧ Bound wallet m w ∧
+      w.signers[wallet.own.val]? = some signer ∧ ListSeen w wallet.own.val last listSeen ∧
+      Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val) p t inputs ds ∧
+      Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
+      PaymentSeen w (Spec.tells t (inputs.map (·.1)) ds) finish paySeen ∧
+      length.val ≤ after.val.length ∧
+      S5 inst c m p t inputs ((Meaning.bytes after.val).take length.val)
+
+end Theorems.Shared

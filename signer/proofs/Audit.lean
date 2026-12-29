@@ -101,3 +101,5 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.u2_layout
 #print axioms Theorems.u3_install
 #print axioms Theorems.u4_login
+#print axioms Proofs.Shared.checksum_spec
+#print axioms Proofs.Shared.extended_key_spec

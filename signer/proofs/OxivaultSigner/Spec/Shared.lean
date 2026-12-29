@@ -22,14 +22,14 @@ def inputAlphabet : List UInt8 :=
 
 def checksumAlphabet : List UInt8 := ascii "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
-private def checksumSymbols : List Nat → List Nat
+def checksumSymbols : List Nat → List Nat
   | a :: b :: c :: rest => a % 32 :: b % 32 :: c % 32 ::
       (a / 32 * 9 + b / 32 * 3 + c / 32) :: checksumSymbols rest
   | [a, b] => [a % 32, b % 32, a / 32 * 3 + b / 32]
   | [a] => [a % 32, a / 32]
   | [] => []
 
-private def polymod (sum symbol : Nat) : Nat :=
+def polymod (sum symbol : Nat) : Nat :=
   let generators := [0xf5dee51989, 0xa9fdca3312, 0x1bab10e32d, 0x3706b1677a, 0x644d626ffd]
   generators.zipIdx.foldl
     (fun acc (g, bit) => if (sum >>> 35).testBit bit then acc ^^^ g else acc)
@@ -104,20 +104,20 @@ def Wallet.ValidList (wallet : Wallet) : Prop :=
     (wallet.signers.map (·.key.point)).Nodup ∧
     ∀ signer ∈ wallet.signers, MatchesOrigin signer.path signer.key
 
-private def decimal (digits : List UInt8) : Option Nat := do
+def decimal (digits : List UInt8) : Option Nat := do
   if digits.isEmpty then none else
   let values ← digits.mapM fun b => if 48 ≤ b.toNat ∧ b.toNat ≤ 57 then some (b.toNat - 48) else none
   let n := values.foldl (fun n d => 10 * n + d) 0
   if n < 2 ^ 31 then some n else none
 
-private def pathStep (part : List UInt8) : Option Nat :=
+def pathStep (part : List UInt8) : Option Nat :=
   match part.reverse with
   | mark :: rest =>
     if mark = 0x68 ∨ mark = 0x27 then (decimal rest.reverse).map (· + 2 ^ 31)
     else decimal part
   | [] => none
 
-private def fingerprint (digits : List UInt8) : Option (List UInt8) := do
+def fingerprint (digits : List UInt8) : Option (List UInt8) := do
   if digits.length ≠ 8 then none else
   let values ← digits.mapM fun b =>
     let alphabet := ascii "0123456789abcdefABCDEF"
