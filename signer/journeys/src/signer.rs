@@ -235,6 +235,9 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
             inspect(b, &format!("after cancelling {page}"), false);
             b.d.load_state(&snapshot).expect("restore checkpoint");
             b.d.wallet_mut().power_cycle().expect("off and on");
+            b.wait_for("the outer memory after reset", 60, |b| {
+                b.d.wallet().peek(0x9000_0000, &mut [0; 4])
+            });
             inspect(b, &format!("after cutting power at {page}"), false);
             if page == "backup-0" {
                 // Also let the boot program bring up the signer once with the words gone.
