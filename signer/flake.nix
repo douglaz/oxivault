@@ -19,9 +19,11 @@
       lib = pkgs.lib;
 
       # Pins. Every download is checked against its SHA-256.
+      # Keep the translator for identical output until one release can supply both it and the needed Lean library.
       aeneasTag = "nightly-2026.12.24-e70d34e";
+      aeneasLeanRev = "5a1b6eb7abc81e3ec82724c23a4b027d5b7c0a91";
       charonNightly = "2026-11-25"; # from the rust-toolchain file shipped with Aeneas
-      leanVersion = "4.36.0"; # from backends/lean/lean-toolchain
+      leanVersion = "4.37.1"; # from backends/lean/lean-toolchain
       rustVersion = "1.100.0";
       espVersion = "1.100.0.0";
 
@@ -44,7 +46,6 @@
         sha256 = "f23699501b10209661fd5f21882d1d51f474cb82cee581a7829e5e7ebeff2607";
       };
 
-      # The translator binaries, plus the prebuilt Lean library in $out/lean.
       aeneas = pkgs.stdenv.mkDerivation {
         pname = "aeneas";
         version = aeneasTag;
@@ -60,9 +61,19 @@
           makeWrapper $out/libexec/charon $out/bin/charon \
             --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
             --prefix PATH : ${nightly}/bin
-          cp -r backends/lean $out/lean
         '';
         preFixup = "addAutoPatchelfSearchPath ${nightly}/lib";
+      };
+
+      aeneasLean = pkgs.stdenvNoCC.mkDerivation {
+        pname = "aeneas-lean";
+        version = aeneasLeanRev;
+        src = pkgs.fetchurl {
+          url = "https://github.com/AeneasVerif/aeneas/archive/${aeneasLeanRev}.tar.gz";
+          sha256 = "7cacd04d9a02e4cefacb074e24e327dbda921d7a83f7665f371d16b4cb204721";
+        };
+        dontBuild = true;
+        installPhase = "cp -r backends/lean $out";
       };
 
       lean = pkgs.stdenv.mkDerivation {
@@ -70,14 +81,22 @@
         version = leanVersion;
         src = pkgs.fetchurl {
           url = "https://github.com/leanprover/lean4/releases/download/v${leanVersion}/lean-${leanVersion}-linux.tar.zst";
-          sha256 = "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb";
+          sha256 = "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1";
         };
-        nativeBuildInputs = [ pkgs.zstd pkgs.autoPatchelfHook ];
-        buildInputs = [ pkgs.stdenv.cc.cc.lib pkgs.zlib ];
+        nativeBuildInputs = [ pkgs.zstd pkgs.patchelf ];
+        dontPatchELF = true;
         dontStrip = true;
         dontConfigure = true;
         dontBuild = true;
         installPhase = "cp -r . $out";
+        # Keep the release's relative library paths. Rewriting libc++abi makes Clang crash.
+        postFixup = ''
+          for exe in "$out"/bin/*; do
+            if patchelf --print-interpreter "$exe" >/dev/null 2>&1; then
+              patchelf --set-interpreter "$(cat "$NIX_CC/nix-support/dynamic-linker")" "$exe"
+            fi
+          done
+        '';
       };
 
       # Espressif's Rust fork: the only compiler with Xtensa support.
@@ -155,7 +174,7 @@
             rust aeneas lean pkgs.cargo-nextest
             pkgs.valgrind pkgs.gcc-arm-embedded pkgs.bitcoind
           ];
-          AENEAS_LEAN = "${aeneas}/lean";
+          AENEAS_LEAN = "${aeneasLean}";
           IN_SIGNER_SHELL = "default";
         };
         # A window that nobody sees, programs that look at it, and Sparrow.

@@ -20,3 +20,7 @@ Everything else is this project's, under MIT or Apache 2.0.
 The crates in the `Cargo.lock` files, the tools in `flake.nix`, the emulators and the official firmware images are not
 here. The scripts download them, and each has its own licence. This project has no connection to the makers of Coldcard,
 Specter or Sparrow. Their names only say what the signer works with.
+
+The proof tools are Lean 4 v4.37.1, Mathlib v4.37.1, and the Charon and Aeneas translators from
+`nightly-2026.12.24-e70d34e`. The Aeneas Lean library comes from commit
+`5a1b6eb7abc81e3ec82724c23a4b027d5b7c0a91`.

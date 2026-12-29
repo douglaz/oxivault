@@ -1,15 +1,18 @@
 #!/bin/sh
-# Prepares the Lean dependencies: Aeneas' prebuilt library and Mathlib's published build cache.
+# Prepares the Lean dependencies from Mathlib's published build cache and builds Aeneas.
 # Run inside `nix develop ./signer`. Needs the network. Safe to run again.
 set -eu
 . "$(dirname "$0")/env.sh"
 
+mkdir -p "$SIGNER/.deps"
+exec 9>"$SIGNER/.deps/setup.lock"
+flock 9
+
 LEAN_DEPS=$SIGNER/.deps/aeneas-lean
-if [ ! -e "$LEAN_DEPS/.ready" ]; then
-  mkdir -p "$SIGNER/.deps"
+if [ "$(cat "$LEAN_DEPS/.ready" 2>/dev/null || true)" != "$AENEAS_LEAN" ]; then
+  rm -rf -- "$LEAN_DEPS"
   cp -r "$AENEAS_LEAN" "$LEAN_DEPS"
   chmod -R u+w "$LEAN_DEPS"
-  touch "$LEAN_DEPS/.ready"
 fi
 
 # Shallow clones at the exact revisions in the manifest; lake would fetch full histories.
@@ -22,7 +25,9 @@ jq -r '.packages[] | select(.type == "git") | "\(.name) \(.url) \(.rev)"' \
     git init -q "$dir"
     git -C "$dir" remote add origin "$url" 2>/dev/null || true
     git -C "$dir" fetch -q --depth 1 origin "$rev"
+    rm -rf -- "$dir/.lake/build"
     git -C "$dir" checkout -q --detach FETCH_HEAD
+    test "$(git -C "$dir" rev-parse HEAD)" = "$rev"
   fi
 done
 
@@ -44,3 +49,13 @@ sha256sum <"$LOGS/files" >"$LOGS/libraries"
 diff "$SIGNER/proofs/libraries.sha256" "$LOGS/libraries" || {
   echo "Lean's prebuilt libraries are not the ones of proofs/libraries.sha256" >&2; exit 1
 }
+
+cd "$SIGNER/proofs"
+lake --no-build build @mathlib/Mathlib
+
+if [ "$(cat "$LEAN_DEPS/.ready" 2>/dev/null || true)" != "$AENEAS_LEAN" ]; then
+  began=$(date +%s)
+  lake build @aeneas
+  printf '%s\n' "$AENEAS_LEAN" >"$LEAN_DEPS/.ready"
+  echo "Aeneas Lean library built in $(( $(date +%s) - began ))s"
+fi
