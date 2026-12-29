@@ -3,7 +3,7 @@
 # Q, with the official firmware and its boot program. Pictures and logs are left in .work/journeys.
 #
 # Without a name it is one journey of each kind and some of the faults, for the full gate. `all` has all
-# of them, 83, and takes about three hours.
+# of them and can take several hours.
 # Needs emulator.sh, twice.sh, and a unit with a PIN, which factory.sh makes in .deps/states or where
 # STATES says. JOBS says how many run at once.
 set -eu

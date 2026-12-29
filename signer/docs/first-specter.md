@@ -78,3 +78,17 @@ the board starts again.
 page comes again and again, if the drive has a file `FAIL.TXT`, or if you wait more than 10 seconds for a page.
 Step 4 should then still work, because our images cannot change the memory of the programs. It needs the
 programmer on the board, an open lock, and the file that you have checked. On a real board nobody has shown it yet.
+
+
+## Try dice with a disposable test wallet
+
+Choose *New words from dice*. Throw a fair six-sided die at least 50 times for 12 words or 99
+times for 24 words. You can throw one die repeatedly. If you use several, read their results in
+a fixed order. Touch the six number buttons and use Delete to take back the last throw.
+Keep the screen away from other people and cameras. Write the numbered words on paper and type
+them back in order before entering a passphrase.
+
+For a comparison, run an [independent calculation](../README.md#new-words-from-dice) offline with the
+same throwaway throws. Start over with fresh throws for any wallet you intend to use. Never enter
+its throws into a computer. The payment in this guide uses the published test words in the step
+above. Choose *Forget the words* and enter those words before trying that payment.

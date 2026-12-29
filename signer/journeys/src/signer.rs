@@ -170,10 +170,19 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         .step_by(8)
         .map(|pair| pair.try_into().unwrap())
         .collect();
+    b.load(&files.state("signer"));
+    b.blank_card(0);
+    b.wait("For test coins only", 60);
+    let flash_before = roads::flash(b, 0x0800_0000, 2 << 20);
     let pictures = std::cell::RefCell::new(Vec::<Vec<u8>>::new());
     let inspect = |b: &Bench, place: &str, open: bool| {
         let mut found = 0;
         for (name, _, bytes) in memories(b) {
+            if name == "the flash" {
+                // A short fragment can occur in the installed programs. Compare every flash byte.
+                assert!(bytes == flash_before, "{place}: the flash was changed");
+                continue;
+            }
             let detected = secrets.find(&bytes);
             for (_, kind) in detected {
                 assert!(
@@ -201,10 +210,12 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     };
     let stop = |b: &mut Bench, page: &str| {
         b.picture(page);
-        if page.starts_with("backup-") {
-            let frame = b.frame().expect("the word picture");
+        if page == "throws" || page.starts_with("backup-") {
+            let frame = b.frame().expect("the secret picture");
             let row = oxivault_signer_screen::WIDTH / 4;
-            let from = (oxivault_signer_screen::BODY_AT.1 + 6) * row;
+            let top = oxivault_signer_screen::BODY_AT.1;
+            let line = if page == "throws" { 3 } else { 0 };
+            let from = (top + line * oxivault_signer_screen::BODY.height + 6) * row;
             let strip = &frame[from..from + 12 * row];
             let ink = strip.iter().position(|byte| *byte != 0).expect("letters");
             pictures.borrow_mut().push(strip[ink..].to_vec());
@@ -234,9 +245,6 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         b.wait("Throw the dice", 10);
     };
 
-    b.load(&files.state("signer"));
-    b.blank_card(0);
-    b.wait("For test coins only", 60);
     b.press("enter");
     b.wait("New words from dice", 10);
     b.picture("start-menu");
@@ -303,8 +311,8 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
             b.press(if end == length { "enter" } else { "down" });
         }
     };
-    let type_words = |b: &mut Bench, mnemonic: &Mnemonic| {
-        for word in mnemonic.words() {
+    let type_words = |b: &mut Bench, mnemonic: &Mnemonic, skip| {
+        for word in mnemonic.words().skip(skip) {
             b.keys(&word[..word.len().min(4)]);
             b.press("enter");
         }
@@ -313,13 +321,23 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     b.press("enter");
     copy(b, true);
     b.wait("Word 1", 10);
+    let entered = if exits {
+        for word in wrong.words().take(2) {
+            b.keys(&word[..word.len().min(4)]);
+            b.press("enter");
+        }
+        b.wait("Word 3", 10);
+        2
+    } else {
+        0
+    };
     stop(b, "type-again");
-    type_words(b, &wrong);
+    type_words(b, &wrong, entered);
     b.wait(&format!("Word {wrong_at} is wrong"), 10);
     stop(b, "wrong-word");
     b.press("enter");
     copy(b, false);
-    type_words(b, &mnemonic);
+    type_words(b, &mnemonic, 0);
     b.wait("Passphrase", 10);
     stop(b, "passphrase");
     b.press("enter");
@@ -342,6 +360,7 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         b.wait("stopped by a mistake", 60);
         inspect(b, "after a crash", false);
         b.d.load_state(&snapshot).expect("restore checkpoint");
+        b.d.wallet_mut().external_power(false).expect("the power");
         menu(b, "Switch off");
         b.wait_for("the end of the power", 10, |b| b.power_cut());
         inspect(b, "after Switch off", false);

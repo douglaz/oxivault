@@ -426,12 +426,14 @@ def typing(run):
     device.close()
 
 
-def search(device, secrets, when, allowed=()):
+def search(device, secrets, when, allowed=(), flash_before=None):
     """Nothing of these secrets is anywhere, but for the kinds that are allowed inside the chip."""
     inside = ("sram", "ccm")
     memories = {name: device.dump(name) for name in (*inside, "sdram", "flash", "backup")}
     if device.card_image.exists():
         memories["card"] = device.card_image.read_bytes()
+    if flash_before is not None:
+        require(memories.pop("flash") == flash_before, f"{when}: the flash was changed")
     found = {name: secrets.find(memory) for name, memory in memories.items()}
     found = {name: kinds for name, kinds in found.items() if kinds}
     print(f"{when}: {found or 'nothing secret'}")
@@ -633,12 +635,26 @@ def dice_setup(run, length, exits=False):
     secret.add("dice digest", digest)
     secret.add("dice checksum", sha256(entropy).digest())
     secret.add("words with the wrong word", " ".join(wrong).encode(), False)
-    packed = b"".join(word.encode().ljust(8, b"\0")[::-1] for word in words)
+    packed = b"".join(word.encode().rjust(8, b"\0")[::-1] for word in words)
     for i in range(0, len(packed) - 8, 8):
         secret.parts[packed[i:i + 16]] = "packed dice words"
 
     device = run.device({})
     device.start()
+    device.tap("Go on", "New words from dice")
+    device.keep("start-menu")
+    flash_before = device.dump("flash")
+
+    def inspect(when, allowed=()):
+        return search(device, secret, when, allowed, flash_before)
+
+    def picture_probe(kind, from_column, to_column):
+        raw = device.dump("sdram")
+        # The framebuffer stores portrait columns as landscape rows, from right to left.
+        pitch = 800 * 2
+        strip = raw[(480 - to_column) * pitch:(480 - from_column) * pitch]
+        require(any(strip), f"no pixels for {kind}")
+        secret.parts[strip] = kind
 
     def enter(digits):
         positions = {digit: device.only(digit, 380).middle for digit in "123456"}
@@ -658,11 +674,7 @@ def dice_setup(run, length, exits=False):
             require(actual == numbered, f"wrong numbered words: {actual}")
             if (exits and stop == f"backup-{first}") or (not exits and stop is None):
                 device.keep(f"backup-{first}")
-                raw = device.dump("sdram")
-                pitch = 480 * 2
-                strip = raw[84 * pitch:100 * pitch]
-                ink = next(i for i, byte in enumerate(strip) if byte != 0)
-                secret.parts[strip[ink:]] = "picture of dice words"
+                picture_probe("picture of dice words", 70, 132)
             if stop == f"backup-{first}":
                 return
             button = "Type" if first + 5 == length else "Next"
@@ -673,6 +685,8 @@ def dice_setup(run, length, exits=False):
         if "Go on" in device.page.text:
             device.tap("Go on", "New words from dice")
         device.tap("New words from dice", "How many words?")
+        if not exits:
+            device.keep("length")
         if stop == "length":
             return
         device.tap(f"{length} words", "Throw the dice")
@@ -680,29 +694,43 @@ def dice_setup(run, length, exits=False):
             enter(repeated)
             device.tap("Make", "Bad dice")
             return
-        enter(rolls[:-1] + b"6")
+        wrong_digit = b"1" if rolls.endswith(b"6") else b"6"
+        enter(rolls[:-1] + wrong_digit)
         device.tap("Delete", f"Throws: {minimum - 1}")
         enter(rolls[-1:])
         require(f"Throws: {minimum}" in device.page.text and rolls[-8:].decode() in device.page.text,
                 f"bad throw count or order: {device.page.text}")
+        if not exits or stop == "throws":
+            picture_probe("picture of throws", 8, 186)
+        if not exits:
+            device.keep("throws")
         if stop == "throws":
             return
         device.down(*device.page.find("Make").middle)
         device.run_for(0.05)
         device.up()
         waited = device.until("Keep these private", limit=8, step=0.05)
-        if not exits and stop is None:
+        if not exits:
             print(f"{length} words from {minimum} throws in {waited:.2f} s")
+            device.keep("privacy")
         if stop == "privacy":
             return
         device.tap("Show", "Words 1 to 6")
         backup(stop)
-        if stop == "type-again" or (stop and stop.startswith("backup-")):
+        if stop and stop.startswith("backup-"):
+            return
+        if not exits:
+            device.keep("type-again")
+        if stop == "type-again":
+            for word in words[:2]:
+                device.type_word(word)
             return
         for word in wrong:
             device.type_word(word)
         title = f"Word {wrong_at} is wrong"
         device.tap("That was the last", title)
+        if not exits:
+            device.keep("wrong-word")
         if stop == "wrong-word":
             return
         device.tap("See the words again", "Words 1 to 6")
@@ -710,6 +738,8 @@ def dice_setup(run, length, exits=False):
         for word in words:
             device.type_word(word)
         device.tap("That was the last", "Passphrase")
+        if not exits:
+            device.keep("passphrase")
         if stop == "passphrase":
             return
         device.type_text(PASSPHRASE)
@@ -722,42 +752,33 @@ def dice_setup(run, length, exits=False):
         for place in places:
             go(place)
             device.keep(place)
-            device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
-            search(device, secret, f"after cancelling {place}")
+            if place == "type-again":
+                device.tap("Cancel", "Forget these words?")
+                device.tap("Forget them", "New words from dice")
+            else:
+                device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
+            inspect(f"after cancelling {place}")
             go(place)
             device.command("machine Reset")
             device.until("Oxivault signer", limit=8)
-            search(device, secret, f"after cutting power at {place}")
+            inspect(f"after cutting power at {place}")
         go("backup-1")
         device.command("sysbus.cpu PC 0x20000000")
         device.until("Started again", limit=8)
-        search(device, secret, "after a crash with the words on the panel")
+        inspect("after a crash with the words on the panel")
         device.tap("Go on", "Oxivault signer")
-    else:
-        go("length")
-        device.keep("length")
-        device.tap("Cancel", "New words from dice")
-        go("throws")
-        device.keep("throws")
-        device.tap("Cancel", "New words from dice")
-        go("privacy")
-        device.keep("privacy")
-        device.tap("Cancel", "New words from dice")
-        go("wrong-word")
-        device.keep("wrong-word")
-        device.tap("Cancel", "New words from dice")
     go()
     device.keep("wallet")
-    require(search(device, secret, "with a dice wallet", OPEN), "no master key was found")
+    require(inspect("with a dice wallet", OPEN), "no master key was found")
     require(device.files() == OTHERS, "dice setup wrote to the card")
     print(f"{length} words: {device.stack_used()} bytes of stack")
     require(device.stack_used() < 64 * 1024, "too much stack")
     device.tap("Forget the words", "Oxivault signer")
-    search(device, secret, "after Forget the words")
+    inspect("after Forget the words")
     if exits:
         go()
         device.tap("Switch off", "Switched off")
-        search(device, secret, "after Switch off")
+        inspect("after Switch off")
     device.close()
 
 

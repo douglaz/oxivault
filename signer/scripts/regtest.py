@@ -6,6 +6,8 @@ account that the signer exports, receives coins, makes PSBT files, and must acce
 
 import base64, os, pathlib, re, resource, subprocess, sys, tempfile
 
+from dice_reference import ROLLS, sentence
+from hashlib import sha256
 from node import Node, program
 from taproot import encode, maps, payments, refusals
 
@@ -54,9 +56,10 @@ def run(node, folder):
     exported = signer(["descriptor"]).stdout.strip()
     assert node("getdescriptorinfo", exported)["issolvable"]
     # Without private keys, and empty.
-    node("createwallet", "watch", True, True)
+    watch = "watch"
+    node("createwallet", watch, True, True)
     request = [{"desc": exported, "active": True, "timestamp": "now", "range": 100}]
-    assert all(one["success"] for one in node("importdescriptors", request, wallet="watch"))
+    assert all(one["success"] for one in node("importdescriptors", request, wallet=watch))
 
     def receiving(exported, options):
         first = None
@@ -81,10 +84,10 @@ def run(node, folder):
     def receive(*amounts):
         coins = []
         for amount in amounts:
-            address = node("getnewaddress", "", "bech32", wallet="watch")
+            address = node("getnewaddress", "", "bech32", wallet=watch)
             coins.append(node("sendtoaddress", address, f"{amount / COIN:.8f}", wallet="miner"))
         mine(1)
-        return {c["txid"]: c for c in node("listunspent", wallet="watch") if c["txid"] in coins}
+        return {c["txid"]: c for c in node("listunspent", wallet=watch) if c["txid"] in coins}
 
     def pay(coins, amount, sweep=False, version=0):
         """A PSBT file for a payment from exactly these coins, and the address that is paid. Bitcoin
@@ -95,7 +98,7 @@ def run(node, folder):
             options["subtractFeeFromOutputs"] = [0]
         inputs = [{"txid": c["txid"], "vout": c["vout"]} for c in coins.values()]
         made = node("walletcreatefundedpsbt", inputs, [{shop: f"{amount / COIN:.8f}"}], 0, options,
-                    True, 2, version, wallet="watch")
+                    True, 2, version, wallet=watch)
         assert (made["changepos"] == -1) == sweep
         return base64.b64decode(made["psbt"]), shop
 
@@ -122,9 +125,9 @@ def run(node, folder):
         assert len(shown) == 2 * count - 1 and shown[0:-1:2] == shown[1::2]
         return signed, shown[0::2], error
 
-    def accepted(what, coins, amount, sweep=False):
+    def accepted(what, coins, amount, sweep=False, words=WORDS):
         file, shop = pay(coins, amount, sweep)
-        signed, review, error = approve(file)
+        signed, review, error = approve(file, words=words)
         assert signed, error
         outputs = [(title.split(": ")[1], rows) for title, rows in review if title.startswith("Output")]
         [paid] = [rows for kind, rows in outputs if kind == "payment"]
@@ -322,6 +325,25 @@ def run(node, folder):
     kept = subprocess.run([SIGNER, "sign", name, str(target)], input=text, capture_output=True, text=True)
     assert kept.returncode == 1 and target.read_bytes() == b"mine"
     print("written  the whole file or nothing, and never over another one")
+
+    for length, count in [(12, 50), (24, 99)]:
+        def dice(text):
+            return subprocess.run([SIGNER, "dice", str(length)], input=text, capture_output=True)
+        rolls = ROLLS[:count]
+        done = dice(rolls + b"\n")
+        assert done.returncode == 0 and b"Throwaway comparisons only" in done.stderr
+        assert done.stdout.decode().strip().split() == sentence(sha256(rolls).digest()[:length * 4 // 3])
+        for refusal in [rolls[:-1], rolls + b"\n1", b"0" + rolls[1:]]:
+            invalid = dice(refusal)
+            assert invalid.returncode == 1 and not invalid.stdout
+        words = done.stdout.decode().strip()
+        descriptor = signer(["descriptor"], words=words)
+        assert descriptor.returncode == 0
+        watch = f"dice-{length}"
+        node("createwallet", watch, True, True)
+        request = [{"desc": descriptor.stdout.strip(), "active": True, "timestamp": "now", "range": 100}]
+        assert all(one["success"] for one in node("importdescriptors", request, wallet=watch))
+        accepted(f"{length} words from dice", receive(2 * COIN), COIN, words=words)
 
 
 sys.stdout.reconfigure(line_buffering=True)

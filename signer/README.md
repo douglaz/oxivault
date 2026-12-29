@@ -42,6 +42,28 @@ F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same 
 `sign IN OUT`. Use `descriptor` to export an account or `address [--taproot] ACCOUNT INDEX`
 to print the receiving address alone.
 
+## New words from dice
+
+For a test wallet, choose *New words from dice* and then *12 words* or *24 words*. Use a fair
+six-sided die. One die thrown many times is fine. If you use several, read them in the same
+order each time. Enter each result as it comes. The Q takes the number keys and the Specter board
+has six buttons. *Delete* takes back the last throw. The minimum is 50 for 12 words and 99 for
+24 words. Up to 256 throws fit in the fixed buffer and keep the calculation short. The words depend
+on the throws alone.
+
+Keep people and cameras away. Write all the numbered words on paper, in order. Type them back
+into the usual word entry before choosing a passphrase. If a word differs, the signer names its
+position and lets you see the words again. An unusually frequent face or a short repeated pattern
+means you must start over with fresh throws. Passing these checks gives no assurance that the die is fair.
+
+For a disposable comparison, enter the same throwaway numbers in the signer and on an offline
+computer. Pass the ASCII digits to `sha256sum` with no spaces or newline in the message. Use the
+first 32 hex digits for 12 words or all 64 for 24 in an offline BIP-39 entropy-to-words calculation.
+Compare every word. The tests use `sha2` and `bip39` and check the published dice-only example.
+The CLI takes one line on standard input with `oxivault-signer dice 12` or `oxivault-signer dice 24`.
+**Never enter the throws of a wallet in use into a computer.** Keep the paper copy private.
+[Calculation, checks and limits](docs/core-report.md#dice)
+
 ## Firmware for the Coldcard Q
 
 ```sh
@@ -87,6 +109,7 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | W1 | The signed file is the approved file with one signature added to each input (DER plus ALL or 64-byte Schnorr), and nothing else is different. |
 | H1, H2 | SHA-256, RIPEMD-160, SHA-512, HMAC and PBKDF2 equal their standards. |
 | G1 | Tagged hashes agree with BIP-340. For any 32 bytes, the private tweak and script agree with BIP-341 and BIP-86 under the curve laws. |
+| Dice D1 to D3 | Valid throws give the BIP-39 sentence of the specified SHA-256 bytes. The reading of words gives its BIP-39 seed. The dice checks can only refuse the list. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | T1, T3 | Every public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |

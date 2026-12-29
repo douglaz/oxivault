@@ -60,3 +60,17 @@ the file that was being installed in the upper slot, or give it that one when it
 
 **Stop and write down what you see** if a page differs from its picture, if the time between a key and the next
 page is above 5 seconds, or if the official firmware refuses a file.
+
+
+## Try dice with a disposable test wallet
+
+Choose *New words from dice*. Throw a fair six-sided die at least 50 times for 12 words or 99
+times for 24 words. You can throw one die repeatedly. If you use several, read their results in
+a fixed order. Use the keys 1 to 6 and press Delete to take back the last throw.
+Keep the screen away from other people and cameras. Write the numbered words on paper and type
+them back in order before entering a passphrase.
+
+For a comparison, run an [independent calculation](../README.md#new-words-from-dice) offline with the
+same throwaway throws. Start over with fresh throws for any wallet you intend to use. Never enter
+its throws into a computer. The payment in this guide uses the published test words in the step
+above. Choose *Forget the words* and enter those words before trying that payment.

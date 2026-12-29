@@ -83,6 +83,27 @@ Q and 29,184 on Discovery. After leaving the receiving page, searches found only
 master key and chain code. After power loss the searches found no keys. The whole Cortex-M4
 build has a static stack bound of 10,428 bytes for its checked call paths.
 
+## Dice
+
+The dice theorems cover the calculation, the refusals and accepting the resulting words with a
+printable BIP-39 passphrase. The hash takes the ASCII digits in order. Twelve words use its first
+16 bytes. Twenty-four words use all 32. The known six-throw example checks the calculation only.
+The signer's ordinary entry refuses so few throws. Separate tests compare longer and seeded-random
+lists with `sha2` and `bip39`. [Published dice-only example](https://coldcard.com/docs/verifying-dice-roll-math/#verify-dice-rolls-only)
+
+A face is too frequent if it occurs in at least half of the throws for 12 words, or two fifths
+for 24. The other check refuses an exact period of one through six throws, including a final
+partial repetition. With independent fair throws, at count n and frequency threshold t, the union
+bound for the frequency check is six times the binomial upper tail from t to n with probability
+1/6 per face. The period check adds at most the sum of 6^(p − n) for p from 1 through 6.
+Evaluating this bound for every supported count through 256 gives maxima of 3.45 × 10⁻⁷ for
+12 words at 50 and 1.54 × 10⁻⁷ for 24 words at 100. Bad dice can pass both checks.
+
+The screens keep the throws and words in buffers that are erased. They clear the picture, and their
+callers overwrite the stack used for the calculation. The comparison CLI exposes the words on
+standard output and is for throwaway rolls. Program and emulator journeys check confirmation,
+memory erasure and timing.
+
 ## Original evidence
 
 | | |

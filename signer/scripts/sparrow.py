@@ -14,14 +14,24 @@ Everything runs in a network of its own that leads nowhere: see window.sh.
 
 import base64, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, time
 
+from dice_reference import ROLLS, sentence
+from hashlib import sha256
 from node import Node, program
 from screen import Display
 
 SIMULATOR = None
 PICTURES = None
-# From the test vectors of BIP-39. Everybody knows these words.
-WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
-UNLOCK = ["enter", "enter", *[step for word in WORDS for step in (f"type {word}", "enter")], "enter", "enter"]
+UNLOCK = []
+
+
+def dice_unlock(length):
+    """Creates the words in the simulator and retypes the independent calculation."""
+    rolls = ROLLS[:50 if length == 12 else 99]
+    words = sentence(sha256(rolls).digest()[:length * 4 // 3])
+    choice = ["down"] if length == 24 else []
+    return ["enter", "down", "enter", *choice, "enter", f"type {rolls.decode()}", "enter", "enter",
+            *(["down"] * (length // 6 - 1)), "enter",
+            *[step for word in words for step in (f"type {word}", "enter")], "enter", "enter"]
 
 
 def simulator(folder, name, steps, *files):
@@ -395,7 +405,9 @@ if __name__ == "__main__":
     base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
     for taproot in (False, True):
         kind = "taproot" if taproot else "segwit"
-        print(f"Sparrow {kind}")
+        length = 24 if taproot else 12
+        UNLOCK = dice_unlock(length)
+        print(f"Sparrow {kind}, from {length} dice words")
         if base:
             PICTURES = base / kind
             PICTURES.mkdir(parents=True, exist_ok=True)
