@@ -70,7 +70,50 @@
 'Theorems.u2_layout' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u3_install' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.u4_login' depends on axioms: [propext, Classical.choice, Quot.sound]
-Public functions, covered by T1, G1, R1, U1 or Dice D1:
+'Proofs.Shared.checksum_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.extended_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.session_of_descriptor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.less_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.insert_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.sorted_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.account_after_reader' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s3_script_and_address' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.shared_path_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.checked_key_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.signature_room' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.checked_input_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.list_history' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.payment_history' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.point_in_script' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.signed_input' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.fingerprint_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.origin_number_valid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.account_number_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_origin_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_origin_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_signer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.read_signer_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.stored_display' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.entry_parsed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.parsed_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.list_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.list_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.represents_list' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.descriptor_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s1_descriptor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s2_session' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.review_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s5_signed_file' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s6_signed_after_approvals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.wallet_fingerprint_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.shared_accessors' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.descriptor_child' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.request_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.review_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s4_review' depends on axioms: [propext, Classical.choice, Quot.sound]
+Each public function below is covered by T1, G1, R1, U1, Dice D1, S1–S6 or the shared accessor proofs (shared_accessors, descriptor_child, wallet_fingerprint_spec, request_digest).
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
@@ -95,6 +138,14 @@ Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::master]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::public_key]:
+[oxivault_signer_core::descriptor::checksum]:
+[oxivault_signer_core::descriptor::checksum]:
+[oxivault_signer_core::descriptor::{impl core::clone::Clone for oxivault_signer_core::descriptor::DescriptorSigner}::clone]:
+[oxivault_signer_core::descriptor::{impl core::clone::Clone for oxivault_signer_core::descriptor::ExtendedPublicKey}::clone]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::public_child]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::read]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::signer]:
+[oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::threshold]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceLength}::clone]:
@@ -157,6 +208,29 @@ Public functions, covered by T1, G1, R1, U1 or Dice D1:
 [oxivault_signer_core::session::{oxivault_signer_core::session::Session<'a>}::press]:
 [oxivault_signer_core::sha256::{impl core::clone::Clone for oxivault_signer_core::sha256::Sha256}::clone]:
 [oxivault_signer_core::sha512::{impl core::clone::Clone for oxivault_signer_core::sha512::Sha512}::clone]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::new]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page_count]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::position]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::press]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::fee]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::new]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::output]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::input_count]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::sign]:
+[oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::to_sign]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::bytes]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_script::WitnessScript}::program]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::receiving_address]:
+[oxivault_signer_core::shared_script::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::witness_script]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::account]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::fingerprint]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::threshold]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::new]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page_count]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::position]:
+[oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::press]:
 [oxivault_signer_core::signed::{impl core::clone::Clone for oxivault_signer_core::signed::Signature}::clone]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::new]:
 [oxivault_signer_core::splitting::{oxivault_signer_core::splitting::Splitter<'a>}::part]:

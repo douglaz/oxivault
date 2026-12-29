@@ -9,6 +9,7 @@ import base64, os, pathlib, re, resource, subprocess, sys, tempfile
 from dice_reference import ROLLS, sentence
 from hashlib import sha256
 from node import Node, program
+from shared_regtest import run_shared
 from taproot import encode, maps, payments, refusals
 
 SIGNER = sys.argv[1]
@@ -345,6 +346,7 @@ def run(node, folder):
         assert all(one["success"] for one in node("importdescriptors", request, wallet=watch))
         accepted(f"{length} words from dice", receive(2 * COIN), COIN, words=words)
 
+    run_shared(node, folder, signer, pages, SIGNER)
 
 sys.stdout.reconfigure(line_buffering=True)
 with tempfile.TemporaryDirectory(prefix="regtest.") as folder:

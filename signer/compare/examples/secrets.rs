@@ -52,6 +52,9 @@ impl core::Curve for Parity {
         Some(point)
     }
 
+    fn tweak_public(&self, _: &[u8; 33], _: &[u8; 32]) -> Option<[u8; 33]> {
+        None
+    }
     fn negate(&self, scalar: &[u8; 32]) -> Option<[u8; 32]> {
         Some(black_box(*scalar))
     }

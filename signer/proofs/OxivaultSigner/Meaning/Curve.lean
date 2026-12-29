@@ -30,6 +30,10 @@ structure CurveLaws {C : Type} (inst : core_rs.curve.Curve C) (curve : C) : Prop
     inst.add curve secret tweak ⦃ answer => answer.map number =
       if n ≤ number tweak ∨ (number tweak + number secret) % n = 0 then none
       else some ((number tweak + number secret) % n) ⦄
+  /-- For every compressed-key encoding, including invalid ones, and every tweak. -/
+  tweak_public : ∀ key tweak, inst.tweak_public curve key tweak ⦃ answer =>
+    answer.map (fun key => bytes key.val) =
+      Spec.Secp256k1.tweakPublic (bytes key.val) (number tweak) ⦄
   /-- Only used after the public key has established that d is valid. -/
   negate : ∀ secret, 1 ≤ number secret → number secret < n →
     inst.negate curve secret ⦃ answer => answer.map number = some (n - number secret) ⦄

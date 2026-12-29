@@ -11,6 +11,10 @@ pub trait Curve {
     /// if the sum is 0.
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]>;
 
+    /// The compressed point `key + tweak*G`, accepting zero as a tweak. Nothing if the encoding
+    /// is invalid, the tweak is outside the scalar range, or the sum is the point at infinity.
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]>;
+
     /// For a valid secret d, return the secret n - d of the opposite point.
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]>;
 

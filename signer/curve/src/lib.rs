@@ -45,6 +45,12 @@ impl Curve for Secp256k1 {
         Some(key.add_tweak(&tweak).ok()?.to_secret_bytes())
     }
 
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        let key = PublicKey::from_byte_array_compressed(*key).ok()?;
+        let tweak = Scalar::from_be_bytes(*tweak).ok()?;
+        Some(key.add_exp_tweak(&tweak).ok()?.serialize())
+    }
+
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         let key = SecretKey::from_secret_bytes(*secret).ok()?;
         Some(key.negate().to_secret_bytes())
@@ -88,6 +94,10 @@ impl<F: Fn()> Curve for Telling<F> {
     fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
         self.0();
         Secp256k1.add(secret, tweak)
+    }
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        self.0();
+        Secp256k1.tweak_public(key, tweak)
     }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         self.0();

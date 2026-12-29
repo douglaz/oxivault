@@ -1,3 +1,4 @@
+import OxivaultSigner.Spec.Shared
 import OxivaultSigner.Spec.Review
 import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.Address
@@ -268,5 +269,67 @@ The Rust tests have the same series. -/
 #guard (Spec.series .base32 Spec.psbtType (Spec.cut 5 (ascii "foobar"))).map text =
   ["B$2P0200MZXW6YTB", "B$2P0201OI"]
 #guard text (Spec.bbqrPart .hex Spec.psbtType 1295 1294 [0xa1]) = "B$HPZZZYA1"
+
+/-! ## BIP-67, vectors 1–4
+
+Only the sorted multisignature scripts apply. The P2SH addresses are outside this wallet. -/
+
+#guard Spec.Shared.sortedScript 2 (List.map bytes
+  ["02ff12471208c14bd580709cb2358d98975247d8765f92bc25eab3b2763ed605f8",
+   "02fe6f0a5a297eb38c391581c4413e084773ea23954d93f7753db7dc0adc188b2f"]) =
+    bytes "522102fe6f0a5a297eb38c391581c4413e084773ea23954d93f7753db7dc0adc188b2f2102ff12471208c14bd580709cb2358d98975247d8765f92bc25eab3b2763ed605f852ae"
+
+#guard Spec.Shared.sortedScript 2 (List.map bytes
+  ["02632b12f4ac5b1d1b72b2a3b508c19172de44f6f46bcee50ba33f3f9291e47ed0",
+   "027735a29bae7780a9755fae7a1c4374c656ac6a69ea9f3697fda61bb99a4f3e77",
+   "02e2cc6bd5f45edd43bebe7cb9b675f0ce9ed3efe613b177588290ad188d11b404"]) =
+    bytes "522102632b12f4ac5b1d1b72b2a3b508c19172de44f6f46bcee50ba33f3f9291e47ed021027735a29bae7780a9755fae7a1c4374c656ac6a69ea9f3697fda61bb99a4f3e772102e2cc6bd5f45edd43bebe7cb9b675f0ce9ed3efe613b177588290ad188d11b40453ae"
+
+#guard Spec.Shared.sortedScript 2 (List.map bytes
+  ["030000000000000000000000000000000000004141414141414141414141414141",
+   "020000000000000000000000000000000000004141414141414141414141414141",
+   "020000000000000000000000000000000000004141414141414141414141414140",
+   "030000000000000000000000000000000000004141414141414141414141414140"]) =
+    bytes "522102000000000000000000000000000000000000414141414141414141414141414021020000000000000000000000000000000000004141414141414141414141414141210300000000000000000000000000000000000041414141414141414141414141402103000000000000000000000000000000000000414141414141414141414141414154ae"
+
+#guard Spec.Shared.sortedScript 2 (List.map bytes
+  ["022df8750480ad5b26950b25c7ba79d3e37d75f640f8e5d9bcd5b150a0f85014da",
+   "03e3818b65bcc73a7d64064106a859cc1a5a728c4345ff0b641209fba0d90de6e9",
+   "021f2f6e1e50cb6a953935c3601284925decd3fd21bc445712576873fb8c6ebc18"]) =
+    bytes "5221021f2f6e1e50cb6a953935c3601284925decd3fd21bc445712576873fb8c6ebc1821022df8750480ad5b26950b25c7ba79d3e37d75f640f8e5d9bcd5b150a0f85014da2103e3818b65bcc73a7d64064106a859cc1a5a728c4345ff0b641209fba0d90de6e953ae"
+
+/-! ## BIP-383 ranged sortedmulti and BIP-389 branch order
+
+Use the published xpubs for derivation only. Wallet descriptors require test-network keys. -/
+
+private def vectorKey (key : String) : Option Spec.Shared.PublicChild := do
+  let n ← Spec.Shared.base58 (ascii key)
+  let b := Spec.bigEndian 82 n
+  return ⟨(b.drop 45).take 33, (b.drop 13).take 32⟩
+
+private def firstKey := vectorKey "xpub6ERApfZwUNrhLCkDtcHTcxd75RbzS1ed54G1LkBUHQVHQKqhMkhgbmJbZRkrgZw4koxb5JaHWkY4ALHY2grBGRjaDMzQLcgJvLJuZZvRcEL"
+private def secondKey := vectorKey "xpub68NZiKmJWnxxS6aaHmn81bvJeTESw724CRDs6HbuccFQN9Ku14VQrADWgqbhhTHBaohPX4CjNLf9fq9MYo6oDaPPLPxSb7gwQN3ih19Zm4Y"
+
+private def rangedScript (i : Nat) : Option (List UInt8) := do
+  let a ← Spec.Shared.ckdPub (← firstKey) i
+  let b ← Spec.Shared.ckdPub (← secondKey) 0
+  let b ← Spec.Shared.ckdPub b 0
+  let b ← Spec.Shared.ckdPub b i
+  return Spec.Shared.sortedScript 2 [a.point, b.point]
+
+#guard rangedScript 0 = some (bytes "5221025d5fc65ebb8d44a5274b53bac21ff8307fec2334a32df05553459f8b1f7fe1b62102fbd47cc8034098f0e6a94c6aeee8528abf0a2153a5d8e46d325b7284c046784652ae")
+#guard rangedScript 1 = some (bytes "52210264fd4d1f5dea8ded94c61e9641309349b62f27fbffe807291f664e286bfbe6472103f4ece6dfccfa37b211eb3d0af4d0c61dba9ef698622dc17eecdf764beeb005a652ae")
+#guard rangedScript 2 = some (bytes "5221022ccabda84c30bad578b13c89eb3b9544ce149787e5b538175b1d1ba259cbb83321024d902e1a2fc7a8755ab5b694c575fce742c48d9ff192e63df5193e4c7afe1f9c52ae")
+
+-- BIP-389 expands the second key's /<0;1> to /0 and /1 in that order.
+-- Compare both after the same normal wildcard step required by this wallet.
+private def expanded (change : Bool) (branch : Nat) : Bool := Id.run do
+  let some key := secondKey | return false
+  let some parent := Spec.Shared.ckdPub key branch | return false
+  let some expected := Spec.Shared.ckdPub parent 0 | return false
+  let some actual := Spec.Shared.childAt ⟨key.point, key.chain, 0, [], 0⟩ change 0 | return false
+  return actual.point == expected.point && actual.chain == expected.chain
+
+#guard expanded false 0 && expanded true 1
 
 end Vectors

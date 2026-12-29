@@ -71,6 +71,25 @@ def Point.compressed : Point → Option (List UInt8)
 def publicKey (d : Nat) : Option (List UInt8) :=
   if 1 ≤ d ∧ d < n then (mul d G).compressed else none
 
+/-- SEC 1, section 2.3.4, and BIP-32's check that an imported point is on the curve.
+The two square roots are opposites, because the field prime is 3 modulo 4. -/
+def decompress : List UInt8 → Option Point
+  | tag :: bytes => do
+    let x := ofBigEndian bytes
+    if bytes.length ≠ 32 ∨ (tag ≠ 2 ∧ tag ≠ 3) ∨ p ≤ x then none else
+    let z := (x ^ 3 + 7) % p
+    let r := Nat.powMod z ((p + 1) / 4) p
+    let y := if r % 2 = tag.toNat % 2 then r else p - r
+    if y ≥ p ∨ y % 2 ≠ tag.toNat % 2 ∨ y ^ 2 % p ≠ z then none else
+      some (.affine x y)
+  | [] => none
+
+/-- BIP-32 public child derivation uses the serialized point `point(parse256(IL)) + Kpar`. -/
+def tweakPublic (key : List UInt8) (tweak : Nat) : Option (List UInt8) := do
+  if n ≤ tweak then none else
+  let point ← decompress key
+  (add point (mul tweak G)).compressed
+
 /-! ## SEC 1, section 4.1.4: verifying an ECDSA signature -/
 
 /-- The steps 1 to 8 for the point `Q`, a digest of 256 bits and the signature (r, s). -/

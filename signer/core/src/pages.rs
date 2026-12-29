@@ -58,7 +58,7 @@ pub(crate) enum Topic<'a> {
 }
 
 /// The topics behind the outputs.
-const LAST_TOPICS: usize = 7;
+pub(crate) const LAST_TOPICS: usize = 7;
 
 impl Review<'_> {
     /// How many pages the user has to see. A [`Session`](crate::Session) shows them.
@@ -94,7 +94,7 @@ fn page(facts: Facts<'_>, n: usize) -> Result<Page, Refusal> {
 }
 
 /// The page at position `n` among those of one topic.
-fn page_of(topic: Topic<'_>, n: usize) -> Page {
+pub(crate) fn page_of(topic: Topic<'_>, n: usize) -> Page {
     let first = n * ROWS;
     Page {
         title: title(topic),
@@ -119,7 +119,11 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
             shown: shown(facts.file, facts.wallet, facts.limit, i)?,
         });
     }
-    match i - count {
+    summary_topic(facts, i - count)
+}
+
+pub(crate) fn summary_topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
+    match i {
         0 => Ok(Topic::Totals {
             others: facts.to_others,
             ourselves: facts.to_ourselves,
@@ -150,7 +154,7 @@ fn topic(facts: Facts<'_>, i: usize) -> Result<Topic<'_>, Refusal> {
     }
 }
 
-fn title(topic: Topic<'_>) -> Text {
+pub(crate) fn title(topic: Topic<'_>) -> Text {
     let mut text = Text::new();
     match topic {
         Topic::Output {
@@ -181,7 +185,7 @@ fn title(topic: Topic<'_>) -> Text {
     text
 }
 
-fn row_count(topic: Topic<'_>) -> usize {
+pub(crate) fn row_count(topic: Topic<'_>) -> usize {
     match topic {
         Topic::Output { shown, .. } => match shown.destination {
             Destination::Change(path) => 2 + path_rows(path),
@@ -196,7 +200,7 @@ fn row_count(topic: Topic<'_>) -> usize {
     }
 }
 
-fn address_rows(to: Text) -> usize {
+pub(crate) fn address_rows(to: Text) -> usize {
     piece_count(to.as_bytes().len(), ADDRESS_ROW)
 }
 
@@ -205,7 +209,7 @@ fn path_rows(path: KeyPath) -> usize {
 }
 
 /// The row at position `i`. It is empty behind the last one.
-fn row(topic: Topic<'_>, i: usize) -> Text {
+pub(crate) fn row(topic: Topic<'_>, i: usize) -> Text {
     if i >= row_count(topic) {
         return Text::new();
     }
@@ -312,7 +316,7 @@ fn path_row(path: KeyPath, n: usize) -> Text {
     piece(path_text(path).as_bytes(), PATH_ROW, n)
 }
 
-fn fixed(letters: &[u8]) -> Text {
+pub(crate) fn fixed(letters: &[u8]) -> Text {
     let mut text = Text::new();
     push_all(&mut text, letters);
     text

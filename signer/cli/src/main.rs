@@ -2,8 +2,10 @@
 #![forbid(unsafe_code)]
 
 use oxivault_signer_core::{
-    receiving_address, words_from_dice, Answer, DiceLength, Key, Master, Psbt, Refusal, Review,
-    Session, Signature, SigningRequest, WalletKey, MAX_INPUTS, MAX_OUTPUTS,
+    receiving_address, words_from_dice, Answer, DiceLength, Key, Master, Page, Psbt, Refusal,
+    Review, Session, SharedPaymentAnswer, SharedPaymentSession, SharedReview, SharedWallet,
+    Signature, SigningRequest, WalletAnswer, WalletKey, WalletPage, WalletSession, MAX_INPUTS,
+    MAX_OUTPUTS,
 };
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
@@ -24,6 +26,8 @@ const HELP: &str = "\
 For test coins only. Never give it the words of a wallet with real money.
 
   oxivault-signer sign IN.psbt OUT.psbt   review a file, and sign it after a yes
+  oxivault-signer sign --shared WALLET IN.psbt OUT.psbt  approve the wallet and the payment
+  oxivault-signer shared-address WALLET INDEX  approve the wallet and print a receiving address
   oxivault-signer descriptor [--taproot] [ACCOUNT]   print a watch-only descriptor
   oxivault-signer address [--taproot] ACCOUNT INDEX  print a receiving address
   oxivault-signer dice 12|24              compare disposable throws from one line of standard input
@@ -47,6 +51,13 @@ fn main() -> ExitCode {
     let arguments: Option<Vec<_>> = arguments.iter().map(|a| a.to_str()).collect();
     let done = match arguments.as_deref() {
         Some(["sign", from, to]) => sign(from, to),
+        Some(["sign", "--shared", descriptor, from, to]) => {
+            shared_command(descriptor, SharedCommand::Sign { from, to })
+        }
+        Some(["shared-address", descriptor, index]) => index
+            .parse()
+            .map_err(|_| HELP.into())
+            .and_then(|index| shared_command(descriptor, SharedCommand::Address(index))),
         Some(["dice", "12"]) => dice(DiceLength::Twelve),
         Some(["dice", "24"]) => dice(DiceLength::TwentyFour),
         Some(["descriptor"]) => export(false, "0"),
@@ -162,37 +173,174 @@ fn read_through<'a>(
 ) -> Result<SigningRequest<'a>, String> {
     loop {
         let (number, count) = (session.position() + 1, session.page_count());
-        let page = session.page().map_err(why)?;
-        println!(
-            "\nPage {number} of {count}: {}",
-            string(page.title.as_bytes())
-        );
-        for row in page.rows.iter().filter(|row| !row.as_bytes().is_empty()) {
-            println!("  {}", string(row.as_bytes()));
-        }
-        io::stdout().flush().map_err(|e| e.to_string())?;
-
-        input.ask(if number == count {
-            "Sign this? Type yes, or b to go back: "
-        } else {
-            "Enter for the next page, b to go back, c to cancel: "
-        });
-        let key = match input.line()? {
-            // The input has ended, and nobody will answer.
-            None => Key::Cancel,
-            Some(line) => match line.text() {
-                b"" => Key::Next,
-                b"b" => Key::Back,
-                b"yes" => Key::Approve,
-                _ => Key::Cancel,
-            },
-        };
+        show_page(session.page().map_err(why)?, number, count)?;
+        let key = read_key(input, number == count, false)?;
         session = match session.press(key) {
             Answer::Reading(session) => session,
             Answer::Approved(request) => return Ok(request),
             Answer::Cancelled => return Err(why(Refusal::Rejected)),
         };
     }
+}
+
+enum SharedCommand<'a> {
+    Address(u32),
+    Sign { from: &'a str, to: &'a str },
+}
+
+fn shared_command(descriptor: &str, command: SharedCommand<'_>) -> Result<(), String> {
+    let result = run_shared(descriptor, command);
+    wipe_stack(STACK);
+    result
+}
+
+#[inline(never)]
+fn run_shared(name: &str, command: SharedCommand<'_>) -> Result<(), String> {
+    // This also fits five origins with 255 path components of the longest decimal length.
+    let mut descriptor = Box::new(Secret([0u8; 16_384]));
+    let mut file =
+        File::open(name).map_err(|e| format!("The wallet descriptor cannot be read: {e}"))?;
+    let mut used = 0;
+    while used < descriptor.0.len() {
+        let n = file
+            .read(&mut descriptor.0[used..])
+            .map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        used += n;
+    }
+    if used == descriptor.0.len() {
+        return Err("The wallet descriptor file is too long.".into());
+    }
+    let text = &descriptor.0[..used];
+    let text = text.strip_suffix(b"\n").unwrap_or(text);
+    let text = text.strip_suffix(b"\r").unwrap_or(text);
+    let mut input = Input::open()?;
+    let master = wallet(&mut input);
+    wipe_stack(STACK);
+    let master = master?;
+    let session = WalletSession::new(&Secp256k1, &master.0, text);
+    wipe_stack(STACK);
+    let wallet = approve_wallet(&mut input, session.map_err(why)?)?;
+
+    match command {
+        SharedCommand::Address(index) => {
+            let address = wallet.receiving_address(&Secp256k1, index).map_err(why)?;
+            println!("{}", string(address.as_bytes()));
+            Ok(())
+        }
+        SharedCommand::Sign { from, to } => {
+            let file = std::fs::read(from).map_err(|e| format!("The file cannot be read: {e}"))?;
+            let mut keys = Secret([WalletKey::EMPTY; MAX_INPUTS + MAX_OUTPUTS]);
+            let review = SharedReview::new(
+                &Secp256k1,
+                &wallet,
+                Psbt::parse(&file).map_err(why)?,
+                &mut keys.0,
+            )
+            .map_err(why)?;
+            let mut session = SharedPaymentSession::new(review).map_err(why)?;
+            let request = loop {
+                let number = session.position() + 1;
+                let count = session.page_count();
+                show_page(session.page().map_err(why)?, number, count)?;
+                session = match session.press(read_key(&mut input, number == count, false)?) {
+                    SharedPaymentAnswer::Reading(next) => next,
+                    SharedPaymentAnswer::Approved(request) => break request,
+                    SharedPaymentAnswer::Cancelled => return Err(why(Refusal::Rejected)),
+                };
+            };
+            let mut space = Secret([Signature::EMPTY; MAX_INPUTS]);
+            let mut out = vec![0; file.len() + SIGNATURE_FIELD * request.input_count()];
+            let length = request.sign(&Secp256k1, &mut space.0, &mut out);
+            wipe_stack(STACK);
+            write_new(to, &out[..length.map_err(why)?])
+                .map_err(|e| format!("The signed file cannot be written: {e}"))?;
+            eprintln!("Signed.");
+            Ok(())
+        }
+    }
+}
+
+fn approve_wallet<'a>(
+    input: &mut Input,
+    mut session: WalletSession<'a>,
+) -> Result<SharedWallet<'a>, String> {
+    loop {
+        let number = session.position() + 1;
+        let count = session.page_count();
+        let mut out = io::stderr().lock();
+        write!(out, "\nWallet page {number} of {count}: ").map_err(|e| e.to_string())?;
+        match session.page().map_err(why)? {
+            WalletPage::Threshold { required, signers } => writeln!(out, "{required} of {signers}"),
+            WalletPage::Signer {
+                number,
+                this_device,
+                fingerprint,
+                path,
+                tpub,
+            } => {
+                let label = if this_device { " (this device)" } else { "" };
+                writeln!(out, "Signer {number}{label}").map_err(|e| e.to_string())?;
+                write!(
+                    out,
+                    "  {:02x}{:02x}{:02x}{:02x} m",
+                    fingerprint[0], fingerprint[1], fingerprint[2], fingerprint[3],
+                )
+                .map_err(|e| e.to_string())?;
+                out.write_all(path)
+                    .and_then(|()| out.write_all(b"\n  "))
+                    .map_err(|e| e.to_string())?;
+                for part in tpub.chunks(4) {
+                    out.write_all(part)
+                        .and_then(|()| out.write_all(b" "))
+                        .map_err(|e| e.to_string())?;
+                }
+                writeln!(out)
+            }
+            WalletPage::AllSignersRequired => writeln!(out, "Losing one signer loses the coins."),
+            WalletPage::Approve => writeln!(out, "Approve this shared wallet?"),
+        }
+        .map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())?;
+        drop(out);
+        session = match session.press(read_key(input, number == count, true)?) {
+            WalletAnswer::Reading(next) => next,
+            WalletAnswer::Approved(wallet) => return Ok(wallet),
+            WalletAnswer::Cancelled => return Err(why(Refusal::Rejected)),
+        };
+    }
+}
+
+fn show_page(page: Page, number: usize, count: usize) -> Result<(), String> {
+    let mut stdout = io::stdout().lock();
+    writeln!(
+        stdout,
+        "\nPage {number} of {count}: {}",
+        string(page.title.as_bytes())
+    )
+    .map_err(|e| e.to_string())?;
+    for row in page.rows.iter().filter(|row| !row.as_bytes().is_empty()) {
+        writeln!(stdout, "  {}", string(row.as_bytes())).map_err(|e| e.to_string())?;
+    }
+    stdout.flush().map_err(|e| e.to_string())
+}
+
+fn read_key(input: &mut Input, last: bool, wallet: bool) -> Result<Key, String> {
+    input.ask(if !last {
+        "Enter for the next page, b to go back, c to cancel: "
+    } else if wallet {
+        "Approve this wallet? Type yes, or b to go back: "
+    } else {
+        "Sign this? Type yes, or b to go back: "
+    });
+    Ok(match input.line()?.as_ref().map(Line::text) {
+        Some(b"") => Key::Next,
+        Some(b"b") => Key::Back,
+        Some(b"yes") => Key::Approve,
+        _ => Key::Cancel,
+    })
 }
 
 fn string(ascii: &[u8]) -> String {

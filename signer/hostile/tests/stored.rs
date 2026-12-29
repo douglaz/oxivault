@@ -44,3 +44,8 @@ fn program() {
 fn updater() {
     replay("updater");
 }
+
+#[test]
+fn shared() {
+    replay("shared");
+}

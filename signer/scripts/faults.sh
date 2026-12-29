@@ -4,3 +4,7 @@
 set -eu
 . "$(dirname "$0")/env.sh"
 python3 "$SIGNER/scripts/faults.py" "$SIGNER" "$@"
+# The full gate runs the independent shared-wallet comparisons as well.
+if [ "$#" -eq 0 ]; then
+  python3 "$SIGNER/scripts/shared_faults.py"
+fi

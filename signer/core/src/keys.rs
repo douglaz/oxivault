@@ -19,7 +19,7 @@ pub struct WalletKey {
     pub path: KeyPath,
     /// The key in its compressed form.
     pub public_key: [u8; 33],
-    /// BIP-86 output script for purpose 86. Unused for purpose 84.
+    /// BIP-86 for Taproot and the version-0 script for a shared payment. Empty for P2WPKH.
     pub tap_script: [u8; 34],
 }
 
@@ -87,10 +87,10 @@ pub(crate) fn pay_to(public_key: &[u8]) -> [u8; 22] {
     script
 }
 
-struct Claim<'a> {
-    taproot: bool,
-    data: &'a [u8],
-    origin: &'a [u8],
+pub(crate) struct Claim<'a> {
+    pub(crate) taproot: bool,
+    pub(crate) data: &'a [u8],
+    pub(crate) origin: &'a [u8],
 }
 
 // BIP-371, Specification. PSBT_IN_TAP_BIP32_DERIVATION and PSBT_OUT_TAP_BIP32_DERIVATION.
@@ -167,7 +167,11 @@ fn check_internal(map: &[u8], kind: u64, taproot: bool, data: &[u8]) -> Result<(
 }
 
 /// The one claim for this wallet in a map. A script has one key, so two claims refuse the file.
-fn find_claim(map: &[u8], kind: u64, fingerprint: [u8; 4]) -> Result<Option<Claim<'_>>, Refusal> {
+pub(crate) fn find_claim(
+    map: &[u8],
+    kind: u64,
+    fingerprint: [u8; 4],
+) -> Result<Option<Claim<'_>>, Refusal> {
     let mut reader = Reader::new(map);
     match next_claim(&mut reader, kind, fingerprint)? {
         None => Ok(None),
@@ -213,6 +217,9 @@ fn read_path(value: &[u8], taproot: bool) -> Result<KeyPath, Refusal> {
     let mut reader = Reader::new(value);
     reader.take(4)?;
     let purpose = reader.u32()?;
+    if purpose == HARDENED + 48 {
+        return Err(Refusal::OpenSharedWallet);
+    }
     let coin = reader.u32()?;
     let account = reader.u32()?;
     let branch = reader.u32()?;

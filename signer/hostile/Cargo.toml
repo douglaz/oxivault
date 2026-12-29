@@ -71,6 +71,13 @@ required-features = ["fuzz"]
 test = false
 doc = false
 
+[[bin]]
+name = "shared"
+path = "fuzz_targets/shared.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
 [profile.release]
 debug = 1
 overflow-checks = true

@@ -148,6 +148,20 @@ fn skip_map(reader: &mut Reader<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// There is a slot for the partial signature the shared signer will add.
+#[allow(clippy::redundant_pattern_matching)]
+pub(crate) fn check_signature_room(map: &[u8]) -> Result<(), Refusal> {
+    let mut reader = Reader::new(map);
+    let mut count = 0;
+    while let Some(_) = read_pair(&mut reader)? {
+        count += 1;
+        if count == MAX_FIELDS {
+            return Err(Refusal::TooManyFields);
+        }
+    }
+    Ok(())
+}
+
 fn refuse_double_keys(map: &[u8]) -> Result<(), Refusal> {
     let mut reader = Reader::new(map);
     while let Some(pair) = read_pair(&mut reader)? {

@@ -125,6 +125,22 @@ impl Master {
         self.coin(curve, taproot)?.child(curve, HARDENED + account)
     }
 
+    /// The BIP-48 native SegWit multisig account at `m/48'/1'/account'/2'`.
+    pub(crate) fn shared_account<C: Curve>(
+        &self,
+        curve: &C,
+        account: u32,
+    ) -> Result<PrivateKey, Refusal> {
+        if account >= HARDENED {
+            return Err(Refusal::UnexpectedPath);
+        }
+        self.key
+            .child(curve, HARDENED + 48)?
+            .child(curve, HARDENED + 1)?
+            .child(curve, HARDENED + account)?
+            .child(curve, HARDENED + 2)
+    }
+
     /// The key at a path.
     pub fn key<C: Curve>(&self, curve: &C, path: KeyPath) -> Result<PrivateKey, Refusal> {
         if path.index >= HARDENED {

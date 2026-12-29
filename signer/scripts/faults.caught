@@ -199,6 +199,11 @@ says-less-about-data Rows.row_count_spec
 says-nobody-is-paid Pages.topic_spec
 script-hash-as-key-hash Address.address_spec
 second-page-repeats-the-first Pages.page_of_spec
+shared-checksum-bit DescriptorChecksum.checksum_spec
+shared-funding-inverted Shared.shared_funding_spec
+shared-own-chain SharedAccount.session_of_descriptor
+shared-skip-page SharedHistory.payment_history
+shared-sort-reversed SharedSort.less_loop
 short-schnorr Signing.sign_one_spec
 shorter-than-its-header-says Image.image_spec
 shortest-delay-shown Review.check_locks_loop_spec

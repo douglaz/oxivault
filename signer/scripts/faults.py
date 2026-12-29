@@ -25,6 +25,14 @@ from pathlib import Path
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("S1", "shared-checksum-bit", "descriptor", "Some(checksum_text(sum ^ 1))",
+     "Some(checksum_text(sum ^ 2))"),
+    ("S2", "shared-own-chain", "shared_wallet", " || key.chain_code() != stated.chain", ""),
+    ("S3", "shared-sort-reversed", "shared_script", "return left[i] < right[i];",
+     "return left[i] > right[i];"),
+    ("S4", "shared-funding-inverted", "shared_review", "if find(map, 0x00)?.is_none()",
+     "if find(map, 0x00)?.is_some()"),
+    ("S6", "shared-skip-page", "shared_review", "position: 0,", "position: 1,"),
     ("R1", "receiving-change-branch", "claims", "            change: false,", "            change: true,"),
     ("R1", "receiving-other-kind", "claims", "            taproot,\n            account,",
      "            taproot: !taproot,\n            account,"),
@@ -98,9 +106,10 @@ FAULTS = [
     # The wallet's keys
     ("K2", "hardened-step-done-as-normal", "derive", "let parent = if number >= HARDENED {",
      "let parent = if number > HARDENED {"),
-    ("K2", "main-network-keys", "derive", ".child(curve, HARDENED + 1)", ".child(curve, HARDENED)"),
-    ("K2", "account-not-hardened", "derive", ".child(curve, HARDENED + account)",
-     ".child(curve, account)"),
+    ("K2", "main-network-keys", "derive", ".child(curve, HARDENED + 1)\n    }",
+     ".child(curve, HARDENED)\n    }"),
+    ("K2", "account-not-hardened", "derive", "self.coin(curve, taproot)?.child(curve, HARDENED + account)",
+     "self.coin(curve, taproot)?.child(curve, account)"),
     ("K2", "child-without-its-parent", "derive", "Some(secret) => Ok(PrivateKey { secret, chain_code }),",
      "Some(_) => Ok(PrivateKey { secret: tweak, chain_code }),"),
     ("K2", "keeps-chain-code", "derive", "Some(secret) => Ok(PrivateKey { secret, chain_code }),",
@@ -272,7 +281,9 @@ FAULTS = [
     ("psbt", "accepts-version-1", "psbt", "0 => Ok(()),", "0 | 1 => Ok(()),"),
     ("psbt", "ignores-key-data", "psbt", "if pair.kind == kind && !pair.data.is_empty() {",
      "if pair.kind == kind && pair.data.len() > 1 {"),
-    ("psbt", "takes-any-number-of-fields", "psbt", "if count == MAX_FIELDS {", "if count == 1000 {"),
+    ("psbt", "takes-any-number-of-fields", "psbt",
+     "while let Some(_) = read_pair(reader)? {\n        if count == MAX_FIELDS {",
+     "while let Some(_) = read_pair(reader)? {\n        if count == 1000 {"),
     ("psbt", "one-field-less", "psbt", "MAX_FIELDS: usize = 40;", "MAX_FIELDS: usize = 39;"),
     ("psbt", "accepts-trailing-map", "psbt", "reader.finish()?;\n        Ok(Psbt {", "Ok(Psbt {"),
     ("psbt", "counts-output-maps-by-inputs", "psbt",
@@ -464,7 +475,7 @@ FAULTS = [
      "Destination::Change(_) => has_own = true,"),
     ("warnings", "no-self-fallback", "pages", "                facts.to_ourselves\n", "                0\n"),
     ("warnings", "no-word-about-our-address", "pages", "2 if facts.has_own =>",
-     "2 if facts.has_own && count > 2 =>"),
+     "2 if facts.has_own && facts.file.transaction().output_count() > 2 =>"),
     ("warnings", "says-nobody-is-paid", "pages", "3 if !facts.has_payment =>", "3 if facts.has_payment =>"),
     # The session
     ("X3", "approval-one-page-early", "session", "Key::Approve if self.position + 1 == self.count =>",
@@ -561,7 +572,7 @@ def failed_proof(output, proofs):
     """The first theorem or lemma that no longer checks, as `Module.name`."""
     for file, line in re.findall(r"error: (OxivaultSigner/(?:Proofs/\w+|\w*Theorems)\.lean):(\d+):",
                                  output):
-        names = re.findall(r"^(?:theorem|def|structure) (\S+)", "\n".join(
+        names = re.findall(r"^(?:private )?(?:theorem|def|structure) (\S+)", "\n".join(
             (proofs / file).read_text().splitlines()[:int(line)]), re.M)
         return f"{Path(file).stem}.{names[-1]}" if names else file
     return None

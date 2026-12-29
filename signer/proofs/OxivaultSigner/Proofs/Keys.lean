@@ -203,6 +203,17 @@ theorem read_path_spec (value : Slice U8) (taproot : Bool) :
   replace known := fun (path : Spec.KeyPath) (v : path.ForKind taproot)
       (e : left r0 = derivation (Meaning.bytes fp.val) path) =>
     unique_littleEndian 4 _ _ _ _ g2 (lim (if taproot then 86 else 84) (by split <;> decide)) (h2.symm.trans (known path v e))
+  step as ⟨ shared, hshared ⟩
+  split
+  · rename_i yes
+    simp only [WP.spec_ok]
+    intro path v _ e
+    have wrong := (known path v e).1
+    have actual : purpose.val = 2 ^ 31 + 48 := by
+      rw [yes, hshared, h31]
+    change purpose.val = _ at wrong
+    rw [actual] at wrong
+    cases taproot <;> simp [hardened] at wrong
   step as ⟨ r, r3, h3 ⟩
   rcases r with coin | e
   swap

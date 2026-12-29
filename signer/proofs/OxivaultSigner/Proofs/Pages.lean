@@ -166,6 +166,7 @@ theorem topic_spec (h : About facts told) (i : Usize) (inside : i.val < told.out
     simp [h2]
   rw [there]
   have small : k.val < 7 := by omega
+  unfold core_rs.pages.summary_topic
   rcases e : k.val with _ | _ | _ | _ | _ | _ | _ | n
   · simp only [WP.spec_ok]
     exact ⟨ _, rfl, trivial, by simp [last, meaning, e1, e2, e3] ⟩

@@ -12,7 +12,9 @@ from taproot import maps
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "journeys" / "disco"))
 from wallet import keys
 
-SIGNER, FILE = sys.argv[1:]
+SIGNER, FILE, *WALLET = sys.argv[1:]
+assert len(WALLET) <= 1
+SHARED = ["--shared", *WALLET] if WALLET else []
 WORDS = b"legal winner thank year wave sausage worth useful legal winner thank yellow"
 PASSPHRASE = b"TREZOR"
 
@@ -29,7 +31,7 @@ def until(read, mark):
 def begin():
     """The signer in a terminal of its own, which the keys can stop, up to the question for the words."""
     screen, terminal = pty.openpty()
-    program = subprocess.Popen([SIGNER, "sign", FILE, FILE + ".never"], stdin=terminal, stdout=terminal,
+    program = subprocess.Popen([SIGNER, "sign", *SHARED, FILE, FILE + ".never"], stdin=terminal, stdout=terminal,
                                stderr=terminal, start_new_session=True,
                                preexec_fn=lambda: os.close(os.open(os.ttyname(0), os.O_RDWR)))
     read = lambda: os.read(screen, 4096)
@@ -59,28 +61,40 @@ screen, terminal, program, read, shown = begin()
 os.write(screen, WORDS + b"\n")
 shown += until(read, b"or nothing: ")
 os.write(screen, PASSPHRASE + b"\n")
-while not shown.endswith(b"or b to go back: "):
+while not shown.endswith(b"Sign this? Type yes, or b to go back: "):
     shown += until(read, b": ")
     if shown.endswith(b"c to cancel: "):
         os.write(screen, b"\n")
+    elif WALLET and shown.endswith(b"Approve this wallet? Type yes, or b to go back: "):
+        os.write(screen, b"yes\n")
 assert b"Fee" in shown and b"sausage" not in shown and PASSPHRASE not in shown, shown
 print("a terminal does not show the words")
 
 # The regtest payment has BIP-174 origins for the input and change.
 paths = []
+fingerprint = bytes.fromhex(keys(WORDS.decode().split(), PASSPHRASE.decode(), ())[0])
+depth = 6 if WALLET else 5
 for fields in maps(Path(FILE).read_bytes())[1:]:
     for key, value in fields.items():
-        if len(key) == 34 and key[0] in (2, 6):
-            steps = struct.unpack("<5I", value[4:])
+        if len(key) == 34 and key[0] in (2, 6) and value[:4] == fingerprint and len(value) == 4 + 4 * depth:
+            steps = struct.unpack(f"<{depth}I", value[4:])
             paths.append("/".join(str(n & 0x7fffffff) + ("h" if n >> 31 else "") for n in steps))
 assert len(paths) >= 2
 _, seed, pairs = keys(WORDS.decode().split(), PASSPHRASE.decode(), paths)
 secrets = {"the words": WORDS[:32], "half of the words": WORDS[40:], "the seed": seed[:32],
            "the seed's end": seed[32:], "the master key": pairs[0][0],
            "the master chain code": pairs[0][1]}
+public_chain = None
+if WALLET:
+    account = "/".join(paths[0].split("/")[:4])
+    # The BIP-48 extended public key in the approved list already contains this chain code.
+    public_chain = keys(WORDS.decode().split(), PASSPHRASE.decode(), [account])[2][-1][1]
 for i, (child, chain) in enumerate(pairs[1:]):
     secrets[f"child key {i}"] = child
-    secrets[f"child chain code {i}"] = chain
+    if chain == public_chain:
+        secrets["published account chain code"] = chain
+    else:
+        secrets[f"child chain code {i}"] = chain
 found = dict.fromkeys(secrets, 0)
 
 
@@ -111,4 +125,4 @@ assert program.wait() == 1 and not os.path.exists(FILE + ".never")
 print("copies in memory:", ", ".join(f"{name} {count}" for name, count in found.items()))
 # The master key has to be there once, for the signatures. This also shows that the search finds things.
 assert found["the master key"] == found["the master chain code"] == 1
-assert sum(found.values()) == 2, found
+assert sum(found.values()) - found.get("published account chain code", 0) == 2, found

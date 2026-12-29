@@ -72,7 +72,7 @@ fn checked_schnorr<C: Curve>(
 }
 
 /// The signature in DER: a sequence of two integers, r and s (SEC 1, section C.8).
-fn encode(signature: &[u8; 64]) -> Signature {
+pub(crate) fn encode(signature: &[u8; 64]) -> Signature {
     let (r, s) = halves(signature);
     let mut der = [0; LONGEST];
     let middle = put_integer(&mut der, 2, &zero_first(&r));
