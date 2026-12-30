@@ -1499,7 +1499,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
 
     // On without a new start, so that what the export left behind would still be there after closing.
     b.press("cancel");
-    open(b, "list.wallet", &text);
+    open(b, "list.wallet", &read("sparrow.wallet"));
     b.wait("2 of 3", 60);
     // The search itself on trial.
     let there = found_in(b, &listed);

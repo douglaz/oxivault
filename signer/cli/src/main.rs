@@ -9,7 +9,7 @@ use oxivault_signer_core::{
 };
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    copy_packed, descriptor_for, dice_refusal, reason, wipe_stack, Secret, Words,
+    copy_packed, descriptor_for, dice_refusal, reason, wallet_text, wipe_stack, Secret, Words,
 };
 use rustix::process::{setrlimit, Resource, Rlimit};
 use rustix::termios::{
@@ -213,9 +213,7 @@ fn run_shared(name: &str, command: SharedCommand<'_>) -> Result<(), String> {
     if used == descriptor.0.len() {
         return Err("The wallet descriptor file is too long.".into());
     }
-    let text = &descriptor.0[..used];
-    let text = text.strip_suffix(b"\n").unwrap_or(text);
-    let text = text.strip_suffix(b"\r").unwrap_or(text);
+    let text = wallet_text(&descriptor.0[..used]);
     let mut input = Input::open()?;
     let master = wallet(&mut input);
     wipe_stack(STACK);

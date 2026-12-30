@@ -3,7 +3,7 @@ extern crate std;
 use crate::app::file_error;
 use crate::codes::joined;
 use crate::ui::wrap;
-use crate::{psbt_name, reason, File, FileError, Files, Name, Unpacker, LARGEST};
+use crate::{psbt_name, reason, wallet_text, File, FileError, Files, Name, Unpacker, LARGEST};
 use oxivault_signer_core::{Joiner, Refusal, Splitter};
 use std::boxed::Box;
 use std::vec;
@@ -153,4 +153,39 @@ fn the_list_has_the_first_names() {
         files.add(File { place, ..file(5) });
     }
     assert_eq!(places(&files), [3, 1, 2]);
+}
+
+#[test]
+fn the_descriptor_in_a_file_of_sparrow() {
+    let file = |second: &str, end: &str| {
+        [
+            "# Receive and change descriptor:",
+            "wsh(a/<0;1>/*)#1",
+            "",
+            "",
+            "# Receive descriptor:",
+            second,
+            "",
+            "# Change descriptor with no <0;1>:",
+            "wsh(a/1/*)#3",
+            "",
+        ]
+        .join(end)
+    };
+    for end in ["\n", "\r\n"] {
+        assert_eq!(
+            wallet_text(file("wsh(a/0/*)#2", end).as_bytes()),
+            b"wsh(a/<0;1>/*)#1"
+        );
+    }
+    // Two lists in one file, or none: the core gets everything, and refuses it.
+    for text in [
+        &*file("wsh(b/<0;1>/*)#2", "\n"),
+        "wsh(a/0/*)#2\nwsh(a/1/*)#3",
+        "# <0;1>",
+        "",
+    ] {
+        assert_eq!(wallet_text(text.as_bytes()), text.trim().as_bytes());
+    }
+    assert_eq!(wallet_text(b" wsh(a/<0;1>/*)#1\r\n"), b"wsh(a/<0;1>/*)#1");
 }

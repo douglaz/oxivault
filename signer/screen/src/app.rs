@@ -30,6 +30,7 @@ const MANY: usize = 12;
 
 #[path = "shared.rs"]
 mod shared;
+pub use shared::wallet_text;
 
 /// All memory that the program needs beside the stack and that of its pages.
 pub struct Memory<'a> {

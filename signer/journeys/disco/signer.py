@@ -1366,7 +1366,7 @@ def shared_wallets(run):
     fixtures = Path(os.environ["SHARED_JOURNEY_FILES"])
     body = (fixtures / "list.wallet").read_bytes()
     unanimous = (fixtures / "all-required.wallet").read_bytes()
-    device = run.device({"list.wallet": body, "required.wallet": unanimous,
+    device = run.device({"list.wallet": (fixtures / "sparrow.wallet").read_bytes(), "required.wallet": unanimous,
                          "payment.psbt": (fixtures / "first.psbt").read_bytes(),
                          "wrong-key.wallet": (fixtures / "wrong-key.wallet").read_bytes()})
     device.command("sysbus.iwdg Hungry 0")

@@ -82,6 +82,12 @@ def run_shared(node, folder, signer, pages, executable):
             evidence = Path(journey_files)
             evidence.mkdir(parents=True, exist_ok=True)
             (evidence / "list.wallet").write_text(descriptor)
+            # The same list as Sparrow exports it.
+            branches = [desc(body.replace("<0;1>", branch)) for branch in "01"]
+            (evidence / "sparrow.wallet").write_text("\n".join([
+                "# Receive and change descriptor:", descriptor, "",
+                "# Receive descriptor:", branches[0], "",
+                "# Change descriptor:", branches[1], ""]))
             changed = body.replace(public_keys[2], cosigners[2][0], 1)
             (evidence / "changed.wallet").write_text(desc(changed))
             (evidence / "all-required.wallet").write_text(desc(body.replace("sortedmulti(2,", "sortedmulti(3,", 1)))
