@@ -9,4 +9,7 @@ python3 "$SIGNER/scripts/faults.py" "$SIGNER" "$@" || result=$?
 if [ "$#" -eq 0 ] || [ "$*" = --fit ]; then
   python3 "$SIGNER/scripts/shared_faults.py" "$@" || result=$?
 fi
+if [ "$*" = --fit ]; then
+  python3 "$SIGNER/scripts/faults_fit.py" || result=$?
+fi
 exit "$result"
