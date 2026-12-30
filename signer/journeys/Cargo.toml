@@ -16,6 +16,7 @@ oxivault-signer-screen = { path = "../screen" }
 oxivault-signer-simulator = { path = "../simulator" }
 png = "=0.18.1"
 wltemu = { path = "../.deps/wltemu", default-features = false, features = ["std", "coldcard", "jit", "fat"] }
+rsemu-core = "=0.2.7"
 rsemu-dev-stm32 = "=0.3.3"
 
 [profile.release]

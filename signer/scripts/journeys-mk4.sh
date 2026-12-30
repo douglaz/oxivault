@@ -5,6 +5,8 @@ set -eu
 STATES=$1 PICTURES=$2
 shift 2
 mkdir -p "$PICTURES"
+STATES=$(cd "$STATES" && pwd)
+PICTURES=$(cd "$PICTURES" && pwd)
 sh "$SIGNER/scripts/emulator.sh" mk4
 cargo build --quiet --locked --release --manifest-path "$SIGNER/journeys/Cargo.toml" \
   --target-dir "$SIGNER/.work/journeys-build"
@@ -28,6 +30,9 @@ case "$name" in
     payment_run=$(mktemp -d "$4/payments.XXXXXX") || exit 1
     sh "$5/payments.sh" "$payment_run/chain" "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$payment_run/frames"
     ;;
+  shared)
+    sh "$5/regtest.sh" --mk4-shared "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$4/$name"
+    ;;
   *) "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$4/$name" "$name" ;;
 esac >"$4/$name.log" 2>&1 && code=0 || code=$?
 echo "$name: exit $code"
@@ -49,11 +54,14 @@ if [ $# = 0 ]; then
   set -- back usb again broken-panic broken-hang broken-stack broken-blank refused wrong-board trial
   for point in $(seq 0 $(($("$go" cuts) - 1))); do set -- "$@" "cut-$point"; done
   for part in $(seq 0 5); do set -- "$@" "wrong-$part"; done
-  set -- "$@" payments pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits
+  set -- "$@" payments shared pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits
+  set -- "$@" quiet hands-on many-max times-64 many-60 way-reviewing-panic
+  set -- "$@" fault-ok fault-words fault-oled fault-pin-digit
+  set -- "$@" scenes-words+wrong-words+passphrase+start scenes-account+taproot-account+files+no-file
+  set -- "$@" scenes-journey+outputs+no-payment+refusals+cancelled+no-previous+other-wallet+too-large
   for place in typing reviewing signing writing; do
     for stop in cancel crash hang; do set -- "$@" "way-$place-$stop"; done
   done
-  if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then set -- "$@" shared; fi
 fi
 # Signer checkpoints depend on the exact image, as do the trial checkpoints above.
 made=$(cat "$images/signer.dfu" "$images/trial.dfu" "$archive.dfu" "$STATES/6-pin.state" | sha256sum)
@@ -62,7 +70,7 @@ if [ "$(cat "$STATES/signer-made-from" 2>/dev/null)" != "$made" ]; then
 fi
 for name; do
   case $name in
-    signer | payments | pin-* | secrets | pulled | dark | shared | receiving | dice-* | times | words-exits | way-*)
+    signer | payments | pin-* | secrets | quiet | pulled | dark | shared | receiving | dice-* | times | times-* | words-exits | way-* | scenes-* | many-*)
       if [ ! -f "$STATES/signer-made-from" ]; then
         one signer
         echo "$made" >"$STATES/signer-made-from"

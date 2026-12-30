@@ -157,8 +157,7 @@ fn pin(b: &mut Bench) {
     b.wait("Import Existing", 60);
 }
 
-/// The stock Mk4 factory test, using the same timings and key order as the
-/// emulated bench replay. Keep the completed factory test before setting a PIN.
+/// The stock Mk4 factory test. Save the bagged state so PIN setup can be resumed.
 fn mk4(b: &mut Bench, states: &Path) {
     let bagged = states.join("5-bagged.state");
     let ready = states.join("6-pin.state");
@@ -182,21 +181,29 @@ fn mk4(b: &mut Bench, states: &Path) {
         for key in ["cancel", "0", "enter"] {
             b.press(key);
         }
-        for wait in [1500, 1000, 1000, 1000, 1000, 1000] {
+        // The sixth OK would reach the microSD test, which treats a key as an abort.
+        for wait in [1500, 1000, 1000, 1000, 1000] {
             b.run(wait);
             b.press("enter");
         }
         b.run(1500);
-        for (without, with) in [(1200, 5500), (1400, 4800)] {
+        b.picture("factory-card-question");
+        for (without, with) in [(1200, &[5500][..]), (1400, &[800, 4000][..])] {
             b.d.wallet_mut().eject_card(0).expect("the card out");
             b.run(without);
             b.blank_card(0);
-            b.run(with);
+            for &step in with {
+                b.run(step);
+            }
+            b.picture("factory-card");
         }
         b.d.wallet_mut().eject_card(0).expect("the card out");
-        b.run(5700);
+        b.run(700);
+        b.run(5000);
+        b.picture("factory-card-out");
         b.press("enter");
         b.run(1500);
+        b.picture("factory-menu");
         // The stock factory screen requests a serial number from the workstation.
         b.scenario(concat!(
             "usb send ",

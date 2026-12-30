@@ -1,11 +1,12 @@
 //! The signer and its 12 keys on the emulated Mk4.
 
-use crate::bench::Bench;
-use crate::common::scenes::Scene;
+use crate::bench::{Bench, MS};
+use crate::common::scenes::{self, Scene};
 use crate::common::{pages, payment, WORDS};
 use crate::roads::{self, Files};
 use crate::signer;
 use crate::twin;
+use oxivault_signer_screen::{oled, Screen};
 
 fn digits(word: &str) -> String {
     word.bytes()
@@ -70,6 +71,176 @@ pub fn character_steps(text: &str) -> String {
         );
     }
     steps
+}
+
+pub fn scene(name: &str) -> Scene {
+    let mut scene = scenes::scene(name);
+    let typed = || String::from("enter 2\n");
+    let unlocked = "type 0\nenter\n";
+    scene.script = match name {
+        "journey" => scene
+            .script
+            .replace("type y", "type 3")
+            .replace("down 2", "down"),
+        "words" => {
+            typed() + "type 9327\nenter\nshot list\ndown 3\nenter\nshot chosen\ncancel\ncancel\n"
+        }
+        "wrong-words" => {
+            let words = WORDS.strip_suffix("yellow").unwrap().split_whitespace();
+            typed()
+                + &word_steps(words.chain(["zoo"]))
+                + "type 0\n"
+                + unlocked
+                + "shot refused\nenter\ncancel\n"
+                + &word_steps(["yellow"])
+                + "type 0\n"
+                + &character_steps("TREZOR")
+                + unlocked
+        }
+        "passphrase" => {
+            let long = scenes::long_passphrase();
+            typed()
+                + &word_steps(WORDS.split_whitespace())
+                + "type 0\n"
+                + &character_steps(&long[..127])
+                + "type 0\nshot full\n"
+        }
+        "other-wallet" => unlock_steps() + &character_steps("2") + unlocked + "enter 3\n",
+        "files" => "enter\ndown 10\nup 20\nenter\nenter 3\ntype 3\nenter 4\ndown\nenter\n".into(),
+        "account" => "down\nenter 2\ntype 21\ncancel 2\nenter 3\ndown\nenter\n".into(),
+        "taproot-account" => "down\nenter\ndown\nenter 4\ndown\nenter\n".into(),
+        "start" => {
+            scene.locked = true;
+            "enter\ndown 3\nenter\ncancel\n".into()
+        }
+        "locked" => {
+            scene.files.clear();
+            "tick 1200\nenter\n".into()
+        }
+        "outputs" | "no-payment" | "refusals" | "cancelled" | "no-previous" | "no-file"
+        | "too-large" => scene.script,
+        _ => panic!("no Mk4 scene {name}"),
+    };
+    scene
+}
+
+pub fn check_word_list(b: &mut Bench) {
+    b.mk4_steps("enter\nenter\ntype 9327\nenter");
+    let list = b.ours().expect("the list of candidate seed words");
+    assert_eq!(
+        list.rows,
+        ["9327", "weapon", "wear", "weasel", "year", "zebra"],
+        "the offered words are wrong"
+    );
+}
+
+pub fn quiet(b: &mut Bench, files: &Files) {
+    b.load(&files.state("signer"));
+    quiet_on_words(b);
+    b.load(&files.state("signer"));
+    quiet_on_entry(b);
+    b.load(&files.state("wallet"));
+    assert!(signer::secrets_in(b)
+        .iter()
+        .any(|hit| hit.starts_with("a private key")));
+    wait_for_lock(b);
+    signer::nothing_secret(b, "quiet with a wallet open");
+}
+
+fn quiet_on_words(b: &mut Bench) {
+    let script = String::from("enter\nenter\n") + &word_steps(WORDS.split_whitespace().take(2));
+    b.mk4_steps(&script);
+    let before = crate::oled::read_ram(b.d.wallet()).expect("seed words in the OLED controller");
+    assert_eq!(before.rows[5], "winner");
+    assert!(signer::secrets_in(b)
+        .iter()
+        .any(|hit| hit.starts_with("the words")));
+    wait_for_lock(b);
+    signer::nothing_secret(b, "quiet on a page with a seed word");
+}
+
+fn quiet_on_entry(b: &mut Bench) {
+    b.unlock_but_for_enter();
+    b.press("0");
+    b.wait("Passphrase: 6", 10);
+    let before =
+        crate::oled::read_ram(b.d.wallet()).expect("the passphrase in the OLED controller");
+    assert_eq!(before.rows[0], "TREZOR");
+    let found = signer::secrets_in(b);
+    assert!(found.iter().any(|hit| hit.contains("passphrase")));
+    assert!(found.iter().any(|hit| hit.starts_with("the words")));
+    wait_for_lock(b);
+    signer::nothing_secret(b, "quiet while entering words and a passphrase");
+}
+
+fn wait_for_lock(b: &mut Bench) {
+    let start = b.d.now_ns();
+    b.run(299_000);
+    assert!(!b.says("Locked"), "locked before five minutes");
+    b.wait("Locked", 7);
+    let elapsed = (b.d.now_ns() - start) / MS;
+    println!("Locked after {elapsed} ms without a key");
+    let mut expected = [0; oled::WIDTH * oled::HEIGHT / 8];
+    oled::draw(
+        &Screen {
+            title: b"Locked",
+            rows: oxivault_signer_screen::wrap(
+                "No key was pressed for five minutes. The words have been forgotten.",
+            ),
+            left: b"X back",
+            right: b"OK go on",
+            ..Screen::default()
+        },
+        |bank, columns| expected[bank * oled::WIDTH..][..oled::WIDTH].copy_from_slice(columns),
+    );
+    assert!(
+        crate::oled::ram(b.d.wallet()) == expected,
+        "OLED RAM retains a previous page"
+    );
+    b.picture("quiet-lock");
+}
+
+pub fn spoiled(b: &mut Bench, files: &Files, what: &str) {
+    let image = files.image(&format!("spoiled-{what}"));
+    roads::insert(b, &image);
+    roads::install_ours(b, &image);
+    match what {
+        "oled" => roads::seen(what, "OLED RAM retains a previous page", || {
+            quiet_on_words(b)
+        }),
+        "words" => roads::seen(what, "the offered words are wrong", || check_word_list(b)),
+        "ok" => {
+            b.unlock();
+            let wallet = b.d.save_state().expect("a test wallet");
+            b.card(0, &[("pay.psbt", &payment())]);
+            roads::seen("ok-payment", "OK left Sign this transaction?", || {
+                signer::signed(b)
+            });
+            b.d.load_state(&wallet).expect("restore the test wallet");
+            let body = include_str!("../../compare/data/shared-approval.txt")
+                .lines()
+                .nth(1)
+                .unwrap();
+            let checksum = oxivault_signer_core::descriptor_checksum(body.as_bytes()).unwrap();
+            let list = format!("{body}#{}", std::str::from_utf8(&checksum).unwrap());
+            b.card(0, &[("list.wallet", list.as_bytes())]);
+            signer::menu(b, "Shared wallets");
+            b.wait("Open from the card", 10);
+            b.press("enter");
+            b.wait("Which file?", 10);
+            b.press("enter");
+            b.wait("2 of 3", 60);
+            for _ in 0..10 {
+                b.press("enter");
+                b.settle();
+            }
+            b.wait("3 approve", 10);
+            roads::seen("ok-list", "OK left Approve shared wallet", || {
+                signer::mk4_ok_does_nothing(b)
+            });
+        }
+        _ => panic!("no Mk4 fault {what}"),
+    }
 }
 
 pub fn first(b: &mut Bench, files: &Files, official: &[u8]) {
@@ -152,6 +323,11 @@ pub fn words_exit(b: &mut Bench, files: &Files) {
 }
 
 pub fn dice(b: &mut Bench, files: &Files, length: &str) {
+    b.load(&files.state("signer"));
+    dice_on(b, length);
+}
+
+pub fn dice_on(b: &mut Bench, length: &str) {
     use bitcoin::hashes::{sha256, Hash};
 
     let (bytes, roll_count) = match length {
@@ -162,7 +338,6 @@ pub fn dice(b: &mut Bench, files: &Files, length: &str) {
     let rolls = &include_str!("../../compare/data/dice.txt")[..roll_count];
     let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
     let words = bip39::Mnemonic::from_entropy(&digest[..bytes]).expect("the dice words");
-    b.load(&files.state("signer"));
     b.press("enter");
     b.wait("Type the words", 10);
     signer::menu(b, "New words from dice");

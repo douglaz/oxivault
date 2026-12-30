@@ -6,4 +6,4 @@ set -eu
 . "$(dirname "$0")/env.sh"
 cd "$SIGNER/cli"
 cargo build --quiet --release --locked --target-dir "$SIGNER/.work/cli"
-python3 "$SIGNER/scripts/regtest.py" "$SIGNER/.work/cli/release/oxivault-signer"
+python3 "$SIGNER/scripts/regtest.py" "$SIGNER/.work/cli/release/oxivault-signer" "$@"

@@ -72,7 +72,10 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         println!("ok {name}");
         return;
     }
-    if let Some(what) = name.strip_prefix("fault-") {
+    if let Some(what) = name
+        .strip_prefix("fault-")
+        .filter(|_| matches!(files.model, Model::Q))
+    {
         signer::spoiled(files, out, what);
         println!("ok {name}");
         return;
@@ -87,8 +90,8 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "usb" if rest == "queue" => "updater",
         "usb" | "refused" | "checkpoints" | "trial" => "trial",
         "pin" if rest == "usb" => "trial",
-        "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
-        | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" => "signer",
+        "scenes" | "payments" | "secrets" | "quiet" | "way" | "pulled" | "dark" | "many"
+        | "noise" | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" => "signer",
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -99,7 +102,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
     match (kind, rest) {
         ("there", "") => there(&mut b, files, &official),
         ("checkpoints", "") => checkpoints(&mut b, files, &official),
-        ("trial", "") => mk4_trial(&mut b),
+        ("trial", "") => mk4_trial(&mut b, false, Bench::picture),
         ("hands", "on") => hands_on(&mut b, files, &official),
         ("back", "") => {
             install(&mut b);
@@ -119,6 +122,10 @@ pub fn run(name: &str, files: &Files, out: &Path) {
             back_by_card(&mut b, &official);
         }
         ("broken", what) => broken(&mut b, &files.image(what), &official),
+        ("fault", "pin-digit") => seen("pin-digit", "the PIN search missed a typed part", || {
+            pin_memory(&mut b, files, "cancel-bad-search")
+        }),
+        ("fault", what) => crate::mk4::spoiled(&mut b, files, what),
         ("spoiled", what) => spoiled(&mut b, files, &official, what),
         ("cut", point) => cut(&mut b, files, &official, number(point)),
         ("wrong", "board") => wrong_board(&mut b, files),
@@ -133,6 +140,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("scenes", names) => signer::scenes(&mut b, files, names),
         ("payments", folder) => signer::payments(&mut b, files, Path::new(folder), out),
         ("secrets", "") => signer::secrets(&mut b, files),
+        ("quiet", "") => crate::mk4::quiet(&mut b, files),
         ("dice", mode) if matches!(b.model, Model::Mk4) => crate::mk4::dice(&mut b, files, mode),
         ("dice", mode) => signer::dice(&mut b, files, mode),
         ("receiving", "") => signer::receiving(&mut b, files),
@@ -143,6 +151,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("way", from) => signer::mistakes(&mut b, files, &official, from),
         ("pulled", "") => signer::card_cuts(&mut b, files, false),
         ("dark", "") => signer::card_cuts(&mut b, files, true),
+        ("many", "max") => signer::times(&mut b, files, None),
         ("many", count) => signer::many(&mut b, files, number(count)),
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
@@ -172,6 +181,7 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
         Model::Q => ("Install", 6),
         Model::Mk4 => ("WARNING", 24),
     };
+    let mk4 = matches!(b.model, Model::Mk4);
     for (steps, words) in [
         (5, "Upgrade Firmware"),
         (2, "From MicroSD"),
@@ -181,21 +191,32 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
         for _ in 0..steps {
             b.press("down");
         }
-        let before = b.text();
+        let before = b.d.frame().rgba.to_vec();
+        let before_text = b.text();
+        let changed = |b: &Bench| {
+            if mk4 {
+                b.d.frame().rgba != before
+            } else {
+                b.text() != before_text
+            }
+        };
         b.press("enter");
         for _ in 0..50 {
-            if b.says(words) {
+            if b.says(words) || (mk4 && changed(b)) {
                 break;
             }
             b.run(100);
         }
         // While it still draws a page, the official firmware can miss a key. Then a user presses it again.
-        let missed = b.text() == before;
+        let missed = !changed(b);
         if missed {
             println!("Enter once more for {words:?}");
             b.press("enter");
+            if mk4 {
+                b.wait_for(words, 30, changed);
+            }
         }
-        if missed || b.says(words) {
+        if b.says(words) || if mk4 { words == confirmation } else { missed } {
             b.wait(words, 30);
         } else {
             // It leaves lines of its progress bar, and one through a file's name makes that unreadable here.
@@ -238,39 +259,41 @@ fn checkpoints(b: &mut Bench, files: &Files, official: &[u8]) {
     b.save(&files.state("question"));
 }
 
-fn mk4_trial(b: &mut Bench) {
+fn mk4_trial(b: &mut Bench, guide: bool, page: impl Fn(&mut Bench, &str)) {
     assert!(matches!(b.model, Model::Mk4));
-    b.picture("menu");
+    page(b, "trial");
     b.press("down");
     b.press("enter");
     b.run(500);
     let display = b.d.bitmap();
     assert_eq!((display.width, display.height), (128, 64));
     assert_ne!(display.ink[32 * 128 + 32], display.ink[32 * 128 + 96]);
-    b.picture("display");
+    page(b, "display");
     b.press("enter");
     b.wait("Press every key", 10);
-    b.picture("keys");
+    page(b, "keys");
     b.keys("0123456789");
     b.press("enter");
     b.press("cancel");
     b.wait("### ### ### ###", 10);
-    b.picture("all-keys");
+    page(b, "all-keys");
     b.press("cancel");
     b.wait(TRIAL, 10);
 
-    b.card(0, &[]);
+    if !guide {
+        b.card(0, &[]);
+    }
     b.press("down");
     b.press("down");
     b.press("enter");
     b.wait("The card works.", 30);
-    b.picture("card");
+    page(b, "card");
     b.press("enter");
     b.wait("Write a file?", 10);
-    b.picture("write");
+    page(b, "write");
     b.press("enter");
     b.wait("was written.", 30);
-    b.picture("written");
+    page(b, "written");
     assert_eq!(b.saved("oxivault-trial.txt").len(), 2200);
     b.press("enter");
     b.wait(TRIAL, 10);
@@ -280,10 +303,16 @@ fn mk4_trial(b: &mut Bench) {
     }
     b.press("enter");
     b.wait("Try both on next page", 10);
-    b.picture("reset");
+    page(b, "reset");
     b.press("enter");
     b.wait("Which reset?", 10);
-    b.picture("which-reset");
+    page(b, "which-reset");
+    if guide {
+        signer::menu(b, "By the watchdog");
+        b.wait("stopped by a mistake", 120);
+        page(b, "stopped");
+        return;
+    }
     b.press("cancel");
     b.wait(TRIAL, 10);
     for _ in 0..4 {
@@ -306,6 +335,9 @@ fn mk4_trial(b: &mut Bench) {
 /// The steps of `../../docs/first-device.md`, one after the other. Its pictures and the payment must be the
 /// ones from here. With UPDATE_FRAMES they are written anew.
 fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
+    if matches!(b.model, Model::Mk4) {
+        return mk4_hands_on(b, files, official);
+    }
     let same = |name: &str, bytes: &[u8]| {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/first-device");
         let file = file.join(name);
@@ -419,6 +451,139 @@ fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
 
     println!("step 6: back to the official firmware");
     b.card(0, &[("firmware.dfu", official)]);
+    signer::menu(b, "Update");
+    b.wait("File 1 of 1", 60);
+    choose(b, "Official firmware");
+    install(b);
+    official_again(b, official);
+}
+
+fn mk4_hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
+    use bitcoin::{
+        bip32::{DerivationPath, Xpriv},
+        Address, CompressedPublicKey, Network,
+    };
+
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
+    let pictures = docs.join("first-mk4");
+    let update = std::env::var_os("UPDATE_FRAMES").is_some();
+    let page = |b: &mut Bench, name: &str| {
+        b.settle();
+        let png = b.d.png();
+        let file = pictures.join(format!("{name}.png"));
+        if update {
+            std::fs::create_dir_all(&pictures).unwrap();
+            std::fs::write(&file, &png).unwrap();
+        }
+        assert!(
+            read(&file) == png,
+            "the Mk4 guide picture {name} has changed"
+        );
+    };
+    let payment = read(&docs.join("first-device/payment.psbt"));
+    let expected = read(&docs.join("first-device/payment-signed.psbt"));
+    let (trial, signer) = (files.image("trial"), files.image("signer"));
+    let card_a = [
+        ("trial.dfu", trial.as_slice()),
+        ("signer.dfu", signer.as_slice()),
+        ("payment.psbt", payment.as_slice()),
+    ];
+    let card_b = [("firmware.dfu", official)];
+
+    println!("step 1: install the trial");
+    b.card(0, &card_a);
+    official_installs(b, "trial.dfu", 1);
+    matches_flash(b, &trial);
+
+    println!("step 2: check the display, keys, card and reset");
+    mk4_trial(b, true, page);
+
+    println!("step 3: restore the official firmware");
+    let a = b.d.wallet_mut().eject_card(0).expect("card A");
+    b.card(0, &card_b);
+    b.press("enter");
+    b.wait("File 1 of 1", 60);
+    choose(b, "Official firmware");
+    page(b, "install");
+    install(b);
+    official_again(b, official);
+
+    println!("step 4: install the signer and rehearse using dice");
+    b.d.wallet_mut().eject_card(0).expect("card B");
+    b.d.wallet_mut().insert_card(0, &a).expect("card A");
+    official_installs(b, "signer.dfu", 0);
+    matches_flash(b, &signer);
+    page(b, "signer");
+    crate::mk4::dice_on(b, "12");
+
+    println!("step 5: compare the address and sign the guide payment");
+    b.unlock();
+    page(b, "wallet");
+    signer::menu(b, "Show the account");
+    b.wait("SegWit (tb1q)", 10);
+    b.press("enter");
+    b.press("enter");
+    b.wait("Save to the card", 60);
+    b.press("enter");
+    b.wait("Saved", 60);
+    b.press("enter");
+    signer::menu(b, "Done");
+    b.wait("Wallet 1ddb040f", 10);
+    let account = b.saved("watch-1ddb040f-0.txt");
+    assert!(account.starts_with(b"wpkh([1ddb040f/84h/1h/0h]tpub"));
+    b.keep("watch-1ddb040f-0.txt", &account);
+    signer::menu(b, "Show an address");
+    b.wait("SegWit (tb1q)", 10);
+    b.press("enter");
+    b.wait("Receiving account", 10);
+    b.press("enter");
+    b.wait("Address 0", 10);
+    let secp = bitcoin::secp256k1::Secp256k1::new();
+    let seed = bip39::Mnemonic::parse(crate::common::WORDS)
+        .unwrap()
+        .to_seed("TREZOR");
+    let path: DerivationPath = "m/84'/1'/0'/0/0".parse().unwrap();
+    let key = Xpriv::new_master(Network::Testnet, &seed)
+        .unwrap()
+        .derive_priv(&secp, &path)
+        .unwrap();
+    let expected_address = Address::p2wpkh(
+        &CompressedPublicKey(key.private_key.public_key(&secp)),
+        Network::Testnet,
+    );
+    let shown = b.ours().unwrap().rows[..4].concat().replace(' ', "");
+    assert_eq!(shown, expected_address.to_string());
+    b.keep("address.txt", shown.as_bytes());
+    page(b, "address");
+    b.press("enter");
+    page(b, "address-qr");
+    b.press("cancel");
+    b.wait("Address 0", 10);
+    b.press("cancel");
+    b.wait("Wallet 1ddb040f", 10);
+    b.press("enter");
+    b.wait("Which file?", 60);
+    b.press("enter");
+    b.wait("Output 1", 60);
+    page(b, "payment");
+    for _ in 1..crate::common::pages(&payment).len() {
+        b.press("enter");
+        b.settle();
+    }
+    b.wait("3 sign", 10);
+    page(b, "sign");
+    b.press("3");
+    b.wait("Save to the card", 60);
+    b.press("enter");
+    b.wait("Saved", 60);
+    page(b, "saved");
+    assert_eq!(b.saved("payment-signed.psbt"), expected);
+    b.press("enter");
+    signer::menu(b, "Done");
+    b.wait("Wallet 1ddb040f", 10);
+
+    println!("step 6: restore the official firmware again");
+    b.card(0, &card_b);
     signer::menu(b, "Update");
     b.wait("File 1 of 1", 60);
     choose(b, "Official firmware");
@@ -561,12 +726,28 @@ fn pin_memory(b: &mut Bench, files: &Files, case: &str) {
     let mut found = Vec::new();
     let pin = if case == "refused" { PIN } else { WRONG_PIN };
     match case {
-        "cancel" => {
+        "cancel" | "cancel-bad-search" => {
             b.wait("PIN, first part", 60);
             b.keys(pin[0]);
             b.press("enter");
             b.wait("PIN, second part", 60);
             b.keys(pin[1]);
+            if matches!(b.model, Model::Mk4) {
+                let search = if case == "cancel-bad-search" {
+                    ["739519", pin[1]]
+                } else {
+                    pin
+                };
+                let mut live = Vec::new();
+                find_pin(b, search, &flash, "while the PIN is typed", &mut live);
+                for part in ["first PIN part", "second PIN part"] {
+                    assert!(
+                        live.iter().any(|hit| hit.contains(part)),
+                        "the PIN search missed a typed part: {part}"
+                    );
+                }
+                println!("the PIN search found both typed parts before cancellation");
+            }
         }
         "wrong" => {
             type_pin(b, pin);

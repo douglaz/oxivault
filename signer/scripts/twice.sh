@@ -27,6 +27,4 @@ echo "the images are the same from two folders:"
 (cd "$OUT" && for what; do sha256sum "$what.dfu"; done)
 python3 "$SIGNER/scripts/firmware.py" "$OUT" "$@"
 sh "$SIGNER/scripts/images.sh" "$OUT" panic hang stack blank
-if [ "$COLDCARD_BOARD" = q ]; then
-  python3 "$SIGNER/scripts/spoiled.py" "$OTHER" "$OUT"
-fi
+python3 "$SIGNER/scripts/spoiled.py" "$OTHER" "$OUT"

@@ -109,6 +109,11 @@ fn until(
                 }
                 if same_frame(b.model, &now, &frames[goal]) {
                     seen[goal] = true;
+                    if matches!(b.model, Model::Mk4) && now.iter().any(|&byte| byte != 0) {
+                        let expected = seen_page(b.model, &frames[goal])
+                            .unwrap_or_else(|| panic!("{name}: page {goal} cannot be read back"));
+                        assert_eq!(b.ours().as_ref(), Some(&expected));
+                    }
                     if let Some(shot) = shot {
                         b.picture(shot);
                     }
