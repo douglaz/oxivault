@@ -1386,7 +1386,9 @@ def shared_wallets(run):
 
     listed = SharedList(body, (fixtures / "address.txt").read_text())
     secret = Secrets(WORDS, PASSPHRASE)
-    for path, label in (("48h/1h/0h/2h/0/0", "shared"), ("2147483647h", "approval")):
+    # Signing derives both branches, whichever the payment uses.
+    for path, label in (("48h/1h/0h/2h/0/0", "shared"), ("48h/1h/0h/2h/1/0", "shared"),
+                        ("2147483647h", "approval")):
         for scalar, chain in keys(WORDS, PASSPHRASE, (path,))[2][1:]:
             secret.add(f"a {label} private key", scalar)
             secret.add(f"a {label} chain code", chain)
