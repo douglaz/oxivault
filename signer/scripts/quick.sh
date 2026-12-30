@@ -47,8 +47,11 @@ firmware() {
   for crate in files card q updater firmware image curve screen cli device simulator compare hostile; do
     (cd "$SIGNER/$crate" && cargo fmt --check)
   done
-  # Cargo would want the emulator, which only the full gate needs.
   rustfmt --check --edition 2021 "$SIGNER/journeys/src/main.rs"
+  # Cargo wants the emulator for the rest, which is not everywhere.
+  if [ -e "$SIGNER/.deps/wltemu/.ready" ]; then
+    (cd "$SIGNER/journeys" && cargo clippy --quiet --all-targets --locked -- -D warnings)
+  fi
   (cd "$SIGNER/image" && cargo clippy --quiet --all-targets --locked -- -D warnings)
   (cd "$SIGNER/image" && cargo test --quiet --locked --bin oxivault-signer-image)
   (cd "$SIGNER/hostile" && cargo clippy --quiet --all-targets --locked -- -D warnings)
