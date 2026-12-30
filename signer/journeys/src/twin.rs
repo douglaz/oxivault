@@ -5,8 +5,9 @@
 use crate::bench::{Bench, MS, SETTLED};
 use crate::common::scenes::Scene;
 use crate::common::{Card, UNLOCK};
-use oxivault_signer_screen::{Event, Press};
-use oxivault_signer_simulator::{events, read, Simulator, Step};
+use oxivault_signer_core::Model;
+use oxivault_signer_screen::{oled, Event, Press, WIDTH};
+use oxivault_signer_simulator::{events, oled_png, png, read, read_oled, Seen, Simulator, Step};
 use rsemu_dev_stm32::watch;
 use std::time::Instant;
 
@@ -17,8 +18,8 @@ const PATIENCE: u64 = 60;
 /// simulator's end of it, with its card.
 pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
     let card = Card::of(scene);
-    let (before, steps) = script(&card, scene);
-    let done = simulated(&card, scene);
+    let (before, steps) = script(&card, scene, b.model);
+    let done = Simulator::script_for(b.model, &card.0, steps.clone());
     // The simulator asks once more behind the last step.
     assert_eq!(done.waited.len(), steps.len() + 1, "it ended early");
     let files: Vec<_> = scene.files.iter().map(|(n, f)| (&n[..], &f[..])).collect();
@@ -44,7 +45,9 @@ pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
     b.picture(name);
     let first = done.waited[before] - 1;
     let missed: Vec<usize> = (first..seen.len()).filter(|&i| !seen[i]).collect();
-    let title = |i: &usize| read(&done.frames[*i]).map(|s| format!("{} {:?}", s.title, s.rows[0]));
+    let title = |i: &usize| {
+        seen_page(b.model, &done.frames[*i]).map(|s| format!("{} {:?}", s.title, s.rows[0]))
+    };
     println!(
         "{name}: {} pages like the simulator's, {} went by unseen: {:?}; {} ms, here {} ms",
         seen.len() - first - missed.len(),
@@ -59,8 +62,16 @@ pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
 }
 
 /// How many steps the simulator needs before the scene begins, and all steps.
-fn script(card: &Card, scene: &Scene) -> (usize, Vec<Step>) {
-    let unlock = if scene.locked { "" } else { UNLOCK };
+fn script(card: &Card, scene: &Scene, model: Model) -> (usize, Vec<Step>) {
+    let mk4;
+    let unlock = match (scene.locked, model) {
+        (true, _) => "",
+        (false, Model::Q) => UNLOCK,
+        (false, Model::Mk4) => {
+            mk4 = crate::mk4::unlock_steps() + "type 0\nenter\n";
+            &mk4
+        }
+    };
     let steps = |text: &str| events(text, &card.0).expect("a script");
     let all = steps(&format!("{unlock}{}", scene.script));
     (steps(unlock).len(), all)
@@ -68,7 +79,7 @@ fn script(card: &Card, scene: &Scene) -> (usize, Vec<Step>) {
 
 /// The scene in the simulator alone.
 pub fn simulated(card: &Card, scene: &Scene) -> Simulator {
-    Simulator::script(&card.0, script(card, scene).1)
+    Simulator::script(&card.0, script(card, scene, Model::Q).1)
 }
 
 /// Runs until the last of these frames is on the display, and takes a picture of it if it has a name.
@@ -89,12 +100,14 @@ fn until(
         if last != Some(generation) {
             last = Some(generation);
             if let Some(now) = b.frame() {
-                let place = range.clone().find(|&i| frames[i] == now);
+                let place = range
+                    .clone()
+                    .find(|&i| same_frame(b.model, &now, &frames[i]));
                 if let Some(place) = place {
                     seen[place] = true;
                     range = place..=goal;
                 }
-                if now == frames[goal] {
+                if same_frame(b.model, &now, &frames[goal]) {
                     seen[goal] = true;
                     if let Some(shot) = shot {
                         b.picture(shot);
@@ -105,13 +118,14 @@ fn until(
         }
         if b.d.now_ns() > limit {
             b.picture("stuck");
-            b.keep(
-                "expected.png",
-                &oxivault_signer_simulator::png(&frames[goal]),
-            );
+            let picture = match b.model {
+                Model::Q => png,
+                Model::Mk4 => oled_png,
+            };
+            b.keep("expected.png", &picture(&frames[goal]));
             panic!(
                 "{name}: page {goal} does not come: {:?}\nbut {:?}\n{}",
-                read(&frames[goal]),
+                seen_page(b.model, &frames[goal]),
                 b.ours(),
                 b.d.wallet().diag()
             );
@@ -124,6 +138,9 @@ fn until(
 fn take(b: &mut Bench, step: &Step, moves: bool) {
     match step {
         Step::Do(Event::Key(press)) => match press {
+            Press::Letter(letter) if matches!(b.model, Model::Mk4) => {
+                b.keys(&(*letter as char).to_string())
+            }
             Press::Letter(letter) => b.text_keys(&(*letter as char).to_string()),
             Press::Enter => b.press("enter"),
             Press::Delete => b.press("delete"),
@@ -143,6 +160,31 @@ fn take(b: &mut Bench, step: &Step, moves: bool) {
         Step::Scan(text) => b.scanner().show(text),
         Step::Mute(mute) => b.scanner().mute(*mute),
         Step::Shot(_) => {}
+    }
+}
+
+fn same_frame(model: Model, actual: &[u8], expected: &[u8]) -> bool {
+    match model {
+        Model::Q => actual == expected,
+        Model::Mk4 => {
+            actual.len() == oled::WIDTH * oled::HEIGHT / 4
+                && actual
+                    .as_chunks::<{ oled::WIDTH / 4 }>()
+                    .0
+                    .iter()
+                    .zip(expected.as_chunks::<{ WIDTH / 4 }>().0)
+                    .all(|(actual, expected)| actual == &expected[..oled::WIDTH / 4])
+        }
+    }
+}
+
+fn seen_page(model: Model, frame: &[u8]) -> Option<Seen> {
+    match model {
+        Model::Q => read(frame),
+        Model::Mk4 => read_oled(|x, y| {
+            let at = y * WIDTH + x;
+            frame[at / 4] >> (6 - 2 * (at % 4)) & 3 != 0
+        }),
     }
 }
 

@@ -6,7 +6,7 @@ use crate::common::scenes::{self, scene, Scene};
 use crate::common::{at, payment, psbt, psbt_among, shop, Card, To, WORDS};
 use crate::roads::{self, Files};
 use crate::twin;
-use oxivault_signer_core::{MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_core::{Model, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_screen::{Color, BODY, BODY_AT, WIDTH};
 use rsemu_dev_stm32::watch;
 use std::collections::HashMap;
@@ -47,6 +47,11 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
         .filter(|path| path.extension().is_some_and(|e| e == "psbt"))
         .collect();
     names.sort();
+    let approve = if matches!(b.model, Model::Mk4) {
+        '3'
+    } else {
+        'y'
+    };
     for path in names {
         let name = path.file_stem().and_then(|n| n.to_str()).expect("a name");
         let file = std::fs::read(&path).expect("the payment");
@@ -62,7 +67,7 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
                 ("a.psbt".into(), file.clone()),
                 ("codes".into(), codes.join(&b'\n')),
             ],
-            script: format!("{start}enter {next}\ntype y\n"),
+            script: format!("{start}enter {next}\ntype {approve}\n"),
             locked: false,
         };
         if take == "card" {
@@ -93,7 +98,7 @@ pub fn payments(b: &mut Bench, files: &Files, folder: &Path, out: &Path) {
         let mut script = String::from("enter 2\n");
         if name == "signed" {
             let next = crate::common::pages(&file).len() - 1;
-            script += &format!("enter {next}\ntype y\n");
+            script += &format!("enter {next}\ntype {approve}\n");
         }
         let scene = Scene {
             files: vec![("bad.psbt".into(), file)],
@@ -497,7 +502,7 @@ fn found_in(b: &Bench, secrets: &Secrets) -> Vec<String> {
     found
 }
 
-fn nothing_secret(b: &Bench, when: &str) {
+pub(crate) fn nothing_secret(b: &Bench, when: &str) {
     let found = secrets_in(b);
     assert!(found.is_empty(), "{when}: {found:#?}");
     println!("nothing secret: {when}");
@@ -566,9 +571,7 @@ pub fn secrets(b: &mut Bench, files: &Files) {
         b.wait("Saved", 60);
         b.press("enter");
         b.wait("Save to the card", 60);
-        b.press("down");
-        b.press("down");
-        b.press("enter");
+        menu(b, "Done");
         b.wait("Forget the words", 60);
         something_secret(b, "after saving");
         menu(b, "Forget the words");
@@ -583,7 +586,11 @@ pub fn secrets(b: &mut Bench, files: &Files) {
     b.wait("There is no firmware on this card", 60);
     nothing_secret(b, "the updater's first page");
 
-    for cable in [true, false] {
+    for &cable in if matches!(b.model, Model::Mk4) {
+        &[true][..]
+    } else {
+        &[true, false]
+    } {
         b.load(&wallet);
         switched_off(b, cable, |b| menu(b, "Switch off"));
     }
@@ -640,10 +647,13 @@ fn stays_on(b: &mut Bench, how: impl Fn(&mut Bench)) {
 pub fn menu(b: &mut Bench, label: &str) {
     for _ in 0..8 {
         let frame = b.frame().expect("a menu");
-        let shown = oxivault_signer_simulator::read(&frame).expect("the menu");
+        let shown = b.ours().expect("the menu");
         let selected = shown.rows.iter().enumerate().any(|(row, text)| {
-            let top = BODY_AT.1 + row * BODY.height;
-            text == label && frame[top * WIDTH / 4] == Color::White as u8 * 0x55
+            let at = match b.model {
+                Model::Q => (BODY_AT.1 + row * BODY.height) * WIDTH / 4,
+                Model::Mk4 => (row + 1) * 8 * oxivault_signer_screen::oled::WIDTH / 4,
+            };
+            text == label && frame[at] == Color::White as u8 * 0x55
         });
         if selected {
             b.press("enter");
@@ -659,6 +669,9 @@ pub fn receiving(b: &mut Bench, files: &Files) {
     use bitcoin::bip32::{DerivationPath, Xpriv};
     use bitcoin::secp256k1::Secp256k1;
     use bitcoin::{Address, CompressedPublicKey, Network};
+    let mk4 = matches!(b.model, Model::Mk4);
+    let index_key = if mk4 { "0" } else { "i" };
+    let qr_key = if mk4 { "enter" } else { "q" };
     let seed = bip39::Mnemonic::parse(WORDS).unwrap().to_seed("TREZOR");
     let master = Xpriv::new_master(Network::Testnet, &seed).unwrap();
     let secp = Secp256k1::new();
@@ -701,7 +714,7 @@ pub fn receiving(b: &mut Bench, files: &Files) {
         enter(b);
         check(b, 0);
         let before = b.d.now_ns();
-        b.d.hold("right").expect("key");
+        b.d.hold(b.key_name("right")).expect("key");
         while !b.ours().is_some_and(|page| page.title == "Address 1") {
             b.run(5);
             assert!(
@@ -713,27 +726,43 @@ pub fn receiving(b: &mut Bench, files: &Files) {
             "{kind}: next address in {} ms",
             (b.d.now_ns() - before) / MS
         );
-        b.d.release("right").expect("key");
+        b.d.release(b.key_name("right")).expect("key");
         check(b, 1);
         b.press("left");
         check(b, 0);
-        b.press("i");
+        b.press(index_key);
         b.wait("Address number", 10);
         b.keys("2147483648");
         b.press("enter");
         b.wait("Number is too large", 10);
         b.press("cancel");
+        if mk4 {
+            // X removes each digit, followed by one more X to leave the number screen.
+            for _ in 0..10 {
+                b.press("cancel");
+            }
+        }
         check(b, 0);
-        b.press("i");
+        b.press(index_key);
         b.wait("Address number", 10);
         b.keys("2147483647");
         b.press("enter");
         check(b, 2147483647);
         b.picture(&format!("receive-{purpose}"));
-        b.press("q");
-        b.wait("Enter: back", 10);
+        b.press(qr_key);
         let expected = address(2147483647);
-        assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
+        if mk4 {
+            b.settle();
+            let bitmap = b.d.bitmap();
+            assert_eq!((bitmap.width, bitmap.height), (128, 64));
+            assert!(
+                bitmap.ink[..64].iter().all(|&pixel| pixel == bitmap.ink[0]),
+                "the QR border is clipped"
+            );
+        } else {
+            b.wait("Enter: back", 10);
+            assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
+        }
         b.picture(&format!("receive-{purpose}-qr"));
         println!("QR {purpose}: {expected}");
         b.press("enter");
@@ -774,19 +803,49 @@ fn review_from_card(b: &mut Bench) {
 }
 
 fn sign_review(b: &mut Bench) {
-    while !b.says("Y: sign") {
+    let (legend, approve) = match b.model {
+        Model::Q => ("Y: sign", "y"),
+        Model::Mk4 => ("3 sign", "3"),
+    };
+    for _ in 0..1024 {
+        if b.says(legend) {
+            break;
+        }
         b.press("enter");
+        b.settle();
     }
-    b.press("y");
+    assert!(b.says(legend), "the last review page does not come");
+    if matches!(b.model, Model::Mk4) {
+        mk4_ok_does_nothing(b);
+    }
+    b.press(approve);
     b.wait("Save to the card", 60);
+}
+
+fn mk4_ok_does_nothing(b: &mut Bench) {
+    b.settle();
+    let page = b.ours().expect("the confirmation page");
+    let files = b.names();
+    for _ in 0..30 {
+        b.press("enter");
+        b.settle();
+        assert_eq!(b.ours().as_ref(), Some(&page), "OK left {}", page.title);
+    }
+    assert_eq!(b.names(), files, "OK wrote to the card");
 }
 
 /// The device goes dark, has nothing secret, and stays off with the watchdog running. The way into this
 /// is up to the caller.
 fn switched_off(b: &mut Bench, cable: bool, how: impl Fn(&mut Bench)) {
-    b.d.wallet_mut().external_power(cable).expect("the power");
+    if matches!(b.model, Model::Q) {
+        b.d.wallet_mut().external_power(cable).expect("the power");
+    }
     let resets = watch::RESETS.load(Ordering::Relaxed);
     how(b);
+    if matches!(b.model, Model::Mk4) {
+        b.wait("Unplug USB to cut", 10);
+        b.press("enter");
+    }
     if !cable {
         // The boot program shows a page of its own and cuts the power. The emulator goes on without it.
         b.wait_for("the end of the power", 3, |b| b.power_cut());
@@ -827,7 +886,11 @@ pub fn mistakes(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
             b.press("enter");
             b.wait("Type the words", 10);
             b.press("enter");
-            b.keys("lega");
+            b.keys(if matches!(b.model, Model::Mk4) {
+                "5342"
+            } else {
+                "lega"
+            });
         }
         "reviewing" => {
             b.press("enter");
@@ -841,10 +904,14 @@ pub fn mistakes(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
                 // Some blocks are on the card, and others are not.
                 let written = |_: &Bench| watch::CARD_WRITTEN.load(Ordering::Relaxed);
                 let before = written(b);
-                b.d.hold("enter").expect("a key");
-                while written(b) == before {
+                b.d.hold(b.key_name("enter")).expect("a key");
+                for _ in 0..30_000 {
+                    if written(b) > before {
+                        break;
+                    }
                     b.run(1);
                 }
+                assert!(written(b) > before, "no block reached the card");
                 println!("{} bytes are written", written(b) - before);
                 assert!(
                     b.says("Writing to the card") && !b.names().contains(&"a-signed.psbt".into())
@@ -1107,7 +1174,7 @@ fn places(script: &str, names: &[String]) -> String {
 
 /// How deep the stack was ever used: below that it is as empty as the start has left it. The part near
 /// the top is wiped after each use of a secret, so this is the depth below that.
-fn stack_used(b: &Bench) -> usize {
+pub(crate) fn stack_used(b: &Bench) -> usize {
     let stack = roads::flash(b, 0x2000_0000, 64 << 10);
     stack.len()
         - stack
@@ -1380,6 +1447,9 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     let read =
         |name: &str| std::fs::read(fixtures.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     let text = read("list.wallet");
+    let mk4 = matches!(b.model, Model::Mk4);
+    let approval = if mk4 { "3 approve" } else { "Y: approve" };
+    let approve = if mk4 { "3" } else { "y" };
     let unanimous = read("all-required.wallet");
     let open = |b: &mut Bench, name: &str, bytes: &[u8]| {
         b.card(0, &[(name, bytes)]);
@@ -1462,16 +1532,18 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     b.load(&files.state("wallet"));
     b.blank_card(0);
     menu(b, "Shared wallets");
-    b.wait("Open from a QR code", 10);
-    b.picture("shared-wallets");
-    menu(b, "Open from a QR code");
-    b.wait("Scan the QR codes", 60);
-    b.picture("scan-wallet");
-    b.scanner().show(&text);
-    b.wait("2 of 3", 60);
-    b.picture("qr-wallet");
-    b.press("cancel");
-    b.wait("Open from the card", 10);
+    if !mk4 {
+        b.wait("Open from a QR code", 10);
+        b.picture("shared-wallets");
+        menu(b, "Open from a QR code");
+        b.wait("Scan the QR codes", 60);
+        b.picture("scan-wallet");
+        b.scanner().show(&text);
+        b.wait("2 of 3", 60);
+        b.picture("qr-wallet");
+        b.press("cancel");
+        b.wait("Open from the card", 10);
+    }
 
     menu(b, "Export this key");
     b.wait("Shared wallet account", 10);
@@ -1487,13 +1559,15 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     let end = body[own..].find("/<0;1>/*").unwrap();
     assert_eq!(key, body.as_bytes()[own..own + end]);
     b.press("enter");
-    menu(b, "Show as QR codes");
-    b.wait_for("coordinator QR code", 30, |b| {
-        b.ours()
-            .is_some_and(|page| page.title == oxivault_signer_simulator::QR_CODE)
-    });
-    b.picture("coordinator-qr");
-    leave_codes(b);
+    if !mk4 {
+        menu(b, "Show as QR codes");
+        b.wait_for("coordinator QR code", 30, |b| {
+            b.ours()
+                .is_some_and(|page| page.title == oxivault_signer_simulator::QR_CODE)
+        });
+        b.picture("coordinator-qr");
+        leave_codes(b);
+    }
     menu(b, "Done");
     b.wait("Open from the card", 10);
     closed(b, "after exporting the coordinator key");
@@ -1509,9 +1583,12 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
         "{there:#?}"
     );
     list_pages(b, 10, true);
-    b.wait("Y: approve", 10);
+    b.wait(approval, 10);
     b.picture("approve-list");
-    b.press("y");
+    if mk4 {
+        mk4_ok_does_nothing(b);
+    }
+    b.press(approve);
     b.wait("Save the approval", 10);
     b.picture("shared-wallet");
     b.press("enter");
@@ -1520,7 +1597,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     b.picture("approval-name");
     watch::CARD_WRITTEN.store(0, Ordering::Relaxed);
     watch::CARD_LASTS.store(1, Ordering::Relaxed);
-    b.press("enter");
+    b.finish_characters();
     b.wait_for("the first write of the approval", 30, |_| {
         watch::CARD_WRITTEN.load(Ordering::Relaxed) >= 1
     });
@@ -1538,7 +1615,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     b.press("enter");
     b.wait("Approval name", 10);
     b.text_keys("Test wallet");
-    b.press("enter");
+    b.finish_characters();
     b.wait("Saved", 60);
     b.picture("approval-saved");
     b.press("enter");
@@ -1579,7 +1656,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     b.load(&files.state("signer"));
     b.unlock_but_for_enter();
     b.text_keys("x");
-    b.press("enter");
+    b.finish_characters();
     open(b, "test.approval", &saved);
     b.wait("Approval code is wrong", 60);
     b.picture("another-passphrase");
@@ -1595,6 +1672,9 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
     b.load(&files.state("wallet"));
     open(b, "test.approval", &saved);
     b.wait("Saved approval", 60);
+    if mk4 {
+        mk4_ok_does_nothing(b);
+    }
     b.press("cancel");
     b.wait("Open from the card", 10);
 
@@ -1604,11 +1684,14 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
         (false, "first"),
         (false, "last"),
     ] {
+        if mk4 && !from_card {
+            continue;
+        }
         b.load(&files.state("wallet"));
         open(b, "test.approval", &saved);
         b.wait("Saved approval", 60);
         b.picture("approval-confirmation");
-        b.press("y");
+        b.press(approve);
         b.wait("Save the approval", 10);
         menu(b, "Show an address");
         b.wait("Address 0", 60);
@@ -1693,7 +1776,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
         b.load(&files.state("wallet"));
         open(b, "test.approval", &saved);
         b.wait("Saved approval", 60);
-        b.press("y");
+        b.press(approve);
         b.wait("Save the approval", 10);
         b.blank_card(0);
         match exit {
@@ -1702,7 +1785,7 @@ pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
                 menu(b, exit);
                 b.wait("There is no firmware on this card", 60);
             }
-            "Switch off" => switched_off(b, false, |b| menu(b, "Switch off")),
+            "Switch off" => switched_off(b, mk4, |b| menu(b, "Switch off")),
             _ => {
                 menu(b, exit);
                 b.wait("For test coins only", 10);

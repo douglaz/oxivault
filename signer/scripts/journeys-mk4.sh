@@ -1,5 +1,5 @@
 #!/bin/sh
-# journeys-mk4.sh STATES PICTURES [JOURNEY...]: exercise the Mk4 trial on the PIN-ready stock unit.
+# journeys-mk4.sh STATES PICTURES [JOURNEY...]: exercise both Mk4 images on the PIN-ready stock unit.
 set -eu
 . "$(dirname "$0")/env.sh"
 STATES=$1 PICTURES=$2
@@ -23,7 +23,13 @@ fi
 
 journey_script='
 name=$6
-"$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$4/$name" "$name" >"$4/$name.log" 2>&1 && code=0 || code=$?
+case "$name" in
+  payments)
+    payment_run=$(mktemp -d "$4/payments.XXXXXX") || exit 1
+    sh "$5/payments.sh" "$payment_run/chain" "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$payment_run/frames"
+    ;;
+  *) "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$4/$name" "$name" ;;
+esac >"$4/$name.log" 2>&1 && code=0 || code=$?
 echo "$name: exit $code"
 if [ "$code" != 0 ] || grep -q "^FAIL" "$4/$name.log"; then
   tail -n 35 "$4/$name.log" >&2
@@ -31,7 +37,7 @@ if [ "$code" != 0 ] || grep -q "^FAIL" "$4/$name.log"; then
 fi
 '
 one() {
-  sh -c "$journey_script" "$go" "$archive" "$images" "$STATES" "$PICTURES" -- "$1"
+  sh -c "$journey_script" "$go" "$archive" "$images" "$STATES" "$PICTURES" "$SIGNER/scripts" "$1"
 }
 case "$*" in
   there | checkpoints) one "$1"; exit ;;
@@ -43,6 +49,27 @@ if [ $# = 0 ]; then
   set -- back usb again broken-panic broken-hang broken-stack broken-blank refused wrong-board trial
   for point in $(seq 0 $(($("$go" cuts) - 1))); do set -- "$@" "cut-$point"; done
   for part in $(seq 0 5); do set -- "$@" "wrong-$part"; done
+  set -- "$@" payments pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits
+  for place in typing reviewing signing writing; do
+    for stop in cancel crash hang; do set -- "$@" "way-$place-$stop"; done
+  done
+  if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then set -- "$@" shared; fi
 fi
+# Signer checkpoints depend on the exact image, as do the trial checkpoints above.
+made=$(cat "$images/signer.dfu" "$images/trial.dfu" "$archive.dfu" "$STATES/6-pin.state" | sha256sum)
+if [ "$(cat "$STATES/signer-made-from" 2>/dev/null)" != "$made" ]; then
+  rm -f -- "$STATES/signer.state" "$STATES/wallet.state" "$STATES/signer-made-from"
+fi
+for name; do
+  case $name in
+    signer | payments | pin-* | secrets | pulled | dark | shared | receiving | dice-* | times | words-exits | way-*)
+      if [ ! -f "$STATES/signer-made-from" ]; then
+        one signer
+        echo "$made" >"$STATES/signer-made-from"
+      fi
+      break ;;
+  esac
+done
+if [ "$*" = signer ]; then exit; fi
 printf '%s\n' "$@" | xargs -n 1 -P "${JOBS:-6}" sh -c "$journey_script" \
-  "$go" "$archive" "$images" "$STATES" "$PICTURES" --
+  "$go" "$archive" "$images" "$STATES" "$PICTURES" "$SIGNER/scripts"

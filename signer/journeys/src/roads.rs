@@ -126,10 +126,14 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("refused", "") => refused(&mut b, files),
         ("off", "") => signer::off(&mut b, files),
         ("deep", "") => deep(&mut b),
+        ("signer", "") if matches!(b.model, Model::Mk4) => {
+            crate::mk4::first(&mut b, files, &official)
+        }
         ("signer", "") => signer::first(&mut b, files, &official),
         ("scenes", names) => signer::scenes(&mut b, files, names),
         ("payments", folder) => signer::payments(&mut b, files, Path::new(folder), out),
         ("secrets", "") => signer::secrets(&mut b, files),
+        ("dice", mode) if matches!(b.model, Model::Mk4) => crate::mk4::dice(&mut b, files, mode),
         ("dice", mode) => signer::dice(&mut b, files, mode),
         ("receiving", "") => signer::receiving(&mut b, files),
         ("shared", "") => {
@@ -143,7 +147,11 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
         ("scanner", "memory") => signer::scanner_memory(&mut b, files),
+        ("words", "exits") if matches!(b.model, Model::Mk4) => {
+            crate::mk4::words_exit(&mut b, files)
+        }
         ("words", "exits") => signer::word_exits(&mut b, files),
+        ("times", "") if matches!(b.model, Model::Mk4) => crate::mk4::times(&mut b, files),
         ("times", "") => signer::times(&mut b, files, None),
         ("times", count) => signer::times(&mut b, files, Some(count.parse().expect("input count"))),
         _ => panic!("no journey {name}"),
@@ -286,7 +294,12 @@ fn mk4_trial(b: &mut Bench) {
     b.picture("switch-off");
     b.press("enter");
     b.wait_for("a dark display", 10, |b| {
-        b.d.frame().rgba.chunks_exact(4).all(|pixel| pixel[0] == 0)
+        b.d.frame()
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[0] == 0)
     });
 }
 
@@ -845,7 +858,9 @@ fn usb_pin_memory(b: &mut Bench, file: &[u8]) {
     }
 
     b.d.wallet_mut().eject_card(0).expect("no card");
-    b.d.wallet_mut().external_power(true).expect("the cable");
+    if matches!(b.model, Model::Q) {
+        b.d.wallet_mut().external_power(true).expect("the cable");
+    }
     b.wait_for("the plug", 60, |b| b.d.wallet().usb_ready());
     let flash = whole_flash(b);
     let mut found = Vec::new();

@@ -5,6 +5,7 @@
 //! the last one that is there.
 
 use crate::bench::Bench;
+use oxivault_signer_core::Model;
 use std::path::Path;
 
 /// A part of the road, and the name of its state.
@@ -22,6 +23,9 @@ const PARTS: [Part; 6] = [
 pub const PIN: [&str; 2] = ["12", "3456"];
 
 pub fn road(b: &mut Bench, states: &Path) {
+    if matches!(b.model, Model::Mk4) {
+        return mk4(b, states);
+    }
     let file = |name: &str| states.join(format!("{name}.state"));
     let done = PARTS.iter().rposition(|(name, _)| file(name).exists());
     if let Some(last) = done {
@@ -151,4 +155,84 @@ fn pin(b: &mut Bench) {
     b.wait("Confirm PIN valu", 30);
     b.stock_pin();
     b.wait("Import Existing", 60);
+}
+
+/// The stock Mk4 factory test, using the same timings and key order as the
+/// emulated bench replay. Keep the completed factory test before setting a PIN.
+fn mk4(b: &mut Bench, states: &Path) {
+    let bagged = states.join("5-bagged.state");
+    let ready = states.join("6-pin.state");
+    if ready.exists() {
+        b.load(&ready);
+        b.wait("Import Existing", 20);
+        return;
+    }
+    if bagged.exists() {
+        b.load(&bagged);
+    } else {
+        b.blank_card(0);
+        b.run(16_000);
+        b.press("enter");
+        b.run(600);
+        b.press("enter");
+        b.run(6_000);
+        b.d.wallet_mut().nfc_tap().expect("a phone at the display");
+        b.run(4_000);
+        b.keys("123456789");
+        for key in ["cancel", "0", "enter"] {
+            b.press(key);
+        }
+        for wait in [1500, 1000, 1000, 1000, 1000, 1000] {
+            b.run(wait);
+            b.press("enter");
+        }
+        b.run(1500);
+        for (without, with) in [(1200, 5500), (1400, 4800)] {
+            b.d.wallet_mut().eject_card(0).expect("the card out");
+            b.run(without);
+            b.blank_card(0);
+            b.run(with);
+        }
+        b.d.wallet_mut().eject_card(0).expect("the card out");
+        b.run(5700);
+        b.press("enter");
+        b.run(1500);
+        // The stock factory screen requests a serial number from the workstation.
+        b.scenario(concat!(
+            "usb send ",
+            "8e62616769313233343536373839300000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000\n",
+            "usb expect 8e61736369 within 20s\n",
+            "run 1s\n",
+        ));
+        b.d.wallet_mut().power_cycle().expect("off and on");
+        b.run(14_000);
+        b.picture("bagged");
+        b.save(&bagged);
+    }
+    for wait in [1100, 1500, 1800, 1600] {
+        b.press("enter");
+        b.run(wait);
+    }
+    b.scenario(concat!(
+        "repeat 20\n",
+        "  press 8\n",
+        "  settle 200ms within 10s\n",
+        "end\n",
+        "press 6\n",
+        "run 800ms\n",
+    ));
+    for delay in [3200, 2800] {
+        b.keys(PIN[0]);
+        b.press("enter");
+        b.run(delay);
+        b.press("enter");
+        b.run(1000);
+        b.keys(PIN[1]);
+        b.press("enter");
+        b.run(if delay == 3200 { 6400 } else { 9500 });
+    }
+    b.wait("Import Existing", 60);
+    b.picture("pin-ready");
+    b.save(&ready);
 }
