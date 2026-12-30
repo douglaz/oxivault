@@ -146,19 +146,24 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
         for _ in 0..steps {
             b.press("down");
         }
+        let before = b.text();
         b.press("enter");
-        // While it still draws a page, the official firmware can miss a key. Then a user presses it again.
         for _ in 0..50 {
             if b.says(words) {
                 break;
             }
             b.run(100);
         }
-        if !b.says(words) {
+        // While it still draws a page, the official firmware can miss a key. Then a user presses it again.
+        if b.text() == before {
             println!("Enter once more for {words:?}");
             b.press("enter");
+            b.wait(words, 30);
+        } else if !b.says(words) {
+            // It leaves lines of its progress bar, and one through a file's name makes that unreadable here.
+            // The next page tells whether this was the right one, and the end which image was installed.
+            println!("a new page, without a readable {words:?}");
         }
-        b.wait(words, 30);
         b.run(500);
         b.picture("official");
     }
