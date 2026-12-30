@@ -41,6 +41,20 @@ pub fn run_mk4<C: Curve, D: Panel + Device>(
     )
 }
 
+/// The page number and the keys beside `right`. A payment can have more than a thousand pages. Then there
+/// is no room to name the key that goes back.
+fn review_keys(number: usize, count: usize, right: &[u8]) -> Line<{ oled::LEGEND_COLUMNS }> {
+    let (this, all) = (decimal(number as u32), decimal(count as u32));
+    let mut line =
+        Line::of(&[this.as_bytes(), b"/", all.as_bytes(), b" X exit"]).unwrap_or_default();
+    if number > 1 && line.as_bytes().len() + 3 + right.len() <= oled::LEGEND_COLUMNS {
+        for &letter in b" 7<" {
+            line.push(letter);
+        }
+    }
+    line
+}
+
 impl<D: Panel> Mk4<'_, '_, D> {
     fn page(
         &mut self,
@@ -335,17 +349,7 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
             (true, ReviewAction::OpenWallet) => b"3 open",
             (false, _) => b"OK next",
         };
-        let position = decimal(number as u32);
-        let total = decimal(count as u32);
-        let back: &[u8] = if number > 1 { b" 7<" } else { b"" };
-        let left = Line::<{ oled::LEGEND_COLUMNS }>::of(&[
-            position.as_bytes(),
-            b"/",
-            total.as_bytes(),
-            b" X exit",
-            back,
-        ])
-        .expect("review page number fits");
+        let left = review_keys(number, count, right);
         self.page(
             title,
             *rows,
@@ -384,4 +388,23 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
     fn saved(&mut self, name: &Name) -> Result<(), Off> {
         self.0.saved(name)
     }
+}
+
+#[test]
+fn keys_fit_beside_the_longest_page_number() {
+    for (count, right) in [
+        (9999, &b"OK next"[..]),
+        (9999, b"3 sign"),
+        (999, b"3 approve"),
+    ] {
+        for number in [1, 2, 99, 100, 999, 1000, count]
+            .into_iter()
+            .filter(|&n| n <= count)
+        {
+            let left = review_keys(number, count, right);
+            assert!(left.as_bytes().ends_with(b"X exit") || left.as_bytes().ends_with(b" 7<"));
+            assert!(left.as_bytes().len() + right.len() <= oled::LEGEND_COLUMNS);
+        }
+    }
+    assert_eq!(review_keys(2, 4, b"OK next").as_bytes(), b"2/4 X exit 7<");
 }
