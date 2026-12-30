@@ -654,7 +654,7 @@ def check_fit():
                 return name, reason
             compiles, output = run(["cargo", "check", "--quiet", "--locked"], core,
                                    CARGO_TARGET_DIR=str(here / "target"))
-            return name, "" if compiles else output
+            return name, "" if compiles else output or "cargo gave no reason"
 
         failed = 0
         with ThreadPoolExecutor(min(6, int(os.environ.get("JOBS", "6")))) as pool:

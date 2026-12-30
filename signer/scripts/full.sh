@@ -74,7 +74,7 @@ result=0
 finish || result=1
 cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" \
   "$LOGS/window.log" "$LOGS/hostile.log" || result=1
-grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log" || :
+grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log" || result=1
 
 # Both read the proofs that were just built.
 start recheck recheck

@@ -6,9 +6,12 @@ import re
 import sys
 from tempfile import TemporaryDirectory
 
-CODE = re.compile(r'/-|--[^\n]*|"(?:\\.|[^"\\])*"|«[^»]*»|\b(partial|opaque|unsafe)\b', re.S)
+# Comments, raw strings, strings, letters in quotes, and quoted names hold no code.
+CODE = re.compile(r"""/-|--[^\n]*|\br(?P<marks>\#*)".*?"(?P=marks)|"(?:\\.|[^"\\])*"
+    |(?<![\w'!?])'(?:\\[^\n]?[^'\n]*|[^'\\\n])'|«[^»]*»|\b(?P<word>partial|opaque|unsafe)\b""", re.S | re.X)
 COMMENT = re.compile(r"/-|-/")
-BUILD_FOLDERS = {".deps", ".lake", ".work", "target"}
+# What a tool builds lies beside the file that tells it to. Elsewhere such a name is a folder like others.
+BUILT = {"flake.nix": {".deps", ".work"}, "Cargo.toml": {"target"}, "lean-toolchain": {".lake"}}
 
 
 def modifiers(text):
@@ -19,8 +22,8 @@ def modifiers(text):
             depth += 1
         elif depth:
             depth -= 1
-        elif match[1]:
-            yield text.count("\n", 0, match.start()) + 1, match[1]
+        elif match["word"]:
+            yield text.count("\n", 0, match.start()) + 1, match["word"]
 
 
 def violations(root):
@@ -28,7 +31,8 @@ def violations(root):
         raise error
 
     for directory, folders, files in os.walk(root, onerror=unreadable):
-        folders[:] = sorted(folder for folder in folders if folder not in BUILD_FOLDERS)
+        built = set().union(*(names for file, names in BUILT.items() if file in files))
+        folders[:] = sorted(set(folders) - built)
         for name in sorted(files):
             if name.endswith(".lean"):
                 path = Path(directory) / name
@@ -39,7 +43,7 @@ def violations(root):
 if sys.argv[1] == "--test":
     with TemporaryDirectory() as temporary:
         root = Path(temporary)
-        for folder in (root, root / "Generated"):
+        for folder in (root, root / "Generated", root / "target"):
             folder.mkdir(exist_ok=True)
             path = folder / "Planted.lean"
             for keyword, declaration in (
@@ -47,8 +51,10 @@ if sys.argv[1] == "--test":
                 ("opaque", "opaque planted : Nat := 0"),
                 ("unsafe", "unsafe def planted : Nat := 0"),
             ):
-                path.write_text("/- partial /- unsafe -/ opaque -/\n-- opaque\n" + declaration + "\n")
-                assert list(violations(root)) == [(path, 3, keyword)]
+                path.write_text("/- partial /- unsafe -/ opaque -/\n-- opaque\n"
+                                """def a' : Char := '"'; def b := r#"text " /- "#; def c := '\\''\n"""
+                                + declaration + """\ndef d := '"'; def e := "unsafe"\n""")
+                assert list(violations(root)) == [(path, 4, keyword)]
             path.unlink()
 else:
     root = Path(sys.argv[1])
