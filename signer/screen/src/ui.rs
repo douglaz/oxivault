@@ -35,10 +35,9 @@ pub struct Ui<'a, D> {
     pub frame: &'a mut Frame,
 }
 
-impl<D: Panel> Ui<'_, D> {
-    pub fn show(&mut self, screen: &Screen<'_>) {
-        let frame = &mut *self.frame;
-        let bar = if screen.warns {
+impl Screen<'_> {
+    pub(crate) fn draw(&self, frame: &mut Frame) {
+        let bar = if self.warns {
             Color::Amber
         } else {
             // Not white, so that a chosen first row stands out.
@@ -46,20 +45,30 @@ impl<D: Panel> Ui<'_, D> {
         };
         frame.fill(0, 0, WIDTH, TOP, bar);
         frame.fill(0, TOP, WIDTH, HEIGHT - TOP, Color::Black);
-        frame.write(TITLE_LEFT, 0, &TITLE, screen.title, Color::Black);
-        for (i, row) in screen.rows.iter().enumerate() {
+        frame.write(TITLE_LEFT, 0, &TITLE, self.title, Color::Black);
+        for (i, row) in self.rows.iter().enumerate() {
             let y = TOP + i * BODY.height;
-            let chosen = screen.chosen == Some(i);
+            let chosen = self.chosen == Some(i);
             if chosen {
                 frame.fill(0, y, WIDTH, BODY.height, Color::White);
             }
             let color = if chosen { Color::Black } else { Color::White };
             frame.write(LEFT, y, &BODY, row, color);
         }
-        frame.write(TITLE_LEFT, BOTTOM, &TITLE, screen.left, Color::Gray);
-        let right = WIDTH - TITLE_LEFT - screen.right.len() * TITLE.step;
-        frame.write(right, BOTTOM, &TITLE, screen.right, Color::Gray);
-        self.device.show(self.frame);
+        frame.write(TITLE_LEFT, BOTTOM, &TITLE, self.left, Color::Gray);
+        let right = WIDTH - TITLE_LEFT - self.right.len() * TITLE.step;
+        frame.write(right, BOTTOM, &TITLE, self.right, Color::Gray);
+    }
+}
+
+impl<D: Panel> Ui<'_, D> {
+    pub fn show(&mut self, screen: &Screen<'_>) {
+        self.device.show_screen(self.frame, screen);
+    }
+
+    pub fn menu_key(&mut self) -> Result<Press, Off> {
+        let key = self.key()?;
+        Ok(self.device.menu_key(key))
     }
 
     /// The next key. Whatever the scanner reads meanwhile is not wanted.
@@ -122,7 +131,7 @@ impl<D: Panel> Ui<'_, D> {
             };
             screen.rows[..visible.len()].copy_from_slice(visible);
             self.show(&screen);
-            match self.key()? {
+            match self.menu_key()? {
                 Press::Up => chosen = chosen.saturating_sub(1),
                 Press::Down if chosen + 1 < rows.len() => chosen += 1,
                 Press::Enter => return Ok(Choice::Row(chosen)),

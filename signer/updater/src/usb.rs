@@ -97,7 +97,7 @@ impl Session {
                     End::File(problem) => problem,
                     _ => Problem::OutOfTurn,
                 };
-                let text = pages::problem(problem).bytes();
+                let text = pages::problem(problem, self.model).bytes();
                 for (to, from) in answer[2..].iter_mut().zip(text) {
                     *to = from;
                 }

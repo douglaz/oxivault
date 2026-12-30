@@ -37,18 +37,19 @@ def image(file):
     return data[293:293 + size]
 
 
-for name in "signer", "trial":
+for name in sys.argv[2:] or ("signer", "trial"):
     program = FOLDER / f"{name}.elf"
     text, data, bss = map(int, tool("size", program).splitlines()[1].split()[:3])
     assert data == 0, f"{name}: variables must start with zeros"
     frames, calls, pointers = functions(program)
     if name == "signer":
         secret_boundaries(program)
-    for function in HACL:
+    exceptions = HACL if name == "signer" else {}
+    for function in exceptions:
         if size := frames.get(function):
-            print(f"{name}: {function} frame {size}, limit {HACL[function]}")
-            assert size <= HACL[function], f"{function} exceeds its frame limit"
-    largest = max(frames.keys() - HACL, key=frames.get)
+            print(f"{name}: {function} frame {size}, limit {exceptions[function]}")
+            assert size <= exceptions[function], f"{function} exceeds its frame limit"
+    largest = max(frames.keys() - exceptions, key=frames.get)
     # The assembly wipe resets SP before branching to either continuation.
     roots = ("oxivault_start", *(f for f in frames if f.endswith(
         ("17oxivault_signer_q5power8stay_off", "17oxivault_signer_q5leave7restart"))))

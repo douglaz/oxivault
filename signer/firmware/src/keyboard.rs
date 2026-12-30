@@ -1,25 +1,14 @@
 //! From the places of the keyboard to keys that were pressed.
 
 use oxivault_signer_q::{Keys, Power, Time};
-use oxivault_signer_screen::{Event, Off, Press};
+use oxivault_signer_screen::{Event, Off};
 
-/// What the keys from place 10 on give, row by row: alone, with Shift, and with Symbol. A zero is a key
-/// that gives nothing. Together they have every printable ASCII character.
-const LETTERS: [&[u8; 40]; 3] = [
-    b"1234567890qwertyuiopasdfghjkl'zxcvbnm,./",
-    b"!@#$%^&*()QWERTYUIOPASDFGHJKL\"ZXCVBNM<>?",
-    b"!@#$%^&*()-_`\0\0\0[]{}+\0\0=:;~|\\\"\0\0\0\0\0\0\0<>?",
-];
-const LEFT: usize = 3;
-const UP: usize = 4;
-const DOWN: usize = 5;
-const RIGHT: usize = 6;
-const CANCEL: usize = 7;
-const ENTER: usize = 8;
-const SHIFT: usize = 51;
-const SPACE: usize = 52;
-const SYMBOL: usize = 53;
-const DELETE: usize = 54;
+#[cfg_attr(feature = "mk4", path = "mk4/keys.rs")]
+#[cfg_attr(not(feature = "mk4"), path = "q_keys.rs")]
+mod layout;
+#[cfg(feature = "mk4")]
+pub use layout::menu_key;
+use layout::{press, CANCEL};
 
 /// The keyboard is looked at so often, in microseconds. A key counts when it is there twice in a row,
 /// because its contact bounces for some milliseconds.
@@ -68,31 +57,6 @@ impl Keyboard {
     pub fn held(&self) -> u64 {
         self.held
     }
-}
-
-/// The key with the lowest number among the new ones. Shift and Symbol change it while they are held.
-fn press(new: u64, held: u64) -> Option<Press> {
-    let is_held = |place: usize| held >> place & 1 == 1;
-    let place = new.trailing_zeros() as usize;
-    Some(match place {
-        LEFT => Press::Left,
-        UP => Press::Up,
-        DOWN => Press::Down,
-        RIGHT => Press::Right,
-        CANCEL => Press::Cancel,
-        ENTER => Press::Enter,
-        DELETE => Press::Delete,
-        SPACE => Press::Letter(b' '),
-        _ => {
-            let layer = if is_held(SYMBOL) {
-                2
-            } else {
-                is_held(SHIFT) as usize
-            };
-            let letter = *LETTERS[layer].get(place.checked_sub(10)?)?;
-            Press::Letter(Some(letter).filter(|&letter| letter != 0)?)
-        }
-    })
 }
 
 /// Whether Cancel is down for a fifth of a second, from now on.

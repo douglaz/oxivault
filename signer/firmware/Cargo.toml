@@ -3,10 +3,11 @@ name = "oxivault-signer-firmware"
 version = "0.0.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "The program of a Coldcard Q: the updater, and what it starts"
+description = "The Coldcard updater and the programs it starts"
 publish = false
 
 [features]
+mk4 = ["trial", "oxivault-signer-q/mk4"]
 # For trying the way there and back on a device: a page that tests the hardware, and the updater's road
 # over USB. The signer's image never has it.
 trial = ["oxivault-signer-q/usb", "oxivault-signer-updater/usb"]

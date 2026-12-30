@@ -12,6 +12,9 @@ pub struct Keys {
 }
 
 impl Keys {
+    pub const ROWS: usize = ROWS.len();
+    pub const COLUMNS: usize = COLUMNS.len();
+
     pub(crate) fn start(time: Time) -> Self {
         for column in COLUMNS {
             column.input(Pull::Up);

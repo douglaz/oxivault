@@ -1,6 +1,6 @@
 //! What the hardware has to do.
 
-use crate::{Frame, Line};
+use crate::{Frame, Line, Screen};
 
 /// The name of a file, without its folder.
 pub type Name = Line<64>;
@@ -194,6 +194,17 @@ fn name_with_ending(
 pub trait Panel {
     /// Puts a picture on the display. It stays until the next one.
     fn show(&mut self, frame: &Frame);
+
+    /// Shows a text page using the display's layout.
+    fn show_screen(&mut self, frame: &mut Frame, screen: &Screen<'_>) {
+        screen.draw(frame);
+        self.show(frame);
+    }
+
+    /// A physical key may mean something different in a menu than in text entry.
+    fn menu_key(&self, key: Press) -> Press {
+        key
+    }
 
     /// Waits for the next event.
     fn wait(&mut self) -> Result<Event, Off>;

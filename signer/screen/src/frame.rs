@@ -53,6 +53,13 @@ pub const BODY: Font = Font {
     height: 32,
 };
 
+/// Printable ASCII for the Coldcard Mk4's OLED.
+pub const SMALL: Font = Font {
+    glyphs: include_bytes!("../font/small.bin"),
+    step: 5,
+    height: 8,
+};
+
 impl Font {
     /// Whether the glyph of a printable ASCII character has ink at this place.
     pub fn ink(&self, letter: u8, x: usize, y: usize) -> bool {

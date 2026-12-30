@@ -1,4 +1,4 @@
-//! Makes firmware images for a Coldcard Q, as its boot program and its owner's updater want them.
+//! Makes firmware images for a Coldcard, as its boot program and its updater want them.
 //!
 //! What an image looks like: `../core/src/image.rs`, and what a file looks like:
 //! `../core/src/unwrapping.rs`. This is the other direction. [`check`] goes through a finished file with
@@ -48,7 +48,7 @@ impl Header {
             version,
             key: 0,
             flags: 0,
-            devices: 0x10,
+            devices: Model::Q.hardware_bit(),
         }
     }
 }

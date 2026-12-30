@@ -6,8 +6,9 @@ use core::convert::Infallible;
 use oxivault_signer_files::{CardError, WriteError};
 use oxivault_signer_q as q;
 use oxivault_signer_screen::{
-    decimal, Choice, Color, End, Event, Frame, Line, Off, Panel, Press, Screen, Ui, HEIGHT, WIDTH,
+    decimal, Choice, Color, End, Event, Frame, Line, Off, Panel, Press, Screen, Ui,
 };
+use q::{HEIGHT, WIDTH};
 
 type Pages<'a, 'b> = Ui<'a, Normal<'b>>;
 
@@ -22,30 +23,41 @@ pub fn run(normal: &mut Normal<'_>, frame: &mut Frame) -> End {
 
 fn menu(ui: &mut Pages<'_, '_>) -> Result<Infallible, Off> {
     loop {
-        let rows: [&[u8]; 6] = [
+        let rows: &[&[u8]] = &[
             b"Update",
             b"Test display and keys",
             b"Test the card",
+            #[cfg(not(feature = "mk4"))]
             b"Test the scanner",
             b"Test a reset",
             b"Switch off",
         ];
-        match ui.choose(b"oxivault trial", &rows)? {
+        match ui.choose(b"oxivault trial", rows)? {
             Choice::Row(0) => update(),
             Choice::Row(1) => {
                 display(ui)?;
                 keys(ui)?;
             }
             Choice::Row(2) => card(ui)?,
+            #[cfg(not(feature = "mk4"))]
             Choice::Row(3) => scanner(ui)?,
-            Choice::Row(4) => reset(ui)?,
-            Choice::Row(_) => return Err(Off),
+            Choice::Row(row) if row == rows.len() - 2 => reset(ui)?,
+            Choice::Row(_) => {
+                #[cfg(feature = "mk4")]
+                page(
+                    ui,
+                    b"Switching off",
+                    [b"Unplug the USB cable", b"to switch off.", b""],
+                )?;
+                return Err(Off);
+            }
             Choice::Cancel => {}
         }
     }
 }
 
 /// All colors, and a line around the outermost points.
+#[cfg(not(feature = "mk4"))]
 #[inline(never)]
 fn display(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
     let colors = [
@@ -73,6 +85,18 @@ fn display(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
     Ok(())
 }
 
+/// Shows both pixel states and the four display edges.
+#[cfg(feature = "mk4")]
+fn display(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
+    ui.frame.fill(0, 0, WIDTH, HEIGHT, Color::White);
+    ui.frame.fill(1, 1, WIDTH - 2, HEIGHT - 2, Color::Black);
+    ui.frame
+        .fill(WIDTH / 2, 2, WIDTH / 2 - 2, HEIGHT - 4, Color::White);
+    ui.device.show(ui.frame);
+    ui.key()?;
+    Ok(())
+}
+
 /// Every key makes a mark at its place. The way out is Cancel, twice in a row.
 #[inline(never)]
 fn keys(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
@@ -81,9 +105,11 @@ fn keys(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
     loop {
         let rows: [Line<10>; 6] = core::array::from_fn(|r| {
             let mut row = Line::new();
-            for c in 0..10 {
-                let place = 10 * r + c;
-                row.push(if seen >> place & 1 == 1 { b'#' } else { b'.' });
+            if r < q::Keys::ROWS {
+                for c in 0..q::Keys::COLUMNS {
+                    let place = q::Keys::COLUMNS * r + c;
+                    row.push(if seen >> place & 1 == 1 { b'#' } else { b'.' });
+                }
             }
             row
         });
@@ -131,6 +157,7 @@ fn card(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
     }
     let (text, size): (&[u8], &[u8]) = match result {
         Ok(()) => (b"The card works.", size.as_bytes()),
+        Err(q::CardError::Missing) if cfg!(feature = "mk4") => (b"No card in the slot.", b""),
         Err(q::CardError::Missing) => (b"The upper slot: none.", b""),
         Err(q::CardError::Strange) => (b"It does not answer.", b""),
         Err(q::CardError::Locked) => (b"It is locked.", b""),
@@ -174,6 +201,7 @@ fn write(normal: &mut Normal<'_>) -> &'static [u8] {
 
 /// Shows how long each text from the scanner is, and its first letters.
 #[inline(never)]
+#[cfg(not(feature = "mk4"))]
 fn scanner(ui: &mut Pages<'_, '_>) -> Result<(), Off> {
     let normal = &mut *ui.device;
     if !normal.machine.scanner.read(|| normal.food.earned(1)) {

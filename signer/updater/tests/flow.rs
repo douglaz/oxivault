@@ -88,6 +88,7 @@ struct Bench {
     /// After this many blocks somebody pulls the card.
     pulled_after: usize,
     outer: Outer<Memory>,
+    model: Model,
     keys: Vec<Press>,
     /// The pixels of every page.
     shown: Vec<Vec<u8>>,
@@ -106,6 +107,7 @@ impl Bench {
             card: Some(card),
             pulled_after: usize::MAX,
             outer: Outer::new(Memory::new()),
+            model: Model::Q,
             keys: Vec::new(),
             shown: Vec::new(),
             left: 13,
@@ -120,11 +122,12 @@ impl Bench {
     fn run(&mut self, keys: &[Press]) -> Way {
         self.keys = keys.iter().rev().copied().collect();
         self.shown.clear();
+        let model = self.model;
         run(
             self,
             &mut Frame::new(),
             &Secp256k1,
-            Model::Q,
+            model,
             &OWN_DATE,
             Reason::Asked,
         )
@@ -216,11 +219,17 @@ fn an_image() -> Vec<u8> {
 }
 
 fn an_image_of(length: u32) -> Vec<u8> {
+    an_image_for(length, Model::Q)
+}
+
+fn an_image_for(length: u32, model: Model) -> Vec<u8> {
     let mut program: Vec<u8> = (0..length)
         .map(|i| (i.wrapping_mul(i) >> 7) as u8)
         .collect();
     program[0x3f80..0x4000].fill(0);
-    image::image(&program, &image::Header::new(*b"3.0.0\0\0\0", OWN_DATE))
+    let mut header = image::Header::new(*b"3.0.0\0\0\0", OWN_DATE);
+    header.devices = model.hardware_bit();
+    image::image(&program, &header)
 }
 
 /// A card with these files. The first two are written in turns, so that their clusters lie mixed.
@@ -282,26 +291,29 @@ fn all_the_way() -> Vec<Press> {
 
 #[test]
 fn installs_from_every_kind_of_card() {
-    let image = an_image();
-    let file = image::wrap(&image);
     let other = vec![7; 100_000];
     let long = "2026-12-25T0000-v3.0.0-a-name-as-long-as-the-vendor-makes-them.dfu";
     let name = &long[long.len() - 63..];
     // Cut off where the screen ends, this one would look like firmware.
     let longer = format!("{name}.txt");
-    for kind in [FatType::Fat12, FatType::Fat16, FatType::Fat32] {
-        let files: [(&str, &[u8]); 3] = [("notes.txt", &other), (&longer, b""), (name, &file)];
-        let mut bench = Bench::new(card(kind, &files));
-        bench.run(&all_the_way());
-        assert!(bench.said("File 1 of 1"), "{:?}", bench.pages());
-        assert!(bench.said("Developer firmware|Version 3.0.0"));
-        assert_eq!(
-            bench.installed.as_deref(),
-            Some(&image[..]),
-            "{:?}",
-            bench.pages().last()
-        );
-        assert_eq!(bench.outer.into_bus().lost, 0);
+    for model in [Model::Q, Model::Mk4] {
+        let image = an_image_for(300_000, model);
+        let file = image::wrap(&image);
+        for kind in [FatType::Fat12, FatType::Fat16, FatType::Fat32] {
+            let files: [(&str, &[u8]); 3] = [("notes.txt", &other), (&longer, b""), (name, &file)];
+            let mut bench = Bench::new(card(kind, &files));
+            bench.model = model;
+            bench.run(&all_the_way());
+            assert!(bench.said("File 1 of 1"), "{:?}", bench.pages());
+            assert!(bench.said("Developer firmware|Version 3.0.0"));
+            assert_eq!(
+                bench.installed.as_deref(),
+                Some(&image[..]),
+                "{:?}",
+                bench.pages().last()
+            );
+            assert_eq!(bench.outer.into_bus().lost, 0);
+        }
     }
 }
 
