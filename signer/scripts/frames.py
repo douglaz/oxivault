@@ -80,7 +80,8 @@ def secret_boundaries(program):
     functions = re.findall(r"^[0-9a-f]+ [tT] (.+)$", symbols, re.M)
     for name in ("review::Review>::new", "account::descriptor_for", "claims::receiving_address",
                  "shared_wallet::WalletSession>::new", "shared_wallet::RegisteredSession>::open",
-                 "approval::save_approval", "account::shared_key", "shared_review::SharedSigningRequest>::sign"):
+                 "approval::save_approval", "account::shared_key", "shared_review::SharedSigningRequest>::sign",
+                 ">::wallet_card", ">::wallet_code", ">::export_key"):
         assert any(name in symbol for symbol in functions), f"{name} has no separate frame"
 
 

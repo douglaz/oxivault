@@ -57,6 +57,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         }
     }
 
+    // Keep the card reader's copy of the list below the frame that wipes it.
+    #[inline(never)]
     fn wallet_card(&mut self, storage: &mut [u8]) -> Result<Option<usize>, Off> {
         self.files.select_wallets(true);
         self.face.wait_for("Looking at the card.");
@@ -100,6 +102,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         }
     }
 
+    // Keep the scanner's copy of the list below the frame that wipes it.
+    #[inline(never)]
     fn wallet_code(&mut self, storage: &mut [u8]) -> Result<Option<usize>, Off> {
         self.face.wait_for("Waking the scanner.");
         if !self.face.device().scan() {
@@ -255,6 +259,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         }
     }
 
+    // Keep the displayed key below the caller's wipe, along with its derivation.
+    #[inline(never)]
     fn export_key(&mut self, master: &Master) -> Result<(), Off> {
         let Some(account) = self.face.enter_number(NumberFor::SharedAccount)? else {
             return Ok(());
