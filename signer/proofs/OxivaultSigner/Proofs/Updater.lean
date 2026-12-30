@@ -22,11 +22,11 @@ def Asked (calls : List Call) : Prop :=
       l = f ++ [0x2D] ++ s
 
 /-- The user wants the image, and so far every PIN was wrong. -/
-def Trying (calls : List Call) (u : Updater) : Prop :=
-  ∃ ready back said left tries, Ready ready back said ∧ u.back.length.val = back.length ∧
+def Trying (model : core_rs.image.Model) (calls : List Call) (u : Updater) : Prop :=
+  ∃ ready back said left tries, Ready model ready back said ∧ u.back.length.val = back.length ∧
     calls = ready ++ .agreed left :: tries ∧ Tries tries
 
-def Story (calls : List Call) (u : Updater) : Prop :=
+def Story (model : core_rs.image.Model) (calls : List Call) (u : Updater) : Prop :=
   match u.step with
   | .Idle => True
   | .File => ∃ before size takes, calls = before ++ .opened size :: takes ∧ Takes takes ∧
@@ -38,12 +38,14 @@ def Story (calls : List Call) (u : Updater) : Prop :=
       stored takes = layout (contained (given takes)) ((contained (given takes)).length / 4) ∧
       Read u.sent (contained (given takes)) ∧ Read u.back (returned reads) ∧
       (returned reads).length ≤ (contained (given takes)).length
-  | .Image => ∃ back said, Ready calls back said ∧ u.back.length.val = back.length
-  | .Few => Trying calls u ∧ u.left.val < few ∧ ∃ front c, calls = front ++ [c] ∧ Left c u.left.val
-  | .Pin => Trying calls u ∧ ∃ front asked, calls = front ++ asked ∧ Allowed asked
-  | .Login => ∃ before f s l, calls = before ++ [.typed f s l] ∧ Trying before u
+  | .Image => ∃ back said, Ready model calls back said ∧ u.back.length.val = back.length
+  | .Few => Trying model calls u ∧ u.left.val < few ∧ ∃ front c, calls = front ++ [c] ∧ Left c u.left.val
+  | .Pin => Trying model calls u ∧ ∃ front asked, calls = front ++ asked ∧ Allowed asked
+  | .Login => ∃ before f s l, calls = before ++ [.typed f s l] ∧ Trying model before u
   | .Confirm => ∃ before f s l left, calls = before ++ [.typed f s l, .answered true left] ∧
-      Trying before u
+      Trying model before u
+
+variable {model : core_rs.image.Model}
 
 /-! ## Small calls -/
 
@@ -70,18 +72,18 @@ theorem new_updater_spec : Updater.new ⦃ u => u.step = .Idle ∧ Read u.sent [
 theorem cancel_spec (u : Updater) :
     Updater.cancel u ⦃ u' => u'.step = .Idle ∧ Read u'.sent [] ∧ Read u'.back [] ⦄ := new_updater_spec
 
-theorem idle {calls : List Call} {u : Updater} (h : u.step = .Idle) : Story calls u := by
+theorem idle {calls : List Call} {u : Updater} (h : u.step = .Idle) : Story model calls u := by
   simp [Story, h]
 
 /-! ## Each call -/
 
 /-- A refused call that changes nothing. -/
-theorem refused {T E : Type} {calls : List Call} {u : Updater} (h : Story calls u) (e : E)
-    (call : T → Call) : Story (calls ++ record (.Err e : core.result.Result T E) call) u := by
+theorem refused {T E : Type} {calls : List Call} {u : Updater} (h : Story model calls u) (e : E)
+    (call : T → Call) : Story model (calls ++ record (.Err e : core.result.Result T E) call) u := by
   simpa [record] using h
 
 theorem open_story (calls : List Call) (u : Updater) (size : U32) :
-    Updater.open u size ⦃ answer u' => Story (calls ++ record answer fun _ => .opened size.val) u' ⦄ := by
+    Updater.open u size ⦃ answer u' => Story model (calls ++ record answer fun _ => .opened size.val) u' ⦄ := by
   have hh := head_val
   have ht := tail_val
   have hs : core_rs.image.SHORTEST.val = 0x40000 := by unfold core_rs.image.SHORTEST; rfl
@@ -111,8 +113,8 @@ theorem open_story (calls : List Call) (u : Updater) (size : U32) :
       · simp [given, none_, bytes]
       · simp [given, none_, stored, layout]
 
-theorem agree_story (calls : List Call) (u : Updater) (left : U32) (h : Story calls u) :
-    Updater.agree u left ⦃ answer u' => Story (calls ++ record answer fun _ => .agreed left.val) u' ⦄ := by
+theorem agree_story (calls : List Call) (u : Updater) (left : U32) (h : Story model calls u) :
+    Updater.agree u left ⦃ answer u' => Story model (calls ++ record answer fun _ => .agreed left.val) u' ⦄ := by
   have hf : core_rs.updater.FEW.val = few := by unfold core_rs.updater.FEW; rfl
   unfold Updater.agree
   step as ⟨ b, hb ⟩
@@ -123,7 +125,7 @@ theorem agree_story (calls : List Call) (u : Updater) (left : U32) (h : Story ca
     have at_ : u.step = .Image := by simpa [hb] using no
     simp only [Story, at_] at h
     obtain ⟨ back, said, ready, len ⟩ := h
-    have trying (u' : Updater) (e : u'.back = u.back) : Trying (calls ++ [.agreed left.val]) u' :=
+    have trying (u' : Updater) (e : u'.back = u.back) : Trying model (calls ++ [.agreed left.val]) u' :=
       ⟨ calls, back, said, left.val, [], ready, by rw [e]; exact len, by simp, by simp [Tries] ⟩
     unfold Updater.ask
     split
@@ -132,8 +134,8 @@ theorem agree_story (calls : List Call) (u : Updater) (left : U32) (h : Story ca
     · simp only [Std.bind_ok, WP.spec_ok, WP.uncurry'_pair, record]
       exact ⟨ trying _ rfl, calls, _, rfl, .many (.first _) (by scalar_tac) ⟩
 
-theorem use_one_story (calls : List Call) (u : Updater) (h : Story calls u) :
-    Updater.use_one u ⦃ answer u' => Story (calls ++ record answer fun _ => .risked) u' ⦄ := by
+theorem use_one_story (calls : List Call) (u : Updater) (h : Story model calls u) :
+    Updater.use_one u ⦃ answer u' => Story model (calls ++ record answer fun _ => .risked) u' ⦄ := by
   unfold Updater.use_one
   step as ⟨ b, hb ⟩
   split
@@ -152,8 +154,8 @@ theorem use_one_story (calls : List Call) (u : Updater) (h : Story calls u) :
     · exact .inl (by simpa using hx)
 
 theorem answered_story (calls : List Call) (u : Updater) (right : Bool) (left : U32)
-    (h : Story calls u) : Updater.answered u right left ⦃ answer u' =>
-      Story (calls ++ record answer fun _ => .answered right left.val) u' ⦄ := by
+    (h : Story model calls u) : Updater.answered u right left ⦃ answer u' =>
+      Story model (calls ++ record answer fun _ => .answered right left.val) u' ⦄ := by
   have hf : core_rs.updater.FEW.val = few := by unfold core_rs.updater.FEW; rfl
   unfold Updater.answered
   step as ⟨ b, hb ⟩
@@ -173,7 +175,7 @@ theorem answered_story (calls : List Call) (u : Updater) (right : Bool) (left : 
       subst no
       obtain ⟨ ready, back, said, n, tries, hr, len, e', ht ⟩ := trying
       have trying (u' : Updater) (same : u'.back = u.back) :
-          Trying (calls ++ [.answered false left.val]) u' := by
+          Trying model (calls ++ [.answered false left.val]) u' := by
         refine ⟨ ready, back, said, n, tries ++ [.typed f s l, .answered false left.val], hr,
           by rw [same]; exact len, by simp [e, e'], ?_ ⟩
         intro x hx
@@ -189,7 +191,7 @@ theorem answered_story (calls : List Call) (u : Updater) (right : Bool) (left : 
       · simp only [Std.bind_ok, WP.spec_ok, WP.uncurry'_pair, record]
         exact ⟨ trying _ rfl, calls, _, rfl, .many (.wrong _) (by scalar_tac) ⟩
 
-theorem confirm_spec (calls : List Call) (u : Updater) (h : Story calls u) :
+theorem confirm_spec (calls : List Call) (u : Updater) (h : Story model calls u) :
     Updater.confirm u ⦃ answer u' => u'.step = .Idle ∧ (∀ i, answer = .Ok i → u.step = .Confirm ∧
       i.start.val = Firmware.start ∧ i.length = u.back.length) ∨ u' = u ∧ ∃ e, answer = .Err e ⦄ := by
   have hs : core_rs.updater.START.val = Firmware.start := by unfold core_rs.updater.START; rfl
@@ -243,8 +245,8 @@ theorem layout_grows {words : Array U32 128#usize} {s : Stores} {image more : Li
       rw [List.getElem?_eq_none (by simp; omega)]; rfl
 
 theorem take_story (calls : List Call) (u : Updater) (piece : Slice U8) (words : Array U32 128#usize)
-    (h : Story calls u) : Updater.take u piece words ⦃ answer u' words' =>
-      Story (calls ++ record answer fun s => .took (bytes piece.val) (stores s words'.val)) u' ⦄ := by
+    (h : Story model calls u) : Updater.take u piece words ⦃ answer u' words' =>
+      Story model (calls ++ record answer fun s => .took (bytes piece.val) (stores s words'.val)) u' ⦄ := by
   have hs : core_rs.updater.START.val = Firmware.start := by unfold core_rs.updater.START; rfl
   have hp : core_rs.updater.PIECE.val = 512 := by unfold core_rs.updater.PIECE; rfl
   unfold Updater.take
@@ -328,8 +330,8 @@ theorem file_opened (before takes : List Call) (size : Nat) (h : Takes takes) :
   rw [file, List.foldl_append, List.foldl_cons, file_takes takes h]
   rfl
 
-theorem close_story (calls : List Call) (u : Updater) (h : Story calls u) :
-    Updater.close u ⦃ answer u' => Story (calls ++ record answer fun _ => .closed) u' ∧
+theorem close_story (calls : List Call) (u : Updater) (h : Story model calls u) :
+    Updater.close u ⦃ answer u' => Story model (calls ++ record answer fun _ => .closed) u' ∧
       (u.step = .File → (answer = .Ok () ↔ (file calls).2.length = (file calls).1 ∧
         ∃ image, Holds (file calls).2 image)) ⦄ := by
   unfold Updater.close
@@ -388,9 +390,9 @@ theorem read_back_loop_spec (iter : core.slice.iter.Iter U8) (r : Reading) (imag
 termination_by iter.slice.val.length - iter.i
 decreasing_by rw [h1, h2]; omega
 
-theorem read_back_story (calls : List Call) (u : Updater) (piece : Slice U8) (h : Story calls u) :
+theorem read_back_story (calls : List Call) (u : Updater) (piece : Slice U8) (h : Story model calls u) :
     Updater.read_back u piece ⦃ answer u' =>
-      Story (calls ++ record answer fun _ => .read (bytes piece.val)) u' ⦄ := by
+      Story model (calls ++ record answer fun _ => .read (bytes piece.val)) u' ⦄ := by
   have hp : core_rs.updater.PIECE.val = 512 := by unfold core_rs.updater.PIECE; rfl
   unfold Updater.read_back
   step as ⟨ b, hb ⟩
@@ -458,8 +460,8 @@ theorem same_image {a b : Reading} {x y : List UInt8} (ha : Read a x) (hb : Read
   · exact .inr ⟨ len, e, hash ⟩
 
 theorem check_story {V : Type} (inst : Verifier V) (verifier : V) (law : VerifierLaw inst verifier)
-    (calls : List Call) (u : Updater) (h : Story calls u) :
-    Updater.check inst u verifier ⦃ answer u' => Story (calls ++ record answer .checked) u' ⦄ := by
+    (calls : List Call) (u : Updater) (h : Story model calls u) :
+    Updater.check inst u model verifier ⦃ answer u' => Story model (calls ++ record answer .checked) u' ⦄ := by
   unfold Updater.check
   step as ⟨ b, hb ⟩
   split
@@ -469,14 +471,14 @@ theorem check_story {V : Type} (inst : Verifier V) (verifier : V) (law : Verifie
   have at_ : u.step = .Memory := by simpa [hb] using no
   simp only [Story, at_] at h
   obtain ⟨ before, size, takes, reads, e, ht, hr, most, whole, holds, hl, h_sent, h_back, fits ⟩ := h
-  have checked : Updater.checked inst u verifier ⦃ r => ∀ said, r = .Ok said →
-      Same (returned reads) (contained (given takes)) ∧ Sound (returned reads) said ⦄ := by
+  have checked : Updater.checked inst u model verifier ⦃ r => ∀ said, r = .Ok said →
+      Same (returned reads) (contained (given takes)) ∧ Sound model (returned reads) said ⦄ := by
     unfold Updater.checked
     step with same_as_spec u.back u.sent _ _ h_back h_sent as ⟨ b1, hb1 ⟩
     split
     · rename_i yes
       obtain ⟨ len, header, hash ⟩ := hb1.mp yes
-      step with image_spec u.back _ h_back as ⟨ r, h_image ⟩
+      step with image_spec u.back model _ h_back as ⟨ r, h_image ⟩
       cases r with
       | Err p => question_mark; simp
       | Ok said =>
@@ -633,9 +635,9 @@ theorem typed_spec (u : Updater) (first second : Slice U8) :
   simp [bytes]
   rfl
 
-theorem typed_story (calls : List Call) (u : Updater) (first second : Slice U8) (h : Story calls u) :
+theorem typed_story (calls : List Call) (u : Updater) (first second : Slice U8) (h : Story model calls u) :
     Updater.typed u first second ⦃ answer u' =>
-      Story (calls ++ record answer fun l => .typed (bytes first.val) (bytes second.val) (login l)) u' ∧
+      Story model (calls ++ record answer fun l => .typed (bytes first.val) (bytes second.val) (login l)) u' ∧
       ∀ l, answer = .Ok l → (∃ front asked, calls = front ++ asked ∧ Allowed asked) ∧
         IsPart (bytes first.val) ∧ IsPart (bytes second.val) ∧
         login l = bytes first.val ++ [0x2D] ++ bytes second.val ⦄ := by
@@ -666,15 +668,15 @@ theorem asked_record {T E : Type} {calls : List Call} (h : Asked calls)
 
 /-- Both stories hold after every row of calls. -/
 theorem run_story {V : Type} (inst : Verifier V) (verifier : V) (law : VerifierLaw inst verifier)
-    {calls : List Call} {u : Updater} (run : Run inst verifier calls u) :
-    Story calls u ∧ Asked calls := by
+    {calls : List Call} {u : Updater} (run : Run inst verifier model calls u) :
+    Story model calls u ∧ Asked calls := by
   induction run with
   | new h =>
     have := new_updater_spec
     simp only [h, WP.spec_ok, WP.uncurry'_pair] at this
     exact ⟨ idle this.1, by intro b f s l a e; simp at e ⟩
   | @«open» calls u size answer u' _ h ih =>
-    have := open_story calls u size
+    have := open_story (model := model) calls u size
     simp only [h, WP.spec_ok, WP.uncurry'_pair] at this
     exact ⟨ this, asked_record ih.2 _ _ (by simp) ⟩
   | @take calls u piece words answer u' words' _ h ih =>

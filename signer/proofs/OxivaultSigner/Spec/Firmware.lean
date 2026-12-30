@@ -2,7 +2,7 @@ import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.Secp256k1
 
 /-!
-# Firmware files for the Coldcard Q
+# Firmware files for the Coldcard Q and Mk4
 
 What a file must be, and what the image in it must be. The boot program and the vendor's file format
 are not standards with section numbers, so each fact names where it is from. The report has the same
@@ -81,14 +81,24 @@ def digest (image : List UInt8) : List UInt8 := hash256 (signed image)
 /-- With bit 0 of the flags, the boot program never again takes an image with an older date. -/
 def ForbidsOlder (image : List UInt8) : Prop := (flags image).testBit 0 = true
 
-/-- The header says that the boot program may start this image on a Coldcard Q. -/
-structure ForThisDevice (image : List UInt8) : Prop where
+/-- The device that will install the image. -/
+inductive Model where
+  | q
+  | mk4
+
+/-- The position of the device's bit in the signed header. -/
+def Model.compatibilityBit : Model → Nat
+  | .q => 4
+  | .mk4 => 3
+
+/-- The header says that the boot program may start this image on the given device. -/
+structure ForThisDevice (model : Model) (image : List UInt8) : Prop where
   magic : magic image = 0xCC001234
   length : length image = image.length
   shortest : 0x40000 ≤ image.length
   longest : image.length ≤ 0x1E0000
   step : 512 ∣ image.length
-  device : (devices image).testBit 4 = true
+  device : (devices image).testBit model.compatibilityBit = true
 
 /-- The public keys that the boot program knows, x and then y. Everybody has the private key of the
 first one. -/

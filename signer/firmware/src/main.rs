@@ -18,6 +18,7 @@ mod slot;
 mod trial;
 mod updating;
 
+use oxivault_signer_core::Model;
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_q as q;
 use oxivault_signer_screen::Frame;
@@ -25,6 +26,7 @@ use oxivault_signer_updater::{run, Reason, Way};
 
 static FRAME: q::Lend<Frame> = q::Lend::new(Frame::new());
 static LAST: q::Lend<Frame> = q::Lend::new(Frame::new());
+const MODEL: Model = Model::Q;
 
 q::start!(main);
 
@@ -46,7 +48,7 @@ fn main(mut machine: q::Machine) -> ! {
     if let Some(reason) = reason {
         let own = q::own_date();
         let mut updating = updating::Updating::new(machine, shown);
-        let way = run(&mut updating, frame, &Secp256k1, &own, reason);
+        let way = run(&mut updating, frame, &Secp256k1, MODEL, &own, reason);
         (machine, shown) = updating.end();
         // Clear the updater's stack, including PIN entry, before starting the normal part.
         oxivault_signer_screen::wipe_stack(24);

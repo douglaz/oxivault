@@ -179,9 +179,11 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::hmac::pbkdf2_hmac_sha512]:
 [oxivault_signer_core::hmac::{impl core::clone::Clone for oxivault_signer_core::hmac::Hmac}::clone]:
 [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Image}::clone]:
+[oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Model}::clone]:
 [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Reading}::clone]:
 [oxivault_signer_core::image::{oxivault_signer_core::image::Image}::official]:
 [oxivault_signer_core::image::{oxivault_signer_core::image::Image}::older_than]:
+[oxivault_signer_core::image::{oxivault_signer_core::image::Model}::hardware_bit]:
 [oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::add]:
 [oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::clear]:
 [oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::is_compressed]:

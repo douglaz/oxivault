@@ -105,7 +105,7 @@ impl Updating {
     fn serve(&mut self, report: &mut q::Report) -> ! {
         /// So long without a word from the computer, in microseconds, and the device starts again.
         const SILENCE: u32 = 120_000_000;
-        let mut session = Session::new();
+        let mut session = Session::new(crate::MODEL);
         loop {
             let is_pin = report[0] == b'P';
             let answer = session.answer(self, &Secp256k1, report);

@@ -14,7 +14,7 @@
 // The translator does not know `contains`.
 #![allow(clippy::new_without_default, clippy::manual_range_contains)]
 
-use crate::image::{Image, Reading, Verifier, LONGEST, SHORTEST};
+use crate::image::{Image, Model, Reading, Verifier, LONGEST, SHORTEST};
 use crate::problem::Problem;
 use crate::unwrapping::{Unwrapper, HEAD, TAIL};
 
@@ -196,12 +196,12 @@ impl Updater {
         Ok(())
     }
 
-    /// Checks everything about the image, and says what it is.
-    pub fn check<V: Verifier>(&mut self, verifier: &V) -> Result<Image, Problem> {
+    /// Checks the image for the device that will install it, and says what it is.
+    pub fn check<V: Verifier>(&mut self, model: Model, verifier: &V) -> Result<Image, Problem> {
         if self.step != Step::Memory {
             return Err(Problem::OutOfTurn);
         }
-        let checked = self.checked(verifier);
+        let checked = self.checked(model, verifier);
         match checked {
             Ok(_) => self.step = Step::Image,
             Err(_) => self.cancel(),
@@ -209,11 +209,11 @@ impl Updater {
         checked
     }
 
-    fn checked<V: Verifier>(&self, verifier: &V) -> Result<Image, Problem> {
+    fn checked<V: Verifier>(&self, model: Model, verifier: &V) -> Result<Image, Problem> {
         if !self.back.same_as(&self.sent) {
             return Err(Problem::Memory);
         }
-        let image = self.back.image()?;
+        let image = self.back.image(model)?;
         if !self.back.signed_by(verifier, image.key) {
             return Err(Problem::Signature);
         }

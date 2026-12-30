@@ -5,6 +5,7 @@
 mod reader;
 
 use fatfs::{FatType, FileSystem, FormatVolumeOptions, FsOptions};
+use oxivault_signer_core::Model;
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_image as image;
 use oxivault_signer_screen::{Event, Frame, Off, Panel, Press};
@@ -123,6 +124,7 @@ impl Bench {
             self,
             &mut Frame::new(),
             &Secp256k1,
+            Model::Q,
             &OWN_DATE,
             Reason::Asked,
         )
@@ -442,7 +444,7 @@ mod usb {
         fn new() -> Self {
             Wire {
                 bench: Bench::new(Vec::new()),
-                session: Session::new(),
+                session: Session::new(Model::Q),
                 answer: None,
             }
         }

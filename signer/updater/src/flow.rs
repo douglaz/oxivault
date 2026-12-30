@@ -3,7 +3,9 @@
 use crate::card::firmware;
 use crate::machine::Machine;
 use crate::pages::{self, Page};
-use oxivault_signer_core::{Image, Login, Problem, Step, Updater, Verifier, PIECE_WORDS, START};
+use oxivault_signer_core::{
+    Image, Login, Model, Problem, Step, Updater, Verifier, PIECE_WORDS, START,
+};
 use oxivault_signer_files::{CardError, File, Volume, BLOCK};
 use oxivault_signer_screen::{decimal, wipe_stack, Frame, Off, Press, Secret, Ui};
 
@@ -62,6 +64,7 @@ pub fn run<M: Machine, V: Verifier>(
     machine: &mut M,
     frame: &mut Frame,
     verifier: &V,
+    model: Model,
     own: &[u8; 8],
     reason: Reason,
 ) -> Way {
@@ -72,6 +75,7 @@ pub fn run<M: Machine, V: Verifier>(
         },
         updater: Updater::new(),
         verifier,
+        model,
         own,
     };
     let mut result = app.welcome(reason);
@@ -92,6 +96,7 @@ struct App<'a, M, V> {
     ui: Ui<'a, M>,
     updater: Updater,
     verifier: &'a V,
+    model: Model,
     own: &'a [u8; 8],
 }
 
@@ -180,7 +185,7 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
     fn install(&mut self, volume: &Volume, file: &File) -> Result<(), End> {
         self.store(volume, file)?;
         self.read_back()?;
-        let image = self.updater.check(self.verifier)?;
+        let image = self.updater.check(self.model, self.verifier)?;
         self.ask(&pages::image(&image, self.own))?;
         if image.forbids_older {
             self.ask(

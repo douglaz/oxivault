@@ -117,6 +117,34 @@ impl Drop for NoEcho {
 
 #[cfg(test)]
 #[test]
+fn compatibility_is_checked_for_the_installing_device() {
+    use oxivault_signer_core::{Model, Problem, HEADER_AT, HEADER_SIZE};
+    use oxivault_signer_image::check_for;
+
+    let program = vec![0; HEADER_AT + HEADER_SIZE];
+    let mut header = Header::new(*b"trial\0\0\0", [0; 8]);
+    for (devices, q, mk4) in [
+        (0x10, true, false),
+        (0x08, false, true),
+        (0x28, false, true),
+        (0x20, false, false),
+        (0, false, false),
+    ] {
+        header.devices = devices;
+        let file = wrap(&image(&program, &header));
+        for (model, allowed) in [(Model::Q, q), (Model::Mk4, mk4)] {
+            let checked = check_for(&file, model);
+            if allowed {
+                assert!(checked.is_ok());
+            } else {
+                assert!(matches!(checked, Err(Problem::OtherDevice)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn terminal_echo_is_hidden_and_restored() {
     use rustix::pty::{grantpt, ioctl_tiocgptpeer, openpt, unlockpt, OpenptFlags};
 
