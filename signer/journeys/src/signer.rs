@@ -135,7 +135,6 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
     let mut entropy = digest[..length / 3 * 4].to_vec();
     let mnemonic = Mnemonic::from_entropy(&entropy).unwrap();
-    let sentence = mnemonic.to_string();
     let words: Vec<_> = mnemonic.words().collect();
     entropy[2] ^= 1;
     let wrong = Mnemonic::from_entropy(&entropy).unwrap();
@@ -151,22 +150,14 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     let secp = bitcoin::secp256k1::Secp256k1::new();
     let master = bitcoin::bip32::Xpriv::new_master(bitcoin::NetworkKind::Test, &seed).unwrap();
     let wallet = format!("Wallet {}", master.fingerprint(&secp));
-    let mut secrets = Secrets(HashMap::new());
-    secrets.add("dice throws", rolls.as_bytes(), false);
+    let mut secrets = Secrets::dice(rolls, &mnemonic);
     let repeated = "345612".repeat(17);
     secrets.add("repeated dice throws", repeated.as_bytes(), false);
-    secrets.add("dice digest", &digest, true);
-    let checksum = sha256::Hash::hash(&digest[..length / 3 * 4]).to_byte_array();
-    secrets.add("dice checksum", &checksum, true);
-    secrets.add("dice words", sentence.as_bytes(), false);
     secrets.add(
         "words with the wrong word",
         wrong.to_string().as_bytes(),
         false,
     );
-    secrets.add("dice seed", &seed, true);
-    secrets.add("private key", &master.private_key.secret_bytes(), true);
-    secrets.add("chain code", master.chain_code.as_bytes(), true);
     // An individual packed word occurs in the public word list; two adjacent entries identify a copy.
     let packed: Vec<_> = words
         .iter()
@@ -425,6 +416,24 @@ impl Secrets {
         all
     }
 
+    /// What a wallet from dice, without a passphrase, leaves nowhere but in the open wallet.
+    fn dice(rolls: &str, words: &bip39::Mnemonic) -> Self {
+        use bitcoin::hashes::{sha256, Hash};
+        let mut all = Secrets(HashMap::new());
+        let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
+        let checksum = sha256::Hash::hash(&words.to_entropy()).to_byte_array();
+        let seed = words.to_seed("");
+        let master = bitcoin::bip32::Xpriv::new_master(bitcoin::NetworkKind::Test, &seed).unwrap();
+        all.add("dice throws", rolls.as_bytes(), false);
+        all.add("dice digest", &digest, true);
+        all.add("dice checksum", &checksum, true);
+        all.add("dice words", words.to_string().as_bytes(), false);
+        all.add("dice seed", &seed, true);
+        all.add("private key", &master.private_key.secret_bytes(), true);
+        all.add("chain code", master.chain_code.as_bytes(), true);
+        all
+    }
+
     /// The keys of all signers in a descriptor, as text and as the numbers in it, and an address.
     fn list(descriptor: &str, address: &str) -> Self {
         let mut all = Secrets(HashMap::new());
@@ -516,6 +525,23 @@ pub(crate) fn nothing_secret(b: &Bench, when: &str) {
         crate::oled::nothing_secret(b, when);
     }
     println!("nothing secret: {when}");
+}
+
+/// While a wallet from dice is open, only its keys may be found, and only inside. Later nothing.
+pub(crate) fn dice_secrets(b: &Bench, rolls: &str, words: &bip39::Mnemonic, open: bool) {
+    let mut found = found_in(b, &Secrets::dice(rolls, words));
+    // A short piece of the throws can be a part of the installed program.
+    found.retain(|f| !f.contains("the flash"));
+    println!("the dice wallet, open: {open}: {found:#?}");
+    assert!(
+        found.iter().any(|f| f.starts_with("private key")) == open,
+        "the keys of the dice wallet"
+    );
+    let allowed = |f: &String| {
+        open && f.contains("in the inner memory")
+            && (f.starts_with("private key") || f.starts_with("chain code"))
+    };
+    assert!(found.iter().all(allowed), "secrets of the dice wallet");
 }
 
 fn something_secret(b: &Bench, when: &str) {

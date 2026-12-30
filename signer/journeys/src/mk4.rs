@@ -370,8 +370,10 @@ pub fn dice_on(b: &mut Bench, length: &str) {
     b.finish_characters();
     b.wait("Wallet ", 120);
     b.picture("dice-wallet");
+    signer::dice_secrets(b, rolls, &words, true);
     signer::menu(b, "Forget the words");
     b.wait("For test coins only", 10);
+    signer::dice_secrets(b, rolls, &words, false);
     signer::nothing_secret(b, "after leaving the dice wallet");
 }
 
