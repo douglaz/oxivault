@@ -72,7 +72,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::SignerMissing => "The shared wallet does not contain this signer.",
         Refusal::SignerRepeated => "This signer's fingerprint appears more than once.",
         Refusal::WitnessScriptMissing => "An input is missing the shared witness script.",
-        Refusal::OpenSharedWallet => "Open the wallet under Shared wallets, then try this payment again.",
+        Refusal::OpenSharedWallet => "Open the shared wallet under Shared wallets, then try this payment again.",
         Refusal::Rejected => "Rejected. Nothing is signed.",
         Refusal::ApprovalFile => "The saved approval file is incomplete or invalid.",
         Refusal::ApprovalName => "Use 1 to 20 printable characters for the approval name.",
