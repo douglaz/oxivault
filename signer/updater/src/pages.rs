@@ -71,7 +71,7 @@ pub fn line<const N: usize>(parts: &[&[u8]]) -> Line<N> {
     line
 }
 
-pub fn file(name: &Name, file: &File, i: usize, count: usize) -> Page {
+pub fn file(name: &Name, file: &File, i: usize, count: usize, model: Model) -> Page {
     let mut page = Page::new(b"Firmware on the card");
     for (row, part) in page.rows.iter_mut().zip(name.as_bytes().chunks(COLUMNS)) {
         *row = line(&[part]);
@@ -81,7 +81,10 @@ pub fn file(name: &Name, file: &File, i: usize, count: usize) -> Page {
     let (this, all) = (decimal(i as u32 + 1), decimal(count as u32));
     page.rows[4] = line(&[b"File ", this.as_bytes(), b" of ", all.as_bytes()]);
     if count > 1 {
-        page.rows[5] = line(&[b"Up, Down: another"]);
+        page.rows[5] = match model {
+            Model::Q => line(&[b"Up, Down: another"]),
+            Model::Mk4 => line(&[b"5/8 another file"]),
+        };
     }
     page.left = b"Cancel: leave";
     page.right = b"Enter: check";

@@ -177,7 +177,8 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
         loop {
             let (count, found) = firmware(volume, self.ui.device, i)?;
             let (name, file) = found.ok_or(End::NoFile)?;
-            self.ui.show(&pages::file(&name, &file, i, count).screen());
+            let page = pages::file(&name, &file, i, count, self.model);
+            self.ui.show(&page.screen());
             match self.ui.menu_key()? {
                 Press::Up => i = i.saturating_sub(1),
                 Press::Down if i + 1 < count => i += 1,

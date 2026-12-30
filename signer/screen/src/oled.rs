@@ -63,10 +63,6 @@ pub fn draw(screen: &Screen<'_>, mut put: impl FnMut(usize, &[u8; WIDTH])) {
 
     for (i, row) in screen.rows.iter().enumerate() {
         columns.fill(if screen.chosen == Some(i) { 255 } else { 0 });
-        let row = match *row {
-            b"Up, Down: another" => b"5/8 another file",
-            row => row,
-        };
         write(&mut columns, 1, row, &OLED_BODY);
         put(i + 1, &columns);
     }
