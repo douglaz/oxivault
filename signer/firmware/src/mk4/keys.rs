@@ -5,8 +5,9 @@ use oxivault_signer_screen::Press;
 pub(super) const CANCEL: usize = 2;
 
 pub(super) fn press(new: u64, held: u64) -> Option<Press> {
-    // With no diodes, several pressed keys can make another one appear.
-    if held.count_ones() != 1 {
+    // With no diodes, three pressed keys can make a fourth one appear, but two can not. So a key counts
+    // while the finger before it is still down.
+    if new.count_ones() != 1 || held.count_ones() > 2 {
         return None;
     }
     let place = new.trailing_zeros() as usize;

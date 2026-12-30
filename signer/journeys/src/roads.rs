@@ -1066,7 +1066,17 @@ fn refused(b: &mut Bench, files: &Files) {
     b.press("enter");
     answer(b, "Enter: check", "enter");
     answer(b, "Enter: go on", "enter");
-    type_pin(b, ["11", "1111"]);
+    // A key counts while the finger before it is still down.
+    b.wait("PIN, first part", 60);
+    b.d.hold("7").expect("a key");
+    b.run(100);
+    b.press("3");
+    b.d.release("7").expect("a key");
+    b.wait("**", 10);
+    b.press("enter");
+    b.wait("PIN, second part", 60);
+    b.keys("1111");
+    b.press("enter");
     page(b, "Wrong PIN");
     assert!(b.says("12 attempts left"), "{:?}", b.ours());
     assert!(whole_flash(b) == before, "the flash has changed");
