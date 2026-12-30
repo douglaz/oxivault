@@ -90,8 +90,11 @@ fn wrong_words_can_be_corrected() {
 fn a_long_passphrase_can_be_seen_in_full() {
     let passphrase = long_passphrase();
     let (_, done, seen) = play(&scene("passphrase"));
-    same_picture("passphrase", &done.frames[done.frames.len() - 1..]);
-    let last = seen.last().unwrap();
+    // Switching off clears the page.
+    assert_eq!(seen.last().unwrap().title, "");
+    let shown = seen.len() - 2;
+    same_picture("passphrase", &done.frames[shown..=shown]);
+    let last = &seen[shown];
     assert_eq!(last.title, "Passphrase full");
     assert!(last.keys.starts_with("126 characters"));
     // A space at the end of a row cannot be seen.

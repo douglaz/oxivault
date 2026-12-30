@@ -712,7 +712,7 @@ fn usb_queue(b: &mut Bench) {
         b.run(1);
     }
     assert_eq!(answers.len(), 3 * send::REPORT, "a queued report was lost");
-    for answer in answers.chunks_exact(send::REPORT) {
+    for answer in answers.as_chunks::<{ send::REPORT }>().0 {
         assert_eq!(&answer[..2], &[b'Z', 1]);
     }
 }
