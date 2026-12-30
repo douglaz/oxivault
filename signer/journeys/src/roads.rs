@@ -270,6 +270,8 @@ fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
     official_again(b, official);
 
     println!("step 4: the official firmware installs the signer");
+    b.d.wallet_mut().eject_card(0).expect("card B");
+    b.run(1000);
     b.d.wallet_mut().insert_card(0, &card).expect("card A");
     official_installs(b, "signer.dfu", 0);
     page(b, "signer");

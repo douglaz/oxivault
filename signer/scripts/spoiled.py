@@ -52,7 +52,7 @@ SIGNER = [
      "        Secp256k1.blind(&Secret(noise).0);\n    }\n",
      "    Secp256k1.blind(&Secret(machine.noise().unwrap()).0);\n", "signer"),
     # The boot program needs the generator to cut the power.
-    ("power", "q/src/leave.rs", "            noise::start(&time);\n",
+    ("power", "q/src/power.rs", "            noise::start(&time);\n",
      "            let _ = noise::start;\n            crate::reg::RNG_CR.write(0);\n", "signer"),
     ("stack", "firmware/src/signer.rs", "const STACK: usize = 24;", "const STACK: usize = 0;", "signer"),
 ]

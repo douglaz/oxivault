@@ -181,7 +181,7 @@ theorem ne_false {n : UScalarTy} {a b : UScalar n} (h : ¬ (a != b) = true) : a 
 theorem hardware_bit_spec (model : core_rs.image.Model) :
     core_rs.image.Model.hardware_bit model ⦃ bit => bit.val = 2 ^ (Meaning.Updater.device model).compatibilityBit ⦄ := by
   cases model <;> simp [core_rs.image.Model.hardware_bit, Meaning.Updater.device,
-    Model.compatibilityBit, WP.spec_ok] <;> decide
+    Model.compatibilityBit, WP.spec_ok]
 
 theorem image_spec (r : Reading) (model : core_rs.image.Model) (image : List UInt8) (h : Read r image) :
     Reading.image r model ⦃ o => ∀ i, o = .Ok i → ForThisDevice (Meaning.Updater.device model) image ∧

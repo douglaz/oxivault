@@ -5,6 +5,10 @@ records the corresponding Q facts. The firmware below is for the Mk4, with the Q
 build. The sources distinguish documentation, observations on a device, and observations in the
 emulator. This work uses only emulated units.
 
+The hardware crate uses the `mk4` feature to select the board wiring, OLED and power handling.
+Both boards use the same processor and boot interface, so one crate shares the clock, SPI bus,
+card controller, USB, PSRAM, boot calls, watchdog and memory wiping. The Q also has the scanner.
+
 | Fact | Source | Certainty | If it is wrong |
 |---|---|---|---|
 | The STM32L4S5VIT6 boots from an 8 MHz crystal with a 120 MHz core clock. The boot program sets the clock tree. | [WL, Coldcard](https://github.com/rsemu/wltemu/blob/81e78054c0cebae8addd95ab066aec077fd0ce22/docs/wallets/coldcard.md), [ST, RM0432](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf) | The clock tree is documented and observed in the emulated boot. Shared code reads the configuration. | Delays, USB, card timings or memory refresh can fail. |

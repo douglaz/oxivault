@@ -51,7 +51,7 @@ for name in "signer", "trial":
     largest = max(frames.keys() - HACL, key=frames.get)
     # The assembly wipe resets SP before branching to either continuation.
     roots = ("oxivault_start", *(f for f in frames if f.endswith(
-        ("17oxivault_signer_q5leave8stay_off", "17oxivault_signer_q5leave7restart"))))
+        ("17oxivault_signer_q5power8stay_off", "17oxivault_signer_q5leave7restart"))))
     stack, _ = max(deepest(root, frames, calls, pointers) for root in roots)
     print(f"{name}: {text} bytes of code and constants, {data + bss} of variables, largest other frame "
           f"{frames[largest]} ({largest}), deepest stack {stack}")
@@ -71,7 +71,7 @@ for name in "signer", "trial":
 
 source = pathlib.Path(__file__).parent.parent
 for folder in "q", "firmware", "updater", "files":
-    texts = [f.read_text() for f in (source / folder / "src").glob("*.rs")]
+    texts = [f.read_text() for f in (source / folder / "src").rglob("*.rs")]
     code = [re.sub(r"//.*", "", t) for t in texts]
     blocks = sum(len(re.findall(r"\bunsafe\b(?!\()", c)) for c in code)
     inside = 0

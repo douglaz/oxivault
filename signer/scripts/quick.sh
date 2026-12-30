@@ -62,6 +62,8 @@ firmware() {
   cargo test --quiet --locked --features usb --test flow
   cd "$SIGNER/firmware"
   export RUSTFLAGS="-C target-cpu=cortex-m4"
+  (cd "$SIGNER/q" && cargo check --quiet --locked --release --target thumbv7em-none-eabihf \
+    --features mk4,usb)
   for features in "" trial; do
     cargo clippy --quiet --locked --release --target thumbv7em-none-eabihf --features "$features" -- -D warnings
   done

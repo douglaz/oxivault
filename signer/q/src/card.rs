@@ -1,17 +1,14 @@
-//! Reads and writes the card in the upper slot, one block at a time. After `catcard-hal`'s `sdmmc.rs` and
+//! Reads and writes the card, one block at a time. After `catcard-hal`'s `sdmmc.rs` and
 //! `catcard-sd`, cut down. The commands are those of the SD Physical Layer Simplified Specification,
 //! chapter 4.
 
+use crate::board::{CARD_DETECT, CARD_PRESENT_HIGH, CARD_SELECT};
 use crate::pins::{Pin, Pull};
 use crate::reg::*;
 use crate::time::Time;
 
 pub const BLOCK: usize = 512;
 
-/// Low for the upper slot, high for the lower one.
-const SLOT: Pin = Pin(2, 13);
-/// Low when a card is in the upper slot.
-const DETECT: Pin = Pin(3, 3);
 const CLOCK: Pin = Pin(2, 12);
 const COMMAND_AND_DATA: [Pin; 5] = [Pin(3, 2), Pin(2, 8), Pin(2, 9), Pin(2, 10), Pin(2, 11)];
 
@@ -79,7 +76,7 @@ const CARD_ERRORS: u32 = 0xfdf9_e008;
 
 impl Card {
     pub(crate) fn new(time: Time) -> Self {
-        DETECT.input(Pull::Up);
+        CARD_DETECT.input(Pull::Up);
         Card {
             time,
             blocks: 0,
@@ -90,7 +87,7 @@ impl Card {
     }
 
     pub fn inserted(&self) -> bool {
-        !DETECT.is_high()
+        CARD_DETECT.is_high() == CARD_PRESENT_HIGH
     }
 
     /// How many blocks it has, once it has been started.
@@ -305,9 +302,11 @@ impl Card {
         Ok(())
     }
 
-    /// Joins the upper slot to the controller, and starts its clock.
+    /// Selects the slot on a Q and starts the controller's clock.
     fn connect(&mut self) -> Result<(), CardError> {
-        SLOT.output(false);
+        if let Some(select) = CARD_SELECT {
+            select.output(false);
+        }
         CLOCK.function(12, Pull::None);
         for pin in COMMAND_AND_DATA {
             pin.function(12, Pull::Up);
