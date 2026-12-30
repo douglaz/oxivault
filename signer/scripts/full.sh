@@ -66,7 +66,7 @@ device() {
   rm -rf -- "$SIGNER/.work/states-mk4"
   mkdir -p "$SIGNER/.work/states-mk4"
   cp "$state_source/mk4/6-pin.state" "$SIGNER/.work/states-mk4/"
-  JOBS=${MK4_JOBS:-${JOBS:-6}} sh "$S/journeys-mk4.sh" "$SIGNER/.work/states-mk4" "$SIGNER/.work/journeys-mk4"
+  JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys-mk4.sh" "$SIGNER/.work/states-mk4" "$SIGNER/.work/journeys-mk4"
   [ "$q_result" = 0 ]
 }
 
