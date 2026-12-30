@@ -23,15 +23,6 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
-/-- [oxivault_signer_core::derive::KeyPath]
-    Source: 'src/derive.rs', lines 14:0-21:1
-    Visibility: public -/
-structure derive.KeyPath where
-  account : Std.U32
-  change : Bool
-  index : Std.U32
-  taproot : Bool
-
 /-- [oxivault_signer_core::derive::PrivateKey]
     Source: 'src/derive.rs', lines 25:0-28:1
     Visibility: public -/
@@ -68,7 +59,7 @@ structure curve.Curve (Self : Type _) where
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:
-    Source: 'src/derive.rs', lines 163:0-167:1 -/
+    Source: 'src/derive.rs', lines 168:0-172:1 -/
 def derive.zero_first
   (secret : Array Std.U8 32#usize) : Result (Array Std.U8 33#usize) := do
   let bytes := Array.repeat 33#usize 0#u8
@@ -81,7 +72,7 @@ def derive.zero_first
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::derive::public_key]:
-    Source: 'src/derive.rs', lines 155:0-160:1 -/
+    Source: 'src/derive.rs', lines 160:0-165:1 -/
 def derive.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (secret : Array Std.U8 32#usize) :
@@ -93,7 +84,7 @@ def derive.public_key
   | some key => ok (core.result.Result.Ok key)
 
 /-- [oxivault_signer_core::derive::halves]:
-    Source: 'src/derive.rs', lines 169:0-174:1 -/
+    Source: 'src/derive.rs', lines 174:0-179:1 -/
 def derive.halves
   (bytes : Array Std.U8 64#usize) :
   Result ((Array Std.U8 32#usize) × (Array Std.U8 32#usize))
@@ -162,6 +153,32 @@ def derive.PrivateKey.child
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::approval_key]:
+    Source: 'src/derive.rs', lines 155:4-157:5 -/
+def derive.Master.approval_key
+  {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
+  (curve : C) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  let r ←
+    derive.PrivateKey.child curveCurveInst self.key curve 4294967295#u32
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    ok (core.result.Result.Ok val.secret)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::derive::KeyPath]
+    Source: 'src/derive.rs', lines 14:0-21:1
+    Visibility: public -/
+structure derive.KeyPath where
+  account : Std.U32
+  change : Bool
+  index : Std.U32
+  taproot : Bool
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::coin]:
     Source: 'src/derive.rs', lines 108:4-113:5

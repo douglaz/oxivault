@@ -150,6 +150,11 @@ impl Master {
             .child(curve, path.change as u32)?
             .child(curve, path.index)
     }
+
+    /// The dedicated hardened child at `m/2147483647'`, used only for wallet approval.
+    pub(crate) fn approval_key<C: Curve>(&self, curve: &C) -> Result<[u8; 32], Refusal> {
+        Ok(self.key.child(curve, 0xffff_ffff)?.secret)
+    }
 }
 
 fn public_key<C: Curve>(curve: &C, secret: &[u8; 32]) -> Result<[u8; 33], Refusal> {

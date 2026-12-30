@@ -124,4 +124,8 @@ pub enum Refusal {
     OpenSharedWallet,
     /// The user rejected the review.
     Rejected,
+    /// A saved approval file has an incomplete or invalid header.
+    ApprovalFile,
+    /// An approval name must be between 1 and 20 printable ASCII characters.
+    ApprovalName,
 }

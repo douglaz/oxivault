@@ -6,7 +6,7 @@ set -eu
 result=0
 python3 "$SIGNER/scripts/faults.py" "$SIGNER" "$@" || result=$?
 # The full gate runs the independent shared-wallet comparisons as well.
-if [ "$#" -eq 0 ]; then
-  python3 "$SIGNER/scripts/shared_faults.py" || result=$?
+if [ "$#" -eq 0 ] || [ "$*" = --fit ]; then
+  python3 "$SIGNER/scripts/shared_faults.py" "$@" || result=$?
 fi
 exit "$result"

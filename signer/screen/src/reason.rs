@@ -74,5 +74,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::WitnessScriptMissing => "An input is missing the shared witness script.",
         Refusal::OpenSharedWallet => "Open and approve the shared wallet before reviewing this payment.",
         Refusal::Rejected => "Rejected. Nothing is signed.",
+        Refusal::ApprovalFile => "The saved approval file is incomplete or invalid.",
+        Refusal::ApprovalName => "Use 1 to 20 printable characters for the approval name.",
     }
 }

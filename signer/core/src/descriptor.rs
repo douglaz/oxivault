@@ -16,7 +16,7 @@ pub struct Descriptor<'a> {
     pub(crate) required: u8,
     pub(crate) count: usize,
     pub(crate) signers: [DescriptorSigner; MAX_SIGNERS],
-    text: &'a [u8],
+    pub(crate) text: &'a [u8],
 }
 
 #[derive(Clone, Copy)]

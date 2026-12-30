@@ -24,51 +24,6 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
-/-- [oxivault_signer_core::descriptor::MAX_SIGNERS]
-    Source: 'src/descriptor.rs', lines 7:0-7:40 -/
-@[global_simps, irreducible] def descriptor.MAX_SIGNERS : Std.Usize := 5#usize
-
-/-- [oxivault_signer_core::descriptor::BASE58]
-    Source: 'src/descriptor.rs', lines 8:0-8:88 -/
-@[global_simps, irreducible]
-def descriptor.BASE58 : Array Std.U8 58#usize :=
-  Array.make 58#usize [
-    49#u8, 50#u8, 51#u8, 52#u8, 53#u8, 54#u8, 55#u8, 56#u8, 57#u8, 65#u8,
-    66#u8, 67#u8, 68#u8, 69#u8, 70#u8, 71#u8, 72#u8, 74#u8, 75#u8, 76#u8,
-    77#u8, 78#u8, 80#u8, 81#u8, 82#u8, 83#u8, 84#u8, 85#u8, 86#u8, 87#u8,
-    88#u8, 89#u8, 90#u8, 97#u8, 98#u8, 99#u8, 100#u8, 101#u8, 102#u8, 103#u8,
-    104#u8, 105#u8, 106#u8, 107#u8, 109#u8, 110#u8, 111#u8, 112#u8, 113#u8,
-    114#u8, 115#u8, 116#u8, 117#u8, 118#u8, 119#u8, 120#u8, 121#u8, 122#u8
-    ]
-
-/-- [oxivault_signer_core::descriptor::CHECKSUM_INPUT]
-    Source: 'src/descriptor.rs', lines 9:0-10:71 -/
-@[global_simps, irreducible]
-def descriptor.CHECKSUM_INPUT : Array Std.U8 95#usize :=
-  Array.make 95#usize [
-    48#u8, 49#u8, 50#u8, 51#u8, 52#u8, 53#u8, 54#u8, 55#u8, 56#u8, 57#u8,
-    40#u8, 41#u8, 91#u8, 93#u8, 44#u8, 39#u8, 47#u8, 42#u8, 97#u8, 98#u8,
-    99#u8, 100#u8, 101#u8, 102#u8, 103#u8, 104#u8, 64#u8, 58#u8, 36#u8, 37#u8,
-    123#u8, 125#u8, 73#u8, 74#u8, 75#u8, 76#u8, 77#u8, 78#u8, 79#u8, 80#u8,
-    81#u8, 82#u8, 83#u8, 84#u8, 85#u8, 86#u8, 87#u8, 88#u8, 89#u8, 90#u8,
-    38#u8, 43#u8, 45#u8, 46#u8, 59#u8, 60#u8, 61#u8, 62#u8, 63#u8, 33#u8,
-    94#u8, 95#u8, 124#u8, 126#u8, 105#u8, 106#u8, 107#u8, 108#u8, 109#u8,
-    110#u8, 111#u8, 112#u8, 113#u8, 114#u8, 115#u8, 116#u8, 117#u8, 118#u8,
-    119#u8, 120#u8, 121#u8, 122#u8, 65#u8, 66#u8, 67#u8, 68#u8, 69#u8, 70#u8,
-    71#u8, 72#u8, 96#u8, 35#u8, 34#u8, 92#u8, 32#u8
-    ]
-
-/-- [oxivault_signer_core::descriptor::CHECKSUM_OUTPUT]
-    Source: 'src/descriptor.rs', lines 11:0-11:71 -/
-@[global_simps, irreducible]
-def descriptor.CHECKSUM_OUTPUT : Array Std.U8 32#usize :=
-  Array.make 32#usize [
-    113#u8, 112#u8, 122#u8, 114#u8, 121#u8, 57#u8, 120#u8, 56#u8, 103#u8,
-    102#u8, 50#u8, 116#u8, 118#u8, 100#u8, 119#u8, 48#u8, 115#u8, 51#u8,
-    106#u8, 110#u8, 53#u8, 52#u8, 107#u8, 104#u8, 99#u8, 101#u8, 54#u8, 109#u8,
-    117#u8, 97#u8, 55#u8, 108#u8
-    ]
-
 /-- [oxivault_signer_core::descriptor::ExtendedPublicKey]
     Source: 'src/descriptor.rs', lines 31:0-34:1 -/
 structure descriptor.ExtendedPublicKey where
@@ -91,6 +46,213 @@ structure descriptor.Descriptor where
   count : Std.Usize
   signers : Array descriptor.DescriptorSigner 5#usize
   text : Slice Std.U8
+
+/-- [oxivault_signer_core::descriptor::step]:
+    Source: 'src/descriptor.rs', lines 420:0-439:1 -/
+def descriptor.step (sum : Std.U64) (symbol : Std.U64) : Result Std.U64 := do
+  let top ← sum >>> 35#i32
+  let i ← 1#u64 <<< 35#i32
+  let i1 ← sum % i
+  let i2 ← i1 <<< 5#i32
+  let result ← lift (i2 ^^^ symbol)
+  let i3 ← lift (top &&& 1#u64)
+  let result1 ←
+    if i3 != 0#u64
+    then ok (result ^^^ 1056006543753#u64)
+    else ok result
+  let i4 ← lift (top &&& 2#u64)
+  let result2 ←
+    if i4 != 0#u64
+    then ok (result1 ^^^ 730107360018#u64)
+    else ok result1
+  let i5 ← lift (top &&& 4#u64)
+  let result3 ←
+    if i5 != 0#u64
+    then ok (result2 ^^^ 118834127661#u64)
+    else ok result2
+  let i6 ← lift (top &&& 8#u64)
+  let result4 ←
+    if i6 != 0#u64
+    then ok (result3 ^^^ 236335490938#u64)
+    else ok result3
+  let i7 ← lift (top &&& 16#u64)
+  if i7 != 0#u64
+  then ok (result4 ^^^ 430795026429#u64)
+  else ok result4
+
+/-- [oxivault_signer_core::descriptor::CHECKSUM_INPUT]
+    Source: 'src/descriptor.rs', lines 9:0-10:71 -/
+@[global_simps, irreducible]
+def descriptor.CHECKSUM_INPUT : Array Std.U8 95#usize :=
+  Array.make 95#usize [
+    48#u8, 49#u8, 50#u8, 51#u8, 52#u8, 53#u8, 54#u8, 55#u8, 56#u8, 57#u8,
+    40#u8, 41#u8, 91#u8, 93#u8, 44#u8, 39#u8, 47#u8, 42#u8, 97#u8, 98#u8,
+    99#u8, 100#u8, 101#u8, 102#u8, 103#u8, 104#u8, 64#u8, 58#u8, 36#u8, 37#u8,
+    123#u8, 125#u8, 73#u8, 74#u8, 75#u8, 76#u8, 77#u8, 78#u8, 79#u8, 80#u8,
+    81#u8, 82#u8, 83#u8, 84#u8, 85#u8, 86#u8, 87#u8, 88#u8, 89#u8, 90#u8,
+    38#u8, 43#u8, 45#u8, 46#u8, 59#u8, 60#u8, 61#u8, 62#u8, 63#u8, 33#u8,
+    94#u8, 95#u8, 124#u8, 126#u8, 105#u8, 106#u8, 107#u8, 108#u8, 109#u8,
+    110#u8, 111#u8, 112#u8, 113#u8, 114#u8, 115#u8, 116#u8, 117#u8, 118#u8,
+    119#u8, 120#u8, 121#u8, 122#u8, 65#u8, 66#u8, 67#u8, 68#u8, 69#u8, 70#u8,
+    71#u8, 72#u8, 96#u8, 35#u8, 34#u8, 92#u8, 32#u8
+    ]
+
+/-- [oxivault_signer_core::descriptor::position]: loop 0:
+    Source: 'src/descriptor.rs', lines 327:4-334:1 -/
+@[rust_loop]
+def descriptor.position_loop
+  (alphabet : Slice Std.U8) (byte : Std.U8) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let i1 := Slice.len alphabet
+  if i < i1
+  then
+    let i2 ← Slice.index_usize alphabet i
+    if i2 = byte
+    then ok (some i)
+    else let i3 ← i + 1#usize
+         descriptor.position_loop alphabet byte i3
+  else ok none
+partial_fixpoint
+
+/-- [oxivault_signer_core::descriptor::position]:
+    Source: 'src/descriptor.rs', lines 325:0-334:1 -/
+@[reducible]
+def descriptor.position
+  (alphabet : Slice Std.U8) (byte : Std.U8) : Result (Option Std.Usize) := do
+  descriptor.position_loop alphabet byte 0#usize
+
+/-- [oxivault_signer_core::descriptor::checksum_body]: loop 0:
+    Source: 'src/descriptor.rs', lines 400:4-418:1 -/
+@[rust_loop]
+def descriptor.checksum_body_loop
+  (iter : core.slice.iter.Iter Std.U8) (sum : Std.U64) (groups : Std.U64)
+  (count : Std.I32) :
+  Result (Option Std.U64)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none =>
+    if count > 0#i32
+    then let sum1 ← descriptor.step sum groups
+         ok (some sum1)
+    else ok (some sum)
+  | some byte =>
+    let s ← lift (Array.to_slice descriptor.CHECKSUM_INPUT)
+    let o1 ← descriptor.position s byte
+    match o1 with
+    | none => ok none
+    | some «at» =>
+      let at1 ← lift (UScalar.cast .U64 «at»)
+      let i ← at1 % 32#u64
+      let sum1 ← descriptor.step sum i
+      let i1 ← groups * 3#u64
+      let i2 ← at1 / 32#u64
+      let groups1 ← i1 + i2
+      let count1 ← count + 1#i32
+      if count1 = 3#i32
+      then
+        let sum2 ← descriptor.step sum1 groups1
+        descriptor.checksum_body_loop iter1 sum2 0#u64 0#i32
+      else descriptor.checksum_body_loop iter1 sum1 groups1 count1
+partial_fixpoint
+
+/-- [oxivault_signer_core::descriptor::checksum_body]:
+    Source: 'src/descriptor.rs', lines 398:0-418:1 -/
+def descriptor.checksum_body
+  (body : Slice Std.U8) : Result (Option Std.U64) := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      body
+  descriptor.checksum_body_loop iter 1#u64 0#u64 0#i32
+
+/-- [oxivault_signer_core::descriptor::CHECKSUM_OUTPUT]
+    Source: 'src/descriptor.rs', lines 11:0-11:71 -/
+@[global_simps, irreducible]
+def descriptor.CHECKSUM_OUTPUT : Array Std.U8 32#usize :=
+  Array.make 32#usize [
+    113#u8, 112#u8, 122#u8, 114#u8, 121#u8, 57#u8, 120#u8, 56#u8, 103#u8,
+    102#u8, 50#u8, 116#u8, 118#u8, 100#u8, 119#u8, 48#u8, 115#u8, 51#u8,
+    106#u8, 110#u8, 53#u8, 52#u8, 107#u8, 104#u8, 99#u8, 101#u8, 54#u8, 109#u8,
+    117#u8, 97#u8, 55#u8, 108#u8
+    ]
+
+/-- [oxivault_signer_core::descriptor::checksum_text]: loop 0:
+    Source: 'src/descriptor.rs', lines 390:4-393:5 -/
+@[rust_loop]
+def descriptor.checksum_text_loop
+  (iter : core.ops.range.Range Std.Usize) (sum : Std.U64)
+  (text : Array Std.U8 8#usize) :
+  Result (Array Std.U8 8#usize)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok text
+  | some i =>
+    let i1 ← sum % 32#u64
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let i3 ← Array.index_usize descriptor.CHECKSUM_OUTPUT i2
+    let i4 ← 7#usize - i
+    let a ← Array.update text i4 i3
+    let sum1 ← sum >>> 5#i32
+    descriptor.checksum_text_loop iter1 sum1 a
+partial_fixpoint
+
+/-- [oxivault_signer_core::descriptor::checksum_text]:
+    Source: 'src/descriptor.rs', lines 388:0-395:1 -/
+def descriptor.checksum_text
+  (sum : Std.U64) : Result (Array Std.U8 8#usize) := do
+  let text := Array.repeat 8#usize 0#u8
+  descriptor.checksum_text_loop { start := 0#usize, «end» := 8#usize } sum
+    text
+
+/-- [oxivault_signer_core::descriptor::checksum]: loop 0:
+    Source: 'src/descriptor.rs', lines 382:4-384:5
+    Visibility: public -/
+@[rust_loop]
+def descriptor.checksum_loop
+  (iter : core.ops.range.Range Std.I32) (sum : Std.U64) : Result Std.U64 := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepI32 iter
+  match o with
+  | none => ok sum
+  | some _ =>
+    let sum1 ← descriptor.step sum 0#u64
+    descriptor.checksum_loop iter1 sum1
+partial_fixpoint
+
+/-- [oxivault_signer_core::descriptor::checksum]:
+    Source: 'src/descriptor.rs', lines 378:0-386:1
+    Visibility: public -/
+def descriptor.checksum
+  (body : Slice Std.U8) : Result (Option (Array Std.U8 8#usize)) := do
+  let o ← descriptor.checksum_body body
+  match o with
+  | none => ok none
+  | some sum =>
+    let sum1 ←
+      descriptor.checksum_loop { start := 0#i32, «end» := 8#i32 } sum
+    let i ← lift (sum1 ^^^ 1#u64)
+    let a ← descriptor.checksum_text i
+    ok (some a)
+
+/-- [oxivault_signer_core::descriptor::MAX_SIGNERS]
+    Source: 'src/descriptor.rs', lines 7:0-7:40 -/
+@[global_simps, irreducible] def descriptor.MAX_SIGNERS : Std.Usize := 5#usize
+
+/-- [oxivault_signer_core::descriptor::BASE58]
+    Source: 'src/descriptor.rs', lines 8:0-8:88 -/
+@[global_simps, irreducible]
+def descriptor.BASE58 : Array Std.U8 58#usize :=
+  Array.make 58#usize [
+    49#u8, 50#u8, 51#u8, 52#u8, 53#u8, 54#u8, 55#u8, 56#u8, 57#u8, 65#u8,
+    66#u8, 67#u8, 68#u8, 69#u8, 70#u8, 71#u8, 72#u8, 74#u8, 75#u8, 76#u8,
+    77#u8, 78#u8, 80#u8, 81#u8, 82#u8, 83#u8, 84#u8, 85#u8, 86#u8, 87#u8,
+    88#u8, 89#u8, 90#u8, 97#u8, 98#u8, 99#u8, 100#u8, 101#u8, 102#u8, 103#u8,
+    104#u8, 105#u8, 106#u8, 107#u8, 109#u8, 110#u8, 111#u8, 112#u8, 113#u8,
+    114#u8, 115#u8, 116#u8, 117#u8, 118#u8, 119#u8, 120#u8, 121#u8, 122#u8
+    ]
 
 /-- [oxivault_signer_core::descriptor::{impl core::clone::Clone for oxivault_signer_core::descriptor::DescriptorSigner}::clone]:
     Source: 'src/descriptor.rs', lines 22:9-22:14
@@ -185,168 +347,6 @@ def descriptor.EMPTY_SIGNER : descriptor.DescriptorSigner :=
     origin_end := 0#usize,
     key := descriptor.ExtendedPublicKey.EMPTY
   }
-
-/-- [oxivault_signer_core::descriptor::step]:
-    Source: 'src/descriptor.rs', lines 420:0-439:1 -/
-def descriptor.step (sum : Std.U64) (symbol : Std.U64) : Result Std.U64 := do
-  let top ← sum >>> 35#i32
-  let i ← 1#u64 <<< 35#i32
-  let i1 ← sum % i
-  let i2 ← i1 <<< 5#i32
-  let result ← lift (i2 ^^^ symbol)
-  let i3 ← lift (top &&& 1#u64)
-  let result1 ←
-    if i3 != 0#u64
-    then ok (result ^^^ 1056006543753#u64)
-    else ok result
-  let i4 ← lift (top &&& 2#u64)
-  let result2 ←
-    if i4 != 0#u64
-    then ok (result1 ^^^ 730107360018#u64)
-    else ok result1
-  let i5 ← lift (top &&& 4#u64)
-  let result3 ←
-    if i5 != 0#u64
-    then ok (result2 ^^^ 118834127661#u64)
-    else ok result2
-  let i6 ← lift (top &&& 8#u64)
-  let result4 ←
-    if i6 != 0#u64
-    then ok (result3 ^^^ 236335490938#u64)
-    else ok result3
-  let i7 ← lift (top &&& 16#u64)
-  if i7 != 0#u64
-  then ok (result4 ^^^ 430795026429#u64)
-  else ok result4
-
-/-- [oxivault_signer_core::descriptor::position]: loop 0:
-    Source: 'src/descriptor.rs', lines 327:4-334:1 -/
-@[rust_loop]
-def descriptor.position_loop
-  (alphabet : Slice Std.U8) (byte : Std.U8) (i : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  let i1 := Slice.len alphabet
-  if i < i1
-  then
-    let i2 ← Slice.index_usize alphabet i
-    if i2 = byte
-    then ok (some i)
-    else let i3 ← i + 1#usize
-         descriptor.position_loop alphabet byte i3
-  else ok none
-partial_fixpoint
-
-/-- [oxivault_signer_core::descriptor::position]:
-    Source: 'src/descriptor.rs', lines 325:0-334:1 -/
-@[reducible]
-def descriptor.position
-  (alphabet : Slice Std.U8) (byte : Std.U8) : Result (Option Std.Usize) := do
-  descriptor.position_loop alphabet byte 0#usize
-
-/-- [oxivault_signer_core::descriptor::checksum_body]: loop 0:
-    Source: 'src/descriptor.rs', lines 400:4-418:1 -/
-@[rust_loop]
-def descriptor.checksum_body_loop
-  (iter : core.slice.iter.Iter Std.U8) (sum : Std.U64) (groups : Std.U64)
-  (count : Std.I32) :
-  Result (Option Std.U64)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none =>
-    if count > 0#i32
-    then let sum1 ← descriptor.step sum groups
-         ok (some sum1)
-    else ok (some sum)
-  | some byte =>
-    let s ← lift (Array.to_slice descriptor.CHECKSUM_INPUT)
-    let o1 ← descriptor.position s byte
-    match o1 with
-    | none => ok none
-    | some «at» =>
-      let at1 ← lift (UScalar.cast .U64 «at»)
-      let i ← at1 % 32#u64
-      let sum1 ← descriptor.step sum i
-      let i1 ← groups * 3#u64
-      let i2 ← at1 / 32#u64
-      let groups1 ← i1 + i2
-      let count1 ← count + 1#i32
-      if count1 = 3#i32
-      then
-        let sum2 ← descriptor.step sum1 groups1
-        descriptor.checksum_body_loop iter1 sum2 0#u64 0#i32
-      else descriptor.checksum_body_loop iter1 sum1 groups1 count1
-partial_fixpoint
-
-/-- [oxivault_signer_core::descriptor::checksum_body]:
-    Source: 'src/descriptor.rs', lines 398:0-418:1 -/
-def descriptor.checksum_body
-  (body : Slice Std.U8) : Result (Option Std.U64) := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      body
-  descriptor.checksum_body_loop iter 1#u64 0#u64 0#i32
-
-/-- [oxivault_signer_core::descriptor::checksum_text]: loop 0:
-    Source: 'src/descriptor.rs', lines 390:4-393:5 -/
-@[rust_loop]
-def descriptor.checksum_text_loop
-  (iter : core.ops.range.Range Std.Usize) (sum : Std.U64)
-  (text : Array Std.U8 8#usize) :
-  Result (Array Std.U8 8#usize)
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
-  match o with
-  | none => ok text
-  | some i =>
-    let i1 ← sum % 32#u64
-    let i2 ← lift (UScalar.cast .Usize i1)
-    let i3 ← Array.index_usize descriptor.CHECKSUM_OUTPUT i2
-    let i4 ← 7#usize - i
-    let a ← Array.update text i4 i3
-    let sum1 ← sum >>> 5#i32
-    descriptor.checksum_text_loop iter1 sum1 a
-partial_fixpoint
-
-/-- [oxivault_signer_core::descriptor::checksum_text]:
-    Source: 'src/descriptor.rs', lines 388:0-395:1 -/
-def descriptor.checksum_text
-  (sum : Std.U64) : Result (Array Std.U8 8#usize) := do
-  let text := Array.repeat 8#usize 0#u8
-  descriptor.checksum_text_loop { start := 0#usize, «end» := 8#usize } sum
-    text
-
-/-- [oxivault_signer_core::descriptor::checksum]: loop 0:
-    Source: 'src/descriptor.rs', lines 382:4-384:5
-    Visibility: public -/
-@[rust_loop]
-def descriptor.checksum_loop
-  (iter : core.ops.range.Range Std.I32) (sum : Std.U64) : Result Std.U64 := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepI32 iter
-  match o with
-  | none => ok sum
-  | some _ =>
-    let sum1 ← descriptor.step sum 0#u64
-    descriptor.checksum_loop iter1 sum1
-partial_fixpoint
-
-/-- [oxivault_signer_core::descriptor::checksum]:
-    Source: 'src/descriptor.rs', lines 378:0-386:1
-    Visibility: public -/
-def descriptor.checksum
-  (body : Slice Std.U8) : Result (Option (Array Std.U8 8#usize)) := do
-  let o ← descriptor.checksum_body body
-  match o with
-  | none => ok none
-  | some sum =>
-    let sum1 ←
-      descriptor.checksum_loop { start := 0#i32, «end» := 8#i32 } sum
-    let i ← lift (sum1 ^^^ 1#u64)
-    let a ← descriptor.checksum_text i
-    ok (some a)
 
 /-- [oxivault_signer_core::descriptor::expect]:
     Source: 'src/descriptor.rs', lines 306:0-315:1 -/

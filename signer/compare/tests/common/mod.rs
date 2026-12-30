@@ -35,6 +35,7 @@ pub fn name(refusal: Refusal) -> String {
         CodesTooLarge RelativeLock TimeLock
         DescriptorChecksum DescriptorForm DescriptorThreshold DescriptorOrigin
         DescriptorExtendedKey DuplicateSigner SignerMissing SignerRepeated WitnessScriptMissing OpenSharedWallet
+        ApprovalFile ApprovalName
     )
     .into()
 }
