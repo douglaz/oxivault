@@ -29,7 +29,7 @@ case "$*" in
   "")
     if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then signer="shared $signer"; fi ;;
   all)
-    back="$back spoiled-pause spoiled-mark again fresh broken-panic broken-hang broken-blank hands-on"
+    back="$back wrong-board spoiled-pause spoiled-mark again fresh broken-panic broken-hang broken-blank hands-on"
     for i in $(seq 1 5); do back="$back wrong-$i"; done
     for i in $(seq 0 $(("$("$go" cuts)" - 1))); do
       case $i in 1 | 10) ;; *) back="$back cut-$i" ;; esac
