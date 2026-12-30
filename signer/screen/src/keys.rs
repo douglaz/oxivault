@@ -434,7 +434,7 @@ fn draw(code: &Code<'_>, frame: &mut Frame) {
 /// The top of the text beside a compact receiving code (a 123-pixel square).
 pub const ADDRESS_QR_TEXT_AT: (usize, usize) = (132, 24);
 
-pub(crate) fn draw_code(code: &Code<'_>, frame: &mut Frame, width: usize, pixels: usize) {
+fn draw_code(code: &Code<'_>, frame: &mut Frame, width: usize, pixels: usize) {
     let size = code.size;
     frame.fill(0, 0, width, width, Color::White);
     let edge = (width - size.squares() * pixels) / 2;

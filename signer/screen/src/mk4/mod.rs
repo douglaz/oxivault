@@ -4,7 +4,6 @@ mod typing;
 
 use crate::app::run;
 use crate::codes::{Painter, Size};
-use crate::keys::draw_code;
 use crate::oled::{self, direction};
 use crate::quiet::Quiet;
 use crate::{
@@ -322,13 +321,21 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
             Ok(code) => code,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        self.0
-            .frame
-            .fill(0, 0, oled::WIDTH, oled::HEIGHT, Color::Black);
-        draw_code(&code, self.0.frame, oled::HEIGHT, 2);
-        self.0
-            .frame
-            .write(70, 24, &crate::OLED_BODY, b"X back", Color::White);
+        // Two dots for each square. The empty border is whole at the sides, and above and below it takes
+        // what the display has left: 3.5 squares for a short address, 1.5 for a long one.
+        let frame = &mut *self.0.frame;
+        let squares = code.size.squares();
+        let (left, top) = (8, (oled::HEIGHT - 2 * squares) / 2);
+        frame.fill(0, 0, oled::WIDTH, oled::HEIGHT, Color::Black);
+        frame.fill(0, 0, 2 * squares + 2 * left, oled::HEIGHT, Color::White);
+        for y in 0..squares {
+            for x in 0..squares {
+                if code.dark(x, y) {
+                    frame.fill(left + 2 * x, top + 2 * y, 2, 2, Color::Black);
+                }
+            }
+        }
+        frame.write(84, 24, &crate::OLED_BODY, b"X back", Color::White);
         self.0.device.show(self.0.frame);
         while !matches!(self.key()?, Press::Enter | Press::Cancel) {}
         Ok(Ok(()))
