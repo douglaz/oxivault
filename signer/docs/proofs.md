@@ -63,6 +63,9 @@ explains the assumptions. The file alone cannot establish that a coin exists.
 - **The screens, the command line and the exported account.** They are tested, including the receiving
   address and its QR picture. That there is no way to
   a signature around the session is checked by the compiler, in [`only_way.rs`](../core/src/only_way.rs).
+- **Writing a saved approval, and the key that this signer exports for a shared wallet**, the functions
+  `save_approval` and `shared_public_key`. They are tested against files made without this code. What a
+  device accepts later does not rest on them: `m7_approval_code` covers the code in the file, and S1 the list.
 - **QR codes beyond their text**: the picture, the scanning, and the compression that BBQr allows. Two
   parts of different files with equal headers and sizes can be joined. The result must then still be a
   valid PSBT, and its own review must be approved.
