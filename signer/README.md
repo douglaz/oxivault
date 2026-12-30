@@ -42,6 +42,16 @@ F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same 
 `sign IN OUT`. Use `descriptor` to export an account or `address [--taproot] ACCOUNT INDEX`
 to print the receiving address alone.
 
+## Shared wallets
+
+The coins can belong to several signers, for example two of three. *Shared wallets* is the last entry in the menu
+of an unlocked wallet. *Export this key* gives Sparrow this signer's key. Then open the list of all signers from the
+card or a QR code, and compare every signer's fingerprint, path and key before you approve it. **Compare address 0 on
+all signers before the first deposit.** Keep a full copy of the list with each signer's backup.
+
+*Save the approval* writes a file with which this signer opens the list again after one page. An older approval stays
+valid until every copy of its file is destroyed. The [guide](docs/shared-wallets.md) has the steps and the limits.
+
 ## New words from dice
 
 For a test wallet, choose *New words from dice* and then *12 words* or *24 words*. Use a fair
@@ -113,7 +123,8 @@ It also explains when a payment needs every previous transaction and when the fe
   has at most 160 KB, and has to be on the card itself, not in a folder.
 - Cards above 256 GB can be read but not written. QR codes are the other way out.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
-  or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). An explicit signature type must match.
+  or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). In a shared wallet they are
+  `m/48'/1'/account'/2'/change/index` (P2WSH, ALL). An explicit signature type must match.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.
