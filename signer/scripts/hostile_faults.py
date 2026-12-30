@@ -72,6 +72,7 @@ FAULTS = [
     ("program", "public-keys-stay", "screen/src/app.rs", "        app.keys.fill(WalletKey::EMPTY);\n", ""),
     ("program", "signatures-stay", "screen/src/app.rs", "        app.signatures.fill(Signature::EMPTY);\n", ""),
     ("program", "last-code-stays", "screen/src/app.rs", "        app.painter.wipe();\n", ""),
+    ("program", "scanned-text-stays", "screen/src/app.rs", "        app.face.device().forget_scan();\n", ""),
     ("updater", "asks-for-no-attempt", "updater/src/flow.rs",
      "self.ask(&pages::few(self.updater.left()))?;", ""),
     ("updater", "few-attempts-by-computer", "updater/src/usb.rs", "b'I' => self.install(machine),",

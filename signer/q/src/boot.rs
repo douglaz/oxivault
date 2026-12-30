@@ -142,6 +142,7 @@ fn door() -> Option<u32> {
 }
 
 /// Calls the boot program. Without one, the answer is the error that it has for an unknown call.
+#[inline(never)]
 fn call(method: u32, words: &mut [u32], value: u32) -> i32 {
     let Some(door) = door() else {
         return -1;

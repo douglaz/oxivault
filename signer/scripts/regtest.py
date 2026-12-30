@@ -181,6 +181,10 @@ def run(node, folder):
         return int(pages[0][1][2]) if pages else None
 
     exported = signer(["descriptor", "--taproot"]).stdout.strip()
+    crlf = subprocess.run([SIGNER, "descriptor", "--taproot"],
+                          input=f"{WORDS}\r\n{PASSPHRASE}\r\n", text=True,
+                          capture_output=True, check=True)
+    assert crlf.stdout.strip() == exported
     first_taproot = receiving(exported, ["--taproot"])
     examples = {}
     for name, size, file, shop in payments(node, exported):
@@ -310,8 +314,11 @@ def run(node, folder):
     print("signed   the same file without a lie")
     name = os.path.join(folder, "last.psbt")
     pathlib.Path(name).write_bytes(file)
-    subprocess.run([sys.executable, pathlib.Path(__file__).with_name("memory.py"), SIGNER, name],
-                   check=True)
+    memory_check = pathlib.Path(__file__).with_name("memory.py")
+    tap_name = pathlib.Path(folder, "tap-memory.psbt")
+    tap_name.write_bytes(examples["cardtap-card"])
+    for payment in (name, tap_name):
+        subprocess.run([sys.executable, memory_check, SIGNER, payment], check=True)
 
     # The disk is full after 100 bytes. What is there then must not stay.
     target = pathlib.Path(folder, "half")

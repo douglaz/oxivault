@@ -5,9 +5,10 @@ use crate::normal::Normal;
 use oxivault_signer_card::file_error;
 use oxivault_signer_core::{Joiner, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_curve::{Secp256k1, Telling};
-use oxivault_signer_q::Lend;
+use oxivault_signer_q::{Guarded, Lend};
 use oxivault_signer_screen::{
-    Device, End, File, FileError, Files, Frame, Memory, Name, Painter, Unpacker, LARGEST,
+    wipe_stack, Device, End, File, FileError, Files, Frame, Memory, Name, Painter, Secret,
+    Unpacker, LARGEST,
 };
 
 /// The large buffers. `../../q/link.x` puts this variable into the second and third inner memory.
@@ -41,10 +42,8 @@ static LOWER: Lend<Lower> = Lend::new(Lower {
 const STACK: usize = 24;
 
 pub fn run(normal: &mut Normal<'_>, frame: &mut Frame) -> End {
-    // If the generator does not work, the signer does all the same, and has nothing to say about it.
-    if let Some(noise) = normal.machine.noise() {
-        Secp256k1.blind(&noise);
-    }
+    blind(&mut normal.machine);
+    wipe_stack(STACK);
     let upper = UPPER.take();
     let lower = LOWER.take();
     let food = normal.food;
@@ -63,6 +62,14 @@ pub fn run(normal: &mut Normal<'_>, frame: &mut Frame) -> End {
     oxivault_signer_screen::run_with_keys(&curve, normal, frame, memory)
 }
 
+#[inline(never)]
+fn blind(machine: &mut Guarded) {
+    // If the generator does not work, the signer does all the same, and has nothing to say about it.
+    if let Some(noise) = machine.noise() {
+        Secp256k1.blind(&Secret(noise).0);
+    }
+}
+
 /// An operation on the curve is worth more than reading a block, so a program that makes keys for ever
 /// ends sooner.
 const OPERATION: u32 = 100;
@@ -78,6 +85,10 @@ impl Device for Normal<'_> {
 
     fn scanned(&self) -> &[u8] {
         self.machine.scanner.text()
+    }
+
+    fn forget_scan(&mut self) {
+        self.machine.scanner.forget();
     }
 
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {

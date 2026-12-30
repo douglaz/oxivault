@@ -82,9 +82,9 @@ The signer cannot install firmware or overwrite a file. *Forget the words*, five
 *Update* and *Switch off* wipe its memory.
 
 `trial.dfu` is for a first try on a device, and has no signer. It tests the hardware, and has a second way
-back over USB: `oxivault-signer-image send /dev/hidrawN FILE`. There you type the PIN on the computer, which then knows it: use a PIN
-that you use nowhere else. The cable stops with seven attempts left. Only the device's own pages can
-use those attempts. The signer image has no USB update path.
+back over USB. Run `oxivault-signer-image send /dev/hidrawN FILE` and type the PIN at the computer with
+terminal echo disabled. Use a PIN that you use nowhere else. The cable stops with seven attempts left.
+Only the device's own pages can use those attempts. The signer image has no USB update path.
 **Before you try it on a device**, follow [docs/first-device.md](docs/first-device.md), and read the table in
 [REPORT.md](REPORT.md).
 

@@ -65,10 +65,11 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "there" | "hands" => "6-pin",
         "back" => "question",
         "cut" if !matches!(CUTS[number(rest)], Reading(_)) => "question",
+        "usb" if rest == "queue" => "updater",
         "usb" | "refused" => "trial",
         "pin" if rest == "usb" => "trial",
         "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
-        | "scanner" | "times" | "receiving" | "dice" => "signer",
+        | "scanner" | "times" | "receiving" | "dice" | "words" => "signer",
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -84,6 +85,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
             official_again(&mut b, &official);
         }
         ("usb", "") => usb(&mut b, &official),
+        ("usb", "queue") => usb_queue(&mut b),
         ("pin", "usb") => usb_pin_memory(&mut b, &files.image("signer")),
         ("pin", case) => pin_memory(&mut b, files, case),
         ("again", "") => {
@@ -113,6 +115,8 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("many", count) => signer::many(&mut b, files, number(count)),
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
+        ("scanner", "memory") => signer::scanner_memory(&mut b, files),
+        ("words", "exits") => signer::word_exits(&mut b, files),
         ("times", "") => signer::times(&mut b, files, None),
         ("times", count) => signer::times(&mut b, files, Some(count.parse().expect("input count"))),
         _ => panic!("no journey {name}"),
@@ -379,7 +383,7 @@ fn type_pin(b: &mut Bench, pin: [&str; 2]) {
 // Long parts let the search distinguish the test PIN from numbers in firmware and card data.
 const WRONG_PIN: [&str; 2] = ["739518", "628407"];
 
-fn find_pin(b: &Bench, pin: [&str; 2], when: &str, found: &mut Vec<String>) {
+fn find_pin(b: &Bench, pin: [&str; 2], before: &[u8], when: &str, found: &mut Vec<String>) {
     let joined = pin.join("-");
     let together = format!("{}{}\0", pin[0], pin[1]);
     let mut parts = [[0; 6]; 2];
@@ -394,7 +398,15 @@ fn find_pin(b: &Bench, pin: [&str; 2], when: &str, found: &mut Vec<String>) {
     ];
     for (region, base, bytes) in signer::memories(b) {
         for (what, needle) in needles {
-            if let Some(at) = bytes.windows(needle.len()).position(|w| w == needle) {
+            if let Some(at) = bytes
+                .windows(needle.len())
+                .enumerate()
+                .find_map(|(at, bytes)| {
+                    let already_in_flash =
+                        region == "the flash" && before.get(at..at + needle.len()) == Some(needle);
+                    (bytes == needle && !already_in_flash).then_some(at)
+                })
+            {
                 found.push(format!(
                     "{when}: {what} in {region} at {:#x}",
                     base + at as u64
@@ -417,6 +429,7 @@ fn pin_memory(b: &mut Bench, files: &Files, case: &str) {
     }
     answer(b, "Enter: check", "enter");
     answer(b, "Enter: go on", "enter");
+    let flash = whole_flash(b);
     let mut found = Vec::new();
     let pin = if case == "refused" { PIN } else { WRONG_PIN };
     match case {
@@ -430,7 +443,7 @@ fn pin_memory(b: &mut Bench, files: &Files, case: &str) {
         "wrong" => {
             type_pin(b, pin);
             b.wait("Wrong PIN", 60);
-            find_pin(b, pin, "after a wrong PIN", &mut found);
+            find_pin(b, pin, &flash, "after a wrong PIN", &mut found);
         }
         "refused" => {
             type_pin(b, pin);
@@ -440,7 +453,7 @@ fn pin_memory(b: &mut Bench, files: &Files, case: &str) {
             b.wait("File 2 of 2", 60);
             answer(b, "Enter: check", "enter");
             b.wait("Not installed", 60);
-            find_pin(b, pin, "after a file was refused", &mut found);
+            find_pin(b, pin, &flash, "after a file was refused", &mut found);
         }
         _ => panic!("unknown PIN case {case}"),
     }
@@ -449,7 +462,7 @@ fn pin_memory(b: &mut Bench, files: &Files, case: &str) {
         answer(b, "File 1 of 1", "cancel");
     }
     b.wait(SIGNER, 60);
-    find_pin(b, pin, "after returning to the signer", &mut found);
+    find_pin(b, pin, &flash, "after returning to the signer", &mut found);
     assert!(found.is_empty(), "PIN remains: {found:#?}");
 }
 
@@ -680,6 +693,30 @@ fn usb(b: &mut Bench, official: &[u8]) {
     official_again(b, official);
 }
 
+fn usb_queue(b: &mut Bench) {
+    b.d.wallet_mut().external_power(true).expect("the cable");
+    b.wait_for("the plug", 60, |b| b.d.wallet().usb_ready());
+    let mut report = [0; send::REPORT];
+    // An unknown command gets an immediate reply and leaves the updater where it is.
+    report[0] = b'Z';
+    for _ in 0..3 {
+        b.d.wallet_mut().usb_send(&report);
+        b.run(10);
+    }
+    let mut answers = Vec::new();
+    for _ in 0..2000 {
+        answers.extend_from_slice(&b.d.wallet_mut().usb_take());
+        if answers.len() >= 3 * send::REPORT {
+            break;
+        }
+        b.run(1);
+    }
+    assert_eq!(answers.len(), 3 * send::REPORT, "a queued report was lost");
+    for answer in answers.chunks_exact(send::REPORT) {
+        assert_eq!(&answer[..2], &[b'Z', 1]);
+    }
+}
+
 fn usb_pin_memory(b: &mut Bench, file: &[u8]) {
     struct StopAfterPin(Option<[&'static str; 2]>);
     impl send::User for StopAfterPin {
@@ -694,6 +731,7 @@ fn usb_pin_memory(b: &mut Bench, file: &[u8]) {
     b.d.wallet_mut().eject_card(0).expect("no card");
     b.d.wallet_mut().external_power(true).expect("the cable");
     b.wait_for("the plug", 60, |b| b.d.wallet().usb_ready());
+    let flash = whole_flash(b);
     let mut found = Vec::new();
     for (pin, when) in [
         (WRONG_PIN, "after the trial refused a USB PIN"),
@@ -701,7 +739,7 @@ fn usb_pin_memory(b: &mut Bench, file: &[u8]) {
     ] {
         let result = send::send(&mut Cable(b), &mut StopAfterPin(Some(pin)), file);
         assert_eq!(result, Err("stopped".into()));
-        find_pin(b, pin, when, &mut found);
+        find_pin(b, pin, &flash, when, &mut found);
     }
     assert!(found.is_empty(), "PIN remains: {found:#?}");
 }

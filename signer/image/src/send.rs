@@ -1,6 +1,8 @@
 //! The computer's side of the trial image's USB road: it sends an image and a PIN, and has the image
 //! installed. The letters are explained in `updater/src/usb.rs`.
 
+use zeroize::Zeroizing;
+
 pub const REPORT: usize = 64;
 type Report = [u8; REPORT];
 /// The bytes of a file that fit in a report.
@@ -54,25 +56,25 @@ pub fn send(plug: &mut impl Plug, user: &mut impl User, file: &[u8]) -> Result<(
         if u32::from(left) < oxivault_signer_core::FEW {
             return Err("Few PIN attempts left. Use the pages on the device.".into());
         }
-        let [first, second] = user.pin().ok_or("stopped")?;
+        let [first, second] = user.pin().ok_or_else(|| stopped(plug))?.map(Zeroizing::new);
         if [&first, &second].iter().any(|part| part.len() > 6) {
             return Err("each part of the PIN has 2 to 6 digits".into());
         }
-        let mut both = [0; 14];
+        let mut both = Zeroizing::new([0; 14]);
         both[0] = first.len() as u8;
         both[1..1 + first.len()].copy_from_slice(&first);
         both[7] = second.len() as u8;
         both[8..8 + second.len()].copy_from_slice(&second);
-        let answer = ask(plug, b'P', &both)?;
+        let answer = ask(plug, b'P', &both[..])?;
         left = answer[1];
         if answer[0] == 1 {
             break;
         }
     }
     if !user.agrees("Install it now? Do not unplug the device before it has started again.") {
-        return Err("stopped".into());
+        return Err(stopped(plug));
     }
-    let mut report = [0; REPORT];
+    let mut report = Zeroizing::new([0; REPORT]);
     report[0] = b'I';
     plug.send(&report)?;
     // Silence is good: the boot program is at work.
@@ -81,6 +83,12 @@ pub fn send(plug: &mut impl Plug, user: &mut impl User, file: &[u8]) -> Result<(
         Ok(answer) if answer[0] == b'I' => Err(refusal(&answer)),
         Ok(_) => Err("the device answers something else".into()),
     }
+}
+
+fn stopped(plug: &mut impl Plug) -> String {
+    // Older trial images answer with an error. The user has stopped either way.
+    let _ = ask(plug, b'C', &[]);
+    "stopped".into()
 }
 
 fn describe(image: &[u8]) -> String {
@@ -104,7 +112,7 @@ fn describe(image: &[u8]) -> String {
 }
 
 fn ask(plug: &mut impl Plug, letter: u8, with: &[u8]) -> Result<[u8; PIECE], String> {
-    let mut report = [0; REPORT];
+    let mut report = Zeroizing::new([0; REPORT]);
     report[0] = letter;
     report[1..1 + with.len()].copy_from_slice(with);
     plug.send(&report)?;

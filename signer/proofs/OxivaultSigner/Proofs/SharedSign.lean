@@ -101,9 +101,9 @@ theorem point_in_script {w : Spec.Shared.Wallet} {own account kind : Nat} {s : S
 
 /-- Both cached private keys were derived from this master, at the approved account. -/
 structure PrivateBranches (master : Bip32.PrivateKey) (account : Nat)
-    (branches : Array derive.PrivateKey 2#usize) : Prop where
-  valid : ∀ key ∈ branches.val, Derive.Valid key
-  derived : ∀ i parent, branches.val[i]? = some parent →
+    (branches : Array PrivateBranch 2#usize) : Prop where
+  valid : ∀ key, Ok key ∈ branches.val → Derive.Valid key
+  derived : ∀ i parent, branches.val[i]? = some (Ok parent) →
     Bip32.derive master (accountPath account ++ [i]) = some (Meaning.privateKey parent)
 
 /-- A successful signature for a reviewed slot was created by the indicated child and
@@ -117,7 +117,7 @@ theorem signed_input {C : Type} {inst : curve.Curve C} {c : C} (laws : Meaning.C
     (script : List UInt8) (short : script.length ≤ 173)
     (reviewedInput : SpendsShared w own account s m input spent
       ⟨Meaning.path stored.path, Meaning.bytes stored.public_key.val, script⟩)
-    (master : Bip32.PrivateKey) (branches : Array derive.PrivateKey 2#usize)
+    (master : Bip32.PrivateKey) (branches : Array PrivateBranch 2#usize)
     (cache : PrivateBranches master account branches)
     (item : review.ToSign) (digest : shared_review.shared_to_sign file reviewed i = ok (Ok item))
     (signature : signed.Signature) (signed : shared_review.sign_one inst c branches item = ok (Ok signature)) :

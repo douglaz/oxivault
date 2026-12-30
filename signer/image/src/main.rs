@@ -2,7 +2,17 @@ mod plug;
 
 use oxivault_signer_image::send::{send, User};
 use oxivault_signer_image::{check, image, program, wrap, Header};
+use rustix::termios::{
+    isatty, tcgetattr, tcsetattr, LocalModes, OptionalActions, SpecialCodeIndex, Termios,
+};
+use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+use signal_hook::iterator::Signals;
+use signal_hook::low_level::emulate_default_handler;
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::fd::AsFd;
 use std::process::exit;
+use zeroize::Zeroizing;
 
 const USAGE: &str = "usage: image make PROGRAM FILE.dfu VERSION YYYYMMDDHHMMSS | image check FILE.dfu | image send /dev/hidrawN FILE.dfu";
 
@@ -19,7 +29,8 @@ fn main() {
         ["send", device, file] => {
             tell(file);
             let mut plug = plug::Plug::open(device).unwrap_or_else(|e| stop(&e));
-            match send(&mut plug, &mut Person, &read(file)) {
+            let mut person = Person::open().unwrap_or_else(|e| stop(&e.to_string()));
+            match send(&mut plug, &mut person, &read(file)) {
                 Ok(()) => println!("The device installs it now, and starts again on its own."),
                 Err(e) => stop(&e),
             }
@@ -28,29 +39,103 @@ fn main() {
     }
 }
 
-struct Person;
+struct Person(File);
 
 impl Person {
-    fn ask(question: &str) -> String {
-        println!("{question}");
-        let mut line = String::new();
-        std::io::stdin()
-            .read_line(&mut line)
-            .unwrap_or_else(|e| stop(&e.to_string()));
-        line.trim().to_string()
+    fn open() -> io::Result<Self> {
+        let input = File::from(io::stdin().as_fd().try_clone_to_owned()?);
+        if isatty(&input) {
+            let terminal = input.try_clone()?;
+            let before = tcgetattr(&terminal)?;
+            let mut signals = Signals::new([SIGHUP, SIGINT, SIGQUIT, SIGTERM])?;
+            std::thread::spawn(move || {
+                for signal in signals.forever() {
+                    let _ = tcsetattr(&terminal, OptionalActions::Now, &before);
+                    let _ = emulate_default_handler(signal);
+                }
+            });
+        }
+        Ok(Self(input))
+    }
+
+    /// Read directly into memory owned by the caller, without buffering later input.
+    fn line<'a>(&mut self, room: &'a mut [u8]) -> Option<&'a str> {
+        for n in 0..room.len() {
+            if self.0.read(&mut room[n..n + 1]).ok()? == 0 || room[n] == b'\n' {
+                return std::str::from_utf8(&room[..n]).ok().map(str::trim);
+            }
+        }
+        None
     }
 }
 
 impl User for Person {
     fn agrees(&mut self, question: &str) -> bool {
-        Person::ask(&format!("{question} (yes or no)")) == "yes"
+        println!("{question} (yes or no)");
+        let mut line = Zeroizing::new([0; 64]);
+        self.line(&mut line[..]) == Some("yes")
     }
 
     fn pin(&mut self) -> Option<[Vec<u8>; 2]> {
-        let pin = Person::ask("The PIN, for example 12-3456:");
-        let (first, second) = pin.split_once('-')?;
+        let hidden = isatty(&self.0)
+            .then(|| NoEcho::new(&self.0))
+            .transpose()
+            .ok()?;
+        println!("The PIN, for example 12-3456:");
+        let mut line = Zeroizing::new([0; 64]);
+        let pin = self.line(&mut line[..]);
+        if hidden.is_some() {
+            println!();
+        }
+        let (first, second) = pin?.split_once('-')?;
         Some([first.into(), second.into()])
     }
+}
+
+struct NoEcho {
+    terminal: File,
+    before: Termios,
+}
+
+impl NoEcho {
+    fn new(terminal: &File) -> io::Result<Self> {
+        let terminal = terminal.try_clone()?;
+        let before = tcgetattr(&terminal)?;
+        let mut silent = before.clone();
+        silent.local_modes.remove(LocalModes::ECHO);
+        silent.special_codes[SpecialCodeIndex::VSUSP] = 0;
+        tcsetattr(&terminal, OptionalActions::Now, &silent)?;
+        Ok(Self { terminal, before })
+    }
+}
+
+impl Drop for NoEcho {
+    fn drop(&mut self) {
+        let _ = tcsetattr(&self.terminal, OptionalActions::Now, &self.before);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn terminal_echo_is_hidden_and_restored() {
+    use rustix::pty::{grantpt, ioctl_tiocgptpeer, openpt, unlockpt, OpenptFlags};
+
+    let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY;
+    let master = openpt(flags).unwrap();
+    grantpt(&master).unwrap();
+    unlockpt(&master).unwrap();
+    let terminal = File::from(ioctl_tiocgptpeer(&master, flags).unwrap());
+    let shows = || {
+        tcgetattr(&terminal)
+            .unwrap()
+            .local_modes
+            .contains(LocalModes::ECHO)
+    };
+    assert!(shows());
+    let hidden = NoEcho::new(&terminal).unwrap();
+    assert!(!shows());
+    drop(hidden);
+    assert!(shows());
 }
 
 fn read(file: &str) -> Vec<u8> {

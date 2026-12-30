@@ -55,6 +55,16 @@ def keys(words, passphrase, paths=("84h/1h/0h/0/3", "84h/1h/0h/1/1", "84h/1h/0h/
     return hashlib.new("ripemd160", sha).digest()[:4].hex(), seed, list(known.values())
 
 
+def taproot_secrets(secret):
+    """The tweak and tweaked scalar for a BIP-86 internal key."""
+    scalar = int.from_bytes(secret, "big")
+    point = public(scalar)
+    tag = hashlib.sha256(b"TapTweak").digest()
+    tweak = hashlib.sha256(tag + tag + point[1:]).digest()
+    even = scalar if point[0] == 2 else N - scalar
+    return tweak, ((even + int.from_bytes(tweak, "big")) % N).to_bytes(32, "big")
+
+
 class Secrets:
     """Any eight bytes of a secret, as they are, back to front, and in words of 4 or 8 bytes."""
 
@@ -66,22 +76,19 @@ class Secrets:
                  "86h/1h/0h/0/0", "86h/1h/0h/1/4")
         _, seed, pairs = keys(words, passphrase, paths)
         self.add("the seed", seed)
-        for secret, chain in pairs:
-            self.add("a private key", secret)
-            self.add("a chain code", chain)
+        for i, (secret, chain) in enumerate(pairs):
+            self.add("a child private key" if i else "a private key", secret)
+            self.add("a child chain code" if i else "a chain code", chain)
         if receiving:
             for secret, chain in keys(words, passphrase, receiving)[2][1:]:
                 self.add("a receiving private key", secret)
                 self.add("a receiving chain code", chain)
         # BIP-341, Computing the output script. Check each endpoint independently.
-        tag = hashlib.sha256(b"TapTweak").digest()
         for path in (p for p in (*paths, *receiving) if p.startswith("86h/")):
-            secret = int.from_bytes(keys(words, passphrase, [path])[2][-1][0], "big")
-            point = public(secret)
-            tweak = hashlib.sha256(tag + tag + point[1:]).digest()
-            even = secret if point[0] == 2 else N - secret
+            secret = keys(words, passphrase, [path])[2][-1][0]
+            tweak, tweaked = taproot_secrets(secret)
             self.add("a Taproot tweak", tweak)
-            self.add("a tweaked key", ((even + int.from_bytes(tweak, "big")) % N).to_bytes(32, "big"))
+            self.add("a tweaked key", tweaked)
 
     def add(self, what, value, number=True):
         turned = lambda size: b"".join(value[i:i + size][::-1] for i in range(0, len(value), size))

@@ -50,6 +50,9 @@ Reset:
     cmp r0, r1
     bne 2b
 
+    ldr r0, =0x10000000
+    vldmia r0!, {s0-s31}
+
     ldr r0, =_data
     ldr r1, =_edata
     ldr r2, =_sidata

@@ -161,6 +161,14 @@ impl Scanner {
         }
     }
 
+    pub fn forget(&mut self) {
+        self.text.fill(0);
+        core::hint::black_box(&mut *self.text);
+        self.length = 0;
+        self.bad = false;
+        self.state = State::Told;
+    }
+
     /// Takes what has come from the module. The line keeps only eight letters, so this must be called
     /// every millisecond.
     pub fn listen(&mut self) {

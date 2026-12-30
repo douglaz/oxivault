@@ -152,6 +152,12 @@ impl Device for Simulator {
         &self.scanned
     }
 
+    fn forget_scan(&mut self) {
+        self.scanned.fill(0);
+        std::hint::black_box(&mut self.scanned);
+        self.scanned.clear();
+    }
+
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
         let entries = fs::read_dir(&self.card).map_err(|_| FileError::Missing)?;
         let names = entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok());

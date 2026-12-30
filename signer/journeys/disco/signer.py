@@ -374,6 +374,16 @@ def typing(run):
     device.tap("Go on", "Type the words")
     device.keep("start")
     device.tap("Type the words", "Word 1")
+    secret = Secrets(WORDS, PASSPHRASE)
+    for word in WORDS[:11]:
+        device.type_word(word)
+    require(search(device, secret, "eleven words typed", ("the words", "the letters")),
+            "the search did not find the words")
+    device.tap("Cancel", "Forget these words?")
+    device.tap("Forget them", "Type the words")
+    no_words_seen(device, "after cancelling eleven words")
+    search(device, secret, "after cancelling eleven words")
+    device.tap("Type the words", "Word 1")
     # Only letters that lead to a word can be touched. No word begins with an x.
     off = lambda letter: device.page.color(*(lambda line: (line.x - 8, line.y))(device.page.find(letter)))
     require(off("x") != off("y"), "An x looks like any other letter")
@@ -451,7 +461,29 @@ def no_words_seen(device, when):
     require(not [word for word in WORDS if word in texts] and PASSPHRASE not in texts, f"{when}: {texts}")
 
 
-OPEN = ("a private key", "a chain code")
+MASTER = ("a private key", "a chain code")
+OPEN = (*MASTER, "a child private key", "a child chain code")
+SCAN_TEXT = "SCANNER MEMORY SAMPLE 786941"
+
+
+def leave_scan_text(device, secret):
+    symbols = subprocess.check_output(
+        ["arm-none-eabi-nm", "-S", "--demangle=rust", device.image.with_suffix(".elf")], text=True)
+    [(address, length)] = re.findall(
+        r"^([0-9a-f]+) ([0-9a-f]+) b oxivault_signer_disco::scanner::BYTES$", symbols, re.M)
+    address, length = int(address, 16), int(length, 16)
+    device.tap("Sign from QR codes", "Scan the QR codes")
+    # Plant an unread byte at the end of the simulated receiver's queue.
+    device.command(f"sysbus WriteByte {address + length - 1:#x} 0xa6")
+    device.command(f'sysbus.usart6 SendText "{SCAN_TEXT}"')
+    device.until("Refused")
+    require("is not a part of a file" in device.said("Refused"), f"{device.page.text}")
+    device.tap("Go on", "Sign a file")
+    memory = device.dump("sram")
+    require(SCAN_TEXT.encode() in memory, "The search cannot find the scanned text")
+    offset = address - 0x20000000
+    require(not any(memory[offset:offset + length]), "The scanner queue still holds bytes")
+    secret.add("scanned text", SCAN_TEXT.encode(), False)
 
 def receiving(run):
     device = run.device()
@@ -545,10 +577,11 @@ def secrets(run):
 
     def is_open(when):
         no_words_seen(device, when)
-        require(search(device, secret, when, OPEN), f"{when}: the search does not find the keys")
+        require(search(device, secret, when, MASTER), f"{when}: the search does not find the keys")
 
     is_open("with a wallet")
     device.open("payment.psbt")
+    is_open("after the SegWit review")
     # What the core reads is inside the chip, and nowhere else.
     require(PAYMENT in device.dump("sram") and PAYMENT not in device.dump("sdram"), "The file is in the outer memory")
     sign(device)
@@ -572,6 +605,7 @@ def secrets(run):
     payment = run.file("tap-1")
     key = run.descriptor("0").split("]")[1].split("/")[0].encode()
     require(payment in device.dump("sram") and key in device.dump("sdram"), "Missing payment or account before Forget")
+    leave_scan_text(device, secret)
     device.tap("Forget the words", "Oxivault signer")
     require(device.page.rows == first, "The first page has other pixels than before")
     search(device, secret, "after Forget the words")
@@ -581,6 +615,7 @@ def secrets(run):
     require(not remaining, f"After Forget the words: {remaining}")
 
     unlock_again(device)
+    leave_scan_text(device, secret)
     device.tap("Switch off", "Switched off")
     device.keep("off")
     require(device.page.text == ["Switched off", "Everything is", "forgotten. Now you", "can pull the cable."],
@@ -790,6 +825,7 @@ def quiet(run):
     secret = Secrets(WORDS, PASSPHRASE)
     device = run.device()
     device.unlock()
+    leave_scan_text(device, secret)
     # A touch counts from the start again, wherever it is. Something that lies on the glass does not.
     # The title is no button.
     device.run_for(290)

@@ -29,7 +29,7 @@ structure Slots (file : psbt.Psbt) (keys : Slice keys.WalletKey)
 variable {C : Type} {inst : curve.Curve C} {c : C}
 variable {file : psbt.Psbt} {ks : Slice keys.WalletKey} {p : Psbt}
     {t : Spec.Transaction} {inputs : List Spent} {account : Nat}
-    {master : Bip32.PrivateKey} {branches : Array derive.PrivateKey 2#usize}
+    {master : Bip32.PrivateKey} {branches : Array PrivateBranch 2#usize}
 
 private def Done (inst : curve.Curve C) (c : C) (master : Bip32.PrivateKey)
     (t : Spec.Transaction) (inputs : List Spent) (space : Slice signed.Signature) (n : Nat) : Prop :=
@@ -226,23 +226,39 @@ private theorem gather (slots : Slots file ks p t inputs account)
   simpa [length] using collected all
 
 private theorem private_cache (m : Bip32.PrivateKey) (account : Nat)
-    (a left right : derive.PrivateKey)
+    (a : derive.PrivateKey) (left right : PrivateBranch)
     (path : Bip32.derive m (accountPath account) = some (Meaning.privateKey a))
-    (l : Derive.Valid left ∧ Bip32.ckdPriv (Meaning.privateKey a) 0 = some (Meaning.privateKey left))
-    (r : Derive.Valid right ∧ Bip32.ckdPriv (Meaning.privateKey a) 1 = some (Meaning.privateKey right)) :
+    (l : match left with
+      | Ok key => Derive.Valid key ∧ Bip32.ckdPriv (Meaning.privateKey a) 0 = some (Meaning.privateKey key)
+      | Err _ => Bip32.ckdPriv (Meaning.privateKey a) 0 = none)
+    (r : match right with
+      | Ok key => Derive.Valid key ∧ Bip32.ckdPriv (Meaning.privateKey a) 1 = some (Meaning.privateKey key)
+      | Err _ => Bip32.ckdPriv (Meaning.privateKey a) 1 = none) :
     PrivateBranches m account (Array.make 2#usize [left, right]) := by
   constructor
-  · change ∀ k ∈ [left, right], Derive.Valid k
-    simp [l.1, r.1]
+  · intro k hk
+    change Ok k ∈ [left, right] at hk
+    simp at hk
+    rcases hk with eq | eq
+    · subst left
+      exact l.1
+    · subst right
+      exact r.1
   · intro i parent atIndex
-    change [left, right][i]? = some parent at atIndex
+    change [left, right][i]? = some (Ok parent) at atIndex
     unfold Bip32.derive at *
     rw [List.foldlM_append, path]
     cases i with
-    | zero => cases Option.some.inj atIndex; simp [List.foldlM_cons, l.2]
+    | zero =>
+      have eq : left = Ok parent := Option.some.inj atIndex
+      subst left
+      simp [List.foldlM_cons, l.2]
     | succ i =>
       cases i with
-      | zero => cases Option.some.inj atIndex; simp [List.foldlM_cons, r.2]
+      | zero =>
+        have eq : right = Ok parent := Option.some.inj atIndex
+        subst right
+        simp [List.foldlM_cons, r.2]
       | succ i => simp at atIndex
 
 /-- All checked raw signatures, in input order, and the exact bytes written. -/
@@ -271,16 +287,8 @@ theorem signed_file (laws : Meaning.CurveLaws inst c) (request : SharedSigningRe
   question_mark
   obtain ⟨_, valid, path⟩ := derived
   rw [isMaster.key] at path
-  step with Derive.child_spec laws a valid 0#u32 as ⟨r, l⟩
-  rcases r with left | e
-  swap
-  · question_mark; trivial
-  question_mark
-  step with Derive.child_spec laws a valid 1#u32 as ⟨r, rproof⟩
-  rcases r with right | e
-  swap
-  · question_mark; trivial
-  question_mark
+  step with Derive.child_spec laws a valid 0#u32 as ⟨left, l⟩
+  step with Derive.child_spec laws a valid 1#u32 as ⟨right, rproof⟩
   have cache := private_cache master _ a left right path l rproof
   step as ⟨s, back, hs, _, hb⟩
   have size : s.val.length = p.inputs.length := by

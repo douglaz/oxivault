@@ -10,7 +10,7 @@ from pathlib import Path
 from taproot import maps
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "journeys" / "disco"))
-from wallet import keys
+from wallet import keys, taproot_secrets
 
 SIGNER, FILE, *WALLET = sys.argv[1:]
 assert len(WALLET) <= 1
@@ -72,13 +72,21 @@ print("a terminal does not show the words")
 
 # The regtest payment has BIP-174 origins for the input and change.
 paths = []
+taproot = set()
 fingerprint = bytes.fromhex(keys(WORDS.decode().split(), PASSPHRASE.decode(), ())[0])
 depth = 6 if WALLET else 5
 for fields in maps(Path(FILE).read_bytes())[1:]:
     for key, value in fields.items():
-        if len(key) == 34 and key[0] in (2, 6) and value[:4] == fingerprint and len(value) == 4 + 4 * depth:
+        tap_origin = len(key) == 33 and key[0] in (7, 0x16) and value.startswith(b"\0")
+        if tap_origin:
+            value = value[1:]
+        if ((tap_origin or len(key) == 34 and key[0] in (2, 6))
+                and value[:4] == fingerprint and len(value) == 4 + 4 * depth):
             steps = struct.unpack(f"<{depth}I", value[4:])
-            paths.append("/".join(str(n & 0x7fffffff) + ("h" if n >> 31 else "") for n in steps))
+            path = "/".join(str(n & 0x7fffffff) + ("h" if n >> 31 else "") for n in steps)
+            paths.append(path)
+            if tap_origin:
+                taproot.add(path)
 assert len(paths) >= 2
 _, seed, pairs = keys(WORDS.decode().split(), PASSPHRASE.decode(), paths)
 secrets = {"the words": WORDS[:32], "half of the words": WORDS[40:], "the seed": seed[:32],
@@ -95,6 +103,9 @@ for i, (child, chain) in enumerate(pairs[1:]):
         secrets["published account chain code"] = chain
     else:
         secrets[f"child chain code {i}"] = chain
+for i, path in enumerate(sorted(taproot)):
+    child = keys(WORDS.decode().split(), PASSPHRASE.decode(), [path])[2][-1][0]
+    secrets[f"Taproot tweak {i}"], secrets[f"tweaked key {i}"] = taproot_secrets(child)
 found = dict.fromkeys(secrets, 0)
 
 

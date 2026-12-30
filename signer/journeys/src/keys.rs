@@ -45,10 +45,12 @@ pub fn all() -> Vec<(&'static str, Vec<u8>)> {
         "m/86'/1'/1'/0/2147483647",
     ] {
         let tap = path.starts_with("m/86'") && path.matches('/').count() == 5;
-        let labels = if path.contains("/1'/1'") {
+        let labels = if path == "m" {
+            ("a private key", "a chain code")
+        } else if path.contains("/1'/1'") {
             ("a receiving private key", "a receiving chain code")
         } else {
-            ("a private key", "a chain code")
+            ("a child private key", "a child chain code")
         };
         let path = DerivationPath::from_str(path).expect("a path");
         let key = master.derive_priv(&secp, &path).expect("a key");

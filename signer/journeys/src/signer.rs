@@ -486,7 +486,10 @@ fn something_secret(b: &Bench, when: &str) {
     let found = secrets_in(b);
     println!("{when}: {found:#?}");
     // The search itself on trial. While the wallet is open its keys must be there, and only inside.
-    assert!(found.iter().any(|f| f.contains("private key")), "{when}");
+    assert!(
+        found.iter().any(|f| f.starts_with("a private key")),
+        "{when}"
+    );
     assert!(
         found.iter().all(|f| f.contains("the inner memory")),
         "{when}: outside of the chip"
@@ -495,9 +498,36 @@ fn something_secret(b: &Bench, when: &str) {
         !found.iter().any(|f| f.contains("the words")
             || f.contains("passphrase")
             || f.contains("seed")
-            || f.contains("tweak")),
-        "{when}: more than the wallet needs"
+            || f.contains("tweak")
+            || f.contains("a child")),
+        "{when}: more than the wallet needs: {found:#?}"
     );
+}
+
+pub fn word_exits(b: &mut Bench, files: &Files) {
+    b.load(&files.state("signer"));
+    b.press("enter");
+    b.wait("Type the words", 10);
+    b.press("enter");
+    for word in WORDS.split(' ').take(11) {
+        b.keys(&word[..4]);
+        b.press("enter");
+    }
+    b.wait("Word 12", 10);
+    assert!(secrets_in(b).iter().any(|hit| hit.contains("the words")));
+    b.press("cancel");
+    b.wait("Type the words", 10);
+    nothing_secret(b, "after cancelling eleven words");
+
+    b.load(&files.state("signer"));
+    b.unlock_but_for_enter();
+    assert!(secrets_in(b).iter().any(|hit| hit.contains("passphrase")));
+    b.press("cancel");
+    b.wait("Word 13", 10);
+    assert!(secrets_in(b).iter().all(|hit| !hit.contains("passphrase")));
+    b.press("cancel");
+    b.wait("Type the words", 10);
+    nothing_secret(b, "after leaving the passphrase and words");
 }
 
 /// S6: what is left of the secrets, and where.
@@ -507,7 +537,9 @@ pub fn secrets(b: &mut Bench, files: &Files) {
         b.load(&wallet);
         something_secret(b, "with a wallet");
         b.card(0, &[("a.psbt", &file)]);
-        signed(b);
+        review_from_card(b);
+        something_secret(b, "while reading the payment");
+        sign_review(b);
         something_secret(b, "after signing");
         b.press("enter");
         b.wait("Saved", 60);
@@ -709,10 +741,18 @@ fn twelve_coins() -> Vec<u8> {
 
 /// From the wallet to the menu behind the signature, with one file on the card.
 fn signed(b: &mut Bench) {
+    review_from_card(b);
+    sign_review(b);
+}
+
+fn review_from_card(b: &mut Bench) {
     b.press("enter");
     b.wait("Which file?", 60);
     b.press("enter");
     b.wait("Output 1", 60);
+}
+
+fn sign_review(b: &mut Bench) {
     while !b.says("Y: sign") {
         b.press("enter");
     }
@@ -1222,6 +1262,38 @@ pub fn scanner(b: &mut Bench, files: &Files) {
         "the scanner does not sleep"
     );
     println!("the scanner sleeps after that");
+}
+
+pub fn scanner_memory(b: &mut Bench, files: &Files) {
+    let text = b"SCANNER MEMORY SAMPLE 786941";
+    let mut left = Vec::new();
+    let contains = |b: &Bench| {
+        memories(b)
+            .iter()
+            .any(|(_, _, bytes)| bytes.windows(text.len()).any(|part| part == text))
+    };
+    for exit in ["Forget the words", "Locked", "Switch off"] {
+        b.load(&files.state("wallet"));
+        menu(b, "Sign from QR codes");
+        b.wait("Hold the scanner to", 30);
+        b.scanner().show(text);
+        b.wait("This QR code is not a part", 10);
+        b.press("enter");
+        b.wait("Sign from QR codes", 10);
+        assert!(contains(b), "the search cannot find the scanned text");
+        match exit {
+            "Locked" => b.wait("Locked", 310),
+            "Switch off" => switched_off(b, true, |b| menu(b, exit)),
+            _ => {
+                menu(b, exit);
+                b.wait("For test coins only", 60);
+            }
+        }
+        if contains(b) {
+            left.push(exit);
+        }
+    }
+    assert!(left.is_empty(), "scanned text remains after {left:?}");
 }
 
 /// The harness on trial again: an image with a fault in what the signer does with the hardware, from

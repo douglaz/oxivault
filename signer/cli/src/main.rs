@@ -434,6 +434,10 @@ impl Input {
                 return Ok((line.length > 0).then_some(line));
             }
             if byte.0 == *b"\n" {
+                if line.text().ends_with(b"\r") {
+                    line.length -= 1;
+                    line.bytes.0[line.length] = 0;
+                }
                 return Ok(Some(line));
             }
             let Some(place) = line.bytes.0.get_mut(line.length) else {

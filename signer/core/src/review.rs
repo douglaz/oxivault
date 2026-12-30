@@ -76,6 +76,7 @@ impl<'a> Review<'a> {
     ///
     /// The core derives the keys of the wallet that the file is about, and keeps them in `space` while the
     /// review lasts. One for each input and each output is always enough.
+    #[inline(never)]
     pub fn new<C: Curve>(
         curve: &C,
         master: &'a Master,

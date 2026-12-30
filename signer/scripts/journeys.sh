@@ -18,10 +18,10 @@ go=$SIGNER/.work/journeys-build/release/journeys
 
 # The way back, and what the updater does. These need only the first journey.
 faults="spoiled-watchdog spoiled-bytes spoiled-address"
-back="$faults usb pin-cancel pin-wrong pin-refused pin-usb broken-stack refused cut-10 wrong-0 back cut-1 off deep"
+back="$faults usb usb-queue pin-cancel pin-wrong pin-refused pin-usb broken-stack refused cut-10 wrong-0 back cut-1 off deep"
 # The signer. These need the unit with an open wallet, which the journey `signer` leaves.
-signer="times-64 times-20 times-1 dice-12 dice-24 dice-exits scenes-account+taproot-account scenes-journey+codes+refusals+no-previous+other-wallet+too-large+cancelled payments secrets
-  pulled dark scanner noise receiving many-20 way-typing-cancel way-signing-crash way-writing-hang"
+signer="times-64 times-20 times-1 dice-12 dice-24 dice-exits words-exits scenes-account+taproot-account scenes-journey+codes+refusals+no-previous+other-wallet+too-large+cancelled payments secrets
+  pulled dark scanner scanner-memory noise receiving many-20 way-typing-cancel way-signing-crash way-writing-hang"
 # Images with a fault in what the signer does, each in a unit of its own.
 broken="fault-page fault-twice fault-over fault-outer fault-dark fault-busy fault-unread fault-order
   fault-garbled fault-speed fault-silent fault-noise fault-power fault-stack"
@@ -42,7 +42,7 @@ case "$*" in
     back= signer= broken=
     for name; do
       case $name in
-        scenes-* | payments | secrets | receiving | pulled | dark | scanner | noise | many-* | way-* | times | times-* | dice-*) signer="$signer $name" ;;
+        scenes-* | payments | secrets | receiving | pulled | dark | scanner | scanner-memory | noise | many-* | way-* | times | times-* | dice-* | words-exits) signer="$signer $name" ;;
         *) back="$back $name" ;;
       esac
     done ;;

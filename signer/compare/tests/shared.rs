@@ -4,7 +4,7 @@ use bitcoin::bip32::{ChildNumber, Xpriv, Xpub};
 use bitcoin::secp256k1::Secp256k1 as Context;
 use bitcoin::NetworkKind;
 use miniscript::descriptor::checksum::Engine;
-use oxivault_signer_core::{descriptor_checksum, Descriptor, Refusal};
+use oxivault_signer_core::{descriptor_checksum, Curve, Descriptor, Refusal};
 use oxivault_signer_curve::Secp256k1;
 
 mod common;
@@ -150,6 +150,38 @@ fn descriptor_refusals() {
 
 const WORDS: &[u8] = b"legal winner thank year wave sausage worth useful legal winner thank yellow";
 const PASSPHRASE: &[u8] = b"TREZOR";
+
+/// Reports one private child as invalid, with all other operations supplied by the usual curve.
+struct InvalidChild([u8; 32]);
+
+impl Curve for InvalidChild {
+    fn public_key(&self, secret: &[u8; 32]) -> Option<[u8; 33]> {
+        Secp256k1.public_key(secret)
+    }
+    fn add(&self, secret: &[u8; 32], tweak: &[u8; 32]) -> Option<[u8; 32]> {
+        Secp256k1
+            .add(secret, tweak)
+            .filter(|child| child != &self.0)
+    }
+    fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
+        Secp256k1.tweak_public(key, tweak)
+    }
+    fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
+        Secp256k1.negate(secret)
+    }
+    fn sign(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        Secp256k1.sign(secret, digest)
+    }
+    fn verify(&self, key: &[u8; 33], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        Secp256k1.verify(key, digest, signature)
+    }
+    fn sign_schnorr(&self, secret: &[u8; 32], digest: &[u8; 32]) -> Option<[u8; 64]> {
+        Secp256k1.sign_schnorr(secret, digest)
+    }
+    fn verify_schnorr(&self, key: &[u8], digest: &[u8; 32], signature: &[u8; 64]) -> bool {
+        Secp256k1.verify_schnorr(key, digest, signature)
+    }
+}
 
 fn descriptor_body(
     keys: &[Xpub],
@@ -400,6 +432,32 @@ fn shared_payment_digest_and_refusals() {
     assert_eq!(sign.digest, expected.to_byte_array());
     let mut file = vec![0; original.len() + 110];
     let size = accepted(request.sign(&Secp256k1, &mut [Signature::EMPTY], &mut file));
+    let seed = accepted(oxivault_signer_core::seed_from_words(WORDS, PASSPHRASE));
+    let root = Xpriv::new_master(NetworkKind::Test, &seed).unwrap();
+    let mut path = [48, 1, account, 2]
+        .map(|n| ChildNumber::from_hardened_idx(n).unwrap())
+        .to_vec();
+    for branch in [0, 1] {
+        path.push(ChildNumber::from_normal_idx(branch).unwrap());
+        let child = root
+            .derive_priv(&secp, &path)
+            .unwrap()
+            .private_key
+            .secret_bytes();
+        path.pop();
+        let mut output = vec![0; file.len()];
+        let signed = request.sign(&InvalidChild(child), &mut [Signature::EMPTY], &mut output);
+        if branch == 0 {
+            assert!(signed == Err(Refusal::InvalidKey));
+            assert!(output.iter().all(|byte| *byte == 0));
+        } else {
+            assert!(
+                signed == Ok(size),
+                "the unused private branch refused signing"
+            );
+            assert_eq!(&output[..size], &file[..size]);
+        }
+    }
     let signed = Reference::deserialize(&file[..size]).unwrap();
     assert_eq!(signed.inputs[0].partial_sigs.len(), 1);
     let (key, signature) = signed.inputs[0].partial_sigs.iter().next().unwrap();

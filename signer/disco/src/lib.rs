@@ -16,7 +16,7 @@ pub mod touch;
 
 pub use lend::Lend;
 
-global_asm!(include_str!("start.s"));
+global_asm!(include_str!("start.s"), options(raw));
 
 const RCC: usize = 0x4002_3800;
 const PWR: usize = 0x4000_7000;
@@ -93,7 +93,7 @@ fn protect_flash() {
         (0, 0x0000_0000, 21, 0x1602_0000), // flash alias, read only, never execute
         (1, 0x0800_0000, 21, 0x0602_0000), // flash, read only
         (2, 0x4002_3C00, 10, 0x1005_0000), // flash controller
-        (3, 0x1FFF_0000, 16, 0x1005_0000), // option bytes and OTP
+        (3, 0x1FFE_0000, 17, 0x1005_0000), // both banks' option bytes and OTP
         (4, 0x4247_8000, 15, 0x1005_0000), // flash-controller bit-band alias
         (5, 0x1000_0000, 16, 0x1302_0000), // stack
         (6, 0x2000_0000, 19, 0x1302_0000), // variables

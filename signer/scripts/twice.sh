@@ -4,6 +4,7 @@
 # have faults for the journeys.
 set -eu
 . "$(dirname "$0")/env.sh"
+python3 "$SIGNER/scripts/frames-test.py"
 OUT=$SIGNER/.work/images
 OTHER=$LOGS/another/folder/for/the/signer
 rm -rf -- "$SIGNER/.work/firmware"

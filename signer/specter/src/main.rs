@@ -68,14 +68,8 @@ fn main() -> ! {
         rest()
     };
     hardware.touch = Some(chip);
-    // If the generator does not work, the signer does all the same, and has nothing to say about it.
-    if let Some(noise) = board::random() {
-        let mut bytes = [0; 32];
-        for (place, word) in bytes.as_chunks_mut().0.iter_mut().zip(noise) {
-            *place = word.to_le_bytes();
-        }
-        Secp256k1.blind(&bytes);
-    }
+    blind();
+    oxivault_signer_screen::wipe_stack(STACK);
     let mut face = Touch::new(&mut hardware);
     if let ResetCause::Crash | ResetCause::Watchdog = cause {
         let text = "The signer stopped by a mistake. It has forgotten the words.";
@@ -96,6 +90,27 @@ fn main() -> ! {
     };
     run(&curve, &mut face, memory);
     board::switch_off()
+}
+
+#[inline(never)]
+fn blind() {
+    use oxivault_signer_screen::Secret;
+
+    // If the generator does not work, the signer does all the same, and has nothing to say about it.
+    if let Some(noise) = board::random() {
+        let noise = Secret(noise);
+        let mut bytes = Secret([0; 32]);
+        for (place, word) in bytes
+            .0
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(noise.0.iter())
+        {
+            *place = word.to_le_bytes();
+        }
+        Secp256k1.blind(&bytes.0);
+    }
 }
 
 /// The page stays. There is nothing left to do, and nothing to watch.

@@ -81,6 +81,7 @@ pub fn run<C: Curve, F: Face>(curve: &C, face: &mut F, memory: Memory<'_>) -> En
             app.one_wallet()
         };
         // Forget and the idle lock both end the round here, before another wallet can open.
+        app.face.device().forget_scan();
         app.file.zeroize();
         // The joiner also holds the signed file or the account descriptor.
         app.joiner.lend().zeroize();
@@ -158,7 +159,12 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 &[b"Type the words", b"New words from dice", b"Switch off"]
             };
             match self.face.choose(b"Oxivault signer", rows)? {
-                Choice::Row(0) => self.unlock(&mut wallet)?,
+                Choice::Row(0) => {
+                    let made = self.unlock(&mut wallet);
+                    wipe_stack(self.stack);
+                    self.face.blank();
+                    made?;
+                }
                 Choice::Row(1) => {
                     let made = self.unlock_dice(&mut wallet);
                     wipe_stack(self.stack);
@@ -177,6 +183,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     /// Asks for the words until they are good, or the user leaves.
+    #[inline(never)]
     fn unlock(&mut self, wallet: &mut Wallet) -> Result<(), Off> {
         let mut words = Secret(Words::new());
         loop {
@@ -186,6 +193,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             if self.open_wallet(&words, wallet)? {
                 return Ok(());
             }
+            wipe_stack(self.stack);
+            self.face.blank();
         }
     }
 
@@ -200,6 +209,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         Ok(())
     }
 
+    #[inline(never)]
     fn open_wallet(&mut self, words: &Secret<Words>, wallet: &mut Wallet) -> Result<bool, Off> {
         let mut passphrase = Secret(Passphrase::new());
         if !self.face.enter_passphrase(&mut passphrase)? {

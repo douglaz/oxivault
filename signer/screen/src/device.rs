@@ -179,6 +179,9 @@ pub trait Device {
     /// The text of the QR code that was read last.
     fn scanned(&self) -> &[u8];
 
+    /// Erases the last text when the wallet closes.
+    fn forget_scan(&mut self);
+
     /// Looks for the PSBT files on the card, by [`psbt_name`].
     fn list(&mut self, files: &mut Files) -> Result<(), FileError>;
 

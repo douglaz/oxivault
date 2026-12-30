@@ -48,9 +48,9 @@ SIGNER = [
      "const SPEEDS: [u32; 5] = [9600, FAST, 9600, FAST, 9600];", "signer"),
     ("silent", "q/src/scanner.rs", "        while !limit.over() {\n            for speed in SPEEDS {",
      "        while !limit.over() || true {\n            for speed in SPEEDS {", "signer"),
-    ("noise", "firmware/src/signer.rs", "    if let Some(noise) = normal.machine.noise() {\n"
-     "        Secp256k1.blind(&noise);\n    }\n",
-     "    Secp256k1.blind(&normal.machine.noise().unwrap());\n", "signer"),
+    ("noise", "firmware/src/signer.rs", "    if let Some(noise) = machine.noise() {\n"
+     "        Secp256k1.blind(&Secret(noise).0);\n    }\n",
+     "    Secp256k1.blind(&Secret(machine.noise().unwrap()).0);\n", "signer"),
     # The boot program needs the generator to cut the power.
     ("power", "q/src/leave.rs", "            noise::start(&time);\n",
      "            let _ = noise::start;\n            crate::reg::RNG_CR.write(0);\n", "signer"),

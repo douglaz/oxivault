@@ -15,12 +15,19 @@ for part in "$@"; do
 done
 . "$(dirname "$0")/env.sh"
 S=$SIGNER/scripts
+case $seen in
+  *" proofs "*)
+    if [ "$(cat "$SIGNER/.deps/aeneas-lean/.ready" 2>/dev/null || true)" != "$AENEAS_LEAN" ]; then
+      echo "Run signer/scripts/setup.sh successfully before checking the proofs." >&2
+      exit 1
+    fi ;;
+esac
 
 rust() {
   cd "$SIGNER/core"
   cargo fmt --check
   cargo clippy --quiet --all-targets --locked -- -D warnings
-  python3 "$S/faults.py" "$SIGNER" --fit
+  sh "$S/faults.sh" --fit
   cargo test --quiet --locked --lib
   # Only an unstable switch makes rustdoc check which error each refused program gives.
   RUSTC_BOOTSTRAP=1 cargo test --quiet --locked --doc --target-dir "$SIGNER/.work/doc"
@@ -30,6 +37,7 @@ translation() {
   diff -ru "$SIGNER/proofs/OxivaultSigner/Generated" "$LOGS/Generated"
 }
 proofs() {
+  python3 "$S/proof-source.py" --test
   (cd "$SIGNER/proofs" && lake build)
   sh "$S/audit.sh"
 }
@@ -42,6 +50,8 @@ firmware() {
   # Cargo would want the emulator, which only the full gate needs.
   rustfmt --check --edition 2021 "$SIGNER/journeys/src/main.rs"
   (cd "$SIGNER/image" && cargo clippy --quiet --all-targets --locked -- -D warnings)
+  (cd "$SIGNER/image" && cargo test --quiet --locked --bin oxivault-signer-image)
+  (cd "$SIGNER/hostile" && cargo clippy --quiet --all-targets --locked -- -D warnings)
   cd "$SIGNER/curve"
   cargo test --quiet --locked --lib
   cd "$SIGNER/files"

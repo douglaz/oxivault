@@ -20,5 +20,6 @@ taskset -c "$(( $$ % $(nproc) ))" \
 if grep -nE '\[.*Error.*\]' "$WORK/log" || grep -nwE 'sorry|axiom|opaque' "$WORK/out/Generated.lean"; then
   echo "the translation is incomplete" >&2; exit 1
 fi
+python3 "$SIGNER/scripts/proof-source.py" "$WORK/out"
 mkdir -p "$OUT"
 python3 "$SIGNER/scripts/split.py" "$WORK/out/Generated.lean" "$OUT"

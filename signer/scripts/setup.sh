@@ -14,6 +14,7 @@ if [ "$(cat "$LEAN_DEPS/.ready" 2>/dev/null || true)" != "$AENEAS_LEAN" ]; then
   cp -r "$AENEAS_LEAN" "$LEAN_DEPS"
   chmod -R u+w "$LEAN_DEPS"
 fi
+rm -f -- "$LEAN_DEPS/.ready"
 
 # Shallow clones at the exact revisions in the manifest; lake would fetch full histories.
 PACKAGES=$SIGNER/proofs/.lake/packages
