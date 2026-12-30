@@ -503,8 +503,15 @@ mod usb {
         assert_eq!(wire.bench.outer.into_bus().lost, 0);
         // A no to either question.
         for times in [1, 2] {
-            let (wire, _, end) = try_it(&file, 13, times, &[PIN]);
-            assert_eq!((wire.bench.installed, end.as_str()), (None, "stopped"));
+            let (mut wire, _, end) = try_it(&file, 13, times, &[PIN]);
+            assert_eq!(end, "stopped");
+            // The login ends with it, and the image must be sent again.
+            assert!(!wire.bench.logged_in);
+            let mut report = [0; 64];
+            report[0] = b'I';
+            wire.send(&report).unwrap();
+            assert_ne!(wire.receive().unwrap()[1], 0);
+            assert_eq!(wire.bench.installed, None);
         }
         // Any request out of its turn.
         let whole = {
