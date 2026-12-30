@@ -26,8 +26,8 @@ export CFLAGS_thumbv7em_none_eabihf="-ffile-prefix-map=$SIGNER=signer -ffile-pre
 for what; do
   flags=$same features=$base
   case $what in
-    signer) [ -z "$base" ] || { echo 'The Mk4 build is a trial image' >&2; exit 2; } ;;
-    trial) features=${base:-trial} ;;
+    signer) ;;
+    trial) features=${base:+$base,}trial ;;
     *) flags="$same --cfg broken --cfg broken=\"$what\"" ;;
   esac
   RUSTFLAGS=$flags cargo build --quiet --locked --release --target thumbv7em-none-eabihf \
