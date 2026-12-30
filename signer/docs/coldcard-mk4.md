@@ -61,7 +61,8 @@ timing and the limits of the physical PSRAM remain open.
 ## Replay
 
 From the pinned shell, run `sh signer/scripts/emulator.sh mk4` and build both boards with
-`sh signer/scripts/twice.sh mk4` and `sh signer/scripts/twice.sh q`. Save the emulated factory unit
-as `6-pin.state` after completing the stock setup and opening its empty wallet menu. Run
+`sh signer/scripts/twice.sh mk4` and `sh signer/scripts/twice.sh q`. Take the emulated factory
+unit through the stock setup with the PIN `12-3456`, which the journeys type, and save it as
+`6-pin.state` in its empty wallet menu. Run
 `sh signer/scripts/journeys-mk4.sh STATES PICTURES` with the state and picture directories.
 The Q build supplies the actual Q trial for the cross-board refusal.
