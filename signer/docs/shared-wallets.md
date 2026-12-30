@@ -26,19 +26,21 @@ and an origin, a `tpub` key for test networks, and `/<0;1>/*` at the end. This d
 1. **Give the coordinator this signer's key.** Unlock the signer, choose *Shared wallets* and *Export this
    key*, and type the number of the account, 0 for the first. Save the text to the card or scan the QR code.
    In the coordinator, choose native SegWit and how many signatures are needed, and add the key of each signer.
-2. **Compare the list and approve it.** Export the descriptor from the coordinator to the card, as a file
-   that ends in `.txt` or `.wallet`, or show it as one QR code. Open it under *Shared wallets*. Compare how
-   many signatures are needed, then for each signer the fingerprint, the path and the whole `tpub`. Compare
-   with what the other signers show for their own keys, not with the computer alone, because the computer
-   could have put in a key of its own. A key has 28 groups of four letters, and each row starts with the
-   number of its first group. The device marks its own entry. Approve only if everything agrees.
+2. **Compare the list and approve it.** Put the descriptor with its checksum on the card, alone in a file that
+   ends in `.txt` or `.wallet`, or show this text as one QR code. The file that Sparrow exports has comments and
+   more lines, which the signer refuses: copy only the descriptor with `<0;1>`. Open it under *Shared
+   wallets*. Compare how many signatures are needed, then for each signer the fingerprint, the path and the
+   whole `tpub`. Compare with what the other signers show for their own keys, not with the computer alone,
+   because the computer could have put in a key of its own. A key has 28 groups of up to four letters, and
+   each row starts with the number of its first group. The device marks its own entry. Approve only if
+   everything agrees.
 3. **Compare the first address on all signers before the first deposit.** Choose *Show an address*. Address 0
    must be the same on every signer and in the coordinator. The signer writes `tb1`. On a private regtest
    chain Bitcoin Core and Sparrow write `bcrt1`, and the last six letters differ too.
 4. **Sign.** While the wallet is open, choose *Sign a file* or *Sign from QR codes*. Read all pages, sign, and
    take the file or the codes back to the coordinator. In Sparrow, show the payment with *File > Show PSBT as
    QR*, which includes the previous transactions.
-5. ***Close shared wallet*** wipes the list from the signer. So do *Forget the words*, five idle
+5. **Close it.** *Close shared wallet* wipes the list from the signer. So do *Forget the words*, five idle
    minutes, *Update* and *Switch off*.
 
 ## Save the approval
