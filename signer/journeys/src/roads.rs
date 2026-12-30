@@ -286,7 +286,12 @@ fn mk4_trial(b: &mut Bench) {
     b.picture("switch-off");
     b.press("enter");
     b.wait_for("a dark display", 10, |b| {
-        b.d.frame().rgba.chunks_exact(4).all(|pixel| pixel[0] == 0)
+        b.d.frame()
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[0] == 0)
     });
 }
 
