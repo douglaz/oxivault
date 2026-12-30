@@ -1,6 +1,7 @@
 """Shared SegWit v0 payments with Bitcoin Core holding the test cosigner keys."""
 
 import base64
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -76,6 +77,27 @@ def run_shared(node, folder, signer, pages, executable):
         page_count, _ = pages(first.stdout)
         signed = signer(args, *consent, *[""] * (page_count - 1), "yes")
         assert signed.returncode == 0, signed.stderr
+        journey_files = os.environ.get("SHARED_JOURNEY_FILES")
+        if journey_files and (required, count) == (2, 3):
+            evidence = Path(journey_files)
+            evidence.mkdir(parents=True, exist_ok=True)
+            (evidence / "list.wallet").write_text(descriptor)
+            changed = body.replace(public_keys[2], cosigners[2][0], 1)
+            (evidence / "changed.wallet").write_text(desc(changed))
+            (evidence / "all-required.wallet").write_text(desc(body.replace("sortedmulti(2,", "sortedmulti(3,", 1)))
+            wrong_key = body.replace("/48h/1h/0h/2h]", "/48h/1h/1h/2h]", 1)
+            (evidence / "wrong-key.wallet").write_text(desc(wrong_key))
+            (evidence / "address.txt").write_text(own_address.stdout.strip())
+            (evidence / "last.psbt").write_bytes(original)
+            (evidence / "last.signed").write_bytes(target.read_bytes())
+            first_file = state.with_suffix(".first")
+            first_signed = state.with_suffix(".first-signed")
+            first_file.write_bytes(base64.b64decode(funded))
+            first_args = ["sign", "--shared", str(state), str(first_file), str(first_signed)]
+            unsigned = signer(first_args, *consent, *[""] * (page_count - 1), "yes")
+            assert unsigned.returncode == 0, unsigned.stderr
+            (evidence / "first.psbt").write_bytes(first_file.read_bytes())
+            (evidence / "first.signed").write_bytes(first_signed.read_bytes())
         added = maps(target.read_bytes())
         assert added[0] == rows[0] and added[2:] == rows[2:]
         assert all(added[1][key] == value for key, value in rows[1].items())

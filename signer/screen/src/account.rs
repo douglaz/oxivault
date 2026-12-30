@@ -9,6 +9,26 @@ const HARDENED: u32 = 1 << 31;
 /// Room for the longest descriptor, which has 169 characters, or 178 with its checksum.
 pub type Descriptor = Line<184>;
 
+/// This device's BIP-48 origin and extended public key for a coordinator.
+#[inline(never)]
+pub fn shared_key<C: Curve>(
+    curve: &C,
+    master: &Master,
+    account: u32,
+) -> Result<Descriptor, Refusal> {
+    let public = master.shared_public_key(curve, account)?;
+    let key = base58check(&public);
+    Descriptor::of(&[
+        b"[",
+        &hex(&master.fingerprint()),
+        b"/48h/1h/",
+        decimal(account).as_bytes(),
+        b"h/2h]",
+        key.as_bytes(),
+    ])
+    .ok_or(Refusal::OutputTooSmall)
+}
+
 /// `wpkh([fingerprint/84h/1h/account]tpub.../<0;1>/*)#checksum`: the receiving and the change
 /// addresses of an account (BIP-380, BIP-382 and BIP-389). It holds no private key. Who has it can
 /// see all payments of the account.

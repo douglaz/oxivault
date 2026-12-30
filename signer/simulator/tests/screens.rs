@@ -481,3 +481,69 @@ fn leaving() {
     same_picture("start", &done.frames[done.frames.len() - 2..]);
     assert_eq!(seen[seen.len() - 1].rows[0], "Type the words");
 }
+
+#[test]
+fn open_save_and_reopen_a_shared_wallet() {
+    use oxivault_signer_core::{descriptor_checksum, APPROVAL_MAGIC};
+
+    let vector = include_str!("../../compare/data/shared-approval.txt");
+    let mut fields = vector.lines();
+    let name = fields.next().unwrap();
+    let body = fields.next().unwrap();
+    let code = fields.next().unwrap();
+    let sum = descriptor_checksum(body.as_bytes()).unwrap();
+    let text = format!("{body}#{}", std::str::from_utf8(&sum).unwrap());
+    let card = Card::new(&[("list.wallet", text.as_bytes())]);
+    let (_, seen) = card.run(&format!(
+        "{UNLOCK}down 7\nenter\nenter 2\nenter 10\ntype y\nenter\ntype {name}\nenter 2\ncancel\n"
+    ));
+    let shown = titles(&seen);
+    for title in [
+        "Signer 1 (this device)",
+        "Signer 3 tpub groups",
+        "Approve shared wallet",
+        "Saved",
+    ] {
+        assert!(shown.contains(&title), "{title}: {shown:?}");
+    }
+    let saved = card.read(&format!("wallet-{name}.approval"));
+    let start = APPROVAL_MAGIC.len() + 1 + name.len();
+    let expected: Vec<_> = code
+        .as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect();
+    assert_eq!(saved[start..start + 64], expected);
+    let (_, reopened) = card.run(&format!(
+        "{UNLOCK}down 7\nenter\nenter\ndown\nenter\ntype y\n"
+    ));
+    let summary = reopened
+        .iter()
+        .find(|page| page.title == "Saved approval")
+        .unwrap();
+    assert_eq!(
+        &summary.rows[..4],
+        [name, "2 of 3", "1ddb040f 4ba43603", "8dfc9b34"]
+    );
+    assert_eq!(reopened.last().unwrap().title, "Shared wallet 2 of 3");
+
+    let (_, scanned) = card.run(&format!(
+        "{UNLOCK}down 7\nenter\ndown\nenter\nscan list.wallet\nenter 10\ntype y\n"
+    ));
+    assert_eq!(scanned.last().unwrap().title, "Shared wallet 2 of 3");
+    let (_, exported) = card.run(&format!("{UNLOCK}down 7\nenter\ndown 2\nenter 3\n"));
+    assert_eq!(exported.last().unwrap().title, "Saved");
+    let key = body
+        .split_once('[')
+        .unwrap()
+        .1
+        .split_once("/<0;1>/*")
+        .unwrap()
+        .0;
+    assert_eq!(
+        card.read("shared-1ddb040f-0.txt"),
+        format!("[{key}").as_bytes()
+    );
+}

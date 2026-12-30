@@ -26,8 +26,26 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
+/-- [oxivault_signer_core::approval::APPROVAL_MAGIC]
+    Source: 'src/approval.rs', lines 7:0-7:49
+    Visibility: public -/
+@[global_simps, irreducible]
+def approval.APPROVAL_MAGIC : Array Std.U8 7#usize :=
+  Array.make 7#usize [ 79#u8, 88#u8, 73#u8, 86#u8, 87#u8, 49#u8, 10#u8 ]
+
+/-- [oxivault_signer_core::approval::LABEL]
+    Source: 'src/approval.rs', lines 8:0-8:63 -/
+@[global_simps, irreducible]
+def approval.LABEL : Array Std.U8 34#usize :=
+  Array.make 34#usize [
+    79#u8, 120#u8, 105#u8, 118#u8, 97#u8, 117#u8, 108#u8, 116#u8, 32#u8,
+    115#u8, 104#u8, 97#u8, 114#u8, 101#u8, 100#u8, 32#u8, 119#u8, 97#u8,
+    108#u8, 108#u8, 101#u8, 116#u8, 32#u8, 97#u8, 112#u8, 112#u8, 114#u8,
+    111#u8, 118#u8, 97#u8, 108#u8, 32#u8, 118#u8, 49#u8
+    ]
+
 /-- [oxivault_signer_core::shared_wallet::SharedWallet]
-    Source: 'src/shared_wallet.rs', lines 8:0-13:1
+    Source: 'src/shared_wallet.rs', lines 9:0-14:1
     Visibility: public -/
 structure shared_wallet.SharedWallet where
   descriptor : descriptor.Descriptor
@@ -35,15 +53,302 @@ structure shared_wallet.SharedWallet where
   account : Std.U32
   own : Std.Usize
 
+/-- [oxivault_signer_core::approval::approval_code]:
+    Source: 'src/approval.rs', lines 88:0-101:1 -/
+def approval.approval_code
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (master : derive.Master) («name» : Slice Std.U8) (body : Slice Std.U8) :
+  Result (core.result.Result (Array Std.U8 64#usize) refusal.Refusal)
+  := do
+  let r ← derive.Master.approval_key curveCurveInst master curve
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s ← lift (Array.to_slice val)
+    let mac ← hmac.Hmac.new s
+    let s1 ← lift (Array.to_slice approval.LABEL)
+    let mac1 ← hmac.Hmac.update mac s1
+    let i := Slice.len «name»
+    let i1 ← lift (UScalar.cast .U8 i)
+    let s2 ← lift (Array.to_slice (Array.make 1#usize [ i1 ]))
+    let mac2 ← hmac.Hmac.update mac1 s2
+    let mac3 ← hmac.Hmac.update mac2 «name»
+    let mac4 ← hmac.Hmac.update mac3 body
+    let a ← hmac.Hmac.finish mac4
+    ok (core.result.Result.Ok a)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Array Std.U8 64#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::approval::valid_name]: loop 0:
+    Source: 'src/approval.rs', lines 80:4-86:1 -/
+@[rust_loop]
+def approval.valid_name_loop
+  (iter : core.slice.iter.Iter Std.U8) : Result Bool := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok true
+  | some byte =>
+    let (iter2, b) ←
+      if 32#u8 <= byte
+      then
+        do
+        let b1 ← if byte <= 126#u8
+                   then ok true
+                   else ok false
+        ok (iter1, b1)
+      else ok (iter1, false)
+    if b
+    then approval.valid_name_loop iter2
+    else ok false
+partial_fixpoint
+
+/-- [oxivault_signer_core::approval::valid_name]:
+    Source: 'src/approval.rs', lines 76:0-86:1 -/
+def approval.valid_name («name» : Slice Std.U8) : Result Bool := do
+  let b ← core.slice.Slice.is_empty «name»
+  if b
+  then ok false
+  else
+    let i := Slice.len «name»
+    if i > 20#usize
+    then ok false
+    else
+      let iter ←
+        SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+          «name»
+      approval.valid_name_loop iter
+
+/-- [oxivault_signer_core::approval::offsets]:
+    Source: 'src/approval.rs', lines 70:0-74:1 -/
+def approval.offsets
+  (name_length : Std.Usize) :
+  Result (Std.Usize × Std.Usize × Std.Usize)
+  := do
+  let s ← lift (Array.to_slice approval.APPROVAL_MAGIC)
+  let i := Slice.len s
+  let «name» ← i + 1#usize
+  let code ← «name» + name_length
+  let i1 ← code + 64#usize
+  ok («name», code, i1)
+
+/-- [oxivault_signer_core::approval::save_approval]:
+    Source: 'src/approval.rs', lines 13:0-40:1
+    Visibility: public -/
+def approval.save_approval
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (wallet : shared_wallet.SharedWallet) («name» : Slice Std.U8)
+  (out : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice Std.U8))
+  := do
+  let b ← approval.valid_name «name»
+  if b
+  then
+    let i := Slice.len «name»
+    let (name_at, code_at, body_at) ← approval.offsets i
+    let i1 := Slice.len out
+    let i2 ← body_at + 9#usize
+    if i1 < i2
+    then ok (core.result.Result.Err refusal.Refusal.OutputTooSmall, out)
+    else
+      let i3 := Slice.len out
+      let i4 ← i3 - body_at
+      let i5 ← i4 - 9#usize
+      let i6 := Slice.len wallet.descriptor.text
+      if i5 < i6
+      then ok (core.result.Result.Err refusal.Refusal.OutputTooSmall, out)
+      else
+        let o ← descriptor.checksum wallet.descriptor.text
+        match o with
+        | none =>
+          ok (core.result.Result.Err refusal.Refusal.DescriptorChecksum, out)
+        | some check =>
+          let r ←
+            approval.approval_code curveCurveInst curve wallet.master «name»
+              wallet.descriptor.text
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let i7 := Slice.len wallet.descriptor.text
+            let «end» ← body_at + i7
+            let s ← lift (Array.to_slice approval.APPROVAL_MAGIC)
+            let i8 := Slice.len s
+            let (s1, index_mut_back) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
+                { «end» := i8 }
+            let s2 ← lift (Array.to_slice approval.APPROVAL_MAGIC)
+            let s3 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
+            let i9 := Slice.len «name»
+            let i10 ← name_at - 1#usize
+            let out1 := index_mut_back s3
+            let i11 ← lift (UScalar.cast .U8 i9)
+            let out2 ← Slice.update out1 i10 i11
+            let (s4, index_mut_back1) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
+                { start := name_at, «end» := code_at }
+            let s5 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s4 «name»
+            let out3 := index_mut_back1 s5
+            let (s6, index_mut_back2) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out3
+                { start := code_at, «end» := body_at }
+            let s7 ← lift (Array.to_slice val)
+            let s8 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+            let out4 := index_mut_back2 s8
+            let (s9, index_mut_back3) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
+                { start := body_at, «end» }
+            let s10 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s9
+                wallet.descriptor.text
+            let out5 := index_mut_back3 s10
+            let out6 ← Slice.update out5 «end» 35#u8
+            let i12 ← «end» + 1#usize
+            let i13 ← «end» + 9#usize
+            let (s11, index_mut_back4) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out6
+                { start := i12, «end» := i13 }
+            let s12 ← lift (Array.to_slice check)
+            let s13 ←
+              core.slice.Slice.copy_from_slice core.marker.CopyU8 s11 s12
+            let out7 := index_mut_back4 s13
+            ok (core.result.Result.Ok i13, out7)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Std.Usize (core.convert.FromSame refusal.Refusal) residual
+            ok (r1, out)
+  else ok (core.result.Result.Err refusal.Refusal.ApprovalName, out)
+
+/-- [oxivault_signer_core::approval::SavedApproval]
+    Source: 'src/approval.rs', lines 42:0-46:1 -/
+structure approval.SavedApproval where
+  «name» : Slice Std.U8
+  code : Array Std.U8 64#usize
+  descriptor : Slice Std.U8
+
+/-- [oxivault_signer_core::approval::read_approval]:
+    Source: 'src/approval.rs', lines 48:0-68:1 -/
+def approval.read_approval
+  (file : Slice Std.U8) :
+  Result (core.result.Result approval.SavedApproval refusal.Refusal)
+  := do
+  let s ← lift (Array.to_slice approval.APPROVAL_MAGIC)
+  let name_size_at := Slice.len s
+  let i := Slice.len file
+  if i <= name_size_at
+  then ok (core.result.Result.Err refusal.Refusal.ApprovalFile)
+  else
+    let s1 ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) file
+        { «end» := name_size_at }
+    let s2 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFullSlice Std.U8))
+        approval.APPROVAL_MAGIC ()
+    let b ←
+      core.cmp.PartialEq.ne.trait_default (Slice.Insts.CoreCmpPartialEqSlice
+        core.cmp.PartialEqU8) s1 s2
+    if b
+    then ok (core.result.Result.Err refusal.Refusal.ApprovalFile)
+    else
+      let i1 ← Slice.index_usize file name_size_at
+      let i2 ← lift (UScalar.cast .Usize i1)
+      let (name_at, code_at, body_at) ← approval.offsets i2
+      let i3 := Slice.len file
+      let i4 ← body_at + 9#usize
+      if i3 < i4
+      then ok (core.result.Result.Err refusal.Refusal.ApprovalFile)
+      else
+        let «name» ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) file
+            { start := name_at, «end» := code_at }
+        let b1 ← approval.valid_name «name»
+        if b1
+        then
+          let code := Array.repeat 64#usize 0#u8
+          let (s3, to_slice_mut_back) ← lift (Array.to_slice_mut code)
+          let s4 ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) file
+              { start := code_at, «end» := body_at }
+          let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+          let code1 := to_slice_mut_back s5
+          let s6 ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) file
+              { start := body_at }
+          ok (core.result.Result.Ok
+            { «name», code := code1, descriptor := s6 })
+        else ok (core.result.Result.Err refusal.Refusal.ApprovalName)
+
+/-- [oxivault_signer_core::approval::same_code]: loop 0:
+    Source: 'src/approval.rs', lines 116:4-118:5 -/
+@[rust_loop]
+def approval.same_code_loop
+  (iter : core.ops.range.Range Std.Usize) (expected : Array Std.U8 64#usize)
+  (supplied : Array Std.U8 64#usize) (difference : Std.U8) :
+  Result Std.U8
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok difference
+  | some i =>
+    let i1 ← Array.index_usize expected i
+    let i2 ← Array.index_usize supplied i
+    let i3 ← lift (i1 ^^^ i2)
+    let difference1 ← lift (difference ||| i3)
+    approval.same_code_loop iter1 expected supplied difference1
+partial_fixpoint
+
+/-- [oxivault_signer_core::approval::same_code]:
+    Source: 'src/approval.rs', lines 114:0-120:1 -/
+def approval.same_code
+  (expected : Array Std.U8 64#usize) (supplied : Array Std.U8 64#usize) :
+  Result Bool
+  := do
+  let difference ←
+    approval.same_code_loop { start := 0#usize, «end» := 64#usize } expected
+      supplied 0#u8
+  ok (difference = 0#u8)
+
+/-- [oxivault_signer_core::approval::valid_code]:
+    Source: 'src/approval.rs', lines 103:0-112:1 -/
+def approval.valid_code
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (master : derive.Master) («name» : Slice Std.U8) (body : Slice Std.U8)
+  (supplied : Array Std.U8 64#usize) :
+  Result (core.result.Result Bool refusal.Refusal)
+  := do
+  let r ← approval.approval_code curveCurveInst curve master «name» body
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let b ← approval.same_code val supplied
+    ok (core.result.Result.Ok b)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Bool (core.convert.FromSame refusal.Refusal) residual
+
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::account]:
-    Source: 'src/shared_wallet.rs', lines 140:4-142:5
+    Source: 'src/shared_wallet.rs', lines 141:4-143:5
     Visibility: public -/
 def shared_wallet.SharedWallet.impl.account
   (self : shared_wallet.SharedWallet) : Result Std.U32 := do
   ok self.account
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::fingerprint]:
-    Source: 'src/shared_wallet.rs', lines 135:4-137:5
+    Source: 'src/shared_wallet.rs', lines 136:4-138:5
     Visibility: public -/
 def shared_wallet.SharedWallet.fingerprint
   (self : shared_wallet.SharedWallet) : Result (Array Std.U8 4#usize) := do
@@ -51,7 +356,7 @@ def shared_wallet.SharedWallet.fingerprint
   ok ds.fingerprint
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::SharedWallet<'_0>}::threshold]:
-    Source: 'src/shared_wallet.rs', lines 130:4-132:5
+    Source: 'src/shared_wallet.rs', lines 131:4-133:5
     Visibility: public -/
 def shared_wallet.SharedWallet.threshold
   (self : shared_wallet.SharedWallet) : Result (Std.U8 × Std.Usize) := do
@@ -407,14 +712,14 @@ def shared_script.SharedWallet.receiving_address
       address.Text (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_wallet::WalletSession]
-    Source: 'src/shared_wallet.rs', lines 16:0-19:1
+    Source: 'src/shared_wallet.rs', lines 17:0-20:1
     Visibility: public -/
 structure shared_wallet.WalletSession where
   wallet : shared_wallet.SharedWallet
   position : Std.Usize
 
 /-- [oxivault_signer_core::shared_wallet::WalletPage]
-    Source: 'src/shared_wallet.rs', lines 22:0-36:1
+    Source: 'src/shared_wallet.rs', lines 23:0-37:1
     Visibility: public -/
 @[discriminant isize]
 inductive shared_wallet.WalletPage where
@@ -430,7 +735,7 @@ inductive shared_wallet.WalletPage where
 | Approve : shared_wallet.WalletPage
 
 /-- [oxivault_signer_core::shared_wallet::WalletAnswer]
-    Source: 'src/shared_wallet.rs', lines 38:0-42:1
+    Source: 'src/shared_wallet.rs', lines 39:0-43:1
     Visibility: public -/
 @[discriminant isize]
 inductive shared_wallet.WalletAnswer where
@@ -439,7 +744,7 @@ inductive shared_wallet.WalletAnswer where
 | Cancelled : shared_wallet.WalletAnswer
 
 /-- [oxivault_signer_core::shared_wallet::component]:
-    Source: 'src/shared_wallet.rs', lines 161:0-166:1 -/
+    Source: 'src/shared_wallet.rs', lines 162:0-167:1 -/
 def shared_wallet.component
   (origin : Slice Std.U8) (i : Std.Usize) :
   Result (core.result.Result (Std.U32 × Std.Usize) refusal.Refusal)
@@ -455,7 +760,7 @@ def shared_wallet.component
          descriptor.origin_number origin i3
 
 /-- [oxivault_signer_core::shared_wallet::account_number]:
-    Source: 'src/shared_wallet.rs', lines 145:0-159:1 -/
+    Source: 'src/shared_wallet.rs', lines 146:0-160:1 -/
 def shared_wallet.account_number
   (origin : Slice Std.U8) :
   Result (core.result.Result Std.U32 refusal.Refusal)
@@ -516,7 +821,7 @@ def shared_wallet.account_number
       Std.U32 (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::new]:
-    Source: 'src/shared_wallet.rs', lines 48:4-70:5
+    Source: 'src/shared_wallet.rs', lines 49:4-71:5
     Visibility: public -/
 def shared_wallet.WalletSession.new
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -593,14 +898,14 @@ def shared_wallet.WalletSession.new
       residual
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::position]:
-    Source: 'src/shared_wallet.rs', lines 72:4-74:5
+    Source: 'src/shared_wallet.rs', lines 73:4-75:5
     Visibility: public -/
 def shared_wallet.WalletSession.impl.position
   (self : shared_wallet.WalletSession) : Result Std.Usize := do
   ok self.position
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page_count]:
-    Source: 'src/shared_wallet.rs', lines 76:4-79:5
+    Source: 'src/shared_wallet.rs', lines 77:4-80:5
     Visibility: public -/
 def shared_wallet.WalletSession.page_count
   (self : shared_wallet.WalletSession) : Result Std.Usize := do
@@ -612,7 +917,7 @@ def shared_wallet.WalletSession.page_count
   i + i2
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::page]:
-    Source: 'src/shared_wallet.rs', lines 81:4-107:5
+    Source: 'src/shared_wallet.rs', lines 82:4-108:5
     Visibility: public -/
 def shared_wallet.WalletSession.page
   (self : shared_wallet.WalletSession) :
@@ -652,7 +957,7 @@ def shared_wallet.WalletSession.page
       else ok (core.result.Result.Ok shared_wallet.WalletPage.Approve)
 
 /-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::WalletSession<'a>}::press]:
-    Source: 'src/shared_wallet.rs', lines 110:4-126:5
+    Source: 'src/shared_wallet.rs', lines 111:4-127:5
     Visibility: public -/
 def shared_wallet.WalletSession.press
   (self : shared_wallet.WalletSession) (key : session.Key) :
@@ -678,5 +983,126 @@ def shared_wallet.WalletSession.press
     then ok (shared_wallet.WalletAnswer.Approved self.wallet)
     else ok (shared_wallet.WalletAnswer.Reading self)
   | session.Key.Cancel => ok shared_wallet.WalletAnswer.Cancelled
+
+/-- [oxivault_signer_core::shared_wallet::RegisteredSession]
+    Source: 'src/shared_wallet.rs', lines 176:0-179:1
+    Visibility: public -/
+structure shared_wallet.RegisteredSession where
+  wallet : shared_wallet.SharedWallet
+  «name» : Slice Std.U8
+
+/-- [oxivault_signer_core::shared_wallet::OpenApproval]
+    Source: 'src/shared_wallet.rs', lines 170:0-174:1
+    Visibility: public -/
+@[discriminant isize]
+inductive shared_wallet.OpenApproval where
+| Confirm : shared_wallet.RegisteredSession → shared_wallet.OpenApproval
+| WrongCode : Slice Std.U8 → shared_wallet.OpenApproval
+
+/-- [oxivault_signer_core::shared_wallet::RegisteredPage]
+    Source: 'src/shared_wallet.rs', lines 181:0-187:1
+    Visibility: public -/
+structure shared_wallet.RegisteredPage where
+  «name» : Slice Std.U8
+  required : Std.U8
+  signers : Std.Usize
+  fingerprints : Array (Array Std.U8 4#usize) 5#usize
+
+/-- [oxivault_signer_core::shared_wallet::RegisteredAnswer]
+    Source: 'src/shared_wallet.rs', lines 189:0-193:1
+    Visibility: public -/
+@[discriminant isize]
+inductive shared_wallet.RegisteredAnswer where
+| Reading : shared_wallet.RegisteredSession → shared_wallet.RegisteredAnswer
+| Approved : shared_wallet.SharedWallet → shared_wallet.RegisteredAnswer
+| Cancelled : shared_wallet.RegisteredAnswer
+
+/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::RegisteredSession<'a>}::open]:
+    Source: 'src/shared_wallet.rs', lines 198:4-219:5
+    Visibility: public -/
+def shared_wallet.RegisteredSession.open
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (master : derive.Master) (file : Slice Std.U8) :
+  Result (core.result.Result shared_wallet.OpenApproval refusal.Refusal)
+  := do
+  let r ← approval.read_approval file
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue sa =>
+    let i := Slice.len sa.descriptor
+    let i1 ← i - 9#usize
+    let s ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) sa.descriptor
+        { «end» := i1 }
+    let r1 ←
+      approval.valid_code curveCurveInst curve master sa.name s sa.code
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if val
+      then
+        let r2 ←
+          shared_wallet.WalletSession.new curveCurveInst curve master
+            sa.descriptor
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue ws =>
+          ok (core.result.Result.Ok (shared_wallet.OpenApproval.Confirm
+            { wallet := ws.wallet, «name» := sa.name }))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            shared_wallet.OpenApproval (core.convert.FromSame refusal.Refusal)
+            residual
+      else
+        ok (core.result.Result.Ok (shared_wallet.OpenApproval.WrongCode
+          sa.descriptor))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        shared_wallet.OpenApproval (core.convert.FromSame refusal.Refusal)
+        residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      shared_wallet.OpenApproval (core.convert.FromSame refusal.Refusal)
+      residual
+
+/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::RegisteredSession<'a>}::page]:
+    Source: 'src/shared_wallet.rs', lines 221:4-237:5
+    Visibility: public -/
+def shared_wallet.RegisteredSession.page
+  (self : shared_wallet.RegisteredSession) :
+  Result shared_wallet.RegisteredPage
+  := do
+  let (required, signers) ← shared_wallet.SharedWallet.threshold self.wallet
+  let a ← Array.index_usize self.wallet.descriptor.signers 0#usize
+  let b ← Array.index_usize self.wallet.descriptor.signers 1#usize
+  let c ← Array.index_usize self.wallet.descriptor.signers 2#usize
+  let d ← Array.index_usize self.wallet.descriptor.signers 3#usize
+  let e ← Array.index_usize self.wallet.descriptor.signers 4#usize
+  ok
+    {
+      «name» := self.name,
+      required,
+      signers,
+      fingerprints :=
+        (Array.make 5#usize [
+          a.fingerprint, b.fingerprint, c.fingerprint, d.fingerprint,
+          e.fingerprint
+          ])
+    }
+
+/-- [oxivault_signer_core::shared_wallet::{oxivault_signer_core::shared_wallet::RegisteredSession<'a>}::press]:
+    Source: 'src/shared_wallet.rs', lines 240:4-246:5
+    Visibility: public -/
+def shared_wallet.RegisteredSession.press
+  (self : shared_wallet.RegisteredSession) (key : session.Key) :
+  Result shared_wallet.RegisteredAnswer
+  := do
+  match key with
+  | session.Key.Next => ok (shared_wallet.RegisteredAnswer.Reading self)
+  | session.Key.Back => ok (shared_wallet.RegisteredAnswer.Reading self)
+  | session.Key.Approve =>
+    ok (shared_wallet.RegisteredAnswer.Approved self.wallet)
+  | session.Key.Cancel => ok shared_wallet.RegisteredAnswer.Cancelled
 
 end core_rs

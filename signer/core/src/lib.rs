@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+mod approval;
 mod bbqr;
 mod change;
 mod claims;
@@ -57,6 +58,7 @@ mod word_list;
 mod words;
 
 pub use address::{address, Text};
+pub use approval::{save_approval, APPROVAL_MAGIC};
 pub use claims::receiving_address;
 pub use curve::Curve;
 pub use derive::{KeyPath, Master, PrivateKey};
@@ -78,7 +80,10 @@ pub use shared_review::{
     SharedPaymentAnswer, SharedPaymentSession, SharedReview, SharedSigningRequest,
 };
 pub use shared_script::WitnessScript;
-pub use shared_wallet::{SharedWallet, WalletAnswer, WalletPage, WalletSession};
+pub use shared_wallet::{
+    OpenApproval, RegisteredAnswer, RegisteredPage, RegisteredSession, SharedWallet, WalletAnswer,
+    WalletPage, WalletSession,
+};
 pub use signed::Signature;
 pub use splitting::Splitter;
 pub use taproot::{tagged_hash, taproot_script};

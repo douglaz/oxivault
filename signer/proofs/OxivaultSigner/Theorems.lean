@@ -8,6 +8,7 @@ import OxivaultSigner.Proofs.SharedScript
 import OxivaultSigner.Meaning.Shared
 import OxivaultSigner.Proofs.Foundations
 import OxivaultSigner.Proofs.SharedApi
+import OxivaultSigner.Proofs.Approval
 
 /-!
 # What is proven about the Rust code
@@ -1469,5 +1470,65 @@ theorem s6_signed_after_approvals : S6 inst c := by
   exact ⟨listKey, payKey, rfl, rfl, m, w, signer, p, t, inputs, ds, leads, parsedList, bound,
     named, list, bytes ▸ checked.payment, checked.shows,
     Proofs.Shared.all_pages checked started lastPage seen, written⟩
+
+/-- S6 with a saved approval. There was a valid registration code for the named list,
+the one-page confirmation was current on Yes, and every payment page was current. -/
+theorem s6_signed_after_registration (laws : Meaning.CurveLaws inst c)
+    (words passphrase approvalFile file : Slice U8) (master : Master)
+    (saved : RegisteredSession) (page : RegisteredPage) listKey wallet psbt keys afterKeys r
+    (start finish : SharedPaymentSession) paySeen payKey request space afterSpace out after length
+    (made : Master.from_words inst c words passphrase = ok (Ok master))
+    (opened : RegisteredSession.open inst c master approvalFile = ok (Ok (.Confirm saved)))
+    (shown : RegisteredSession.page saved = ok page)
+    (approved : RegisteredSession.press saved listKey = ok (.Approved wallet))
+    (decoded : Psbt.parse file = ok (Ok psbt))
+    (reviewed : SharedReview.new inst c wallet psbt keys = ok (Ok r, afterKeys))
+    (started : SharedPaymentSession.new r = ok (Ok start))
+    (moved : Walk payStep start finish paySeen)
+    (accepted : SharedPaymentSession.press finish payKey = ok (.Approved request))
+    (signed : SharedSigningRequest.sign inst request c space out = ok (Ok length, afterSpace, after)) :
+    listKey = .Approve ∧ payKey = .Approve ∧ request.review = r ∧ wallet = saved.wallet ∧
+    ∃ m record w signer p t inputs ds, masterOf words passphrase = some m ∧
+      approval.read_approval approvalFile = ok (Ok record) ∧
+      Encodes (Meaning.bytes record.descriptor.val) w ∧ Bound wallet m w ∧
+      page.«name» = record.«name» ∧ ApprovalName (Meaning.bytes record.«name».val) ∧
+      approvalCode m (Meaning.bytes record.«name».val) (approvalBody (Meaning.bytes record.descriptor.val)) =
+        some (Meaning.bytes record.code.val) ∧
+      page.required.val = w.required ∧ page.signers.val = w.signers.length ∧
+      (∀ (i : Usize) entry, w.signers[i.val]? = some entry →
+        ∃ fp, page.fingerprints.val[i.val]? = some fp ∧ Meaning.bytes fp.val = entry.fingerprint) ∧
+      w.signers[wallet.own.val]? = some signer ∧
+      Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val) p t inputs ds ∧
+      Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
+      PaymentSeen w (Spec.tells t (inputs.map (·.1)) ds) finish paySeen ∧
+      length.val ≤ after.val.length ∧
+      S5 inst c m p t inputs ((Meaning.bytes after.val).take length.val) := by
+  obtain ⟨_, _, m, leads, valid⟩ := of_ok (Proofs.Derive.from_words_spec laws words passphrase) made
+  have checked : ∀ text : Slice U8, WalletSession.new inst c master text ⦃ answer =>
+      match answer with
+      | Ok s => s.wallet.master = master ∧ ∃ w, Encodes (Meaning.bytes text.val) w ∧ Bound s.wallet m w
+      | Err _ => True ⦄ := by
+    intro text
+    apply WP.spec_mono (s2_session inst c laws master m valid text)
+    rintro (s | _) h
+    · exact h.2
+    · trivial
+  obtain ⟨same, record, w, readFile, namedApproval, printable, parsedList, bound, code⟩ :=
+    of_ok (Proofs.Shared.registered_open laws master m valid checked approvalFile) opened
+  obtain ⟨listKey, rfl⟩ := Proofs.Shared.registered_yes approved
+  obtain ⟨displayed, required, count, fingerprints⟩ :=
+    of_ok (Proofs.Shared.registered_page saved w bound.list) shown
+  obtain ⟨payKey, rfl, lastPage, seen⟩ := Proofs.Shared.payment_history started moved accepted
+  obtain ⟨p, t, h, bytes⟩ := parsed decoded
+  obtain ⟨_, signer, _, _, named, _⟩ := bound.own
+  have good : Proofs.Derive.IsMaster saved.wallet.master m := same.symm ▸ valid
+  obtain ⟨inputs, ds, checked⟩ := Proofs.Shared.review_sound laws bound named h reviewed
+  have written := of_ok (s5_signed_file inst c laws request
+    (p := p) (t := t) (inputs := inputs) (master := m)
+    (by rw [checked.same, checked.account]; exact checked.slots)
+    (by rw [checked.key]; exact good) space out) signed
+  exact ⟨listKey, payKey, rfl, rfl, m, record, w, signer, p, t, inputs, ds, leads, readFile, parsedList,
+    bound, displayed.trans namedApproval, printable, code, required, count, fingerprints, named,
+    bytes ▸ checked.payment, checked.shows, Proofs.Shared.all_pages checked started lastPage seen, written⟩
 
 end Theorems.Shared

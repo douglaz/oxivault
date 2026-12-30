@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 SIGNER = Path(__file__).resolve().parent.parent
@@ -48,25 +49,50 @@ FAULTS = [
     ]),
 ]
 
+APPROVAL_FAULTS = [
+    ("approval-key-path", "derive", [
+        ("self.key.child(curve, 0xffff_ffff)?", "self.key.child(curve, 0xffff_fffe)?"),
+    ]),
+    ("approval-without-name", "approval", [
+        ("mac.update(name);", ""),
+    ]),
+    ("approval-without-list", "approval", [
+        ("mac.update(body);", "let _ = body;"),
+    ]),
+    ("approval-skips-final-byte", "approval", [
+        ("for i in 0..64 {", "for i in 0..63 {"),
+    ]),
+    ("saved-wallet-without-yes", "shared_wallet", [
+        ("Key::Approve => RegisteredAnswer::Approved(self.wallet),",
+         "Key::Approve | Key::Next => RegisteredAnswer::Approved(self.wallet),"),
+    ]),
+]
 
-def compare(work):
+
+def compare(work, test, fit):
+    command = "check" if fit else "test"
     return subprocess.run(
-        ["cargo", "test", "--quiet", "--locked", "--test", "shared"],
+        ["cargo", command, "--quiet", "--locked", "--test", test],
         cwd=work / "compare", text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         env={**os.environ, "CARGO_TARGET_DIR": str(work / "target")},
     )
 
 
-def main(work):
+def main(work, names, fit):
     for crate in ("core", "compare", "curve", "screen"):
         shutil.copytree(SIGNER / crate, work / crate, ignore=shutil.ignore_patterns("target"))
-    control = compare(work)
-    if control.returncode != 0:
-        print("FAIL control", control.stdout)
-        return 1
-
     failed = False
-    for name, module, changes in FAULTS:
+    faults = [("shared", fault) for fault in FAULTS] + [("approval", fault) for fault in APPROVAL_FAULTS]
+    chosen = [(test, fault) for test, fault in faults if not names or fault[0] in names]
+    if set(names) - {fault[0] for _, fault in chosen}:
+        print("FAIL unknown shared-wallet fault")
+        return 1
+    for test in dict.fromkeys(test for test, _ in chosen):
+        control = compare(work, test, fit)
+        if control.returncode != 0:
+            print("FAIL control", control.stdout)
+            return 1
+    for test, (name, module, changes) in chosen:
         path = work / "core/src" / f"{module}.rs"
         original = path.read_text()
         text = original
@@ -79,10 +105,13 @@ def main(work):
         else:
             try:
                 path.write_text(text)
-                result = compare(work)
+                result = compare(work, test, fit)
             finally:
                 path.write_text(original)
-            if result.returncode != 0 and "test result: FAILED." in result.stdout:
+            passed = result.returncode == 0
+            if not fit:
+                passed = result.returncode != 0 and "test result: FAILED." in result.stdout
+            if passed:
                 print(f"ok   {name}", flush=True)
             else:
                 print(f"FAIL {name}\n{result.stdout}", flush=True)
@@ -91,5 +120,6 @@ def main(work):
 
 
 if __name__ == "__main__":
+    names = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="shared-faults-") as directory:
-        raise SystemExit(main(Path(directory)))
+        raise SystemExit(main(Path(directory), [] if names == ["--fit"] else names, names == ["--fit"]))

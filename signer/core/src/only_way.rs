@@ -195,6 +195,22 @@
 //! }
 //! ```
 //!
+//! The saved code is not an approval. The checked session must take the user's answer.
+//!
+//! ```compile_fail,E0616
+//! # use oxivault_signer_core::*;
+//! fn skip(session: RegisteredSession<'_>) -> SharedWallet<'_> {
+//!     session.wallet
+//! }
+//! ```
+//!
+//! ```compile_fail,E0451
+//! # use oxivault_signer_core::*;
+//! fn rename<'a>(session: RegisteredSession<'a>, name: &'a [u8]) -> RegisteredSession<'a> {
+//!     RegisteredSession { name, ..session }
+//! }
+//! ```
+//!
 //! A parsed descriptor cannot open a payment review.
 //!
 //! ```compile_fail,E0308

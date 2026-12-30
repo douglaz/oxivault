@@ -226,6 +226,70 @@ theorem meaning_unique {text : List UInt8} {a b : Wallet}
     (ha : Encodes text a) (hb : Encodes text b) : a = b :=
   Option.some.inj (ha.symm.trans hb)
 
+/-- The BIP-388 proof of registration uses the hardened child `m/2147483647'`.
+No wallet standard assigns this number as a coin purpose. Standard coin paths such as BIP-48,
+BIP-84 and BIP-86 begin with their own purpose instead. The signer uses this child only for HMAC.
+Another program with the same words and passphrase can derive it using BIP-32. A valid code
+therefore establishes approval by somebody with those words and passphrase. -/
+def approvalPath : List Nat := [2 ^ 32 - 1]
+
+def approvalLabel : List UInt8 := ascii "Oxivault shared wallet approval v1"
+
+/-- An approval names the exact ordered list the user reviewed. Its canonical bytes are the
+BIP-380 descriptor through the final two closing parentheses, without the checksum or any file
+framing. The decimal and origin spelling that was presented is part of this record. An equivalent
+descriptor with a different spelling or order needs its own approval. The checksum is determined
+by the body, and the body has a unique interpretation. -/
+def approvalBody (descriptor : List UInt8) : List UInt8 :=
+  descriptor.take (descriptor.length - 9)
+
+private theorem checksummed_approval {text : List UInt8} {w : Wallet} (h : Encodes text w) :
+    ∃ c, checksum (approvalBody text) = some c ∧ text = approvalBody text ++ 0x23 :: c := by
+  unfold Encodes read at h
+  split at h <;> try contradiction
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨check, hc, h⟩ := h
+  split at h
+  · contradiction
+  · rename_i valid
+    refine ⟨check, hc, ?_⟩
+    rw [← not_ne_iff.mp valid]
+    simp only [approvalBody, List.length_take, Nat.min_eq_left (Nat.sub_le _ _)]
+    exact (List.take_append_drop _ _).symm
+
+theorem same_approval_body {a b : List UInt8} {w v : Wallet}
+    (ha : Encodes a w) (hb : Encodes b v) (same : approvalBody a = approvalBody b) : w = v := by
+  obtain ⟨c, hc, ea⟩ := checksummed_approval ha
+  obtain ⟨d, hd, eb⟩ := checksummed_approval hb
+  rw [same, hd] at hc
+  cases hc
+  have eq : a = b := ea.trans ((congrArg (· ++ 0x23 :: c) same).trans eb.symm)
+  exact meaning_unique (eq ▸ ha) hb
+
+def ApprovalName (name : List UInt8) : Prop :=
+  1 ≤ name.length ∧ name.length ≤ 20 ∧ ∀ b ∈ name, 0x20 ≤ b.toNat ∧ b.toNat ≤ 0x7e
+
+/-- After the fixed label, one octet gives the length of the name. Then come the name and the
+canonical list. The length identifies the sole boundary between them. -/
+def approvalMessage (name body : List UInt8) : List UInt8 :=
+  approvalLabel ++ [UInt8.ofNat name.length] ++ name ++ body
+
+theorem approval_message_unique {name other body list : List UInt8}
+    (valid : ApprovalName name) (validOther : ApprovalName other)
+    (same : approvalMessage name body = approvalMessage other list) : name = other ∧ body = list := by
+  simp only [approvalMessage, List.append_assoc, List.append_cancel_left_eq, List.cons_append,
+    List.nil_append, List.cons.injEq] at same
+  have length := congrArg UInt8.toNat same.1
+  have a := valid.2.1
+  have b := validOther.2.1
+  simp only [UInt8.toNat_ofNat', Nat.mod_eq_of_lt (show name.length < 256 by omega),
+    Nat.mod_eq_of_lt (show other.length < 256 by omega)] at length
+  exact List.append_inj same.2 length
+
+def approvalCode (master : Bip32.PrivateKey) (name body : List UInt8) : Option (List UInt8) := do
+  let key ← Bip32.derive master approvalPath
+  pure (hmacSha512 (bigEndian 32 key.k) (approvalMessage name body))
+
 /-- The BIP-48 origin for native SegWit shared wallets on test networks. -/
 def accountPath (account : Nat) : List Nat :=
   [2 ^ 31 + 48, 2 ^ 31 + 1, 2 ^ 31 + account, 2 ^ 31 + 2]

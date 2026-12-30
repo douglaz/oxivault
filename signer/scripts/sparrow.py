@@ -1,4 +1,4 @@
-"""sparrow.py SIMULATOR [PICTURES]: Sparrow and the simulated signer make payments on a private chain.
+"""sparrow.py SIMULATOR [PICTURES [shared]]: Sparrow and the simulated signer make payments on a private chain.
 
 Sparrow runs with its window on a display that nobody sees, and this script uses the mouse and the
 keyboard as a user would. It imports the account that the simulator exports, receives coins, makes a
@@ -17,6 +17,7 @@ import base64, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile,
 from dice_reference import ROLLS, sentence
 from hashlib import sha256
 from node import Node, program
+from taproot import maps
 from screen import Display
 
 SIMULATOR = None
@@ -203,7 +204,7 @@ class Sparrow:
         self.log.close()
 
 
-def main(folder, display, taproot):
+def main(folder, display, taproot, shared=False):
     (folder / "node").mkdir()
     node = Node(folder / "node")
     sparrow = None
@@ -213,7 +214,7 @@ def main(folder, display, taproot):
         node("generatetoaddress", 10, mined)
         node("generatetodescriptor", 100, "raw(51)")
         sparrow = Sparrow(folder, display, node)
-        run(folder, node, sparrow, taproot)
+        run(folder, node, sparrow, taproot, shared)
     finally:
         if sparrow:
             sparrow.close()
@@ -229,11 +230,11 @@ def shown(said, start):
     return [(title, [row.strip() for row in rows.split(" / ")]) for title, rows, *_ in lines[first:]]
 
 
-def signed_by_simulator(folder, name, load, file, amount, shop, node):
+def signed_by_simulator(folder, name, load, file, amount, shop, node, *other_files):
     """Reads through the pages and signs. Gives the signed file, the texts of its codes, and whether the payment has
     a lock height and a delay."""
     card, frames, said = simulator(folder, name, [*load, "enter 9", "type y", "enter", "enter", "down",
-                                                  "enter", "tick 20"], file)
+                                                  "enter", "tick 20"], file, *other_files)
     pages = shown(said, "Output 1")
     [(_, rows)] = [page for page in pages if page[0].endswith(": payment")]
     assert rows[0] == f"{amount:.8f} BTC", rows
@@ -252,13 +253,38 @@ def signed_by_simulator(folder, name, load, file, amount, shop, node):
     return signed, sorted({text for picture in pictures for text in codes(picture)}), (height > 0, delay > 0)
 
 
-def run(folder, node, sparrow, taproot):
+def shared_cosigners(folder, node, key):
+    """The coordinator has the device's export and two disposable cosigners. Core holds one."""
+    source = pathlib.Path(__file__).resolve().parents[1] / "compare/data/shared-regtest.txt"
+    _, first, second, *_ = [line.split() for line in source.read_text().splitlines() if not line.startswith("#")]
+
+    def descriptor(keys):
+        body = "wsh(sortedmulti(2," + ",".join(key + "/<0;1>/*" for key in keys) + "))"
+        return body + "#" + node("getdescriptorinfo", body)["checksum"]
+
+    def entry(account, private=False):
+        return f"[{account[0]}/48h/1h/0h/2h]{account[2 if private else 1]}"
+
+    public = folder / "shared.txt"
+    public.write_text(descriptor([key, entry(first), entry(second)]))
+    node("createwallet", "cosigner", False, True)
+    record = {"desc": descriptor([key, entry(first, private=True), entry(second)]),
+              "active": False, "range": [0, 20], "timestamp": "now"}
+    assert node("importdescriptors", [record], wallet="cosigner")[0]["success"]
+    return public
+
+
+def run(folder, node, sparrow, taproot, shared=False):
     # ---- Import ----
     choice = ["down"] if taproot else []
-    card, frames, _ = simulator(folder, "export", ["down 2", "enter", *choice, "enter 4", "down",
-                                                   "enter", "shot code"])
+    export_steps = (["down 7", "enter", "down 2", "enter 4"] if shared
+                    else ["down 2", "enter", *choice, "enter 4"])
+    card, frames, _ = simulator(folder, "export", [*export_steps, "down", "enter", "shot code"])
     [export] = card.glob("*.txt")
-    assert export.read_text().startswith("tr(" if taproot else "wpkh(")
+    key = export.read_text()
+    assert key.startswith("[" if shared else "tr(" if taproot else "wpkh(")
+    if shared:
+        export = shared_cosigners(folder, node, key)
     sparrow.click("File", seconds=90)
     sparrow.click("Import Wallet...")
     sparrow.scroll("Import File...|Output Descriptor", 600)
@@ -275,12 +301,14 @@ def run(folder, node, sparrow, taproot):
     print("imported   the account's file; Bitcoin Core derives the same address")
     done = subprocess.run(["zbarimg", "--quiet", "--raw", str(frames / "code.png")], check=True,
                           capture_output=True, text=True)
-    assert done.stdout.strip() == export.read_text()
+    assert done.stdout.strip() == key
     print("read       the same text from the picture of the account's QR code")
 
     # ---- Receive ----
-    _, frames, said = simulator(folder, "receiving", ["down 3", "enter", *choice, "enter 2",
-                                                       "type q", "shot code"])
+    open_shared = ["down 7", "enter 3", "enter 10", "type y"] if shared else []
+    receive = ["down", "enter"] if shared else ["down 3", "enter", *choice, "enter 2"]
+    _, frames, said = simulator(folder, "receiving", [*open_shared, *receive, "type q", "shot code"],
+                                *([export] if shared else []))
     page = shown(said, "Address 0")
     assert page[0][0] == "Address 0"
     device_address = "".join(page[0][1][:4]).replace(" ", "")
@@ -322,8 +350,22 @@ def run(folder, node, sparrow, taproot):
         return shop
 
     def broadcast(name, signed, amount, shop):
-        sparrow.click("Load Transaction")
-        sparrow.file("Open Transaction", signed)
+        def load(path):
+            sparrow.click("Load Transaction")
+            sparrow.file("Open Transaction", path)
+
+        load(signed)
+        if shared:
+            psbt = signed.read_bytes()
+            encoded = base64.b64encode(psbt).decode()
+            count = len(node("decodepsbt", encoded)["inputs"])
+            for fields in maps(psbt)[1:1 + count]:
+                assert sum(field[0] == 2 for field in fields) == 1
+            cosigned = node("walletprocesspsbt", encoded, True, "ALL", True, False,
+                            wallet="cosigner")["psbt"]
+            combined = folder / f"{name}-cosigned.psbt"
+            combined.write_bytes(base64.b64decode(cosigned))
+            load(combined)
         sparrow.click("Broadcast Transaction")
         end = time.time() + 30
         while not (pool := node("getrawmempool")):
@@ -342,7 +384,9 @@ def run(folder, node, sparrow, taproot):
     sparrow.click("Save Transaction")
     unsigned = folder / "lunch.psbt"
     sparrow.file("Save PSBT", unsigned)
-    signed, texts, first = signed_by_simulator(folder, "files", ["enter", "enter"], unsigned, 1.8, shop, node)
+    card_steps = [*open_shared, "down 2", "enter 2"] if shared else ["enter", "enter"]
+    other_files = [export] if shared else []
+    signed, texts, first = signed_by_simulator(folder, "files", card_steps, unsigned, 1.8, shop, node, *other_files)
     # The same file as codes. Each program has its own order of the fields, and Bitcoin Core sorts them.
     ordered = lambda text: node("combinepsbt", [text])
     decoded = sparrow.ask("decode " + " ".join(texts))
@@ -354,24 +398,29 @@ def run(folder, node, sparrow, taproot):
     # Sparrow goes back to the wallet with a click on its tab.
     sparrow.click(export.name)
     shop = pay("dinner", 0.3)
-    # The button leaves the previous transactions out, and this cannot be changed.
-    sparrow.click("Show QR")
-    short = sparrow.codes(folder)
-    if taproot:
+    if shared:
+        sparrow.click("File")
+        sparrow.click("Show PSBT as QR...")
+        full = sparrow.codes(folder)
+    else:
+        # The button leaves the previous transactions out, and this cannot be changed.
+        sparrow.click("Show QR")
+        short = sparrow.codes(folder)
+    if taproot and not shared:
         # DEFAULT binds all spent outputs. The short codes suffice.
         full = short
-    else:
+    elif not shared:
         (folder / "codes").write_text("\n".join(short))
         said = simulator(folder, "short", ["down", "enter", "scan codes"], folder / "codes")[2]
-        assert shown(said, "Refused")[0][1][:3] == ["The file lacks the", "previous transaction",
-                                                    "of an input."]
+        assert "previous transaction" in " ".join(shown(said, "Refused")[0][1]), said
         print("refused    the codes behind the button Show QR, which lack the previous transactions")
         sparrow.click("File")
         sparrow.click("Show PSBT as QR...")
         full = sparrow.codes(folder)
     (folder / "codes").write_text("\n".join(full))
-    signed, texts, second = signed_by_simulator(folder, "scanned", ["down", "enter", "scan codes"],
-                                                folder / "codes", 0.3, shop, node)
+    qr_steps = [*open_shared, "down 3", "enter"] if shared else ["down", "enter"]
+    signed, texts, second = signed_by_simulator(folder, "scanned", [*qr_steps, "scan codes"],
+                                                folder / "codes", 0.3, shop, node, *other_files)
     # The way back would need a camera. Sparrow's own decoder gets the texts instead.
     back = folder / "dinner-signed.psbt"
     back.write_bytes(base64.b64decode(sparrow.ask("decode " + " ".join(texts))))
@@ -382,7 +431,8 @@ def run(folder, node, sparrow, taproot):
     height, delay = (True, False), (False, True)
     seen = [first, second]
     if not taproot:
-        assert seen == [height] * 2, seen
+        if not shared:
+            assert seen == [height] * 2, seen
         return
     # Forty fair coins fall on the same side once in 5 * 10^11 runs.
     while not {height, delay} <= set(seen) and len(seen) < 40:
@@ -405,11 +455,13 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(line_buffering=True)
     SIMULATOR = sys.argv[1]
     base = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
-    for taproot in (False, True):
-        kind = "taproot" if taproot else "segwit"
+    ordinary_unlock = UNLOCK
+    modes = ("shared",) if sys.argv[3:] == ["shared"] else ("segwit", "taproot")
+    for kind in modes:
+        taproot, shared = kind == "taproot", kind == "shared"
         length = 24 if taproot else 12
-        UNLOCK = dice_unlock(length)
-        print(f"Sparrow {kind}, from {length} dice words")
+        UNLOCK = ordinary_unlock if shared else dice_unlock(length)
+        print(f"Sparrow {kind}, from the test words" if shared else f"Sparrow {kind}, from {length} dice words")
         if base:
             PICTURES = base / kind
             PICTURES.mkdir(parents=True, exist_ok=True)
@@ -418,6 +470,6 @@ if __name__ == "__main__":
             display = Display(1280, 960)
             try:
                 display.manage(folder)
-                main(folder, display, taproot)
+                main(folder, display, taproot, shared)
             finally:
                 display.close()

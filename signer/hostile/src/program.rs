@@ -22,7 +22,8 @@ use oxivault_signer_files::{Blocks, CardError::*, Volume};
 use oxivault_signer_screen::{
     run as program, run_with_keys, AddressKey, AddressPage, Choice, Device, Event, Face, File,
     FileError, Files, Frame, Heard, Memory, Name, NumberFor, Off, Painter, Panel, Passphrase,
-    Press, Progress, Secret, Size, Throws, Unpacker, Words, LARGEST, LONGEST,
+    Press, Progress, ReviewAction, Secret, Size, Throws, Unpacker, Words, LARGEST, LONGEST,
+    WALLET_FILE,
 };
 use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::cell::{Cell, RefCell};
@@ -552,6 +553,16 @@ impl Log {
     /// The text for a wallet that watches the account.
     fn account(&self, text: &[u8]) {
         let text = std::str::from_utf8(text).unwrap();
+        // This signer's key for a shared wallet has no descriptor around it.
+        if let Some(rest) = text.strip_prefix(&format!("[{}/48h/1h/", self.wallet)) {
+            let (account, key) = rest.split_once("h/2h]").unwrap();
+            let account: u32 = account.parse().unwrap();
+            if self.is_ours() {
+                assert_eq!(key, WALLET.account(48, account), "another shared key");
+            }
+            assert!(key.starts_with("tpub") && key.len() == 111);
+            return;
+        }
         let (start, purpose) = if text.starts_with("tr(") {
             ("tr", 86)
         } else {
@@ -888,6 +899,10 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Passphrase");
         self.0.enter_passphrase(passphrase)
     }
+    fn enter_approval_name(&mut self, name: &mut Secret<Passphrase>) -> Result<bool, Off> {
+        self.title(b"Approval name");
+        self.0.enter_approval_name(name)
+    }
     fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
         self.title(b"Throw the dice");
         self.0.enter_throws(throws, minimum)
@@ -934,17 +949,33 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Scan");
         self.0.listen(progress)
     }
-    fn review(&mut self, page: &core::Page, number: usize, count: usize) -> Result<Key, Off> {
+    fn review(
+        &mut self,
+        page: &core::Page,
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off> {
         let text = |text: &core::Text| String::from_utf8(text.as_bytes().to_vec()).unwrap();
         let rows = page.rows.iter().map(text).collect();
         self.log()
             .review_page(text(&page.title), rows, (number, count));
-        let key = self.0.review(page, number, count)?;
-        if matches!(key, Key::Approve) {
+        let key = self.0.review(page, number, count, action)?;
+        if matches!((key, action), (Key::Approve, ReviewAction::Sign)) {
             assert!(self.log().touched_sign(), "nobody touched Sign");
             self.log().approve();
         }
         Ok(key)
+    }
+    fn review_rows(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; core::ROWS],
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off> {
+        self.0.review_rows(title, rows, number, count, action)
     }
     fn show_series(
         &mut self,
@@ -985,6 +1016,7 @@ impl<'b> Face for Spy<'_, 'b> {
 
 struct Room {
     file: Box<[u8; LARGEST]>,
+    wallet_file: Box<[u8; WALLET_FILE]>,
     joiner: Box<Joiner>,
     painter: Box<Painter>,
     unpacker: Box<Unpacker>,
@@ -996,6 +1028,7 @@ struct Room {
 thread_local! {
     static ROOM: RefCell<Room> = RefCell::new(Room {
         file: Box::new([0; LARGEST]),
+        wallet_file: Box::new([0; WALLET_FILE]),
         joiner: Box::new(Joiner::new()),
         painter: Box::new(new_painter()),
         unpacker: Box::new(Unpacker::new()),
@@ -1139,6 +1172,7 @@ fn live(mut input: Input, room: &mut Room) {
 fn run_device(world: &mut World<'_>, room: &mut Room) {
     let memory = Memory {
         file: &mut room.file,
+        wallet_file: &mut room.wallet_file,
         joiner: &mut room.joiner,
         painter: &mut room.painter,
         unpacker: &mut room.unpacker,
@@ -1279,6 +1313,7 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
 fn nothing_stays(room: &mut Room) {
     let zero = |bytes: &[u8]| bytes.iter().all(|byte| *byte == 0);
     assert!(zero(&room.file[..]), "the payment file stays");
+    assert!(zero(&room.wallet_file[..]), "the signer list stays");
     assert!(
         zero(room.joiner.lend()),
         "the codes or the signed file stay"

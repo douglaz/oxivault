@@ -3,6 +3,7 @@ here comes from the signer."""
 import hashlib
 import hmac
 import os
+import re
 import subprocess
 import sys
 import types
@@ -65,11 +66,38 @@ def taproot_secrets(secret):
     return tweak, ((even + int.from_bytes(tweak, "big")) % N).to_bytes(32, "big")
 
 
-class Secrets:
-    """Any eight bytes of a secret, as they are, back to front, and in words of 4 or 8 bytes."""
+class Pieces:
+    """Any eight bytes of some values, as they are, back to front, and in words of 4 or 8 bytes."""
+
+    def __init__(self):
+        self.parts = {}
+
+    def add(self, what, value, number=True):
+        turned = lambda size: b"".join(value[i:i + size][::-1] for i in range(0, len(value), size))
+        for form in [value, *([turned(4), turned(8), value[::-1]] if number else [])]:
+            for i in range(len(form) - 7):
+                self.parts[form[i:i + 8]] = what
+
+    def find(self, memory):
+        """How many parts of each kind are there."""
+        # Most of the outer memory has nothing at all, and that has no secret in it.
+        full = [memory[i:i + 4096] for i in range(0, len(memory), 4096)]
+        empty = [len(set(page)) == 1 for page in full]
+        beside = lambda i: all(empty[max(i - 1, 0):i + 2])
+        memory = b"".join(b"" if beside(i) else page for i, page in enumerate(full))
+        found = {}
+        for part, what in self.parts.items():
+            if part in memory:
+                found[what] = found.get(what, 0) + 1
+        return found
+
+
+class Secrets(Pieces):
+    """What nobody may see of a wallet."""
 
     def __init__(self, words, passphrase, receiving=()):
-        self.parts, self.passphrase = {}, passphrase.encode()
+        super().__init__()
+        self.parts[passphrase.encode()] = "the passphrase"
         self.add("the words", " ".join(words).encode(), False)
         self.add("the letters", "".join(words).encode(), False)
         paths = ("84h/1h/0h/0/3", "84h/1h/0h/1/1", "84h/1h/0h/1/4",
@@ -90,25 +118,21 @@ class Secrets:
             self.add("a Taproot tweak", tweak)
             self.add("a tweaked key", tweaked)
 
-    def add(self, what, value, number=True):
-        turned = lambda size: b"".join(value[i:i + size][::-1] for i in range(0, len(value), size))
-        for form in [value, *([turned(4), turned(8), value[::-1]] if number else [])]:
-            for i in range(len(form) - 7):
-                self.parts[form[i:i + 8]] = what
 
-    def find(self, memory):
-        """How many parts of each kind are there."""
-        # Most of the outer memory has nothing at all, and that has no secret in it.
-        full = [memory[i:i + 4096] for i in range(0, len(memory), 4096)]
-        empty = [len(set(page)) == 1 for page in full]
-        beside = lambda i: all(empty[max(i - 1, 0):i + 2])
-        memory = b"".join(b"" if beside(i) else page for i, page in enumerate(full))
-        found = {}
-        places = [(self.passphrase, "the passphrase"), *self.parts.items()]
-        for part, what in places:
-            if part in memory:
-                found[what] = found.get(what, 0) + 1
-        return found
+class SharedList(Pieces):
+    """The keys of all signers in a descriptor, as text and as the numbers in it (BIP-32), and an address."""
+
+    def __init__(self, descriptor, address):
+        super().__init__()
+        self.add("an address", address.encode(), False)
+        for number, key in enumerate(re.findall(rb"tpub\w+", descriptor), 1):
+            value = 0
+            for letter in key:
+                value = value * 58 + b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".index(letter)
+            body = value.to_bytes(82, "big")
+            self.add(f"the text of key {number}", key, False)
+            self.add(f"the chain code of key {number}", body[13:45])
+            self.add(f"the point of key {number}", body[46:78])
 
 
 # The reference asks this library for one table only: how many letters a version of the QR code holds.

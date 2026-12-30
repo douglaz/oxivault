@@ -28,7 +28,7 @@ TOPICS = [
     ("Texts", ["texts"], ["Common", "Hash", "Derive", "Address"]),
     ("Pages", ["pages", "session"], ["Common", "Hash", "Derive", "Address", "File", "Claims",
                                      "Review", "Texts"]),
-    ("SharedWallet", ["shared_wallet", "shared_script"],
+    ("SharedWallet", ["approval", "shared_wallet", "shared_script"],
      ["Common", "Hash", "Derive", "Descriptor", "Address", "Pages"]),
     ("SharedReview", ["shared_review"],
      ["Common", "Hash", "Derive", "Descriptor", "Address", "File", "Review", "SharedWallet",

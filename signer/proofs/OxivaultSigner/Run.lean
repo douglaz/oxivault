@@ -219,6 +219,8 @@ def reasons : refusal.Refusal → Unit
   -- The descriptor comparisons exercise these with independently encoded extended keys.
   | .DescriptorChecksum | .DescriptorForm | .DescriptorThreshold | .DescriptorOrigin
   | .DescriptorExtendedKey | .DuplicateSigner | .SignerMissing | .SignerRepeated
-  | .WitnessScriptMissing | .OpenSharedWallet => ()
+  | .WitnessScriptMissing | .OpenSharedWallet
+  -- The saved approval comparison checks missing bytes and names outside the printable bounds.
+  | .ApprovalFile | .ApprovalName => ()
 
 end Examples

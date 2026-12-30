@@ -1,7 +1,8 @@
 //! Approval for the checked signer list of one shared wallet.
 
+use crate::approval::{read_approval, valid_code};
 use crate::derive::{Master, HARDENED};
-use crate::descriptor::{origin_number, Descriptor};
+use crate::descriptor::{origin_number, Descriptor, MAX_SIGNERS};
 use crate::{Curve, Key, Refusal};
 
 /// An approved wallet bound to the master whose key was checked.
@@ -163,4 +164,84 @@ fn component(origin: &[u8], i: usize) -> Result<(u32, usize), Refusal> {
         return Err(Refusal::UnexpectedPath);
     }
     origin_number(origin, i + 1)
+}
+
+#[allow(clippy::large_enum_variant)] // The signer does not allocate.
+pub enum OpenApproval<'a> {
+    Confirm(RegisteredSession<'a>),
+    /// Only this raw, unapproved descriptor can be taken to the full approval pages.
+    WrongCode(&'a [u8]),
+}
+
+pub struct RegisteredSession<'a> {
+    wallet: SharedWallet<'a>,
+    name: &'a [u8],
+}
+
+pub struct RegisteredPage<'a> {
+    pub name: &'a [u8],
+    pub required: u8,
+    pub signers: usize,
+    /// The first `signers` entries are the fingerprints in descriptor order.
+    pub fingerprints: [[u8; 4]; MAX_SIGNERS],
+}
+
+pub enum RegisteredAnswer<'a> {
+    Reading(RegisteredSession<'a>),
+    Approved(SharedWallet<'a>),
+    Cancelled,
+}
+
+impl<'a> RegisteredSession<'a> {
+    /// Check the saved code, then bind the descriptor to this master before showing it.
+    #[inline(never)]
+    pub fn open<C: Curve>(
+        curve: &C,
+        master: &'a Master,
+        file: &'a [u8],
+    ) -> Result<OpenApproval<'a>, Refusal> {
+        let saved = read_approval(file)?;
+        let text = saved.descriptor;
+        if !valid_code(
+            curve,
+            master,
+            saved.name,
+            &text[..text.len() - 9],
+            &saved.code,
+        )? {
+            return Ok(OpenApproval::WrongCode(text));
+        }
+        let checked = WalletSession::new(curve, master, text)?;
+        Ok(OpenApproval::Confirm(Self {
+            wallet: checked.wallet,
+            name: saved.name,
+        }))
+    }
+
+    pub fn page(&self) -> RegisteredPage<'a> {
+        let (required, signers) = self.wallet.threshold();
+        let [a, b, c, d, e] = &self.wallet.descriptor.signers;
+        let fingerprints = [
+            a.fingerprint,
+            b.fingerprint,
+            c.fingerprint,
+            d.fingerprint,
+            e.fingerprint,
+        ];
+        RegisteredPage {
+            name: self.name,
+            required,
+            signers,
+            fingerprints,
+        }
+    }
+
+    /// Approval requires a yes on the single saved-wallet page.
+    pub fn press(self, key: Key) -> RegisteredAnswer<'a> {
+        match key {
+            Key::Approve => RegisteredAnswer::Approved(self.wallet),
+            Key::Cancel => RegisteredAnswer::Cancelled,
+            _ => RegisteredAnswer::Reading(self),
+        }
+    }
 }

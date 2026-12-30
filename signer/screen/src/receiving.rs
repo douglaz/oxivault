@@ -8,6 +8,7 @@ pub const LAST_INDEX: u32 = (1 << 31) - 1;
 pub struct AddressPage {
     pub path: KeyPath,
     pub address: Text,
+    pub shared: bool,
 }
 
 impl AddressPage {
@@ -17,8 +18,20 @@ impl AddressPage {
 
     pub fn rows(&self) -> [Line<COLUMNS>; ROWS] {
         let mut rows = self.groups(16);
-        let path = path_text(self.path);
-        for (row, piece) in rows[4..].iter_mut().zip(path.as_bytes().chunks(20)) {
+        let single = path_text(self.path);
+        let multi = Line::<40>::of(&[
+            b"m/48h/1h/",
+            decimal(self.path.account).as_bytes(),
+            b"h/2h/0/",
+            decimal(self.path.index).as_bytes(),
+        ])
+        .unwrap_or_default();
+        let path = if self.shared {
+            multi.as_bytes()
+        } else {
+            single.as_bytes()
+        };
+        for (row, piece) in rows[4..].iter_mut().zip(path.chunks(20)) {
             *row = Line::of(&[piece]).unwrap_or_default();
         }
         rows
@@ -53,6 +66,7 @@ pub enum AddressKey {
 pub enum NumberFor {
     WatchAccount,
     ReceiveAccount,
+    SharedAccount,
     Address,
 }
 
@@ -61,6 +75,7 @@ impl NumberFor {
         match self {
             Self::WatchAccount => b"Account for watching",
             Self::ReceiveAccount => b"Receiving account",
+            Self::SharedAccount => b"Shared wallet account",
             Self::Address => b"Address number",
         }
     }

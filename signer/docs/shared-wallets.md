@@ -1,28 +1,74 @@
 # Shared wallets on test networks
 
-A shared wallet requires between two and five signers and at least two signatures.
-Each signer needs a copy of the descriptor. The words of enough signers may still
-be insufficient to find the coins without the full list and the threshold. Keep a
-paper or other independent copy of the descriptor with each wallet backup.
+The coins of a shared wallet belong to two to five signers together, and a payment needs the signatures
+of at least two of them, for example of two out of three. **For test coins only**, like everything here.
 
-## Compare and sign
+**What it protects against.** One stolen signer, with its words and passphrase, cannot spend. If fewer
+signatures are needed than there are signers, the coins also survive the loss of a signer: two out of three
+can lose one. If every signer is needed, losing one for good loses the coins. The device warns about this.
 
-Use a checksummed `wsh(sortedmulti(...))` descriptor. Give every signer a
-fingerprint and origin, a test-network `tpub`, and `/<0;1>/*`. This device's
-origin must be `m/48'/1'/account'/2'`. Use disposable test words and a test chain.
+**What it does not.** Whoever controls enough signers can spend. The computer can still ask for a payment to
+the wrong address or of the wrong amount, so each signer has to read the payment on its own display.
+
+**What to keep on paper.** With each signer's backup, keep a full copy of the list: the descriptor with its
+checksum. It holds how many signatures are needed and the extended public key and origin of every signer.
+Without the list the coins can be lost even if enough signers still have their words. The list spends
+nothing, but whoever has it can follow all payments, so keep it private. Keep words and passphrases apart
+from each other and from the other signers.
+
+## Set up, receive and sign
+
+A program on the computer, for example Sparrow, puts the list together. It is called the coordinator.
+The list is a descriptor of the form `wsh(sortedmulti(2,...))#checksum`. Every signer in it has a fingerprint
+and an origin, a `tpub` key for test networks, and `/<0;1>/*` at the end. This device's own origin is
+`m/48'/1'/account'/2'`.
+
+1. **Give the coordinator this signer's key.** Unlock the signer, choose *Shared wallets* and *Export this
+   key*, and type the number of the account, 0 for the first. Save the text to the card or scan the QR code.
+   In the coordinator, choose native SegWit and how many signatures are needed, and add the key of each signer.
+2. **Compare the list and approve it.** Put the descriptor with its checksum on the card, alone in a file that
+   ends in `.txt` or `.wallet`, or show this text as one QR code. The file that Sparrow exports has comments and
+   more lines, which the signer refuses: copy only the descriptor with `<0;1>`. Open it under *Shared
+   wallets*. Compare how many signatures are needed, then for each signer the fingerprint, the path and the
+   whole `tpub`. Compare with what the other signers show for their own keys, not with the computer alone,
+   because the computer could have put in a key of its own. A key has 28 groups of up to four letters, and
+   each row starts with the number of its first group. The device marks its own entry. Approve only if
+   everything agrees.
+3. **Compare the first address on all signers before the first deposit.** Choose *Show an address*. Address 0
+   must be the same on every signer and in the coordinator. The signer writes `tb1`. On a private regtest
+   chain Bitcoin Core and Sparrow write `bcrt1`, and the last six letters differ too.
+4. **Sign.** While the wallet is open, choose *Sign a file* or *Sign from QR codes*. Read all pages, sign, and
+   take the file or the codes back to the coordinator. In Sparrow, show the payment with *File > Show PSBT as
+   QR*, which includes the previous transactions.
+5. **Close it.** *Close shared wallet* wipes the list from the signer. So do *Forget the words*, five idle
+   minutes, *Update* and *Switch off*.
+
+## Save the approval
+
+The signer stores nothing, so it would need the full comparison each time. *Save the approval* writes a file to
+the card instead, which ends in `.approval` and holds the list, a name of 1 to 20 characters, and a code. Open
+it as you open a list. If the code is right, one page shows the name, how many signatures are needed and all
+fingerprints, and asks whether to open the wallet. If the code is wrong, only the full comparison is left.
+
+* The code is HMAC-SHA512 over the name and the exact text of the list. Its key is at `m/2147483647'`, the
+  last hardened number there is. No wallet standard uses it: those for coins put a number of their own in
+  this place, such as 48, 84 or 86. The key signs nothing and is never shown.
+* Any program with the same words and passphrase could derive this key. The code proves only that somebody
+  with these words and this passphrase approved the list.
+* Another signer, or another passphrase, gives another code, so each signer saves its own approval.
+* **An older approval stays valid** until every copy of its file is destroyed. The signer cannot revoke it.
+* The file does not replace the copy of the list on paper.
+
+## On the command line
 
 ```sh
 oxivault-signer shared-address WALLET 0
 oxivault-signer sign --shared WALLET IN.psbt OUT.psbt
 ```
 
-The command line asks for the seed words and passphrase. At every start it shows
-the threshold, each signer's fingerprint and path, and the complete extended
-public key. Compare the list with an independent copy before approving it.
-**Compare receiving address zero on every signer before the first deposit.**
-When every signer is required, losing any one of them loses the ability to spend.
-The CLI prints `tb` addresses. On regtest, compare the witness program with
-Bitcoin Core, which uses `bcrt` addresses.
+The command line asks for the seed words and passphrase, and shows all pages of the list at every start.
+
+## What the signer checks
 
 A shared payment needs a version-zero PSBT with every previous transaction and
 every input's witness script. The review derives each claimed address from the
@@ -67,9 +113,13 @@ meaning to a decoded descriptor and proves its bounds and origin checks.
   payment it covers the exact title and rows, with the shared-wallet notice,
   paths, addresses, totals and locks. It cannot establish that a person read
   them.
+* **Saved approval.** `m7_approval_code` checks the HMAC-SHA512 code over the fixed label, name
+  and exact descriptor body. `s6_signed_after_registration` also requires the confirmation page
+  and Yes before the device can use that list to sign. The assumption is that a party without the
+  dedicated key cannot compute a valid code for a new message.
 
 The [proof guide](proofs.md) describes the curve, toolchain and transaction
 identifier assumptions. The shared proofs also use the public tweak law,
 including failure on invalid points. They do not assume agreement between
 private and public derivation. Compare an authentic copy of the list before
-approving it. Shared screens and registration belong to the next milestone.
+approving it.

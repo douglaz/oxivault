@@ -23,15 +23,6 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
-/-- [oxivault_signer_core::derive::KeyPath]
-    Source: 'src/derive.rs', lines 14:0-21:1
-    Visibility: public -/
-structure derive.KeyPath where
-  account : Std.U32
-  change : Bool
-  index : Std.U32
-  taproot : Bool
-
 /-- [oxivault_signer_core::derive::PrivateKey]
     Source: 'src/derive.rs', lines 25:0-28:1
     Visibility: public -/
@@ -68,7 +59,7 @@ structure curve.Curve (Self : Type _) where
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:
-    Source: 'src/derive.rs', lines 163:0-167:1 -/
+    Source: 'src/derive.rs', lines 192:0-196:1 -/
 def derive.zero_first
   (secret : Array Std.U8 32#usize) : Result (Array Std.U8 33#usize) := do
   let bytes := Array.repeat 33#usize 0#u8
@@ -81,7 +72,7 @@ def derive.zero_first
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::derive::public_key]:
-    Source: 'src/derive.rs', lines 155:0-160:1 -/
+    Source: 'src/derive.rs', lines 184:0-189:1 -/
 def derive.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (secret : Array Std.U8 32#usize) :
@@ -93,7 +84,7 @@ def derive.public_key
   | some key => ok (core.result.Result.Ok key)
 
 /-- [oxivault_signer_core::derive::halves]:
-    Source: 'src/derive.rs', lines 169:0-174:1 -/
+    Source: 'src/derive.rs', lines 198:0-203:1 -/
 def derive.halves
   (bytes : Array Std.U8 64#usize) :
   Result ((Array Std.U8 32#usize) × (Array Std.U8 32#usize))
@@ -163,6 +154,32 @@ def derive.PrivateKey.child
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::approval_key]:
+    Source: 'src/derive.rs', lines 179:4-181:5 -/
+def derive.Master.approval_key
+  {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
+  (curve : C) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  let r ←
+    derive.PrivateKey.child curveCurveInst self.key curve 4294967295#u32
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    ok (core.result.Result.Ok val.secret)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::derive::KeyPath]
+    Source: 'src/derive.rs', lines 14:0-21:1
+    Visibility: public -/
+structure derive.KeyPath where
+  account : Std.U32
+  change : Bool
+  index : Std.U32
+  taproot : Bool
+
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::coin]:
     Source: 'src/derive.rs', lines 108:4-113:5
     Visibility: public -/
@@ -207,7 +224,7 @@ def derive.Master.account
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
-    Source: 'src/derive.rs', lines 145:4-152:5
+    Source: 'src/derive.rs', lines 169:4-176:5
     Visibility: public -/
 def derive.Master.impl.key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -499,5 +516,114 @@ def derive.Master.shared_account
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_public_key]:
+    Source: 'src/derive.rs', lines 145:4-166:5
+    Visibility: public -/
+def derive.Master.shared_public_key
+  {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
+  (curve : C) (account : Std.U32) :
+  Result (core.result.Result (Array Std.U8 78#usize) refusal.Refusal)
+  := do
+  if account >= derive.HARDENED
+  then ok (core.result.Result.Err refusal.Refusal.UnexpectedPath)
+  else
+    let i ← derive.HARDENED + 48#u32
+    let r ← derive.PrivateKey.child curveCurveInst self.key curve i
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let i1 ← derive.HARDENED + 1#u32
+      let r1 ← derive.PrivateKey.child curveCurveInst val curve i1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let i2 ← derive.HARDENED + account
+        let r2 ← derive.PrivateKey.child curveCurveInst val1 curve i2
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let i3 ← derive.HARDENED + 2#u32
+          let r3 ← derive.PrivateKey.child curveCurveInst val2 curve i3
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            let bytes := Array.repeat 78#usize 0#u8
+            let (s, index_mut_back) ←
+              core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
+                { «end» := 5#usize }
+            let s1 ←
+              lift (Array.to_slice
+                (Array.make 5#usize [ 4#u8, 53#u8, 135#u8, 207#u8, 4#u8 ]))
+            let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+            let bytes1 := index_mut_back s2
+            let (s3, index_mut_back1) ←
+              core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes1
+                { start := 5#usize, «end» := 9#usize }
+            let r4 ← derive.PrivateKey.fingerprint curveCurveInst val2 curve
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val4 =>
+              let s4 ← lift (Array.to_slice val4)
+              let s5 ←
+                core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+              let bytes2 := index_mut_back1 s5
+              let (s6, index_mut_back2) ←
+                core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes2
+                  { start := 9#usize, «end» := 13#usize }
+              let a ← lift (core.num.U32.to_be_bytes i3)
+              let s7 ← lift (Array.to_slice a)
+              let s8 ←
+                core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+              let bytes3 := index_mut_back2 s8
+              let (s9, index_mut_back3) ←
+                core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) bytes3
+                  { start := 13#usize, «end» := 45#usize }
+              let a1 ← derive.PrivateKey.impl.chain_code val3
+              let s10 ← lift (Array.to_slice a1)
+              let s11 ←
+                core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+              let bytes4 := index_mut_back3 s11
+              let (s12, index_mut_back4) ←
+                core.array.Array.index_mut (core.ops.index.IndexMutSlice
+                  (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8))
+                  bytes4 { start := 45#usize }
+              let r5 ← derive.PrivateKey.public_key curveCurveInst val3 curve
+              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+              match cf5 with
+              | core.ops.control_flow.ControlFlow.Continue val5 =>
+                let s13 ← lift (Array.to_slice val5)
+                let s14 ←
+                  core.slice.Slice.copy_from_slice core.marker.CopyU8 s12 s13
+                let bytes5 := index_mut_back4 s14
+                ok (core.result.Result.Ok bytes5)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  (Array Std.U8 78#usize) (core.convert.FromSame
+                  refusal.Refusal) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Array Std.U8 78#usize) (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Array Std.U8 78#usize) (core.convert.FromSame refusal.Refusal)
+              residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Array Std.U8 78#usize) (core.convert.FromSame refusal.Refusal)
+            residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 78#usize) (core.convert.FromSame refusal.Refusal)
+          residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Array Std.U8 78#usize) (core.convert.FromSame refusal.Refusal)
+        residual
 
 end core_rs

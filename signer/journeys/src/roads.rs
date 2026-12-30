@@ -69,7 +69,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "usb" | "refused" => "trial",
         "pin" if rest == "usb" => "trial",
         "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
-        | "scanner" | "times" | "receiving" | "dice" | "words" => "signer",
+        | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" => "signer",
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -109,6 +109,10 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("secrets", "") => signer::secrets(&mut b, files),
         ("dice", mode) => signer::dice(&mut b, files, mode),
         ("receiving", "") => signer::receiving(&mut b, files),
+        ("shared", "") => {
+            let input = std::env::var_os("SHARED_JOURNEY_FILES").expect("the shared regtest files");
+            signer::shared_wallets(&mut b, files, Path::new(&input));
+        }
         ("way", from) => signer::mistakes(&mut b, files, &official, from),
         ("pulled", "") => signer::card_cuts(&mut b, files, false),
         ("dark", "") => signer::card_cuts(&mut b, files, true),

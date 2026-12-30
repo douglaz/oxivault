@@ -5,7 +5,7 @@
 # Without a name it is one journey of each kind and some of the faults, for the full gate. `all` has all
 # of them and can take several hours.
 # Needs emulator.sh, twice.sh, and a unit with a PIN, which factory.sh makes in .deps/states or where
-# STATES says. JOBS says how many run at once.
+# STATES says. JOBS says how many run at once. `shared` uses SHARED_JOURNEY_FILES from regtest.sh.
 set -eu
 . "$(dirname "$0")/env.sh"
 export STATES="${STATES:-$SIGNER/.deps/states}"
@@ -26,7 +26,8 @@ signer="times-64 times-20 times-1 dice-12 dice-24 dice-exits words-exits scenes-
 broken="fault-page fault-twice fault-over fault-outer fault-dark fault-busy fault-unread fault-order
   fault-garbled fault-speed fault-silent fault-noise fault-power fault-stack"
 case "$*" in
-  "") ;;
+  "")
+    if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then signer="shared $signer"; fi ;;
   all)
     back="$back spoiled-pause spoiled-mark again fresh broken-panic broken-hang broken-blank hands-on"
     for i in $(seq 1 5); do back="$back wrong-$i"; done
@@ -34,6 +35,7 @@ case "$*" in
       case $i in 1 | 10) ;; *) back="$back cut-$i" ;; esac
     done
     # The longest one first, so that it does not run alone at the end.
+    if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then signer="shared $signer"; fi
     signer="many-200 $signer scenes-words+wrong-words+passphrase+outputs+no-payment+files+no-file+start
       scenes-wrong-codes+bad-scanner scenes-locked times
       way-reviewing-cancel way-signing-cancel way-scanning-cancel way-typing-crash way-reviewing-crash
@@ -42,7 +44,7 @@ case "$*" in
     back= signer= broken=
     for name; do
       case $name in
-        scenes-* | payments | secrets | receiving | pulled | dark | scanner | scanner-memory | noise | many-* | way-* | times | times-* | dice-* | words-exits) signer="$signer $name" ;;
+        scenes-* | payments | shared | secrets | receiving | pulled | dark | scanner | scanner-memory | noise | many-* | way-* | times | times-* | dice-* | words-exits) signer="$signer $name" ;;
         *) back="$back $name" ;;
       esac
     done ;;

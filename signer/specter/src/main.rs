@@ -12,7 +12,7 @@ use food::Food;
 use oxivault_signer_core::{Joiner, MAX_INPUTS, MAX_OUTPUTS, Signature, WalletKey};
 use oxivault_signer_curve::{Secp256k1, Telling};
 use oxivault_signer_disco::{self as board, Lend, ResetCause, display::Display, touch};
-use oxivault_signer_screen::{Face, Files, LARGEST, Memory, Painter, Unpacker, run};
+use oxivault_signer_screen::{Face, Files, LARGEST, Memory, Painter, Unpacker, WALLET_FILE, run};
 use oxivault_signer_touch::Touch;
 
 /// The outer memory, beside the picture: the parts that are scanned, and later the signed file. Everything
@@ -21,6 +21,7 @@ static OUTER: Lend<Joiner> = Lend::new(Joiner::new());
 
 struct Inner {
     file: [u8; LARGEST],
+    wallet_file: [u8; WALLET_FILE],
     painter: Painter,
     files: Files,
     keys: [WalletKey; MAX_INPUTS + MAX_OUTPUTS],
@@ -31,6 +32,7 @@ struct Inner {
 
 static INNER: Lend<Inner> = Lend::new(Inner {
     file: [0; LARGEST],
+    wallet_file: [0; WALLET_FILE],
     painter: Painter::new(),
     files: Files::new(),
     keys: [WalletKey::EMPTY; MAX_INPUTS + MAX_OUTPUTS],
@@ -80,6 +82,7 @@ fn main() -> ! {
     let curve = Telling(|| food.earned(OPERATION));
     let memory = Memory {
         file: &mut inner.file,
+        wallet_file: &mut inner.wallet_file,
         joiner: OUTER.take(),
         painter: &mut inner.painter,
         unpacker: &mut inner.unpacker,

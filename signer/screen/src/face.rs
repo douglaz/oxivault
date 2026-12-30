@@ -27,6 +27,13 @@ pub struct Progress {
     pub unreadable: bool,
 }
 
+#[derive(Clone, Copy)]
+pub enum ReviewAction {
+    Sign,
+    ApproveList,
+    OpenWallet,
+}
+
 /// Each function shows a page and returns when the user is done with it. [`Off`] means that all secrets
 /// must go.
 pub trait Face {
@@ -58,6 +65,7 @@ pub trait Face {
     fn enter_words(&mut self, words: &mut Secret<Words>) -> Result<bool, Off>;
     /// The same.
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off>;
+    fn enter_approval_name(&mut self, name: &mut Secret<Passphrase>) -> Result<bool, Off>;
     fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off>;
     fn dice_page(
         &mut self,
@@ -78,7 +86,29 @@ pub trait Face {
     ) -> Result<Result<(), Refusal>, Off>;
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off>;
     /// Page `number` of `count` of the review, and what the user does with it.
-    fn review(&mut self, page: &Page, number: usize, count: usize) -> Result<Key, Off>;
+    fn review(
+        &mut self,
+        page: &Page,
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off> {
+        self.review_rows(
+            page.title.as_bytes(),
+            &page.rows.each_ref().map(|row| row.as_bytes()),
+            number,
+            count,
+            action,
+        )
+    }
+    fn review_rows(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off>;
     /// One QR code after the other, again and again, until the user has enough.
     fn show_series(
         &mut self,
