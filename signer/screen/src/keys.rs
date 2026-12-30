@@ -2,7 +2,7 @@
 
 use crate::app::run;
 use crate::codes::{Code, Painter, Size, SIZES};
-use crate::face::{Choice, Face, Heard, Progress};
+use crate::face::{Choice, Face, Heard, Progress, ReviewAction};
 use crate::line::decimal;
 use crate::quiet::Quiet;
 use crate::ui::{Screen, Ui};
@@ -12,7 +12,7 @@ use crate::{
     Memory, Name, NumberFor, Off, Panel, Press, Secret, Throws, HEIGHT, KEYS_AT, LAST_INDEX, TITLE,
     WIDTH,
 };
-use oxivault_signer_core::{Curve, Key, Page, Refusal, Splitter, ROWS};
+use oxivault_signer_core::{Curve, Key, Refusal, Splitter, ROWS};
 
 /// The program, drawn into this frame.
 pub fn run_with_keys<C: Curve, D: Panel + Device>(
@@ -97,7 +97,11 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
     }
 
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
-        enter_passphrase(self, passphrase)
+        enter_passphrase(self, passphrase, false)
+    }
+
+    fn enter_approval_name(&mut self, name: &mut Secret<Passphrase>) -> Result<bool, Off> {
+        enter_passphrase(self, name, true)
     }
 
     fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
@@ -304,21 +308,29 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
         }
     }
 
-    fn review(&mut self, page: &Page, number: usize, count: usize) -> Result<Key, Off> {
+    fn review_rows(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off> {
         let (first, last) = (number == 1, number == count);
         let (number, count) = (decimal(number as u32), decimal(count as u32));
-        let title = page.title.as_bytes();
         self.show(&Screen {
             title,
             warns: title.starts_with(b"Warning"),
-            rows: page.rows.each_ref().map(|row| row.as_bytes()),
+            rows: *rows,
             chosen: None,
             left: Line::<21>::of(&[number.as_bytes(), b"/", count.as_bytes()])
                 .unwrap_or_default()
                 .as_bytes(),
-            right: match (first, last) {
-                (_, true) => b"< back  Y: sign",
-                (true, _) => b"next >",
+            right: match (first, last, action) {
+                (_, true, ReviewAction::Sign) => b"< back  Y: sign",
+                (_, true, ReviewAction::ApproveList) => b"< back  Y: approve",
+                (_, true, ReviewAction::OpenWallet) => b"Y: open",
+                (true, _, _) => b"next >",
                 _ => b"< back  next >",
             },
         });
@@ -326,7 +338,7 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
             return Ok(match self.key()? {
                 Press::Right | Press::Down | Press::Enter => Key::Next,
                 Press::Left | Press::Up | Press::Delete => Key::Back,
-                Press::Letter(b'y' | b'Y') => Key::Approve,
+                Press::Letter(b'y' | b'Y') if last => Key::Approve,
                 Press::Cancel => Key::Cancel,
                 Press::Letter(_) => continue,
             });

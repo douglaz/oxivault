@@ -141,6 +141,30 @@ impl Master {
             .child(curve, HARDENED + 2)
     }
 
+    /// BIP-32 serialization of the BIP-48 native SegWit testnet account's public key.
+    pub fn shared_public_key<C: Curve>(
+        &self,
+        curve: &C,
+        account: u32,
+    ) -> Result<[u8; 78], Refusal> {
+        if account >= HARDENED {
+            return Err(Refusal::UnexpectedPath);
+        }
+        let parent = self
+            .key
+            .child(curve, HARDENED + 48)?
+            .child(curve, HARDENED + 1)?
+            .child(curve, HARDENED + account)?;
+        let key = parent.child(curve, HARDENED + 2)?;
+        let mut bytes = [0; 78];
+        bytes[..5].copy_from_slice(&[0x04, 0x35, 0x87, 0xcf, 4]);
+        bytes[5..9].copy_from_slice(&parent.fingerprint(curve)?);
+        bytes[9..13].copy_from_slice(&(HARDENED + 2).to_be_bytes());
+        bytes[13..45].copy_from_slice(&key.chain_code());
+        bytes[45..].copy_from_slice(&key.public_key(curve)?);
+        Ok(bytes)
+    }
+
     /// The key at a path.
     pub fn key<C: Curve>(&self, curve: &C, path: KeyPath) -> Result<PrivateKey, Refusal> {
         if path.index >= HARDENED {

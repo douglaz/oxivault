@@ -5,8 +5,8 @@
 use oxivault_signer_core::{Joiner, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    psbt_name, run, Device, File, FileError, Files, Memory, Name, Off, Painter, Unpacker, BODY,
-    LARGEST, TITLE,
+    run, Device, File, FileError, Files, Memory, Name, Off, Painter, Unpacker, BODY, LARGEST,
+    TITLE, WALLET_FILE,
 };
 use oxivault_signer_touch::{Area, Color, Event, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::collections::VecDeque;
@@ -121,7 +121,7 @@ impl Device for Table {
         self.names.clear();
         for entry in fs::read_dir(&self.card).map_err(|_| FileError::Missing)? {
             let name = entry.unwrap().file_name().into_string().unwrap();
-            if let Some(shown) = psbt_name(name.chars()) {
+            if let Some(shown) = files.name(name.chars()) {
                 files.add(File {
                     name: shown,
                     place: self.names.len() as u32,
@@ -133,7 +133,10 @@ impl Device for Table {
     }
     fn read(&mut self, file: &File, memory: &mut [u8]) -> Result<usize, FileError> {
         let bytes = fs::read(self.card.join(&self.names[file.place as usize])).unwrap();
-        memory[..bytes.len()].copy_from_slice(&bytes);
+        memory
+            .get_mut(..bytes.len())
+            .ok_or(FileError::TooLarge)?
+            .copy_from_slice(&bytes);
         Ok(bytes.len())
     }
     fn save(&mut self, name: &Name, bytes: &[u8]) -> Result<(), FileError> {
@@ -157,6 +160,7 @@ fn main() {
     painter.hurry();
     let memory = Memory {
         file: &mut [0; LARGEST],
+        wallet_file: &mut [0; WALLET_FILE],
         joiner: &mut Box::new(Joiner::new()),
         painter: &mut painter,
         files: &mut Files::new(),

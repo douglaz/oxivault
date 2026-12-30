@@ -4,13 +4,13 @@
 #![forbid(unsafe_code)]
 
 use oxivault_signer_files::{Blocks, CardError, Store, Volume, WriteError, BLOCK};
-use oxivault_signer_screen::{psbt_name, File, FileError, Files, Name};
+use oxivault_signer_screen::{card_name, File, FileError, Files, Name};
 
-/// Looks for the PSBT files.
+/// Looks for files of the kind the screen requested.
 pub fn list(card: &mut impl Blocks, volume: &Volume, files: &mut Files) -> Result<(), FileError> {
     files.clear();
     let listed = volume.each(card, |entry| {
-        if let Some(name) = psbt_name(entry.name().map(char::from)) {
+        if let Some(name) = files.name(entry.name().map(char::from)) {
             let place = entry.place;
             files.add(File { name, place });
         }
@@ -29,7 +29,7 @@ pub fn read(
     let mut found = None;
     let looked = volume.each(card, |entry| {
         if entry.place == file.place {
-            let name = psbt_name(entry.name().map(char::from));
+            let name = card_name(entry.name().map(char::from));
             let same = name.is_some_and(|name| name.as_bytes() == file.name.as_bytes());
             found = same.then(|| entry.file());
         }

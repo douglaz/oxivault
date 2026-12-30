@@ -23,10 +23,21 @@ const LAYERS: [(&[u8], &[u8]); 4] = [
 ];
 
 impl<G: Glass + Device> Touch<'_, G> {
-    pub(crate) fn passphrase(&mut self, text: &mut Secret<Passphrase>) -> Result<bool, Off> {
+    pub(crate) fn passphrase(
+        &mut self,
+        text: &mut Secret<Passphrase>,
+        approval_name: bool,
+    ) -> Result<bool, Off> {
         let mut layer = 0;
-        self.page(b"Passphrase", false);
-        self.show_typed(text);
+        self.page(
+            if approval_name {
+                b"Approval name"
+            } else {
+                b"Passphrase"
+            },
+            false,
+        );
+        self.show_typed(text, approval_name);
         loop {
             let (_, signs) = LAYERS[layer];
             let mut buttons = Buttons::new();
@@ -56,25 +67,26 @@ impl<G: Glass + Device> Touch<'_, G> {
             layer = loop {
                 let picked = self.pick(&buttons)?;
                 match picked.checked_sub(signs.len()) {
-                    None => {
+                    None if !approval_name || text.0.as_bytes().len() < 20 => {
                         text.0.push(signs[picked]);
                     }
                     Some(layer @ 0..4) => break layer,
                     Some(4) => return Ok(false),
-                    Some(5) => {
+                    Some(5) if !approval_name || text.0.as_bytes().len() < 20 => {
                         text.0.push(b' ');
                     }
                     Some(6) => {
                         text.0.pop();
                     }
-                    Some(_) => return Ok(true),
+                    Some(7) if !approval_name || !text.0.as_bytes().is_empty() => return Ok(true),
+                    _ => {}
                 }
-                self.show_typed(text);
+                self.show_typed(text, approval_name);
             };
         }
     }
 
-    fn show_typed(&mut self, text: &Secret<Passphrase>) {
+    fn show_typed(&mut self, text: &Secret<Passphrase>, approval_name: bool) {
         let typed = text.0.as_bytes();
         self.glass
             .fill(Area::new(0, SHOWN - 4, WIDTH, KEYS - SHOWN), BLACK);
@@ -90,7 +102,7 @@ impl<G: Glass + Device> Touch<'_, G> {
             }
         }
         let count = decimal(typed.len() as u32);
-        let characters: &[u8] = if text.0.is_full() {
+        let characters: &[u8] = if text.0.is_full() || approval_name && typed.len() == 20 {
             b" characters (full)"
         } else if typed.len() == 1 {
             b" character"
@@ -98,7 +110,9 @@ impl<G: Glass + Device> Touch<'_, G> {
             b" characters"
         };
         let line = Line::<31>::of(&[count.as_bytes(), characters]).unwrap_or_default();
-        let line = if typed.is_empty() {
+        let line = if approval_name && typed.is_empty() {
+            &b"Type 1 to 20 characters."[..]
+        } else if typed.is_empty() {
             &b"If there is none, go on."[..]
         } else {
             line.as_bytes()

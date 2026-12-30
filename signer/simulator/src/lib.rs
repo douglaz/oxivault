@@ -14,8 +14,8 @@ pub use script::{events, Step};
 use oxivault_signer_core::{Joiner, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    psbt_name, run_with_keys, Device, End, Event, FileError, Files, Frame, Memory, Name, Off,
-    Painter, Panel, Press, Unpacker, LARGEST,
+    run_with_keys, Device, End, Event, FileError, Files, Frame, Memory, Name, Off, Painter, Panel,
+    Press, Unpacker, LARGEST, WALLET_FILE,
 };
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
@@ -86,6 +86,7 @@ impl Simulator {
     fn run(&mut self) {
         let memory = Memory {
             file: &mut [0; LARGEST],
+            wallet_file: &mut [0; WALLET_FILE],
             joiner: &mut Box::new(Joiner::new()),
             painter: &mut Painter::new(),
             files: &mut Files::new(),
@@ -166,7 +167,7 @@ impl Device for Simulator {
         self.listed.sort();
         files.clear();
         for (place, name) in self.listed.iter().enumerate() {
-            if let Some(name) = psbt_name(name.chars()) {
+            if let Some(name) = files.name(name.chars()) {
                 let place = place as u32;
                 files.add(oxivault_signer_screen::File { name, place });
             }

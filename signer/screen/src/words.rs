@@ -170,6 +170,7 @@ fn show_matches<D: Panel>(
 pub fn enter_passphrase<D: Panel>(
     ui: &mut Ui<'_, D>,
     passphrase: &mut Secret<Passphrase>,
+    approval_name: bool,
 ) -> Result<bool, Off> {
     loop {
         let typed = passphrase.0.as_bytes();
@@ -181,6 +182,9 @@ pub fn enter_passphrase<D: Panel>(
             b"",
             b"",
         ];
+        if approval_name {
+            rows = [b"Type a name.", b"1 to 20 characters.", b"", b"", b"", b""];
+        }
         if !typed.is_empty() {
             rows = [b""; 6];
             for (row, part) in rows.iter_mut().zip(typed.chunks(COLUMNS)) {
@@ -194,7 +198,9 @@ pub fn enter_passphrase<D: Panel>(
             b" characters"
         };
         ui.show(&Screen {
-            title: if passphrase.0.is_full() {
+            title: if approval_name {
+                b"Approval name"
+            } else if passphrase.0.is_full() {
                 b"Passphrase full"
             } else {
                 b"Passphrase"
@@ -208,13 +214,13 @@ pub fn enter_passphrase<D: Panel>(
             ..Screen::default()
         });
         match ui.key()? {
-            Press::Letter(letter) => {
+            Press::Letter(letter) if !approval_name || typed.len() < 20 => {
                 passphrase.0.push(letter);
             }
             Press::Delete => {
                 passphrase.0.pop();
             }
-            Press::Enter => return Ok(true),
+            Press::Enter if !approval_name || !typed.is_empty() => return Ok(true),
             Press::Cancel => return Ok(false),
             _ => {}
         }

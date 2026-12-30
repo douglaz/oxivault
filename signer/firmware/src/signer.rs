@@ -8,13 +8,14 @@ use oxivault_signer_curve::{Secp256k1, Telling};
 use oxivault_signer_q::{Guarded, Lend};
 use oxivault_signer_screen::{
     wipe_stack, Device, End, File, FileError, Files, Frame, Memory, Name, Painter, Secret,
-    Unpacker, LARGEST,
+    Unpacker, LARGEST, WALLET_FILE,
 };
 
 /// The large buffers. `../../q/link.x` puts this variable into the second and third inner memory.
 struct Upper {
     joiner: Joiner,
     file: [u8; LARGEST],
+    wallet_file: [u8; WALLET_FILE],
 }
 
 struct Lower {
@@ -28,6 +29,7 @@ struct Lower {
 static UPPER: Lend<Upper> = Lend::new(Upper {
     joiner: Joiner::new(),
     file: [0; LARGEST],
+    wallet_file: [0; WALLET_FILE],
 });
 static LOWER: Lend<Lower> = Lend::new(Lower {
     painter: Painter::new(),
@@ -51,6 +53,7 @@ pub fn run(normal: &mut Normal<'_>, frame: &mut Frame) -> End {
     let curve = Telling(|| food.earned(OPERATION));
     let memory = Memory {
         file: &mut upper.file,
+        wallet_file: &mut upper.wallet_file,
         joiner: &mut upper.joiner,
         painter: &mut lower.painter,
         unpacker: &mut lower.unpacker,

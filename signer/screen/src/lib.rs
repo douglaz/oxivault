@@ -27,11 +27,13 @@ mod ui;
 mod words;
 
 pub use account::{descriptor, descriptor_for};
-pub use app::{run, End, Memory, LARGEST};
+pub use app::{run, End, Memory, LARGEST, WALLET_FILE};
 pub use codes::{joined, Code, Painter, Size, Unpacker, SIZES};
-pub use device::{psbt_name, Device, Event, File, FileError, Files, Name, Off, Panel, Press};
+pub use device::{
+    card_name, psbt_name, Device, Event, File, FileError, Files, Name, Off, Panel, Press,
+};
 pub use dice::{copy_packed, dice_counts, dice_refusal, Throws};
-pub use face::{Choice, Face, Heard, Progress};
+pub use face::{Choice, Face, Heard, Progress, ReviewAction};
 pub use frame::{Color, Font, Frame, BODY, HEIGHT, TITLE, WIDTH};
 pub use keys::{run_with_keys, ADDRESS_QR_TEXT_AT};
 pub use line::{decimal, Line};

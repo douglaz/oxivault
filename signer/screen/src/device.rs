@@ -71,6 +71,7 @@ pub struct Files {
     files: [File; Self::MOST],
     count: usize,
     more: bool,
+    wallets: bool,
 }
 
 impl Files {
@@ -86,6 +87,7 @@ impl Files {
             files: [NONE; Self::MOST],
             count: 0,
             more: false,
+            wallets: false,
         }
     }
 
@@ -119,6 +121,18 @@ impl Files {
     pub fn more(&self) -> bool {
         self.more
     }
+
+    pub(crate) fn select_wallets(&mut self, wallets: bool) {
+        self.wallets = wallets;
+    }
+
+    pub fn name(&self, letters: impl Iterator<Item = char> + Clone) -> Option<Name> {
+        if self.wallets {
+            name_with_ending(letters, &[b".wallet", b".approval", b".txt"])
+        } else {
+            psbt_name(letters)
+        }
+    }
 }
 
 const ENDING: &[u8] = b".psbt";
@@ -134,6 +148,17 @@ pub fn stem(name: &[u8]) -> &[u8] {
 /// The name of a PSBT file as the screens show it, or nothing if it is another file or a hidden one. The
 /// font has only printable ASCII. If the name is too long, two dots take the place of its middle.
 pub fn psbt_name(letters: impl Iterator<Item = char> + Clone) -> Option<Name> {
+    name_with_ending(letters, &[ENDING])
+}
+
+pub fn card_name(letters: impl Iterator<Item = char> + Clone) -> Option<Name> {
+    name_with_ending(letters, &[ENDING, b".wallet", b".approval", b".txt"])
+}
+
+fn name_with_ending(
+    letters: impl Iterator<Item = char> + Clone,
+    endings: &[&[u8]],
+) -> Option<Name> {
     /// So many letters are there before the dots and behind them.
     const FIRST: usize = 46;
     const LAST: usize = 16;
@@ -142,9 +167,15 @@ pub fn psbt_name(letters: impl Iterator<Item = char> + Clone) -> Option<Name> {
         _ => b'?',
     });
     let length = letters.clone().count();
-    let end = letters.clone().skip(length.checked_sub(ENDING.len())?);
-    let is_psbt = end.zip(ENDING).all(|(a, b)| a.eq_ignore_ascii_case(b));
-    if !is_psbt || letters.clone().next() == Some(b'.') {
+    let matches = endings.iter().any(|ending| {
+        length >= ending.len()
+            && letters
+                .clone()
+                .skip(length - ending.len())
+                .zip(*ending)
+                .all(|(a, b)| a.eq_ignore_ascii_case(b))
+    });
+    if !matches || letters.clone().next() == Some(b'.') {
         return None;
     }
     let short = length <= FIRST + 2 + LAST;
@@ -182,7 +213,7 @@ pub trait Device {
     /// Erases the last text when the wallet closes.
     fn forget_scan(&mut self);
 
-    /// Looks for the PSBT files on the card, by [`psbt_name`].
+    /// Looks for files on the card as selected by [`Files::name`].
     fn list(&mut self, files: &mut Files) -> Result<(), FileError>;
 
     /// Reads a whole file of the list into the start of `memory` and gives its length.

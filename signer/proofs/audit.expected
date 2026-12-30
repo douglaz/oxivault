@@ -138,6 +138,7 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::from_words]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_public_key]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::chain_code]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::child]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::fingerprint]:

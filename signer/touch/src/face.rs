@@ -3,11 +3,11 @@
 use crate::finger::{Finger, Fingers};
 use crate::paint::*;
 use crate::{Event, Glass};
-use oxivault_signer_core::{Key, Page, Refusal, Splitter, ROWS};
+use oxivault_signer_core::{Key, Refusal, Splitter, ROWS};
 use oxivault_signer_screen::{
     decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Device, Face, File, Files, Heard,
-    Line, Name, NumberFor, Off, Painter, Passphrase, Progress, Secret, Size, Throws, Words,
-    LAST_INDEX, LONGEST,
+    Line, Name, NumberFor, Off, Painter, Passphrase, Progress, ReviewAction, Secret, Size, Throws,
+    Words, LAST_INDEX, LONGEST,
 };
 
 /// The display under the hands of the user.
@@ -164,7 +164,9 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
         self.page(title, false);
         let mut buttons = Buttons::new();
         for (i, row) in rows.iter().enumerate() {
-            let area = Area::beside(0, 1, TOP + GAP + i * (HIGH + 3 * GAP), HIGH);
+            let y = TOP + GAP + i * (HIGH + 3 * GAP);
+            let height = HIGH.min((LAST + HIGH).saturating_sub(y));
+            let area = Area::beside(0, 1, y, height);
             buttons.add(area, row, Look::Plain);
         }
         buttons.draw(self.glass);
@@ -215,7 +217,11 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
     }
 
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off> {
-        self.passphrase(passphrase)
+        self.passphrase(passphrase, false)
+    }
+
+    fn enter_approval_name(&mut self, name: &mut Secret<Passphrase>) -> Result<bool, Off> {
+        self.passphrase(name, true)
     }
 
     fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off> {
@@ -423,12 +429,16 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
 
     /// Not a part of its caller, which holds the whole session on the stack.
     #[inline(never)]
-    fn review(&mut self, page: &Page, number: usize, count: usize) -> Result<Key, Off> {
-        let title = page.title.as_bytes();
+    fn review_rows(
+        &mut self,
+        title: &[u8],
+        rows: &[&[u8]; ROWS],
+        number: usize,
+        count: usize,
+        action: ReviewAction,
+    ) -> Result<Key, Off> {
         self.page(title, title.starts_with(b"Warning"));
-        for (i, row) in page.rows.iter().enumerate() {
-            BIG.write(self.glass, EDGE, TOP + i * ROW, row.as_bytes(), WHITE);
-        }
+        self.rows(rows);
         let (at, all) = (decimal(number as u32), decimal(count as u32));
         let text: [&[u8]; 4] = [b"Page ", at.as_bytes(), b" of ", all.as_bytes()];
         let text = Line::<31>::of(&text).unwrap_or_default();
@@ -446,7 +456,12 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
         } else {
             // Nothing is where *Next* was, and the hand has to move to sign.
             let area = Area::new(EDGE, 500, 300, HIGH + 16);
-            add(area, b"Sign", Look::Sign, Key::Approve);
+            let label: &[u8] = match action {
+                ReviewAction::Sign => b"Sign",
+                ReviewAction::ApproveList => b"Approve",
+                ReviewAction::OpenWallet => b"Open",
+            };
+            add(area, label, Look::Sign, Key::Approve);
         }
         buttons.draw(self.glass);
         self.pick(&buttons).map(|i| keys[i])

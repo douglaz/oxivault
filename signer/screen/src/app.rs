@@ -4,7 +4,7 @@ use crate::account::descriptor_for;
 use crate::codes::{joined, Painter, Unpacker, SIZES};
 use crate::device::{stem, File, Files};
 use crate::dice;
-use crate::face::{Choice, Face, Heard, Progress};
+use crate::face::{Choice, Face, Heard, Progress, ReviewAction};
 use crate::line::{decimal, hex};
 use crate::words::{Passphrase, Words};
 use crate::{
@@ -14,22 +14,29 @@ use crate::{
 use core::hint::black_box;
 use oxivault_signer_core::{
     receiving_address, Answer, Curve, Joiner, KeyPath, Master, Psbt, Refusal, Review, Session,
-    Signature, SigningRequest, Splitter, Text, WalletKey, MAX_INPUTS, MAX_JOINED,
+    SharedWallet, Signature, SigningRequest, Splitter, Text, WalletKey, MAX_INPUTS, MAX_JOINED,
 };
 use zeroize::Zeroize;
 
 /// The largest file that the signer reads. More does not fit into the inner memory of a Coldcard Q.
 pub const LARGEST: usize = 160 * 1024;
+/// A BIP-380 descriptor with five origins of 255 path components fits, along with its approval.
+pub const WALLET_FILE: usize = 18 * 1024;
 // The signed file is larger by 109 bytes for each input, and takes the memory of the joiner.
 const _: () = assert!(LARGEST + 109 * MAX_INPUTS <= MAX_JOINED);
 
 /// If there would be more codes with large squares than this, the squares are smaller.
 const MANY: usize = 12;
 
+#[path = "shared.rs"]
+mod shared;
+
 /// All memory that the program needs beside the stack and that of its pages.
 pub struct Memory<'a> {
     /// For the file that is read.
     pub file: &'a mut [u8; LARGEST],
+    /// The signer list stays here while the payment and QR buffers are reused.
+    pub wallet_file: &'a mut [u8; WALLET_FILE],
     /// For the parts that are scanned, and later for the file that is written.
     pub joiner: &'a mut Joiner,
     pub painter: &'a mut Painter,
@@ -61,6 +68,7 @@ enum Next {
 /// Runs until the user wants something else.
 pub fn run<C: Curve, F: Face>(curve: &C, face: &mut F, memory: Memory<'_>) -> End {
     let stack = memory.stack;
+    let wallet_file = memory.wallet_file;
     let mut app = App {
         curve,
         face,
@@ -78,21 +86,12 @@ pub fn run<C: Curve, F: Face>(curve: &C, face: &mut F, memory: Memory<'_>) -> En
         let round = if locked {
             app.locked()
         } else {
-            app.one_wallet()
+            app.one_wallet(wallet_file)
         };
         // Forget and the idle lock both end the round here, before another wallet can open.
-        app.face.device().forget_scan();
-        app.file.zeroize();
-        // The joiner also holds the signed file or the account descriptor.
-        app.joiner.lend().zeroize();
-        app.keys.fill(WalletKey::EMPTY);
-        app.signatures.fill(Signature::EMPTY);
-        *app.files = Files::new();
-        *app.unpacker = Unpacker::new();
-        black_box((&app.keys, &app.signatures, &app.files, &app.unpacker));
-        app.painter.wipe();
+        wallet_file.zeroize();
+        app.wipe_wallet();
         wipe_stack(stack);
-        // A picture of the passphrase would stay.
         app.face.wipe();
         locked = false;
         match round {
@@ -125,12 +124,25 @@ enum Output {
     Signed,
     /// This is one QR code with the plain text.
     Account,
+    Approval,
 }
 
 /// The seed words lead to a wallet, and what is there is wiped after it.
 type Wallet = Option<Secret<Master>>;
 
 impl<C: Curve, F: Face> App<'_, C, F> {
+    fn wipe_wallet(&mut self) {
+        self.face.device().forget_scan();
+        self.file.zeroize();
+        self.joiner.lend().zeroize();
+        self.keys.fill(WalletKey::EMPTY);
+        self.signatures.fill(Signature::EMPTY);
+        *self.files = Files::new();
+        *self.unpacker = Unpacker::new();
+        black_box((&self.keys, &self.signatures, &self.files, &self.unpacker));
+        self.painter.wipe();
+    }
+
     /// Nobody was there for a while.
     fn locked(&mut self) -> Result<Next, Off> {
         self.face.tell(b"Locked", false, F::LOCKED)?;
@@ -140,7 +152,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     /// From the first screen until the words are forgotten.
     /// The round's stack frame must end before `run` wipes it.
     #[inline(never)]
-    fn one_wallet(&mut self) -> Result<Next, Off> {
+    fn one_wallet(&mut self, wallet_file: &mut [u8; WALLET_FILE]) -> Result<Next, Off> {
         self.face.tell(
             b"Oxivault signer",
             true,
@@ -177,7 +189,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
         }
         match &wallet {
-            Some(master) => self.home(&master.0),
+            Some(master) => self.home(&master.0, wallet_file),
             None => Ok(Next::Start),
         }
     }
@@ -227,7 +239,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         }
     }
 
-    fn home(&mut self, master: &Master) -> Result<Next, Off> {
+    fn home(&mut self, master: &Master, wallet_file: &mut [u8; WALLET_FILE]) -> Result<Next, Off> {
         let title = Line::<26>::of(&[b"Wallet ", &hex(&master.fingerprint())]).unwrap_or_default();
         loop {
             let rows: &[&[u8]] = if F::UPDATES {
@@ -239,6 +251,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                     b"Forget the words",
                     b"Update",
                     b"Switch off",
+                    b"Shared wallets",
                 ]
             } else {
                 &[
@@ -248,16 +261,23 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                     b"Show an address",
                     b"Forget the words",
                     b"Switch off",
+                    b"Shared wallets",
                 ]
             };
             match self.face.choose(title.as_bytes(), rows)? {
-                Choice::Row(0) => self.sign_file(master)?,
-                Choice::Row(1) => self.sign_codes(master)?,
+                Choice::Row(0) => self.sign_file(master, None)?,
+                Choice::Row(1) => self.sign_codes(master, None)?,
                 Choice::Row(2) => self.show_account(master)?,
                 Choice::Row(3) => self.show_receiving(master)?,
                 Choice::Row(4) => return Ok(Next::Start),
                 Choice::Row(5) if F::UPDATES => return Ok(Next::Update),
-                Choice::Row(_) => return Err(Off),
+                Choice::Row(6) if F::UPDATES => return Err(Off),
+                Choice::Row(5) => return Err(Off),
+                Choice::Row(_) => {
+                    if let Some(next) = self.shared_menu(master, wallet_file)? {
+                        return Ok(next);
+                    }
+                }
                 // Only the last rows leave the wallet. A key pressed once too often does not.
                 Choice::Cancel => {}
             }
@@ -267,7 +287,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     // ---- Signing ----
 
     /// The user chooses a file on the card.
-    fn sign_file(&mut self, master: &Master) -> Result<(), Off> {
+    fn sign_file(&mut self, master: &Master, wallet: Option<&SharedWallet<'_>>) -> Result<(), Off> {
+        self.files.select_wallets(false);
         self.face.wait_for("Looking at the card.");
         if let Err(error) = self.face.device().list(self.files) {
             return self.fail(error);
@@ -277,13 +298,17 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         };
         self.face.wait_for("Checking the file.");
         match self.face.device().read(&file, self.file) {
-            Ok(length) => self.review(master, length, file.name.as_bytes()),
+            Ok(length) => self.review(master, wallet, length, file.name.as_bytes()),
             Err(error) => self.fail(error),
         }
     }
 
     /// The user holds one QR code after the other before the scanner.
-    fn sign_codes(&mut self, master: &Master) -> Result<(), Off> {
+    fn sign_codes(
+        &mut self,
+        master: &Master,
+        wallet: Option<&SharedWallet<'_>>,
+    ) -> Result<(), Off> {
         self.face.wait_for("Waking the scanner.");
         if !self.face.device().scan() {
             let text = "It does not answer. Switch the device off and on, or use a card.";
@@ -296,7 +321,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             Ok(true) => {
                 self.face.wait_for("Checking the file.");
                 match joined(self.joiner, self.unpacker, self.file) {
-                    Some(Ok(length)) => self.review(master, length, b"scanned.psbt"),
+                    Some(Ok(length)) => self.review(master, wallet, length, b"scanned.psbt"),
                     Some(Err(refusal)) => self.refuse(refusal),
                     None => Ok(()),
                 }
@@ -344,22 +369,17 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     /// Leads through the file at the start of the memory, and signs it if the user approves.
-    fn review(&mut self, master: &Master, length: usize, name: &[u8]) -> Result<(), Off> {
-        let session = Psbt::parse(&self.file[..length])
-            .and_then(|psbt| Review::new(self.curve, master, psbt, self.keys))
-            .and_then(Session::new);
-        // Making the wallet's keys leaves parts of secret ones behind.
-        wipe_stack(self.stack);
-        let approved = match session {
-            Ok(session) => read_through(self.face, session)?,
-            Err(refusal) => Err(refusal),
+    fn review(
+        &mut self,
+        master: &Master,
+        wallet: Option<&SharedWallet<'_>>,
+        length: usize,
+        name: &[u8],
+    ) -> Result<(), Off> {
+        let signed = match wallet {
+            Some(wallet) => self.sign_shared(wallet, length)?,
+            None => self.sign_single(master, length)?,
         };
-        let signed = approved.and_then(|request| {
-            self.face.wait_for("Signing.");
-            let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
-            wipe_stack(self.stack);
-            signed
-        });
         match signed {
             Ok(length) => {
                 let mut start = Line::<48>::new();
@@ -375,6 +395,28 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
             Err(refusal) => self.refuse(refusal),
         }
+    }
+
+    fn sign_single(
+        &mut self,
+        master: &Master,
+        length: usize,
+    ) -> Result<Result<usize, Refusal>, Off> {
+        let session = Psbt::parse(&self.file[..length])
+            .and_then(|psbt| Review::new(self.curve, master, psbt, self.keys))
+            .and_then(Session::new);
+        // Making the wallet's keys leaves parts of secret ones behind.
+        wipe_stack(self.stack);
+        let approved = match session {
+            Ok(session) => read_through(self.face, session)?,
+            Err(refusal) => Err(refusal),
+        };
+        Ok(approved.and_then(|request| {
+            self.face.wait_for("Signing.");
+            let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
+            wipe_stack(self.stack);
+            signed
+        }))
     }
 
     // ---- The account ----
@@ -423,20 +465,39 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let Some(account) = self.face.enter_number(NumberFor::ReceiveAccount)? else {
             return Ok(());
         };
-        let mut path = KeyPath {
-            taproot,
-            account,
-            change: false,
-            index: 0,
-        };
+        self.receiving(
+            master,
+            None,
+            KeyPath {
+                taproot,
+                account,
+                change: false,
+                index: 0,
+            },
+        )
+    }
+
+    fn receiving(
+        &mut self,
+        master: &Master,
+        wallet: Option<&SharedWallet<'_>>,
+        mut path: KeyPath,
+    ) -> Result<(), Off> {
         loop {
-            let address = receive(self.curve, master, path);
+            let address = match wallet {
+                Some(wallet) => wallet.receiving_address(self.curve, path.index),
+                None => receive(self.curve, master, path),
+            };
             wipe_stack(self.stack);
             let address = match address {
                 Ok(address) => address,
                 Err(refusal) => return self.refuse(refusal),
             };
-            let page = AddressPage { path, address };
+            let page = AddressPage {
+                path,
+                address,
+                shared: wallet.is_some(),
+            };
             loop {
                 let next = match self.face.receiving(&page)? {
                     AddressKey::Previous => path.index.checked_sub(1),
@@ -476,6 +537,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 Choice::Row(1) => match output {
                     Output::Signed => self.show_codes(length)?,
                     Output::Account => self.show_text(length)?,
+                    Output::Approval => return Ok(()),
                 },
                 Choice::Row(_) => return Ok(()),
                 Choice::Cancel => {}
@@ -513,6 +575,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let ending: &[u8] = match output {
             Output::Signed => b".psbt",
             Output::Account => b".txt",
+            Output::Approval => b".approval",
         };
         let mut base = Name::new();
         for &letter in name.iter().copied().flatten() {
@@ -536,6 +599,20 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 .save(&name, &self.joiner.lend()[..length])
             {
                 Err(FileError::Exists) => {}
+                Err(error) if matches!(output, Output::Approval) => {
+                    let text = match error {
+                        FileError::OnlyReading => "To save the approval, use a FAT32 card.",
+                        FileError::Locked => "To save the approval, use an unlocked card.",
+                        FileError::Full => {
+                            "The card has no room for this approval. Use another card."
+                        }
+                        FileError::NotWritten => {
+                            "The approval could not be written. Try another card."
+                        }
+                        _ => return self.fail(error),
+                    };
+                    return self.face.tell(b"The card", true, text);
+                }
                 Err(error) => return self.fail(error),
                 Ok(()) => return self.face.saved(&name),
             }
@@ -613,7 +690,7 @@ fn read_through<'a, F: Face>(
             Err(refusal) => return Ok(Err(refusal)),
         };
         let number = session.position() + 1;
-        let key = face.review(&page, number, session.page_count())?;
+        let key = face.review(&page, number, session.page_count(), ReviewAction::Sign)?;
         session = match session.press(key) {
             Answer::Reading(session) => session,
             Answer::Approved(request) => return Ok(Ok(request)),
