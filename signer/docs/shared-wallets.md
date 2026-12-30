@@ -26,9 +26,9 @@ and an origin, a `tpub` key for test networks, and `/<0;1>/*` at the end. This d
 1. **Give the coordinator this signer's key.** Unlock the signer, choose *Shared wallets* and *Export this
    key*, and type the number of the account, 0 for the first. Save the text to the card or scan the QR code.
    In the coordinator, choose native SegWit and how many signatures are needed, and add the key of each signer.
-2. **Compare the list and approve it.** Put the descriptor with its checksum on the card, alone in a file that
-   ends in `.txt` or `.wallet`, or show this text as one QR code. The file that Sparrow exports has comments and
-   more lines, which the signer refuses: copy only the descriptor with `<0;1>`. Open it under *Shared
+2. **Compare the list and approve it.** In Sparrow, choose *File > Export Wallet* and *Output Descriptor*, and
+   save the file to the card. Any other text file that ends in `.txt` or `.wallet` and has one descriptor with
+   `<0;1>` and its checksum works too, and so does that descriptor as one QR code. Open it under *Shared
    wallets*. Compare how many signatures are needed, then for each signer the fingerprint, the path and the
    whole `tpub`. Compare with what the other signers show for their own keys, not with the computer alone,
    because the computer could have put in a key of its own. A key has 28 groups of up to four letters, and

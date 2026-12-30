@@ -227,7 +227,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 }
             }
         } else {
-            file.trim_ascii()
+            wallet_text(file)
         };
         let opened = WalletSession::new(self.curve, master, text);
         wipe_stack(self.stack);
@@ -306,6 +306,21 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             wipe_stack(self.stack);
             signed
         }))
+    }
+}
+
+/// The descriptor in a text file. Sparrow writes one with both branches, and beside it comments and one for each
+/// branch alone. Any other file goes to the core as it is. Every signer of what is chosen here is shown.
+pub fn wallet_text(file: &[u8]) -> &[u8] {
+    let all = file.trim_ascii();
+    let both = |line: &&[u8]| !line.starts_with(b"#") && line.windows(5).any(|w| w == b"<0;1>");
+    let mut lines = all
+        .split(|&byte| byte == b'\n')
+        .map(<[u8]>::trim_ascii)
+        .filter(both);
+    match (lines.next(), lines.next()) {
+        (Some(line), None) => line,
+        _ => all,
     }
 }
 

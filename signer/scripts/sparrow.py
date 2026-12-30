@@ -304,11 +304,28 @@ def run(folder, node, sparrow, taproot, shared=False):
     assert done.stdout.strip() == key
     print("read       the same text from the picture of the account's QR code")
 
+    if shared:
+        # The signer reads the list from the file that Sparrow writes, as it is.
+        listed = folder / "sparrow-list.txt"
+        sparrow.click("File")
+        sparrow.click("Export Wallet...")
+        sparrow.scroll("Export File...|Output Descriptor", 600)
+        sparrow.click("Export File...|Output Descriptor")
+        sparrow.file("Export Bitcoin Core File", listed)
+        # Sparrow closes its window when the file is written.
+        end = time.time() + 30
+        while sparrow.ask("find Export File...|Output Descriptor"):
+            if time.time() > end:
+                sparrow.fail("the list was not exported")
+            time.sleep(0.1)
+        assert listed.read_text().count("wsh(") == 3, listed.read_text()
+        print("exported   the list of signers from Sparrow, with its comments and three descriptors")
+
     # ---- Receive ----
     open_shared = ["down 7", "enter 3", "enter 10", "type y"] if shared else []
     receive = ["down", "enter"] if shared else ["down 3", "enter", *choice, "enter 2"]
     _, frames, said = simulator(folder, "receiving", [*open_shared, *receive, "type q", "shot code"],
-                                *([export] if shared else []))
+                                *([listed] if shared else []))
     page = shown(said, "Address 0")
     assert page[0][0] == "Address 0"
     device_address = "".join(page[0][1][:4]).replace(" ", "")
@@ -385,7 +402,7 @@ def run(folder, node, sparrow, taproot, shared=False):
     unsigned = folder / "lunch.psbt"
     sparrow.file("Save PSBT", unsigned)
     card_steps = [*open_shared, "down 2", "enter 2"] if shared else ["enter", "enter"]
-    other_files = [export] if shared else []
+    other_files = [listed] if shared else []
     signed, texts, first = signed_by_simulator(folder, "files", card_steps, unsigned, 1.8, shop, node, *other_files)
     # The same file as codes. Each program has its own order of the fields, and Bitcoin Core sorts them.
     ordered = lambda text: node("combinepsbt", [text])

@@ -27,7 +27,7 @@ mod ui;
 mod words;
 
 pub use account::{descriptor, descriptor_for};
-pub use app::{run, End, Memory, LARGEST, WALLET_FILE};
+pub use app::{run, wallet_text, End, Memory, LARGEST, WALLET_FILE};
 pub use codes::{joined, Code, Painter, Size, Unpacker, SIZES};
 pub use device::{
     card_name, psbt_name, Device, Event, File, FileError, Files, Name, Off, Panel, Press,
