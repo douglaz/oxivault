@@ -44,7 +44,9 @@ cp "$LOGS/cli/release/oxivault-signer" "$DISCO_TOOLS"
 
 # Each line: the panel, and a journey of the trial or of the signer. The longest come first, so that all end
 # at about the same time. One that fails does not stop the others, but the gate.
-xargs -P "${JOBS:-$(nproc)}" -L 1 sh "$SIGNER/scripts/disco-journey.sh" <<'LIST'
+{
+if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then echo "otm8009a signer shared"; fi
+cat <<'LIST'
 faults signer nt35510
 otm8009a signer times-tap-64
 otm8009a signer times-tap-20
@@ -115,7 +117,4 @@ nt35510 trial scan-factory
 nt35510 trial scan-specter
 nt35510 trial scan-one-speed
 LIST
-
-if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then
-  sh "$SIGNER/scripts/disco-journey.sh" otm8009a signer shared
-fi
+} | xargs -P "${JOBS:-$(nproc)}" -L 1 sh "$SIGNER/scripts/disco-journey.sh"
