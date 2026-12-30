@@ -14,7 +14,7 @@ The proofs use Lean 4 v4.37.1 and Mathlib v4.37.1.
 | `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making payments with it |
 | `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot derivation and signing |
 | `builds.sh` | Compiles the core for the five targets and the whole signer for Cortex-M4, measures them, and fails above the stack limits |
-| `twice.sh` | Builds the images in two folders, compares every byte, and checks their size, their stack and that only the trial image has USB |
+| `twice.sh` | Builds the images in two folders and compares every byte. Checks their size, stack use including indirect calls and stack wiping, and that only the trial image has USB |
 | `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind. `journeys.sh all` runs every journey and can take several hours |
 | `disco.sh` | The same for the Specter DIY board, on both of its panels |
 | `hostile.sh` | Fuzzes six targets with damaged and hostile input: `short` for the full gate, which also replays every stored input, `long TARGET SECONDS` for a campaign, `keep` to store what reaches more, `coverage` by file, `faults` to see that their rules notice deliberate faults. See the [report](hostile-input-report.md) |

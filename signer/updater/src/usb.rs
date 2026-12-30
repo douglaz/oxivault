@@ -13,6 +13,7 @@
 //! | `A` | that the user wants this image | the attempts left, or use the device pages |
 //! | `P` | both parts of the PIN, each as its length and 6 bytes | 1 if it is right, the attempts left |
 //! | `I` | that the user wants it installed now | only if the boot program refuses |
+//! | `C` | that the user stopped | |
 //!
 //! With fewer than FEW attempts left, A and P return an error directing the user to the device.
 
@@ -42,6 +43,7 @@ impl Session {
     }
 
     /// Does what the computer asks for, and gives the answer.
+    #[inline(never)]
     pub fn answer<M: Machine, V: Verifier>(
         &mut self,
         machine: &mut M,
@@ -58,7 +60,10 @@ impl Session {
                 return None;
             }
             b'H' => hello(machine, room),
-            b'O' => self.open(&report[1..]),
+            b'O' => {
+                machine.forget();
+                self.open(&report[1..])
+            }
             b'E' => self.check(machine, verifier, room),
             b'A' | b'P' => match machine.pin() {
                 Err(number) => Err(End::Boot(number)),
@@ -67,6 +72,12 @@ impl Session {
                 Ok(_) => self.pin(machine, &report[1..], room),
             },
             b'I' => self.install(machine),
+            b'C' => {
+                self.updater.cancel();
+                self.problem = None;
+                machine.forget();
+                Ok(())
+            }
             _ => Err(Problem::OutOfTurn.into()),
         };
         match result {
@@ -147,15 +158,16 @@ impl Session {
             let length = bytes[at] as usize;
             bytes[at + 1..at + 7].get(..length).ok_or(Problem::NoPin)
         };
-        let login = self.updater.typed(part(0)?, part(7)?)?;
-        room[0] = attempt(&mut self.updater, machine, &login)? as u8;
+        room[0] = attempt(&mut self.updater, machine, part(0)?, part(7)?)? as u8;
         room[1] = self.updater.left() as u8;
         Ok(())
     }
 
     fn install<M: Machine>(&mut self, machine: &mut M) -> Result<(), End> {
         let install = self.updater.confirm()?;
-        Err(End::Boot(machine.install(install.start, install.length)))
+        let error = machine.install(install.start, install.length);
+        machine.forget();
+        Err(End::Boot(error))
     }
 }
 

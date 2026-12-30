@@ -35,6 +35,7 @@ pub struct SharedReview<'a> {
 
 impl<'a> SharedReview<'a> {
     /// Check and show this payment using the approved list. One slot per input and output is enough.
+    #[inline(never)]
     pub fn new<C: Curve>(
         curve: &C,
         wallet: &'a SharedWallet<'a>,
@@ -517,7 +518,7 @@ impl SharedSigningRequest<'_> {
             .wallet
             .master
             .shared_account(curve, self.review.account)?;
-        let branches = [account.child(curve, 0)?, account.child(curve, 1)?];
+        let branches = [account.child(curve, 0), account.child(curve, 1)];
         make_signatures(
             curve,
             facts.file,
@@ -580,7 +581,7 @@ fn make_signatures<C: Curve>(
     curve: &C,
     file: Psbt<'_>,
     keys: &[WalletKey],
-    branches: &[PrivateKey; 2],
+    branches: &[Result<PrivateKey, Refusal>; 2],
     space: &mut [Signature],
 ) -> Result<(), Refusal> {
     for i in 0..space.len() {
@@ -592,11 +593,11 @@ fn make_signatures<C: Curve>(
 
 fn sign_one<C: Curve>(
     curve: &C,
-    branches: &[PrivateKey; 2],
+    branches: &[Result<PrivateKey, Refusal>; 2],
     to_sign: ToSign,
 ) -> Result<Signature, Refusal> {
     let ToSign { key, digest } = to_sign;
-    let private = branches[key.path.change as usize].child(curve, key.path.index)?;
+    let private = branches[key.path.change as usize]?.child(curve, key.path.index)?;
     if private.public_key(curve)? != key.public_key {
         return Err(Refusal::KeyMismatch);
     }

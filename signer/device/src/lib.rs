@@ -130,6 +130,7 @@ mod whole {
             black_box(true)
         }
         fn stop_scanning(&mut self) {}
+        fn forget_scan(&mut self) {}
         fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
             black_box(files);
             black_box(Ok(()))

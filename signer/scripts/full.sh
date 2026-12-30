@@ -36,7 +36,9 @@ screens() {
 # well, so no module may have the name of a folder.
 recheck() {
   cd "$SIGNER/proofs"
-  cut -d' ' -f2 OxivaultSigner.lean | xargs -P 4 -n 1 lake env leanchecker
+  checker=$(command -v leanchecker)
+  case $checker in /*) ;; *) echo "Lean checker does not have an absolute path" >&2; exit 1 ;; esac
+  cut -d' ' -f2 OxivaultSigner.lean | xargs -P 4 -n 1 lake env "$checker"
   echo "$(wc -l <OxivaultSigner.lean) modules replayed"
 }
 # Damaged and hostile input: the attacks by hand, every stored input once more, and a short look for new ones.
@@ -68,13 +70,16 @@ start window sh "$S/window.sh"
 start builds sh "$S/builds.sh"
 start secrets sh "$S/secrets.sh"
 start regtest sh "$S/regtest.sh"
-finish || { PARTS="device disco"; finish; exit 1; }
-cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" "$LOGS/window.log" "$LOGS/hostile.log"
-grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log"
+result=0
+finish || result=1
+cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" \
+  "$LOGS/window.log" "$LOGS/hostile.log" || result=1
+grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log" || result=1
 
 # Both read the proofs that were just built.
 start recheck recheck
 start faults env JOBS="${FAULT_JOBS:-${JOBS:-8}}" sh "$S/faults.sh"
 PARTS="$PARTS device disco"
-finish
-cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log"
+finish || result=1
+cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log" || result=1
+exit "$result"

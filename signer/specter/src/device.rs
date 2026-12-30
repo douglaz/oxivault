@@ -114,6 +114,12 @@ impl Device for Hardware<'_> {
         &self.code[..self.length]
     }
 
+    fn forget_scan(&mut self) {
+        self.code.fill(0);
+        core::hint::black_box(&mut *self.code);
+        self.length = 0;
+    }
+
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
         let (mut card, volume) = self.open()?;
         oxivault_signer_card::list(&mut card, &volume, files)

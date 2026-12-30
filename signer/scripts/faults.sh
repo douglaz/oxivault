@@ -3,8 +3,10 @@
 # the proofs then fail. See faults.py for the list.
 set -eu
 . "$(dirname "$0")/env.sh"
-python3 "$SIGNER/scripts/faults.py" "$SIGNER" "$@"
+result=0
+python3 "$SIGNER/scripts/faults.py" "$SIGNER" "$@" || result=$?
 # The full gate runs the independent shared-wallet comparisons as well.
 if [ "$#" -eq 0 ]; then
-  python3 "$SIGNER/scripts/shared_faults.py"
+  python3 "$SIGNER/scripts/shared_faults.py" || result=$?
 fi
+exit "$result"

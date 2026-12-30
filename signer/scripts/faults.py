@@ -22,6 +22,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
@@ -583,6 +584,16 @@ def generated(proofs):
     return {file.name: file.read_bytes() for file in folder.iterdir()}
 
 
+def plant(core, file, old, new):
+    source = core / "src" / f"{file}.rs"
+    text = source.read_text()
+    count = text.count(old)
+    if count != 1:
+        return f"the text to change occurs {count} times"
+    source.write_text(text.replace(old, new))
+    return None
+
+
 def check(fault):
     rule, name, file, old, new = fault
     here = WORK / name
@@ -592,12 +603,8 @@ def check(fault):
                     symlinks=True)
     (proofs / ".lake" / "packages").symlink_to(SIGNER / "proofs" / ".lake" / "packages")
     (here / ".deps").symlink_to(SIGNER / ".deps")
-    if file:
-        source = core / "src" / f"{file}.rs"
-        text = source.read_text()
-        if text.count(old) != 1:
-            return rule, name, False, f"the text to change occurs {text.count(old)} times", "-"
-        source.write_text(text.replace(old, new))
+    if file and (reason := plant(core, file, old, new)):
+        return rule, name, False, reason, "-"
 
     target = {"CARGO_TARGET_DIR": str(here / "target")}
     compiles, output = run(["cargo", "check", "--quiet", "--locked"], core, **target)
@@ -634,10 +641,30 @@ def check_and_clear(fault):
 
 
 def check_fit():
-    """Whether the text that each fault changes is still in the Rust, exactly once. Takes no time."""
-    stale = [name for _, name, file, old, _ in FAULTS
-             if (SIGNER / "core" / "src" / f"{file}.rs").read_text().count(old) != 1]
-    sys.exit(f"these faults no longer fit the Rust: {', '.join(stale)}" if stale else 0)
+    """Plant each fault and check the changed crate without translating it."""
+    began = time.monotonic()
+    WORK.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="fault-fit.", dir=WORK.parent) as tmp:
+        def fits(fault):
+            _, name, file, old, new = fault
+            here = Path(tmp) / name
+            core = here / "core"
+            shutil.copytree(SIGNER / "core", core, ignore=shutil.ignore_patterns("target"))
+            if reason := plant(core, file, old, new):
+                return name, reason
+            compiles, output = run(["cargo", "check", "--quiet", "--locked"], core,
+                                   CARGO_TARGET_DIR=str(here / "target"))
+            return name, "" if compiles else output or "cargo gave no reason"
+
+        failed = 0
+        with ThreadPoolExecutor(min(6, int(os.environ.get("JOBS", "6")))) as pool:
+            for name, reason in pool.map(fits, FAULTS):
+                if reason:
+                    print(f"FAIL {name}: {reason}", flush=True)
+                    failed += 1
+    print(f"{len(FAULTS) - failed} of {len(FAULTS)} planted faults compile in "
+          f"{time.monotonic() - began:.0f} s")
+    sys.exit(bool(failed))
 
 
 def main():

@@ -198,6 +198,9 @@ fn silence() {
     read(UART);
     read(UART + 4);
     write(CLEAR_PENDING_IRQ, USART6_IRQ);
+    for byte in &BYTES {
+        byte.store(0, Ordering::Relaxed);
+    }
     HEAD.store(0, Ordering::Relaxed);
     TAIL.store(0, Ordering::Relaxed);
     ERROR.store(0, Ordering::Relaxed);

@@ -342,15 +342,17 @@ theorem payment_approval_only_last (s : shared_review.SharedPaymentSession) (key
     · simp
   · simp
 
+abbrev PrivateBranch := core.result.Result derive.PrivateKey refusal.Refusal
+
 /-- The ECDSA signature is checked against the public child from the reviewed script, and the
 private child used for signing had to serialize to that same public key. -/
 theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
-    (laws : CurveLaws inst c) (branches : Array derive.PrivateKey 2#usize) (item : review.ToSign)
-    (valid : ∀ key ∈ branches.val, Derive.Valid key) :
+    (laws : CurveLaws inst c) (branches : Array PrivateBranch 2#usize) (item : review.ToSign)
+    (valid : ∀ key, Ok key ∈ branches.val → Derive.Valid key) :
     shared_review.sign_one inst c branches item ⦃ answer =>
       match answer with
-      | Ok signature => ∃ (parent child : derive.PrivateKey) (raw : Array U8 64#usize), parent ∈ branches.val ∧
-          branches.val[if item.key.path.change then 1 else 0]? = some parent ∧
+      | Ok signature => ∃ (parent child : derive.PrivateKey) (raw : Array U8 64#usize), Ok parent ∈ branches.val ∧
+          branches.val[if item.key.path.change then 1 else 0]? = some (Ok parent) ∧
           inst.sign c child.secret item.digest = ok (some raw) ∧
           inst.verify c item.key.public_key item.digest raw = ok true ∧
           Bip32.ckdPriv (Meaning.privateKey parent) item.key.path.index.val = some (Meaning.privateKey child) ∧
@@ -362,8 +364,12 @@ theorem checked_shared_signature {C : Type} {inst : curve.Curve C} {c : C}
   unfold shared_review.sign_one
   simp only [lift, Std.bind_ok]
   have small := UScalar.cast_fromBool_bound_eq .Usize item.key.path.change
-  step as ⟨ parent, hp ⟩
-  have mem : parent ∈ branches.val := by rw [hp]; exact List.getElem_mem ..
+  step as ⟨ branch, hp ⟩
+  rcases branch with parent | e
+  swap
+  · question_mark
+  question_mark
+  have mem : Ok parent ∈ branches.val := by rw [hp]; exact List.getElem_mem ..
   step with Derive.child_spec laws parent (valid _ mem) item.key.path.index as ⟨ r, derived ⟩
   rcases r with child | e
   swap

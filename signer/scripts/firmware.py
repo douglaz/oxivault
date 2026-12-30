@@ -15,7 +15,7 @@ Then it counts the `unsafe` blocks and functions of the hardware crate.
 
 import pathlib, re, struct, sys
 
-from frames import addresses, deepest, functions, tool
+from frames import addresses, deepest, functions, secret_boundaries, tool
 
 FOLDER = pathlib.Path(sys.argv[1])
 CODE = {"signer": 512 * 1024, "trial": 128 * 1024}
@@ -40,15 +40,21 @@ def image(file):
 for name in "signer", "trial":
     program = FOLDER / f"{name}.elf"
     text, data, bss = map(int, tool("size", program).splitlines()[1].split()[:3])
-    frames, calls, _ = functions(program)
+    assert data == 0, f"{name}: variables must start with zeros"
+    frames, calls, pointers = functions(program)
+    if name == "signer":
+        secret_boundaries(program)
     for function in HACL:
         if size := frames.get(function):
-            print(f"{name}: the frame of {function} is {size}, above the limit")
-            assert size <= HACL[function]
+            print(f"{name}: {function} frame {size}, limit {HACL[function]}")
+            assert size <= HACL[function], f"{function} exceeds its frame limit"
     largest = max(frames.keys() - HACL, key=frames.get)
-    stack = deepest("oxivault_start", frames, calls)
+    # The assembly wipe resets SP before branching to either continuation.
+    roots = ("oxivault_start", *(f for f in frames if f.endswith(
+        ("17oxivault_signer_q5leave8stay_off", "17oxivault_signer_q5leave7restart"))))
+    stack, _ = max(deepest(root, frames, calls, pointers) for root in roots)
     print(f"{name}: {text} bytes of code and constants, {data + bss} of variables, largest other frame "
-          f"{frames[largest]} ({largest}), deepest stack without calls through pointers {stack}")
+          f"{frames[largest]} ({largest}), deepest stack {stack}")
     assert text + data <= CODE[name] and frames[largest] <= FRAME and 3 * stack <= 2 * STACK, "too large"
     upper = 0
     for at, size, symbol in re.findall(r"^([0-9a-f]+) ([0-9a-f]+) [bBdD] (\S+)$",

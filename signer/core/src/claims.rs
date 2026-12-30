@@ -12,6 +12,7 @@ use crate::{address, Refusal, Text};
 /// The test-network address at `m/purpose'/1'/account'/0/index`.
 ///
 /// The purpose is 84 for SegWit and 86 for Taproot. The account and index must be below 2^31.
+#[inline(never)]
 pub fn receiving_address<C: Curve>(
     curve: &C,
     master: &Master,

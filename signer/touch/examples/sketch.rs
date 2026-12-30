@@ -110,6 +110,12 @@ impl Device for Table {
     fn scanned(&self) -> &[u8] {
         &self.scanned
     }
+
+    fn forget_scan(&mut self) {
+        self.scanned.fill(0);
+        std::hint::black_box(&mut self.scanned);
+        self.scanned.clear();
+    }
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
         files.clear();
         self.names.clear();

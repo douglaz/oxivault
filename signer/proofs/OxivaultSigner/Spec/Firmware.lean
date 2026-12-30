@@ -108,8 +108,13 @@ def keys : List (Nat × Nat) := [
 
 /-- SEC 1, section 4.1.4. Unlike Bitcoin, the boot program takes the higher s as well. -/
 def SignedBy (key : Nat × Nat) (digest signature : List UInt8) : Prop :=
-  Secp256k1.OnCurve key.1 key.2 ∧ Secp256k1.Verifies (.affine key.1 key.2) digest
-    (ofBigEndian (signature.take 32)) (ofBigEndian (signature.drop 32))
+  key.1 < Secp256k1.p ∧ key.2 < Secp256k1.p ∧
+    Secp256k1.OnCurve key.1 key.2 ∧ Secp256k1.Verifies (.affine key.1 key.2) digest
+      (ofBigEndian (signature.take 32)) (ofBigEndian (signature.drop 32))
+
+example (key : Nat × Nat) (digest signature : List UInt8) (h : SignedBy key digest signature) :
+    key.1 < Secp256k1.p ∧ key.2 < Secp256k1.p :=
+  ⟨h.1, h.2.1⟩
 
 /-! ## The outer memory
 

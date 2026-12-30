@@ -9,7 +9,7 @@
 
 import pathlib, re, sys
 
-from frames import addresses, deepest, functions, tool
+from frames import addresses, deepest, functions, secret_boundaries, tool
 
 PROGRAM = pathlib.Path(sys.argv[1])
 FRAME, STACK = 4096, 64 * 1024
@@ -20,11 +20,16 @@ INSIDE, OUTSIDE = range(0x2000_0000, 0x2005_0000), range(0xC010_0000, 0xC100_000
 USB = [range(0x5000_0000, 0x5000_1000), range(0x4004_0000, 0x4004_1000)]
 
 name = PROGRAM.stem
-frames, calls, _ = functions(PROGRAM)
+disassembly = tool("objdump", PROGRAM, "-d", "--no-show-raw-insn")
+reset = re.search(r"^[0-9a-f]+ <Reset>:\n(.*?)(?:\n\n|\Z)", disassembly, re.M | re.S)
+assert reset and re.search(r"\bvldmia\s+.*\{s0-s31\}", reset[1]), "Reset does not clear the FP registers"
+frames, calls, pointers = functions(PROGRAM)
+if name == "signer":
+    secret_boundaries(PROGRAM)
 assert all(frames.get(function, 0) <= size for function, size in HACL.items()), "the verifier's frame"
 largest = max(frames.keys() - HACL, key=frames.get)
-stack = deepest("start", frames, calls)
-print(f"{name}: largest frame {frames[largest]} ({largest}), deepest stack without calls through pointers {stack}")
+stack, _ = deepest("start", frames, calls, pointers)
+print(f"{name}: largest frame {frames[largest]} ({largest}), deepest stack {stack}")
 assert frames[largest] <= FRAME and 3 * stack <= 2 * STACK, "too large"
 sizes = [0, 0]
 for at, size, kind, symbol in re.findall(r"^([0-9a-f]+) ([0-9a-f]+) ([bBdD]) (\S+)$", tool("nm", PROGRAM, "-S"), re.M):

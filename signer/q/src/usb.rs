@@ -8,6 +8,7 @@ use crate::pins::{Pin, Pull};
 use crate::reg::usb::*;
 use crate::reg::{Reg, PWR_CR2, RCC_AHB2ENR, RCC_APB1ENR1};
 use crate::time::Time;
+use core::hint::black_box;
 
 /// The bytes of a report.
 pub const REPORT: usize = 64;
@@ -76,6 +77,7 @@ pub struct Usb {
     request: [u8; 8],
     report: Report,
     length: usize,
+    ready: bool,
 }
 
 impl Usb {
@@ -87,6 +89,7 @@ impl Usb {
             request: [0; 8],
             report: [0; REPORT],
             length: 0,
+            ready: false,
         };
         usb.works = usb.prepare().is_some();
         usb
@@ -149,9 +152,26 @@ impl Usb {
     }
 
     /// Does what is waiting. Gives a report when a whole one has come.
-    pub fn poll(&mut self) -> Option<Report> {
+    pub fn poll(&mut self, report: &mut Report) -> bool {
+        self.service();
+        if !self.ready {
+            return false;
+        }
+        report.copy_from_slice(&self.report);
+        self.clear_report();
+        await_report();
+        true
+    }
+
+    fn clear_report(&mut self) {
+        self.ready = false;
+        self.report.fill(0);
+        black_box(&mut self.report);
+    }
+
+    fn service(&mut self) {
         if !self.works {
-            return None;
+            return;
         }
         // Here is somebody who answers.
         DCTL.change(1 << 1, 0);
@@ -160,7 +180,7 @@ impl Usb {
         GINTSTS.write(status);
         if status >> 12 & 1 == 1 {
             self.restart();
-            return None;
+            return;
         }
         if status >> 13 & 1 == 1 {
             // The speed is agreed: endpoint 0 has packets of 64 bytes.
@@ -171,22 +191,22 @@ impl Usb {
             register.write(register.read());
         }
         if status >> 4 & 1 == 1 {
-            return self.packet();
+            self.packet();
         }
-        None
     }
 
     /// The computer has reset the wire.
     fn restart(&mut self) {
         self.open = false;
         self.length = 0;
+        self.clear_report();
         DCTL.set(1 << 10 | 1 << 8);
         self.empty(16);
         DCFG.change(0x7f << 4, 0);
         await_request();
     }
 
-    fn packet(&mut self) -> Option<Report> {
+    fn packet(&mut self) {
         const DATA_CAME: u32 = 2;
         const DATA_ENDS: u32 = 3;
         const REQUEST_ENDS: u32 = 4;
@@ -201,16 +221,18 @@ impl Usb {
             (REQUEST_ENDS, _) => self.answer(),
             (DATA_CAME, 1) => self.length = take(&mut self.report, length),
             (DATA_ENDS, 1) => {
-                let whole = self.length == REPORT;
+                self.ready = self.length == REPORT;
                 self.length = 0;
-                await_report();
-                return whole.then_some(self.report);
+                // Take the next report only when the caller has taken this one.
+                if !self.ready {
+                    self.clear_report();
+                    await_report();
+                }
             }
             _ => {
                 take(&mut [], length);
             }
         }
-        None
     }
 
     fn answer(&mut self) {
@@ -229,6 +251,7 @@ impl Usb {
                 put(0, &[]);
                 self.open = open;
                 self.length = 0;
+                self.clear_report();
                 // Also when they are open already: the computer starts to count again.
                 let endpoint = ACTIVE | INTERRUPT | EVEN | REFUSE_DATA | REPORT as u32;
                 DIEPCTL[1].write(if open { endpoint | 1 << 22 } else { 0 });
@@ -264,8 +287,7 @@ impl Usb {
     pub fn send(&mut self, report: &Report) -> bool {
         let mut limit = self.time.limit(FETCH_TIME);
         while !self.works || !self.open || !free() {
-            // Requests of the computer go on. It sends no report before it has its answer.
-            self.poll();
+            self.service();
             if limit.over() {
                 return false;
             }
@@ -278,7 +300,7 @@ impl Usb {
     pub fn finish(&mut self) {
         let mut limit = self.time.limit(FETCH_TIME);
         while self.works && !free() && !limit.over() {
-            self.poll();
+            self.service();
         }
     }
 }

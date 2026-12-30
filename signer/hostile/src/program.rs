@@ -701,6 +701,10 @@ impl Device for World<'_> {
         &self.text
     }
 
+    fn forget_scan(&mut self) {
+        self.text.fill(0);
+    }
+
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
         let volume = self.open()?;
         list(&mut Fed(&mut self.disk, self.food), &volume, files)
@@ -1150,6 +1154,10 @@ fn run_device(world: &mut World<'_>, room: &mut Room) {
         run_with_keys(&Working(world.food), world, &mut frame, memory);
         assert!(frame.bytes() == Frame::new().bytes(), "a picture stays");
     }
+    assert!(
+        world.text.iter().all(|byte| *byte == 0),
+        "the scanned text stays"
+    );
 }
 
 fn dice_setup(mut input: Input<'_>, room: &mut Room) {

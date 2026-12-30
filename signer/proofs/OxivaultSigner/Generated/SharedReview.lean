@@ -54,7 +54,7 @@ structure shared_review.SharedReview where
   signers : Std.Usize
 
 /-- [oxivault_signer_core::shared_review::shared_path]:
-    Source: 'src/shared_review.rs', lines 307:0-330:1 -/
+    Source: 'src/shared_review.rs', lines 308:0-331:1 -/
 def shared_review.shared_path
   (origin : Slice Std.U8) (account : Std.U32) :
   Result (core.result.Result derive.KeyPath refusal.Refusal)
@@ -158,7 +158,7 @@ def shared_review.shared_path
       derive.KeyPath (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::Branches]
-    Source: 'src/shared_review.rs', lines 133:0-140:1 -/
+    Source: 'src/shared_review.rs', lines 134:0-141:1 -/
 structure shared_review.Branches where
   keys : Array (core.result.Result (Array descriptor.ExtendedPublicKey 5#usize)
     refusal.Refusal) 2#usize
@@ -169,7 +169,7 @@ structure shared_review.Branches where
   count : Std.Usize
 
 /-- [oxivault_signer_core::shared_review::checked_key]:
-    Source: 'src/shared_review.rs', lines 258:0-305:1 -/
+    Source: 'src/shared_review.rs', lines 259:0-306:1 -/
 def shared_review.checked_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (branches : shared_review.Branches) (map : Slice Std.U8) (kind : Std.U64)
@@ -282,7 +282,7 @@ def shared_review.checked_key
       (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::Pays]
-    Source: 'src/shared_review.rs', lines 216:0-221:1 -/
+    Source: 'src/shared_review.rs', lines 217:0-222:1 -/
 @[discriminant isize]
 inductive shared_review.Pays where
 | Change : shared_review.Pays
@@ -291,7 +291,7 @@ inductive shared_review.Pays where
 | Data : shared_review.Pays
 
 /-- [oxivault_signer_core::shared_review::checked_output]:
-    Source: 'src/shared_review.rs', lines 223:0-248:1 -/
+    Source: 'src/shared_review.rs', lines 224:0-249:1 -/
 def shared_review.checked_output
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
   (branches : shared_review.Branches) (limit : change.ChangeLimit)
@@ -354,7 +354,7 @@ def shared_review.checked_output
       refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::review_outputs]: loop 0:
-    Source: 'src/shared_review.rs', lines 188:4-214:1 -/
+    Source: 'src/shared_review.rs', lines 189:4-215:1 -/
 @[rust_loop]
 def shared_review.review_outputs_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
@@ -446,7 +446,7 @@ def shared_review.review_outputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::review_outputs]:
-    Source: 'src/shared_review.rs', lines 175:0-214:1 -/
+    Source: 'src/shared_review.rs', lines 176:0-215:1 -/
 def shared_review.review_outputs
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
   (branches : shared_review.Branches) (limit : change.ChangeLimit)
@@ -463,7 +463,7 @@ def shared_review.review_outputs
     0#u64 0#u64 0#u64 0#u64 false false
 
 /-- [oxivault_signer_core::shared_review::shared_funding]:
-    Source: 'src/shared_review.rs', lines 250:0-256:1 -/
+    Source: 'src/shared_review.rs', lines 251:0-257:1 -/
 def shared_review.shared_funding
   (file : psbt.Psbt) (i : Std.Usize) :
   Result (core.result.Result transactions.Output refusal.Refusal)
@@ -498,7 +498,7 @@ def shared_review.shared_funding
       transactions.Output (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::checked_input]:
-    Source: 'src/shared_review.rs', lines 159:0-173:1 -/
+    Source: 'src/shared_review.rs', lines 160:0-174:1 -/
 def shared_review.checked_input
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
   (branches : shared_review.Branches) (i : Std.Usize) :
@@ -560,7 +560,7 @@ def shared_review.checked_input
       residual
 
 /-- [oxivault_signer_core::shared_review::review_inputs]: loop 0:
-    Source: 'src/shared_review.rs', lines 150:4-157:1 -/
+    Source: 'src/shared_review.rs', lines 151:4-158:1 -/
 @[rust_loop]
 def shared_review.review_inputs_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
@@ -620,7 +620,7 @@ def shared_review.review_inputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::review_inputs]:
-    Source: 'src/shared_review.rs', lines 142:0-157:1 -/
+    Source: 'src/shared_review.rs', lines 143:0-158:1 -/
 def shared_review.review_inputs
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
   (branches : shared_review.Branches) (space : Slice keys.WalletKey) :
@@ -637,7 +637,7 @@ def shared_review.review_inputs
     limit
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::new]:
-    Source: 'src/shared_review.rs', lines 38:4-98:5
+    Source: 'src/shared_review.rs', lines 39:4-99:5
     Visibility: public -/
 def shared_review.SharedReview.new
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
@@ -775,7 +775,7 @@ def shared_review.SharedReview.new
         ok (r1, space)
 
 /-- [oxivault_signer_core::shared_review::shown]:
-    Source: 'src/shared_review.rs', lines 332:0-347:1 -/
+    Source: 'src/shared_review.rs', lines 333:0-348:1 -/
 def shared_review.shown
   (out : transactions.Output) (key : Option keys.WalletKey)
   (limit : change.ChangeLimit) :
@@ -829,7 +829,7 @@ def shared_review.shown
           review.Shown (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::shown_at]:
-    Source: 'src/shared_review.rs', lines 109:0-119:1 -/
+    Source: 'src/shared_review.rs', lines 110:0-120:1 -/
 def shared_review.shown_at
   (facts : review.Facts) (i : Std.Usize) :
   Result (core.result.Result review.Shown refusal.Refusal)
@@ -852,7 +852,7 @@ def shared_review.shown_at
       review.Shown (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::output]:
-    Source: 'src/shared_review.rs', lines 100:4-102:5
+    Source: 'src/shared_review.rs', lines 101:4-103:5
     Visibility: public -/
 def shared_review.SharedReview.output
   (self : shared_review.SharedReview) (i : Std.Usize) :
@@ -861,14 +861,14 @@ def shared_review.SharedReview.output
   shared_review.shown_at self.facts i
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::fee]:
-    Source: 'src/shared_review.rs', lines 104:4-106:5
+    Source: 'src/shared_review.rs', lines 105:4-107:5
     Visibility: public -/
 def shared_review.SharedReview.fee
   (self : shared_review.SharedReview) : Result Std.U64 := do
   ok self.facts.fee
 
 /-- [oxivault_signer_core::shared_review::payment_topic]:
-    Source: 'src/shared_review.rs', lines 121:0-131:1 -/
+    Source: 'src/shared_review.rs', lines 122:0-132:1 -/
 def shared_review.payment_topic
   (facts : review.Facts) (i : Std.Usize) :
   Result (core.result.Result pages.Topic refusal.Refusal)
@@ -890,7 +890,7 @@ def shared_review.payment_topic
        pages.summary_topic facts i1
 
 /-- [oxivault_signer_core::shared_review::SharedPaymentSession]
-    Source: 'src/shared_review.rs', lines 350:0-354:1
+    Source: 'src/shared_review.rs', lines 351:0-355:1
     Visibility: public -/
 structure shared_review.SharedPaymentSession where
   review : shared_review.SharedReview
@@ -898,13 +898,13 @@ structure shared_review.SharedPaymentSession where
   count : Std.Usize
 
 /-- [oxivault_signer_core::shared_review::SharedSigningRequest]
-    Source: 'src/shared_review.rs', lines 490:0-492:1
+    Source: 'src/shared_review.rs', lines 491:0-493:1
     Visibility: public -/
 structure shared_review.SharedSigningRequest where
   review : shared_review.SharedReview
 
 /-- [oxivault_signer_core::shared_review::SharedPaymentAnswer]
-    Source: 'src/shared_review.rs', lines 356:0-360:1
+    Source: 'src/shared_review.rs', lines 357:0-361:1
     Visibility: public -/
 @[discriminant isize]
 inductive shared_review.SharedPaymentAnswer where
@@ -917,7 +917,7 @@ inductive shared_review.SharedPaymentAnswer where
 | Cancelled : shared_review.SharedPaymentAnswer
 
 /-- [oxivault_signer_core::shared_review::path_at]:
-    Source: 'src/shared_review.rs', lines 443:0-457:1 -/
+    Source: 'src/shared_review.rs', lines 444:0-458:1 -/
 def shared_review.path_at
   (topic : pages.Topic) : Result (Option (Std.Usize × address.Text)) := do
   match topic with
@@ -997,7 +997,7 @@ def shared_review.path_at
   | pages.Topic.Nothing => ok none
 
 /-- [oxivault_signer_core::shared_review::topic_pages]:
-    Source: 'src/shared_review.rs', lines 459:0-465:1 -/
+    Source: 'src/shared_review.rs', lines 460:0-466:1 -/
 def shared_review.topic_pages (topic : pages.Topic) : Result Std.Usize := do
   let o ← shared_review.path_at topic
   let rows ←
@@ -1013,7 +1013,7 @@ def shared_review.topic_pages (topic : pages.Topic) : Result Std.Usize := do
   texts.piece_count rows pages.ROWS
 
 /-- [oxivault_signer_core::shared_review::shared_pages]: loop 0:
-    Source: 'src/shared_review.rs', lines 424:4-428:1 -/
+    Source: 'src/shared_review.rs', lines 425:4-429:1 -/
 @[rust_loop]
 def shared_review.shared_pages_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -1072,7 +1072,7 @@ def shared_review.shared_pages_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::shared_pages]:
-    Source: 'src/shared_review.rs', lines 422:0-428:1 -/
+    Source: 'src/shared_review.rs', lines 423:0-429:1 -/
 def shared_review.shared_pages
   (facts : review.Facts) :
   Result (core.result.Result Std.Usize refusal.Refusal)
@@ -1090,7 +1090,7 @@ def shared_review.shared_pages
     facts.has_payment facts.has_own facts.lock_height facts.delay 1#usize
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::new]:
-    Source: 'src/shared_review.rs', lines 363:4-370:5
+    Source: 'src/shared_review.rs', lines 364:4-371:5
     Visibility: public -/
 def shared_review.SharedPaymentSession.new
   (review : shared_review.SharedReview) :
@@ -1108,21 +1108,21 @@ def shared_review.SharedPaymentSession.new
       refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page_count]:
-    Source: 'src/shared_review.rs', lines 372:4-374:5
+    Source: 'src/shared_review.rs', lines 373:4-375:5
     Visibility: public -/
 def shared_review.SharedPaymentSession.page_count
   (self : shared_review.SharedPaymentSession) : Result Std.Usize := do
   ok self.count
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::position]:
-    Source: 'src/shared_review.rs', lines 376:4-378:5
+    Source: 'src/shared_review.rs', lines 377:4-379:5
     Visibility: public -/
 def shared_review.SharedPaymentSession.impl.position
   (self : shared_review.SharedPaymentSession) : Result Std.Usize := do
   ok self.position
 
 /-- [oxivault_signer_core::shared_review::show_topic]: loop 0:
-    Source: 'src/shared_review.rs', lines 474:4-482:5 -/
+    Source: 'src/shared_review.rs', lines 475:4-483:5 -/
 @[rust_loop]
 def shared_review.show_topic_loop
   (topic : pages.Topic) (n : Std.Usize) (start : Std.Usize)
@@ -1154,7 +1154,7 @@ def shared_review.show_topic_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::show_topic]:
-    Source: 'src/shared_review.rs', lines 467:0-487:1 -/
+    Source: 'src/shared_review.rs', lines 468:0-488:1 -/
 def shared_review.show_topic
   (topic : pages.Topic) (n : Std.Usize) : Result pages.Page := do
   let o ← shared_review.path_at topic
@@ -1174,7 +1174,7 @@ def shared_review.show_topic
     ok { title := t1, rows := rows1 }
 
 /-- [oxivault_signer_core::shared_review::shared_page]: loop 0:
-    Source: 'src/shared_review.rs', lines 431:4-440:1 -/
+    Source: 'src/shared_review.rs', lines 432:4-441:1 -/
 @[rust_loop]
 def shared_review.shared_page_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -1238,7 +1238,7 @@ def shared_review.shared_page_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::shared_page]:
-    Source: 'src/shared_review.rs', lines 430:0-440:1 -/
+    Source: 'src/shared_review.rs', lines 431:0-441:1 -/
 def shared_review.shared_page
   (facts : review.Facts) (n : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
@@ -1256,7 +1256,7 @@ def shared_review.shared_page
     facts.has_payment facts.has_own facts.lock_height facts.delay n
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page]:
-    Source: 'src/shared_review.rs', lines 380:4-399:5
+    Source: 'src/shared_review.rs', lines 381:4-400:5
     Visibility: public -/
 def shared_review.SharedPaymentSession.page
   (self : shared_review.SharedPaymentSession) :
@@ -1318,7 +1318,7 @@ def shared_review.SharedPaymentSession.page
     shared_review.shared_page self.review.facts i
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::press]:
-    Source: 'src/shared_review.rs', lines 401:4-419:5
+    Source: 'src/shared_review.rs', lines 402:4-420:5
     Visibility: public -/
 def shared_review.SharedPaymentSession.press
   (self : shared_review.SharedPaymentSession) (key : session.Key) :
@@ -1348,7 +1348,7 @@ def shared_review.SharedPaymentSession.press
   | session.Key.Cancel => ok shared_review.SharedPaymentAnswer.Cancelled
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::input_count]:
-    Source: 'src/shared_review.rs', lines 495:4-497:5
+    Source: 'src/shared_review.rs', lines 496:4-498:5
     Visibility: public -/
 def shared_review.SharedSigningRequest.input_count
   (self : shared_review.SharedSigningRequest) : Result Std.Usize := do
@@ -1356,7 +1356,7 @@ def shared_review.SharedSigningRequest.input_count
   unsigned.UnsignedTransaction.impl.input_count ut
 
 /-- [oxivault_signer_core::shared_review::shared_to_sign]:
-    Source: 'src/shared_review.rs', lines 532:0-541:1 -/
+    Source: 'src/shared_review.rs', lines 533:0-542:1 -/
 def shared_review.shared_to_sign
   (file : psbt.Psbt) (keys : Slice keys.WalletKey) (i : Std.Usize) :
   Result (core.result.Result review.ToSign refusal.Refusal)
@@ -1398,7 +1398,7 @@ def shared_review.shared_to_sign
       review.ToSign (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::to_sign]:
-    Source: 'src/shared_review.rs', lines 499:4-501:5
+    Source: 'src/shared_review.rs', lines 500:4-502:5
     Visibility: public -/
 def shared_review.SharedSigningRequest.to_sign
   (self : shared_review.SharedSigningRequest) (i : Std.Usize) :
@@ -1408,44 +1408,51 @@ def shared_review.SharedSigningRequest.to_sign
     self.review.facts.wallet.keys i
 
 /-- [oxivault_signer_core::shared_review::sign_one]:
-    Source: 'src/shared_review.rs', lines 593:0-608:1 -/
+    Source: 'src/shared_review.rs', lines 594:0-609:1 -/
 def shared_review.sign_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
-  (branches : Array derive.PrivateKey 2#usize) (to_sign : review.ToSign) :
+  (branches : Array (core.result.Result derive.PrivateKey refusal.Refusal)
+  2#usize) (to_sign : review.ToSign) :
   Result (core.result.Result signed.Signature refusal.Refusal)
   := do
   let i ← lift (UScalar.cast_fromBool .Usize to_sign.key.path.change)
-  let pk ← Array.index_usize branches i
-  let r ←
-    derive.PrivateKey.child curveCurveInst pk curve to_sign.key.path.index
+  let r ← Array.index_usize branches i
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let r1 ← derive.PrivateKey.public_key curveCurveInst val curve
+    let r1 ←
+      derive.PrivateKey.child curveCurveInst val curve to_sign.key.path.index
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let b ←
-        core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 val1
-          to_sign.key.public_key
-      if b
-      then ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
-      else
-        let r2 ←
-          derive.PrivateKey.sign curveCurveInst val curve to_sign.digest
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let b1 ←
-            curveCurveInst.verify curve to_sign.key.public_key to_sign.digest
-              val2
-          if b1
-          then let s ← signing.encode val2
-               ok (core.result.Result.Ok s)
-          else ok (core.result.Result.Err refusal.Refusal.BadSignature)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      let r2 ← derive.PrivateKey.public_key curveCurveInst val1 curve
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let b ←
+          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 val2
+            to_sign.key.public_key
+        if b
+        then ok (core.result.Result.Err refusal.Refusal.KeyMismatch)
+        else
+          let r3 ←
+            derive.PrivateKey.sign curveCurveInst val1 curve to_sign.digest
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            let b1 ←
+              curveCurveInst.verify curve to_sign.key.public_key to_sign.digest
+                val3
+            if b1
+            then let s ← signing.encode val3
+                 ok (core.result.Result.Ok s)
+            else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              signed.Signature (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          signed.Signature (core.convert.FromSame refusal.Refusal) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         signed.Signature (core.convert.FromSame refusal.Refusal) residual
@@ -1454,15 +1461,16 @@ def shared_review.sign_one
       signed.Signature (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::shared_review::make_signatures]: loop 0:
-    Source: 'src/shared_review.rs', lines 586:4-591:1 -/
+    Source: 'src/shared_review.rs', lines 587:4-592:1 -/
 @[rust_loop]
 def shared_review.make_signatures_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (s : Slice Std.U8)
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
   (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
-  (keys : Slice keys.WalletKey) (branches : Array derive.PrivateKey 2#usize)
-  (space : Slice signed.Signature) :
+  (keys : Slice keys.WalletKey)
+  (branches : Array (core.result.Result derive.PrivateKey refusal.Refusal)
+  2#usize) (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
     signed.Signature))
   := do
@@ -1510,11 +1518,12 @@ def shared_review.make_signatures_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::make_signatures]:
-    Source: 'src/shared_review.rs', lines 579:0-591:1 -/
+    Source: 'src/shared_review.rs', lines 580:0-592:1 -/
 def shared_review.make_signatures
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C) (file : psbt.Psbt)
-  (keys : Slice keys.WalletKey) (branches : Array derive.PrivateKey 2#usize)
-  (space : Slice signed.Signature) :
+  (keys : Slice keys.WalletKey)
+  (branches : Array (core.result.Result derive.PrivateKey refusal.Refusal)
+  2#usize) (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
     signed.Signature))
   := do
@@ -1526,7 +1535,7 @@ def shared_review.make_signatures
     file.transaction.lock_time file.inputs file.outputs keys branches space
 
 /-- [oxivault_signer_core::shared_review::write_shared_input]:
-    Source: 'src/shared_review.rs', lines 567:0-577:1 -/
+    Source: 'src/shared_review.rs', lines 568:0-578:1 -/
 def shared_review.write_shared_input
   (map : Slice Std.U8) (key : keys.WalletKey) (signature : signed.Signature)
   (out : Slice Std.U8) («at» : Std.Usize) :
@@ -1544,7 +1553,7 @@ def shared_review.write_shared_input
   signed.write_field map s1 encoded s2 out «at»
 
 /-- [oxivault_signer_core::shared_review::write_shared_inputs]: loop 0:
-    Source: 'src/shared_review.rs', lines 561:4-565:1 -/
+    Source: 'src/shared_review.rs', lines 562:4-566:1 -/
 @[rust_loop]
 def shared_review.write_shared_inputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -1599,7 +1608,7 @@ def shared_review.write_shared_inputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::shared_review::write_shared_inputs]:
-    Source: 'src/shared_review.rs', lines 554:0-565:1 -/
+    Source: 'src/shared_review.rs', lines 555:0-566:1 -/
 def shared_review.write_shared_inputs
   (file : psbt.Psbt) (keys : Slice keys.WalletKey)
   (space : Slice signed.Signature) (out : Slice Std.U8) («at» : Std.Usize) :
@@ -1613,7 +1622,7 @@ def shared_review.write_shared_inputs
     file.outputs keys space out «at»
 
 /-- [oxivault_signer_core::shared_review::write_shared]:
-    Source: 'src/shared_review.rs', lines 543:0-552:1 -/
+    Source: 'src/shared_review.rs', lines 544:0-553:1 -/
 def shared_review.write_shared
   (file : psbt.Psbt) (keys : Slice keys.WalletKey)
   (space : Slice signed.Signature) (out : Slice Std.U8) :
@@ -1641,7 +1650,7 @@ def shared_review.write_shared
     ok (r1, out1)
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedSigningRequest<'_0>}::sign]:
-    Source: 'src/shared_review.rs', lines 505:4-529:5
+    Source: 'src/shared_review.rs', lines 506:4-530:5
     Visibility: public -/
 def shared_review.SharedSigningRequest.sign
   {C : Type _} (curveCurveInst : curve.Curve C)
@@ -1664,49 +1673,33 @@ def shared_review.SharedSigningRequest.sign
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       let r1 ← derive.PrivateKey.child curveCurveInst val curve 0#u32
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      let r2 ← derive.PrivateKey.child curveCurveInst val curve 1#u32
+      let (s, index_mut_back) ←
+        core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeToUsizeSlice signed.Signature) space
+          { «end» := count }
+      let (r3, s1) ←
+        shared_review.make_signatures curveCurveInst curve
+          self.review.facts.file self.review.facts.wallet.keys
+          (Array.make 2#usize [ r1, r2 ]) s
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let r2 ← derive.PrivateKey.child curveCurveInst val curve 1#u32
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val2 =>
-          let (s, index_mut_back) ←
-            core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeToUsizeSlice signed.Signature)
-              space { «end» := count }
-          let (r3, s1) ←
-            shared_review.make_signatures curveCurveInst curve
-              self.review.facts.file self.review.facts.wallet.keys
-              (Array.make 2#usize [ val1, val2 ]) s
-          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            let space1 := index_mut_back s1
-            let s2 ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeToUsizeSlice signed.Signature)
-                space1 { «end» := count }
-            let (r4, out1) ←
-              shared_review.write_shared self.review.facts.file
-                self.review.facts.wallet.keys s2 out
-            ok (r4, space1, out1)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Std.Usize (core.convert.FromSame refusal.Refusal) residual
-            let space1 := index_mut_back s1
-            ok (r4, space1, out)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame refusal.Refusal) residual
-          ok (r3, space, out)
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let space1 := index_mut_back s1
+        let s2 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice signed.Signature)
+            space1 { «end» := count }
+        let (r4, out1) ←
+          shared_review.write_shared self.review.facts.file
+            self.review.facts.wallet.keys s2 out
+        ok (r4, space1, out1)
       | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
+        let r4 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Std.Usize (core.convert.FromSame refusal.Refusal) residual
-        ok (r2, space, out)
+        let space1 := index_mut_back s1
+        ok (r4, space1, out)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

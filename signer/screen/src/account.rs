@@ -22,6 +22,7 @@ pub fn descriptor<C: Curve>(
 
 /// BIP-386 uses tr(KEY) with the BIP-86 internal key. Both the key's
 /// parent fingerprint and the origin must follow the selected purpose.
+#[inline(never)]
 pub fn descriptor_for<C: Curve>(
     curve: &C,
     master: &Master,

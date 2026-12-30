@@ -49,7 +49,7 @@ finish() {
     if ! read_result <"$LOGS/$part.exit"; then
       echo "FAIL  $part (missing or incomplete result)"
       failed=1
-    elif [ "$code" = 0 ]; then
+    elif [ "$code" = 0 ] && { grep -q '^FAIL' "$LOGS/$part.log"; [ $? = 1 ]; }; then
       echo "ok    $part (${seconds}s)"
     else
       echo "FAIL  $part (${seconds}s, exit $code)"; tail -n 60 "$LOGS/$part.log"; failed=1

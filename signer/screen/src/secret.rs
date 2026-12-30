@@ -20,6 +20,9 @@ impl<T: Copy> Drop for Secret<T> {
 /// It goes down in small steps, because a small device has no room for a large frame.
 #[inline(never)]
 pub fn wipe_stack(kilobytes: usize) {
+    // The Cortex-M4 stack checks count at most this many frames.
+    #[cfg(all(target_arch = "arm", target_os = "none"))]
+    assert!(kilobytes <= 24);
     let mut used = [0u8; 1024];
     black_box(&mut used).zeroize();
     if kilobytes > 1 {

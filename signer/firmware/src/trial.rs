@@ -266,7 +266,8 @@ fn page(ui: &mut Pages<'_, '_>, title: &[u8], text: [&[u8]; 3]) -> Result<(), Of
 impl Normal<'_> {
     /// If a computer says anything, the updater shall answer it. This part cannot install.
     pub fn listen(&mut self) {
-        if let Some(mut report) = self.machine.usb.poll() {
+        let mut report = [0; q::REPORT];
+        if self.machine.usb.poll(&mut report) {
             // The answer has the same letter, and says that this is not the updater.
             report[1..].fill(0);
             self.machine.usb.send(&report);
