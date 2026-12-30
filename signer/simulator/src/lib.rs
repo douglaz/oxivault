@@ -2,20 +2,22 @@
 //! the place of the display and the keys.
 #![forbid(unsafe_code)]
 
+mod oled;
 mod picture;
 mod reader;
 mod script;
 mod window;
 
-pub use picture::{pixels, png, sheet};
+pub use oled::read_oled;
+pub use picture::{oled_png, pixels, png, sheet};
 pub use reader::{read, Seen, QR_CODE};
 pub use script::{events, Step};
 
-use oxivault_signer_core::{Joiner, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_core::{Joiner, Model, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    run_with_keys, Device, End, Event, FileError, Files, Frame, Memory, Name, Off, Painter, Panel,
-    Press, Unpacker, LARGEST, WALLET_FILE,
+    oled as mk4_display, run_mk4, run_with_keys, Color, Device, End, Event, FileError, Files,
+    Frame, Memory, Name, Off, Painter, Panel, Press, Screen, Unpacker, LARGEST, WALLET_FILE,
 };
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
@@ -27,6 +29,7 @@ use window::Display;
 const STACK: usize = 128;
 
 pub struct Simulator {
+    model: Model,
     card: PathBuf,
     /// What is still to come from the script or the scanner.
     steps: VecDeque<Step>,
@@ -49,7 +52,12 @@ pub struct Simulator {
 impl Simulator {
     /// Runs a script without a window, until its last step.
     pub fn script(card: &Path, steps: Vec<Step>) -> Self {
+        Self::script_for(Model::Q, card, steps)
+    }
+
+    pub fn script_for(model: Model, card: &Path, steps: Vec<Step>) -> Self {
         let mut simulator = Simulator {
+            model,
             card: card.into(),
             steps: steps.into(),
             display: None,
@@ -67,10 +75,15 @@ impl Simulator {
 
     /// Opens a window, and runs until it is closed.
     pub fn window(card: &Path) -> Result<(), String> {
+        Self::window_for(Model::Q, card)
+    }
+
+    pub fn window_for(model: Model, card: &Path) -> Result<(), String> {
         let mut simulator = Simulator {
+            model,
             card: card.into(),
             steps: VecDeque::new(),
-            display: Some(Display::open()?),
+            display: Some(Display::open(model)?),
             scanned: vec![],
             mute: false,
             listed: vec![],
@@ -95,7 +108,11 @@ impl Simulator {
             signatures: &mut [Signature::EMPTY; MAX_INPUTS],
             stack: STACK,
         };
-        self.end = Some(run_with_keys(&Secp256k1, self, &mut Frame::new(), memory));
+        let frame = &mut Frame::new();
+        self.end = Some(match self.model {
+            Model::Q => run_with_keys(&Secp256k1, self, frame, memory),
+            Model::Mk4 => run_mk4(&Secp256k1, self, frame, memory),
+        });
     }
 
     /// The QR codes that a user would hold before the scanner: one text in each line of this file.
@@ -112,6 +129,35 @@ impl Panel for Simulator {
         match &mut self.display {
             Some(display) => display.show(frame),
             None => self.frames.push(frame.bytes().to_vec()),
+        }
+    }
+
+    fn show_screen(&mut self, frame: &mut Frame, screen: &Screen<'_>) {
+        match self.model {
+            Model::Q => {
+                screen.draw(frame);
+            }
+            Model::Mk4 => mk4_display::draw(screen, |bank, columns| {
+                for (x, &column) in columns.iter().enumerate() {
+                    for y in 0..8 {
+                        let color = if column & (1 << y) == 0 {
+                            Color::Black
+                        } else {
+                            Color::White
+                        };
+                        frame.set(x, bank * 8 + y, color);
+                    }
+                }
+            }),
+        }
+        self.show(frame);
+    }
+
+    fn menu_key(&self, key: Press) -> Press {
+        if matches!(self.model, Model::Mk4) {
+            mk4_display::direction(key)
+        } else {
+            key
         }
     }
 
@@ -134,7 +180,8 @@ impl Panel for Simulator {
                     None => return Err(Off),
                     Some(display) => match display.wait()? {
                         window::Input::Event(event) => return Ok(event),
-                        window::Input::Scan => self.scan(),
+                        window::Input::Scan if matches!(self.model, Model::Q) => self.scan(),
+                        window::Input::Scan => {}
                     },
                 },
             }

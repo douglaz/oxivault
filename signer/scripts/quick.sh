@@ -84,6 +84,8 @@ disco() {
 
 # The shared screens and the pages for a touch screen.
 glass() {
+  python3 "$S/font.py" --check-oled
+  python3 "$S/oled-text.py"
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"

@@ -1,6 +1,7 @@
 use crate::{letter, pixels};
 use minifb::{InputCallback, Key, Scale, Window, WindowOptions};
-use oxivault_signer_screen::{Color, Event, Frame, Off, Press, HEIGHT, WIDTH};
+use oxivault_signer_core::Model;
+use oxivault_signer_screen::{oled, Color, Event, Frame, Off, Press, HEIGHT, WIDTH};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -8,6 +9,8 @@ use std::time::{Duration, Instant};
 
 pub struct Display {
     window: Window,
+    width: usize,
+    height: usize,
     buffer: Vec<u32>,
     waiting: Queue,
 }
@@ -49,20 +52,35 @@ impl InputCallback for Keys {
 }
 
 impl Display {
-    pub fn open() -> Result<Self, String> {
+    pub fn open(model: Model) -> Result<Self, String> {
+        let (width, height, scale, title) = match model {
+            Model::Q => (
+                WIDTH,
+                HEIGHT,
+                Scale::X2,
+                "Oxivault signer - for test coins only",
+            ),
+            Model::Mk4 => (
+                oled::WIDTH,
+                oled::HEIGHT,
+                Scale::X4,
+                "Oxivault Mk4 - for test coins only",
+            ),
+        };
         let options = WindowOptions {
-            scale: Scale::X2,
+            scale,
             ..WindowOptions::default()
         };
-        let title = "Oxivault signer - for test coins only";
-        let window = Window::new(title, WIDTH, HEIGHT, options);
+        let window = Window::new(title, width, height, options);
         let mut window = window.map_err(|e| format!("There is no window: {e}"))?;
         window.set_target_fps(60);
         let waiting = Queue::default();
         window.set_input_callback(Box::new(Keys(waiting.clone())));
         Ok(Display {
             window,
-            buffer: vec![0; WIDTH * HEIGHT],
+            width,
+            height,
+            buffer: vec![0; width * height],
             waiting,
         })
     }
@@ -72,7 +90,17 @@ impl Display {
             let [r, g, b] = Color::ALL[pixel as usize].rgb();
             u32::from_be_bytes([0, r, g, b])
         };
-        self.buffer = pixels(frame.bytes()).into_iter().map(color).collect();
+        let pixels = pixels(frame.bytes());
+        for (from, to) in pixels
+            .as_chunks::<WIDTH>()
+            .0
+            .iter()
+            .zip(self.buffer.chunks_exact_mut(self.width))
+        {
+            for (&pixel, target) in from.iter().zip(to) {
+                *target = color(pixel);
+            }
+        }
     }
 
     pub fn wait(&mut self) -> Result<Input, Off> {
@@ -84,7 +112,9 @@ impl Display {
             if began.elapsed() > Duration::from_millis(250) {
                 return Ok(Input::Event(Event::Tick));
             }
-            let updated = self.window.update_with_buffer(&self.buffer, WIDTH, HEIGHT);
+            let updated = self
+                .window
+                .update_with_buffer(&self.buffer, self.width, self.height);
             if updated.is_err() || !self.window.is_open() {
                 return Err(Off);
             }

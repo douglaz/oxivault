@@ -1,6 +1,6 @@
 //! Locks a device that nobody uses.
 
-use crate::{Event, Frame, Off, Panel};
+use crate::{Event, Frame, Off, Panel, Press, Screen};
 
 /// Five minutes, in quarters of a second.
 pub const LONGEST: u32 = 5 * 60 * 4;
@@ -31,6 +31,14 @@ impl<'a, D> Quiet<'a, D> {
 impl<D: Panel> Panel for Quiet<'_, D> {
     fn show(&mut self, frame: &Frame) {
         self.device.show(frame);
+    }
+
+    fn show_screen(&mut self, frame: &mut Frame, screen: &Screen<'_>) {
+        self.device.show_screen(frame, screen);
+    }
+
+    fn menu_key(&self, key: Press) -> Press {
+        self.device.menu_key(key)
     }
 
     fn wait(&mut self) -> Result<Event, Off> {

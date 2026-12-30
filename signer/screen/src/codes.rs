@@ -49,6 +49,10 @@ const ADDRESS_SIZE: Size = Size {
     version: 4,
     letters: 78,
 };
+const OLED_ADDRESS_SIZE: Size = Size {
+    version: 3,
+    letters: 77,
+};
 const BORDER: usize = 4;
 const LETTERS: usize = SIZES[1].letters;
 const BUFFER: usize = Version::new(SIZES[1].version).buffer_len();
@@ -130,6 +134,17 @@ impl Painter {
     /// A compact code so the receiving address can stay on the same screen.
     pub fn address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
         self.plain(text, ADDRESS_SIZE)
+    }
+
+    /// Bech32 addresses may be all uppercase. This lets QR use its compact alphanumeric mode.
+    pub(crate) fn oled_address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
+        let place = self
+            .text
+            .get_mut(..text.len())
+            .ok_or(Refusal::CodesTooLarge)?;
+        place.copy_from_slice(text);
+        place.make_ascii_uppercase();
+        self.letters(text.len(), OLED_ADDRESS_SIZE)
     }
 
     fn plain(&mut self, text: &[u8], size: Size) -> Result<Code<'_>, Refusal> {
