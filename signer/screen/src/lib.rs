@@ -34,7 +34,7 @@ pub use device::{
 };
 pub use dice::{copy_packed, dice_counts, dice_refusal, Throws};
 pub use face::{Choice, Face, Heard, Progress, ReviewAction};
-pub use frame::{Color, Font, Frame, BODY, HEIGHT, TITLE, WIDTH};
+pub use frame::{Color, Font, Frame, BODY, HEIGHT, SMALL, TITLE, WIDTH};
 pub use keys::{run_with_keys, ADDRESS_QR_TEXT_AT};
 pub use line::{decimal, Line};
 pub use oxivault_signer_core::descriptor_checksum as checksum;

@@ -4,10 +4,11 @@
 //! has it install the trial image, goes on to the last question about the official one, and keeps states on
 //! the way. The others go on from these, at the same time.
 
-use crate::bench::Bench;
+use crate::bench::{official_image, Bench};
 use crate::factory::PIN;
 use crate::signer;
-use oxivault_signer_image::{check, send, sum_again, wrong};
+use oxivault_signer_core::Model;
+use oxivault_signer_image::{check_for, send, sum_again, wrong};
 use rsemu_dev_stm32::watch;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ const IMAGE: u64 = 0x0802_0000;
 const FLASH: std::ops::Range<u64> = 0x0800_0000..0x0820_0000;
 
 pub struct Files {
+    pub model: Model,
     /// The official firmware for the soldering line. The emulator starts from it, and binds its saved
     /// states to it.
     pub factory: PathBuf,
@@ -36,6 +38,13 @@ impl Files {
     pub fn state(&self, name: &str) -> PathBuf {
         self.states.join(format!("{name}.state"))
     }
+
+    fn replacement(&self) -> Vec<u8> {
+        match self.model {
+            Model::Q => self.image("signer"),
+            Model::Mk4 => self.image("second-trial"),
+        }
+    }
 }
 
 fn read(file: &Path) -> Vec<u8> {
@@ -43,8 +52,18 @@ fn read(file: &Path) -> Vec<u8> {
 }
 
 /// The image in a file, by the updater's own reading of it.
-fn inside(file: &[u8]) -> Vec<u8> {
-    check(file).ok().expect("a good file").1
+fn inside(file: &[u8], model: Model) -> Vec<u8> {
+    check_for(file, model).ok().expect("a good file").1
+}
+
+pub fn matches_flash(b: &Bench, file: &[u8]) {
+    let image = inside(file, b.model);
+    let actual = flash(b, IMAGE, image.len());
+    assert_eq!(actual.len(), image.len());
+    if let Some(at) = actual.iter().zip(&image).position(|(a, b)| a != b) {
+        panic!("flash differs from the file at image offset {at:#x}");
+    }
+    println!("the flash matches all {} bytes of the image", image.len());
 }
 
 pub fn run(name: &str, files: &Files, out: &Path) {
@@ -58,15 +77,15 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         println!("ok {name}");
         return;
     }
-    let mut b = Bench::new(&files.factory, out);
-    let official = read(&files.official);
+    let mut b = Bench::on(files.model, &files.factory, out);
+    let official = official_image(files.model, &files.official);
     let (kind, rest) = name.split_once('-').unwrap_or((name, ""));
     let from = match kind {
         "there" | "hands" => "6-pin",
         "back" => "question",
         "cut" if !matches!(CUTS[number(rest)], Reading(_)) => "question",
         "usb" if rest == "queue" => "updater",
-        "usb" | "refused" => "trial",
+        "usb" | "refused" | "checkpoints" | "trial" => "trial",
         "pin" if rest == "usb" => "trial",
         "scenes" | "payments" | "secrets" | "way" | "pulled" | "dark" | "many" | "noise"
         | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" => "signer",
@@ -79,6 +98,8 @@ pub fn run(name: &str, files: &Files, out: &Path) {
     }
     match (kind, rest) {
         ("there", "") => there(&mut b, files, &official),
+        ("checkpoints", "") => checkpoints(&mut b, files, &official),
+        ("trial", "") => mk4_trial(&mut b),
         ("hands", "on") => hands_on(&mut b, files, &official),
         ("back", "") => {
             install(&mut b);
@@ -89,8 +110,9 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("pin", "usb") => usb_pin_memory(&mut b, &files.image("signer")),
         ("pin", case) => pin_memory(&mut b, files, case),
         ("again", "") => {
-            insert(&mut b, &files.image("signer"));
-            install_ours(&mut b, &files.image("signer"));
+            let replacement = files.replacement();
+            insert(&mut b, &replacement);
+            install_ours(&mut b, &replacement);
             open(&mut b, &files.image("trial"));
             install_ours(&mut b, &files.image("trial"));
             open(&mut b, &official);
@@ -99,6 +121,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("broken", what) => broken(&mut b, &files.image(what), &official),
         ("spoiled", what) => spoiled(&mut b, files, &official, what),
         ("cut", point) => cut(&mut b, files, &official, number(point)),
+        ("wrong", "board") => wrong_board(&mut b, files),
         ("wrong", part) => wrong_files(&mut b, files, number(part)),
         ("refused", "") => refused(&mut b, files),
         ("off", "") => signer::off(&mut b, files),
@@ -137,11 +160,15 @@ fn number(text: &str) -> usize {
 fn official_installs(b: &mut Bench, name: &str, place: usize) {
     b.run(500);
     // Advanced/Tools, Upgrade Firmware, From MicroSD, the file.
+    let (confirmation, scrolls) = match b.model {
+        Model::Q => ("Install", 6),
+        Model::Mk4 => ("WARNING", 24),
+    };
     for (steps, words) in [
         (5, "Upgrade Firmware"),
         (2, "From MicroSD"),
         (1, name),
-        (place, "Install"),
+        (place, confirmation),
     ] {
         for _ in 0..steps {
             b.press("down");
@@ -171,8 +198,11 @@ fn official_installs(b: &mut Bench, name: &str, place: usize) {
         b.picture("official");
     }
     // To the end of its text, where it takes a yes.
-    for _ in 0..6 {
+    for _ in 0..scrolls {
         b.press("down");
+        if matches!(b.model, Model::Mk4) {
+            b.run(200);
+        }
     }
     b.run(500);
     b.press("enter");
@@ -184,8 +214,12 @@ fn there(b: &mut Bench, files: &Files, official: &[u8]) {
     let trial = files.image("trial");
     b.card(0, &[("trial.dfu", &trial)]);
     official_installs(b, "trial.dfu", 0);
+    checkpoints(b, files, official);
+}
+
+fn checkpoints(b: &mut Bench, files: &Files, official: &[u8]) {
     b.picture("trial");
-    assert_eq!(flash(b, IMAGE, inside(&trial).len()), inside(&trial));
+    matches_flash(b, &files.image("trial"));
     b.save(&files.state("trial"));
     b.d.wallet_mut().eject_card(0).expect("no card");
     answer(b, "Update", "enter");
@@ -194,6 +228,71 @@ fn there(b: &mut Bench, files: &Files, official: &[u8]) {
     insert(b, official);
     choose(b, "Official firmware");
     b.save(&files.state("question"));
+}
+
+fn mk4_trial(b: &mut Bench) {
+    assert!(matches!(b.model, Model::Mk4));
+    b.picture("menu");
+    b.press("down");
+    b.press("enter");
+    b.run(500);
+    let display = b.d.bitmap();
+    assert_eq!((display.width, display.height), (128, 64));
+    assert_ne!(display.ink[32 * 128 + 32], display.ink[32 * 128 + 96]);
+    b.picture("display");
+    b.press("enter");
+    b.wait("Press every key", 10);
+    b.picture("keys");
+    b.keys("0123456789");
+    b.press("enter");
+    b.press("cancel");
+    b.wait("### ### ### ###", 10);
+    b.picture("all-keys");
+    b.press("cancel");
+    b.wait(TRIAL, 10);
+
+    b.card(0, &[]);
+    b.press("down");
+    b.press("down");
+    b.press("enter");
+    b.wait("The card works.", 30);
+    b.picture("card");
+    b.press("enter");
+    b.wait("Write a file?", 10);
+    b.picture("write");
+    b.press("enter");
+    b.wait("was written.", 30);
+    b.picture("written");
+    assert_eq!(b.saved("oxivault-trial.txt").len(), 2200);
+    b.press("enter");
+    b.wait(TRIAL, 10);
+
+    for _ in 0..3 {
+        b.press("down");
+    }
+    b.press("enter");
+    b.wait("Try both on next page", 10);
+    b.picture("reset");
+    b.press("enter");
+    b.wait("Which reset?", 10);
+    b.picture("which-reset");
+    b.press("cancel");
+    b.wait(TRIAL, 10);
+    for _ in 0..4 {
+        b.press("down");
+    }
+    b.press("enter");
+    b.wait("Unplug the USB cable", 10);
+    b.picture("switch-off");
+    b.press("enter");
+    b.wait_for("a dark display", 10, |b| {
+        b.d.frame()
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[0] == 0)
+    });
 }
 
 /// The steps of `../../docs/first-device.md`, one after the other. Its pictures and the payment must be the
@@ -278,6 +377,8 @@ fn hands_on(b: &mut Bench, files: &Files, official: &[u8]) {
     official_again(b, official);
 
     println!("step 4: the official firmware installs the signer");
+    b.d.wallet_mut().eject_card(0).expect("card B");
+    b.run(1000);
     b.d.wallet_mut().insert_card(0, &card).expect("card A");
     official_installs(b, "signer.dfu", 0);
     page(b, "signer");
@@ -384,7 +485,14 @@ fn choose(b: &mut Bench, says: &str) {
 fn type_pin(b: &mut Bench, pin: [&str; 2]) {
     for (part, digits) in ["PIN, first part", "PIN, second part"].into_iter().zip(pin) {
         b.wait(part, 60);
-        b.keys(digits);
+        // The second key counts while the finger before it is still down. A login shows which keys counted.
+        let (first, rest) = digits.split_at(1);
+        b.d.hold(first).expect("a key");
+        b.run(100);
+        b.press(&rest[..1]);
+        b.d.release(first).expect("a key");
+        b.run(100);
+        b.keys(&rest[1..]);
         if part == "PIN, first part" {
             b.picture("pin");
         }
@@ -528,25 +636,30 @@ pub fn back_by_card(b: &mut Bench, official: &[u8]) {
 
 /// The official firmware starts, and is in the flash as it was published.
 fn official_starts(b: &mut Bench, official: &[u8]) {
-    let image = inside(official);
-    b.wait("Enter first part", 120);
+    b.wait(stock_pin_title(b.model), 120);
     b.picture("official");
-    assert!(
-        flash(b, IMAGE, image.len()) == image,
-        "the flash is not as published"
-    );
-    println!(
-        "the flash has the {} bytes of the published image",
-        image.len()
-    );
+    matches_flash(b, official);
 }
 
 /// It also takes the PIN from before.
 fn official_again(b: &mut Bench, official: &[u8]) {
     official_starts(b, official);
     b.stock_pin();
-    b.wait("Advanced", 60);
+    b.wait(
+        match b.model {
+            Model::Q => "Advanced",
+            Model::Mk4 => "Import Existing",
+        },
+        60,
+    );
     b.picture("official");
+}
+
+fn stock_pin_title(model: Model) -> &'static str {
+    match model {
+        Model::Q => "Enter first part",
+        Model::Mk4 => "Enter PIN Prefix",
+    }
 }
 
 /// The updater shows another one of our images, and installs it. That is there when its menu is.
@@ -555,10 +668,7 @@ pub fn install_ours(b: &mut Bench, file: &[u8]) {
     install(b);
     normal_part(b);
     b.picture("next");
-    assert!(
-        flash(b, IMAGE, inside(file).len()) == inside(file),
-        "another image than on the card"
-    );
+    matches_flash(b, file);
 }
 
 /// Our normal part fails. The updater comes up by itself, and has the official firmware installed.
@@ -576,10 +686,7 @@ fn broken(b: &mut Bench, file: &[u8], official: &[u8]) {
         b.says("stopped by a mistake")
     });
     b.picture("stopped");
-    assert!(
-        flash(b, IMAGE, inside(file).len()) == inside(file),
-        "another image than on the card"
-    );
+    matches_flash(b, file);
     b.press("enter");
     back_by_card(b, official);
 }
@@ -696,7 +803,9 @@ impl send::User for Owner {
 /// The way back without a look at the display, a key or a card.
 fn usb(b: &mut Bench, official: &[u8]) {
     b.d.wallet_mut().eject_card(0).expect("no card");
-    b.d.wallet_mut().external_power(true).expect("the cable");
+    if matches!(b.model, Model::Q) {
+        b.d.wallet_mut().external_power(true).expect("the cable");
+    }
     b.wait_for("the plug", 60, |b| b.d.wallet().usb_ready());
     let mut owner = Owner(Vec::new());
     send::send(&mut Cable(b), &mut owner, official).expect("the way over USB");
@@ -790,7 +899,7 @@ pub const CUT_POINTS: usize = CUTS.len();
 /// The power fails, and comes back. Either the device starts, or the boot program wants a card. That must
 /// have the file that was being installed, and no other.
 fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
-    let trial = inside(&files.image("trial"));
+    let trial = inside(&files.image("trial"), b.model);
     if matches!(CUTS[point], Reading(_)) {
         insert(b, official);
     }
@@ -800,18 +909,23 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
     match CUTS[point] {
         Reading(ms) | Question(ms) | Installing(ms) => b.run(ms),
         Written(kb) => {
-            let (old, new) = (&trial, inside(official));
+            let (old, new) = (&trial, inside(official, b.model));
             // The first word from there on that tells them apart.
             let at = (1024 * (kb as usize - 1)..)
                 .step_by(4)
                 .find(|&i| old[i..i + 4] != new[i..i + 4]);
             let at = at.expect("two images");
-            for _ in 0..1000 {
+            for _ in 0..3000 {
                 if flash(b, IMAGE + at as u64, 4) == new[at..at + 4] {
                     break;
                 }
                 b.run(2);
             }
+            assert_eq!(
+                flash(b, IMAGE + at as u64, 4),
+                new[at..at + 4],
+                "the write never reached {kb} KB"
+            );
         }
     }
     b.picture("cut");
@@ -821,7 +935,7 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
         .zip(trial.chunks(1024))
         .filter(|(now, old)| now != old)
         .count();
-    let new = inside(official);
+    let new = inside(official, b.model);
     let missing = flash(b, IMAGE, new.len())
         .chunks(1024)
         .zip(new.chunks(1024))
@@ -830,14 +944,18 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
     // Without the card, to see whether the device needs it.
     b.d.wallet_mut().eject_card(0).expect("the card");
     b.d.wallet_mut().power_cycle().expect("off and on");
-    b.wait_for("a start", 400, |b| {
-        b.says(TRIAL) || b.says("Enter first part") || b.says("Insert Card")
-    });
-    b.picture("start");
     println!(
         "cut at {:?}, {written} KB of the flash are new, {missing} KB are missing",
         CUTS[point]
     );
+    let limit = match b.model {
+        Model::Q => 400,
+        Model::Mk4 => 90,
+    };
+    b.wait_for("a start", limit, |b| {
+        b.says(TRIAL) || b.says(stock_pin_title(b.model)) || b.says("Insert Card")
+    });
+    b.picture("start");
     if b.says(TRIAL) {
         assert!(
             flash(b, IMAGE, trial.len()) == trial,
@@ -850,7 +968,7 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
         assert!(written > 0 && missing > 0, "it has a whole image");
         if CUTS[point] == Written(100) {
             // Another good file does not help. With the right one 20 seconds are more than enough.
-            b.card(0, &[("firmware.dfu", &files.image("signer"))]);
+            b.card(0, &[("firmware.dfu", &files.replacement())]);
             b.run(20_000);
             b.picture("another");
             assert!(flash(b, IMAGE, trial.len()) == now, "it took another file");
@@ -867,16 +985,33 @@ fn cut(b: &mut Bench, files: &Files, official: &[u8], point: usize) {
 /// How many of the wrong files and changed bits each of the parallel journeys has.
 const PART: usize = 11;
 
+fn wrong_board(b: &mut Bench, files: &Files) {
+    let (other, refusal) = match b.model {
+        Model::Q => ("images-mk4", "not for the Coldcard Q"),
+        Model::Mk4 => ("images", "not for the Mk4"),
+    };
+    let image = read(&files.images.with_file_name(other).join("trial.dfu"));
+    let before = whole_flash(b);
+    insert(b, &image);
+    answer(b, "Enter: check", "enter");
+    b.wait(refusal, 60);
+    b.picture("other-board");
+    assert!(whole_flash(b) == before, "the flash has changed");
+    let good = files.replacement();
+    insert(b, &good);
+    still_works(b, &good);
+}
+
 /// Files that are refused, each with its reason, and none of them changes the flash.
 fn wrong_files(b: &mut Bench, files: &Files, part: usize) {
-    let good = files.image("signer");
-    let mut all = wrong::files(&inside(&good));
+    let good = files.replacement();
+    let mut all = wrong::files_for(&inside(&good, b.model), b.model);
     all.extend((0..50).map(|i| wrong::Wrong {
         name: "one bit",
         file: wrong::bit(&good, i),
         says: "Not installed",
     }));
-    let official = read(&files.official);
+    let official = official_image(files.model, &files.official);
     all.push(wrong::Wrong {
         name: "official without its end",
         file: official[..official.len() - 1].to_vec(),
@@ -909,15 +1044,12 @@ fn still_works(b: &mut Bench, good: &[u8]) {
     choose(b, "Developer firmware");
     install(b);
     normal_part(b);
-    assert!(
-        flash(b, IMAGE, inside(good).len()) == inside(good),
-        "another image than on the card"
-    );
+    matches_flash(b, good);
 }
 
 /// No card, an empty one, one without a file system, one that is pulled out, and a wrong PIN.
 fn refused(b: &mut Bench, files: &Files) {
-    let good = files.image("signer");
+    let good = files.replacement();
     let before = whole_flash(b);
     b.d.wallet_mut().eject_card(0).expect("no card");
     let page = |b: &mut Bench, words: &str| {
@@ -946,7 +1078,7 @@ fn refused(b: &mut Bench, files: &Files) {
     b.press("enter");
     answer(b, "Enter: check", "enter");
     answer(b, "Enter: go on", "enter");
-    type_pin(b, ["11", "1111"]);
+    type_pin(b, ["73", "1948"]);
     page(b, "Wrong PIN");
     assert!(b.says("12 attempts left"), "{:?}", b.ours());
     assert!(whole_flash(b) == before, "the flash has changed");
@@ -980,15 +1112,12 @@ fn fresh(files: &Files, out: &Path) {
     install(&mut b);
     b.wait(TRIAL, 300);
     b.picture("end");
-    assert!(
-        flash(&b, IMAGE, inside(&trial).len()) == inside(&trial),
-        "another image than on the card"
-    );
+    matches_flash(&b, &trial);
 }
 
 /// Writes what the soldering line would put on a device, with this image in the place of the official one.
 pub fn unit(factory: &Path, image: &Path, out: &Path) {
-    let file = with_image(&read(factory), &inside(&read(image)));
+    let file = with_image(&read(factory), &inside(&read(image), Model::Q));
     std::fs::write(out, file).expect("write the unit");
 }
 

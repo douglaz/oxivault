@@ -23,9 +23,9 @@ FAULTS = [
 # The same for what the signer does with the hardware, for the journeys `fault-NAME`.
 SIGNER = [
     # The page with the question about Update or Switch off never comes.
-    ("page", "firmware/src/normal.rs", "        self.shown.show(display, frame, || scanner.listen());\n",
-     "        if frame.pixel(0, 0) != oxivault_signer_screen::Color::Amber || self.food.left.get() == 0 {\n"
-     "            self.shown.show(display, frame, || scanner.listen());\n        }\n", "signer"),
+    ("page", "firmware/src/normal.rs", "            self.shown.show(display, frame, || scanner.listen());\n",
+     "            if frame.pixel(0, 0) != oxivault_signer_screen::Color::Amber || self.food.left.get() == 0 {\n"
+     "                self.shown.show(display, frame, || scanner.listen());\n            }\n", "signer"),
     ("twice", "firmware/src/keyboard.rs", "        self.held = steady | self.held & (now | self.last);\n",
      "        self.held = 0;\n", "signer"),
     ("over", "files/src/write.rs", "        if exists {\n", "        if exists && name.is_empty() {\n", "signer"),
@@ -52,7 +52,7 @@ SIGNER = [
      "        Secp256k1.blind(&Secret(noise).0);\n    }\n",
      "    Secp256k1.blind(&Secret(machine.noise().unwrap()).0);\n", "signer"),
     # The boot program needs the generator to cut the power.
-    ("power", "q/src/leave.rs", "            noise::start(&time);\n",
+    ("power", "q/src/power.rs", "            noise::start(&time);\n",
      "            let _ = noise::start;\n            crate::reg::RNG_CR.write(0);\n", "signer"),
     ("stack", "firmware/src/signer.rs", "const STACK: usize = 24;", "const STACK: usize = 0;", "signer"),
 ]

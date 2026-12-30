@@ -5,7 +5,7 @@
 //! [`Session`] leads the user through its pages. Only an approval on the last one gives a
 //! [`SigningRequest`], which signs the file.
 //!
-//! An [`Updater`] takes a firmware image from a file to the boot program of a Coldcard Q, which installs
+//! An [`Updater`] takes a firmware image from a file to the boot program of a Coldcard, which installs
 //! it once the user has confirmed.
 //!
 //! The proofs in `../proofs` are about this code. See `../README.md` for what they say.
@@ -66,7 +66,7 @@ pub use descriptor::{checksum as descriptor_checksum, Descriptor};
 pub use dice::{words_from_dice, DiceLength, DiceRefusal, MAX_THROWS};
 pub use hash::{hash160, hash256, ripemd160, sha256, sha512};
 pub use hmac::{hmac_sha512, pbkdf2_hmac_sha512};
-pub use image::{Image, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTEST};
+pub use image::{Image, Model, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTEST};
 pub use joining::{Joiner, MAX_JOINED};
 pub use keys::WalletKey;
 pub use money::MAX_MONEY;

@@ -11,6 +11,7 @@ pub(crate) struct Pin(pub(crate) usize, pub(crate) usize);
 pub(crate) enum Pull {
     None = 0,
     Up = 1,
+    #[cfg(not(feature = "mk4"))]
     Down = 2,
 }
 

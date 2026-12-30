@@ -1,8 +1,8 @@
 #!/bin/sh
 # Full gate: the quick gate from a clean build of our own code, a second check of every proof, the
 # comparison with other crates, a run with Bitcoin Core, the check for branches on secrets, the
-# deliberate faults, the device builds, and the journeys of an emulated Coldcard Q. STATES as in
-# journeys.sh.
+# deliberate faults, the device builds, and the journeys of an emulated Coldcard Q and Mk4. STATES as in
+# journeys.sh, with the state of the Mk4 in its folder mk4.
 set -eu
 if [ "${1:-}" = disco ]; then
   shift
@@ -49,7 +49,13 @@ hostile() {
 # The images of the firmware, and then the journeys, which use them.
 device() {
   sh "$S/twice.sh"
+  sh "$S/twice.sh" mk4
   JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys.sh" ${Q_JOURNEYS:-}
+  # The Mk4 journeys leave states of this build beside the unit with a PIN.
+  rm -rf -- "$SIGNER/.work/states-mk4"
+  mkdir -p "$SIGNER/.work/states-mk4"
+  cp "${STATES:-$SIGNER/.deps/states}/mk4/6-pin.state" "$SIGNER/.work/states-mk4/"
+  JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys-mk4.sh" "$SIGNER/.work/states-mk4" "$SIGNER/.work/journeys-mk4"
 }
 
 rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"

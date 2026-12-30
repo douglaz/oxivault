@@ -1,6 +1,6 @@
-//! A firmware image for the Coldcard Q: what its header says, and what its signature is about.
+//! A firmware image for a Coldcard: what its header says, and what its signature is about.
 //!
-//! Where the numbers are from: `../../REPORT.md`, "What the firmware relies on".
+//! The hardware tables are in `../../REPORT.md` and `../../docs/coldcard-mk4.md`.
 
 // The translator does not know `is_multiple_of` and `contains`.
 #![allow(clippy::manual_is_multiple_of, clippy::manual_range_contains)]
@@ -23,10 +23,25 @@ pub const LONGEST: u32 = 0x1e_0000;
 const LENGTH_STEP: u32 = 512;
 
 const MAGIC: u32 = 0xcc00_1234;
-/// The bit of the Coldcard Q among the devices that an image is for.
-const COLDCARD_Q: u32 = 0x10;
 /// With this bit an image forbids every older one for good.
 const HIGH_WATER: u32 = 1;
+
+/// The Coldcard on which the updater is running.
+#[derive(Clone, Copy)]
+pub enum Model {
+    Q,
+    Mk4,
+}
+
+impl Model {
+    /// The compatibility bit an image must set for this device.
+    pub fn hardware_bit(self) -> u32 {
+        match self {
+            Model::Q => 0x10,
+            Model::Mk4 => 0x08,
+        }
+    }
+}
 
 /// The keys that the boot program knows: x and y of each point. Everybody has the private key of the
 /// first one, which the vendor publishes for developers. The others are the vendor's own.
@@ -135,7 +150,7 @@ impl Reading {
 
     /// What this image is. Refuses one that the boot program would not start on this device, and one
     /// from anybody that forbids the official ones.
-    pub(crate) fn image(&self) -> Result<Image, Problem> {
+    pub(crate) fn image(&self, model: Model) -> Result<Image, Problem> {
         if self.number(0) != MAGIC {
             return Err(Problem::NoFirmware);
         }
@@ -145,7 +160,7 @@ impl Reading {
         if self.number(24) != self.length {
             return Err(Problem::Length);
         }
-        if self.number(32) & COLDCARD_Q == 0 {
+        if self.number(32) & model.hardware_bit() == 0 {
             return Err(Problem::OtherDevice);
         }
         let key = self.number(20);

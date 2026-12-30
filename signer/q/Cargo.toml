@@ -3,10 +3,11 @@ name = "oxivault-signer-q"
 version = "0.0.0"
 edition = "2021"
 license = "MIT"
-description = "The hardware of the Coldcard Q, as far as the updater needs it"
+description = "The hardware of the Coldcard Q and Mk4"
 publish = false
 
 [features]
+mk4 = []
 # The USB plug, for the trial image only.
 usb = []
 

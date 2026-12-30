@@ -59,34 +59,34 @@ def record {T E : Type} (answer : core.result.Result T E) (call : T → Call) : 
 
 variable {V : Type} (inst : Verifier V) (verifier : V)
 
-/-- `Run calls u`: these calls can have brought an updater to the state `u`. -/
-inductive Run : List Call → Updater → Prop
-  | new {u} : Updater.new = ok u → Run [] u
-  | «open» {calls u size answer u'} : Run calls u → Updater.open u size = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .opened size.val) u'
-  | take {calls u piece words answer u' words'} : Run calls u →
+/-- `Run model calls u`: these calls can have brought an updater to the state `u`. -/
+inductive Run (model : core_rs.image.Model) : List Call → Updater → Prop
+  | new {u} : Updater.new = ok u → Run model [] u
+  | «open» {calls u size answer u'} : Run model calls u → Updater.open u size = ok (answer, u') →
+      Run model (calls ++ record answer fun _ => .opened size.val) u'
+  | take {calls u piece words answer u' words'} : Run model calls u →
       Updater.take u piece words = ok (answer, u', words') →
-      Run (calls ++ record answer fun s => .took (bytes piece.val) (stores s words'.val)) u'
-  | close {calls u answer u'} : Run calls u → Updater.close u = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .closed) u'
-  | read_back {calls u piece answer u'} : Run calls u →
+      Run model (calls ++ record answer fun s => .took (bytes piece.val) (stores s words'.val)) u'
+  | close {calls u answer u'} : Run model calls u → Updater.close u = ok (answer, u') →
+      Run model (calls ++ record answer fun _ => .closed) u'
+  | read_back {calls u piece answer u'} : Run model calls u →
       Updater.read_back u piece = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .read (bytes piece.val)) u'
-  | check {calls u answer u'} : Run calls u → Updater.check inst u verifier = ok (answer, u') →
-      Run (calls ++ record answer .checked) u'
-  | agree {calls u left answer u'} : Run calls u → Updater.agree u left = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .agreed left.val) u'
-  | use_one {calls u answer u'} : Run calls u → Updater.use_one u = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .risked) u'
-  | typed {calls u first second answer u'} : Run calls u →
+      Run model (calls ++ record answer fun _ => .read (bytes piece.val)) u'
+  | check {calls u answer u'} : Run model calls u → Updater.check inst u model verifier = ok (answer, u') →
+      Run model (calls ++ record answer .checked) u'
+  | agree {calls u left answer u'} : Run model calls u → Updater.agree u left = ok (answer, u') →
+      Run model (calls ++ record answer fun _ => .agreed left.val) u'
+  | use_one {calls u answer u'} : Run model calls u → Updater.use_one u = ok (answer, u') →
+      Run model (calls ++ record answer fun _ => .risked) u'
+  | typed {calls u first second answer u'} : Run model calls u →
       Updater.typed u first second = ok (answer, u') →
-      Run (calls ++ record answer fun l => .typed (bytes first.val) (bytes second.val) (login l)) u'
-  | answered {calls u right left answer u'} : Run calls u →
+      Run model (calls ++ record answer fun l => .typed (bytes first.val) (bytes second.val) (login l)) u'
+  | answered {calls u right left answer u'} : Run model calls u →
       Updater.answered u right left = ok (answer, u') →
-      Run (calls ++ record answer fun _ => .answered right left.val) u'
-  | confirm {calls u answer u'} : Run calls u → Updater.confirm u = ok (answer, u') →
-      Run (calls ++ record answer fun i => .confirmed i.start.val i.length.val) u'
-  | cancel {calls u u'} : Run calls u → Updater.cancel u = ok u' → Run (calls ++ [.cancelled]) u'
+      Run model (calls ++ record answer fun _ => .answered right left.val) u'
+  | confirm {calls u answer u'} : Run model calls u → Updater.confirm u = ok (answer, u') →
+      Run model (calls ++ record answer fun i => .confirmed i.start.val i.length.val) u'
+  | cancel {calls u u'} : Run model calls u → Updater.cancel u = ok u' → Run model (calls ++ [.cancelled]) u'
 
 /-- What is assumed about the verifier of the signatures: it comes back, and what it accepts is a
 signature by the owner of the key. That it accepts every signature is not assumed. -/
@@ -134,10 +134,15 @@ def Same (image other : List UInt8) : Prop :=
   image = other ∨ image.length = other.length ∧ signed image ≠ signed other ∧
     digest image = digest other
 
+/-- The device named by the caller, as used by the specification. -/
+def device : core_rs.image.Model → Spec.Firmware.Model
+  | .Q => .q
+  | .Mk4 => .mk4
+
 open Spec.Firmware in
 /-- The device may start this image, and the owner of a known key has signed it. -/
-structure Sound (image : List UInt8) (said : Image) : Prop where
-  device : ForThisDevice image
+structure Sound (model : core_rs.image.Model) (image : List UInt8) (said : Image) : Prop where
+  device : ForThisDevice (device model) image
   /-- Its key is one of those that the boot program knows, and the signature is by this key. -/
   signature : ∃ known : key image < keys.length,
     SignedBy (keys[key image]'known) (digest image) (signature image)
@@ -154,12 +159,12 @@ open Spec.Firmware in
 /-- These calls end with an image that is ready for the user to read about: a file was opened and went in
 from its first byte to its last, all words of its image went out to their places, and what came back is
 this image and is sound. `back` is what came back. -/
-def Ready (calls : List Call) (back : List UInt8) (said : Image) : Prop :=
+def Ready (model : core_rs.image.Model) (calls : List Call) (back : List UInt8) (said : Image) : Prop :=
   ∃ before size takes reads image,
     calls = before ++ .opened size :: takes ++ .closed :: reads ++ [.checked said] ∧
     Takes takes ∧ Returns reads ∧ (given takes).length = size ∧ Holds (given takes) image ∧
     stored takes = layout image (image.length / 4) ∧ returned reads = back ∧ Same back image ∧
-    Sound back said
+    Sound model back said
 
 /-- The boot program has just said that so many attempts are left. -/
 inductive Left : Call → Nat → Prop

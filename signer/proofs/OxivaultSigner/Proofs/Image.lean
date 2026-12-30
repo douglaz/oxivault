@@ -177,8 +177,14 @@ theorem keys_known : (Array.to_slice core_rs.image.KEYS).len.val = 6 := by
 theorem ne_false {n : UScalarTy} {a b : UScalar n} (h : ¬ (a != b) = true) : a = b :=
   UScalar.eq_of_val_eq (by simpa using h)
 
-theorem image_spec (r : Reading) (image : List UInt8) (h : Read r image) :
-    Reading.image r ⦃ o => ∀ i, o = .Ok i → ForThisDevice image ∧
+@[step]
+theorem hardware_bit_spec (model : core_rs.image.Model) :
+    core_rs.image.Model.hardware_bit model ⦃ bit => bit.val = 2 ^ (Meaning.Updater.device model).compatibilityBit ⦄ := by
+  cases model <;> simp [core_rs.image.Model.hardware_bit, Meaning.Updater.device,
+    Model.compatibilityBit, WP.spec_ok]
+
+theorem image_spec (r : Reading) (model : core_rs.image.Model) (image : List UInt8) (h : Read r image) :
+    Reading.image r model ⦃ o => ∀ i, o = .Ok i → ForThisDevice (Meaning.Updater.device model) image ∧
       i.key.val = key image ∧ key image < 6 ∧ i.length.val = image.length ∧
       bytes i.version.val = part image (0x3F80 + 12) 8 ∧
       bytes i.date.val = part image (0x3F80 + 4) 8 ∧
@@ -188,7 +194,6 @@ theorem image_spec (r : Reading) (image : List UInt8) (h : Read r image) :
   have c_short : core_rs.image.SHORTEST.val = 0x40000 := by unfold core_rs.image.SHORTEST; rfl
   have c_long : core_rs.image.LONGEST.val = 0x1E0000 := by unfold core_rs.image.LONGEST; rfl
   have c_magic : core_rs.image.MAGIC.val = 0xCC001234 := by unfold core_rs.image.MAGIC; rfl
-  have c_q : core_rs.image.COLDCARD_Q.val = 2 ^ 4 := by unfold core_rs.image.COLDCARD_Q; rfl
   have c_high : core_rs.image.HIGH_WATER.val = 2 ^ 0 := by unfold core_rs.image.HIGH_WATER; rfl
   have len := h.length
   unfold Reading.image
@@ -216,6 +221,7 @@ theorem image_spec (r : Reading) (image : List UInt8) (h : Read r image) :
   · simp
   rename_i e24
   step as ⟨ n32, h32 ⟩
+  step as ⟨ bit, hbit ⟩
   step as ⟨ a, ha, ha' ⟩
   split
   · simp
@@ -233,7 +239,7 @@ theorem image_spec (r : Reading) (image : List UInt8) (h : Read r image) :
     have six := keys_known
     rw [hs] at known
     scalar_tac
-  have fits : ForThisDevice image := {
+  have fits : ForThisDevice (Meaning.Updater.device model) image := {
     magic := by
       have : n0 = core_rs.image.MAGIC := ne_false e0
       rw [Firmware.magic, ← c_magic, ← this, h0, hd _ (by omega)]
@@ -249,7 +255,7 @@ theorem image_spec (r : Reading) (image : List UInt8) (h : Read r image) :
       rw [devices, ← hd _ (by omega), ← h32]
       by_contra no
       refine e32 (UScalar.eq_of_val_eq ?_)
-      rw [ha, UScalar.val_and, c_q]
+      rw [ha, UScalar.val_and, hbit]
       exact (bit_of _ _).mpr (by simpa using no) }
   have h_key : k.val = key image := by rw [hk, hd _ (by omega)]; rfl
   have h_older : (f != 0#u32) = true ↔ ForbidsOlder image := by

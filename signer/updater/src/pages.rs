@@ -1,7 +1,7 @@
 //! What the pages say. Text of an image or a card is shown only as letters.
 
 use crate::card::Name;
-use oxivault_signer_core::{Image, Problem, COLUMNS, ROWS};
+use oxivault_signer_core::{Image, Model, Problem, COLUMNS, ROWS};
 use oxivault_signer_files::{CardError, File, BLOCK};
 use oxivault_signer_screen::{decimal, wrap, Line, Screen};
 
@@ -43,7 +43,9 @@ impl Page {
     /// Rows of whole words.
     pub fn text(mut self, first: usize, text: &str) -> Self {
         let rows = wrap(text);
-        for (to, from) in self.rows[first..].iter_mut().zip(rows) {
+        let room = &mut self.rows[first..];
+        assert!(rows[room.len()..].iter().all(|row| row.is_empty()));
+        for (to, from) in room.iter_mut().zip(rows) {
             *to = line(&[from]);
         }
         self
@@ -190,9 +192,12 @@ pub const NO_PIN: &str =
 pub const OTHER_PIN: &str = "The second time it was another one.";
 pub const INSTALLING: &str = "This takes a minute. The device starts again on its own.";
 
-pub fn card(error: CardError) -> &'static str {
+pub fn card(error: CardError, model: Model) -> &'static str {
     match error {
-        CardError::Missing => "Put a card with the firmware into the upper slot.",
+        CardError::Missing => match model {
+            Model::Q => "Put a card with the firmware into the upper slot.",
+            Model::Mk4 => "Put a card with the firmware into the slot.",
+        },
         CardError::Strange => "The card does not answer. Take it out and put it in again.",
         CardError::Locked => "The card is locked with a password. Use another one.",
         CardError::Broken => "The card cannot be read. Try again, or use another one.",
@@ -200,7 +205,7 @@ pub fn card(error: CardError) -> &'static str {
     }
 }
 
-pub fn problem(problem: Problem) -> &'static str {
+pub fn problem(problem: Problem, model: Model) -> &'static str {
     match problem {
         Problem::Size => "This file has the wrong size for a firmware.",
         Problem::Incomplete => "The file ends too early. Copy it to the card again.",
@@ -210,7 +215,10 @@ pub fn problem(problem: Problem) -> &'static str {
         Problem::Memory => "The memory did not keep the file. Try again.",
         Problem::NoFirmware => "There is no Coldcard firmware in this file.",
         Problem::Length => "The length in the firmware is wrong.",
-        Problem::OtherDevice => "This firmware is not for the Coldcard Q.",
+        Problem::OtherDevice => match model {
+            Model::Q => "This firmware is not for the Coldcard Q.",
+            Model::Mk4 => "This firmware is not for the Mk4.",
+        },
         Problem::UnknownKey => "This firmware is signed with an unknown key.",
         Problem::ForbidsOlder => {
             "This developer firmware would lock out the official one. That is not allowed."

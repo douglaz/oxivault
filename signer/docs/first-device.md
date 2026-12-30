@@ -3,6 +3,7 @@
 **Nobody has tried this on a real device yet, and it can cost you the device.** Take a Coldcard Q that you can afford to
 lose, **without any money on it**, and without the only copy of anything. This order was rehearsed in the emulator with
 exactly these files (`journeys.sh hands-on`), and the pictures are from there.
+The [Mk4 report](coldcard-mk4.md) covers the separate trial and its emulated recovery.
 
 **The PIN, before anything else.** The way back needs it, and after 13 wrong PINs the device is destroyed for ever. The
 device must have the official firmware 1.5.3Q and a PIN that **you have already logged in with on this very device**, and have

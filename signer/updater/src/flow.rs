@@ -3,7 +3,9 @@
 use crate::card::firmware;
 use crate::machine::Machine;
 use crate::pages::{self, Page};
-use oxivault_signer_core::{Image, Login, Problem, Step, Updater, Verifier, PIECE_WORDS, START};
+use oxivault_signer_core::{
+    Image, Login, Model, Problem, Step, Updater, Verifier, PIECE_WORDS, START,
+};
 use oxivault_signer_files::{CardError, File, Volume, BLOCK};
 use oxivault_signer_screen::{decimal, wipe_stack, Frame, Off, Press, Secret, Ui};
 
@@ -62,6 +64,7 @@ pub fn run<M: Machine, V: Verifier>(
     machine: &mut M,
     frame: &mut Frame,
     verifier: &V,
+    model: Model,
     own: &[u8; 8],
     reason: Reason,
 ) -> Way {
@@ -72,6 +75,7 @@ pub fn run<M: Machine, V: Verifier>(
         },
         updater: Updater::new(),
         verifier,
+        model,
         own,
     };
     let mut result = app.welcome(reason);
@@ -80,9 +84,11 @@ pub fn run<M: Machine, V: Verifier>(
             Ok(()) => app.round(),
             Err(End::Back) => return Way::On,
             Err(End::Off) => return Way::Off,
-            Err(End::Card(error)) => app.stopped(b"The card", pages::card(error)),
+            Err(End::Card(error)) => app.stopped(b"The card", pages::card(error, model)),
             Err(End::NoFile) => app.stopped(b"The card", pages::NO_FILE),
-            Err(End::File(problem)) => app.stopped(b"Not installed", pages::problem(problem)),
+            Err(End::File(problem)) => {
+                app.stopped(b"Not installed", pages::problem(problem, model))
+            }
             Err(End::Boot(number)) => app.refused(number),
         };
     }
@@ -92,6 +98,7 @@ struct App<'a, M, V> {
     ui: Ui<'a, M>,
     updater: Updater,
     verifier: &'a V,
+    model: Model,
     own: &'a [u8; 8],
 }
 
@@ -139,7 +146,11 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
             Page::new(b"Not installed").text(0, "The boot program refuses. Nothing was changed.");
         let digits = decimal(number.unsigned_abs());
         let sign: &[u8] = if number < 0 { b"-" } else { b"" };
-        page.rows[4] = pages::line(&[b"Its error: ", sign, digits.as_bytes()]);
+        let label: &[u8] = match self.model {
+            Model::Q => b"Its error: ",
+            Model::Mk4 => b"Error ",
+        };
+        page.rows[4] = pages::line(&[label, sign, digits.as_bytes()]);
         page.warns = true;
         page.left = b"Cancel: leave";
         page.right = b"Enter: again";
@@ -167,7 +178,7 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
             let (count, found) = firmware(volume, self.ui.device, i)?;
             let (name, file) = found.ok_or(End::NoFile)?;
             self.ui.show(&pages::file(&name, &file, i, count).screen());
-            match self.ui.key()? {
+            match self.ui.menu_key()? {
                 Press::Up => i = i.saturating_sub(1),
                 Press::Down if i + 1 < count => i += 1,
                 Press::Enter => return Ok(file),
@@ -180,7 +191,7 @@ impl<M: Machine, V: Verifier> App<'_, M, V> {
     fn install(&mut self, volume: &Volume, file: &File) -> Result<(), End> {
         self.store(volume, file)?;
         self.read_back()?;
-        let image = self.updater.check(self.verifier)?;
+        let image = self.updater.check(self.model, self.verifier)?;
         self.ask(&pages::image(&image, self.own))?;
         if image.forbids_older {
             self.ask(

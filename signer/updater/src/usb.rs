@@ -20,7 +20,7 @@
 use crate::flow::{attempt, read_back, End};
 use crate::machine::Machine;
 use crate::pages;
-use oxivault_signer_core::{Problem, Step, Updater, Verifier, FEW, PIECE_WORDS};
+use oxivault_signer_core::{Model, Problem, Step, Updater, Verifier, FEW, PIECE_WORDS};
 use oxivault_signer_files::BLOCK;
 
 pub const REPORT: usize = 64;
@@ -28,16 +28,17 @@ pub type Report = [u8; REPORT];
 
 pub struct Session {
     updater: Updater,
+    model: Model,
     /// What was wrong with a piece of the file. The answer to `E` says it.
     problem: Option<Problem>,
 }
 
 impl Session {
     /// Whoever starts this must not go back to the pages: they do not know what is in the memory now.
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
+    pub fn new(model: Model) -> Self {
         Session {
             updater: Updater::new(),
+            model,
             problem: None,
         }
     }
@@ -96,7 +97,7 @@ impl Session {
                     End::File(problem) => problem,
                     _ => Problem::OutOfTurn,
                 };
-                let text = pages::problem(problem).bytes();
+                let text = pages::problem(problem, self.model).bytes();
                 for (to, from) in answer[2..].iter_mut().zip(text) {
                     *to = from;
                 }
@@ -134,7 +135,7 @@ impl Session {
         for done in (0..self.updater.stored()).step_by(BLOCK) {
             read_back(&mut self.updater, machine, done)?;
         }
-        let image = self.updater.check(verifier)?;
+        let image = self.updater.check(self.model, verifier)?;
         room[0] = image.official() as u8;
         room[1] = image.forbids_older as u8;
         room[2..10].copy_from_slice(&image.version);

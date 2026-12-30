@@ -17,7 +17,7 @@ open Meaning.Updater
 
 namespace Theorems
 
-variable {V : Type} {inst : Verifier V} {verifier : V} {calls : List Call} {u : Updater}
+variable {model : core_rs.image.Model} {V : Type} {inst : Verifier V} {verifier : V} {calls : List Call} {u : Updater}
 
 /-- What is assumed about the verifier can hold: one that accepts exactly the signatures does it. -/
 theorem verifier_law_can_hold : ∃ (V : Type) (inst : Verifier V) (verifier : V),
@@ -30,12 +30,12 @@ theorem verifier_law_can_hold : ∃ (V : Type) (inst : Verifier V) (verifier : V
   simp
 
 /-- U1. After every row of calls, every call comes back: none of them can crash or run for ever. -/
-theorem u1_returns (law : VerifierLaw inst verifier) (run : Run inst verifier calls u) :
+theorem u1_returns (law : VerifierLaw inst verifier) (run : Run inst verifier model calls u) :
     (∀ size, ∃ r, Updater.open u size = ok r) ∧
     (∀ piece words, ∃ r, Updater.take u piece words = ok r) ∧
     (∃ r, Updater.close u = ok r) ∧
     (∀ piece, ∃ r, Updater.read_back u piece = ok r) ∧
-    (∃ r, Updater.check inst u verifier = ok r) ∧
+    (∃ r, Updater.check inst u model verifier = ok r) ∧
     (∀ left, ∃ r, Updater.agree u left = ok r) ∧
     (∃ r, Updater.use_one u = ok r) ∧
     (∀ first second, ∃ r, Updater.typed u first second = ok r) ∧
@@ -50,7 +50,7 @@ theorem u1_returns (law : VerifierLaw inst verifier) (run : Run inst verifier ca
   have back {α : Type} {call : Result α} {P : α → Prop} (h : call ⦃ P ⦄) : ∃ r, call = ok r :=
     let ⟨ r, e, _ ⟩ := Proofs.comes_back h
     ⟨ r, e ⟩
-  exact ⟨ fun size => back (Proofs.open_story calls u size),
+  exact ⟨ fun size => back (Proofs.open_story (model := model) calls u size),
     fun piece words => back (Proofs.take_story calls u piece words h), back (Proofs.close_story calls u h),
     fun piece => back (Proofs.read_back_story calls u piece h),
     back (Proofs.check_story inst verifier law calls u h),
@@ -63,7 +63,7 @@ theorem u1_returns (law : VerifierLaw inst verifier) (run : Run inst verifier ca
 
 /-- U1. The end of a file is accepted if and only if the file came in from its first to its last byte and
 holds an image. -/
-theorem u1_exact (law : VerifierLaw inst verifier) (run : Run inst verifier calls u)
+theorem u1_exact (law : VerifierLaw inst verifier) (run : Run inst verifier model calls u)
     (reading : u.step = .File) : ∃ answer u', Updater.close u = ok (answer, u') ∧
       (answer = Ok () ↔ (file calls).2.length = (file calls).1 ∧ ∃ image, Holds (file calls).2 image) := by
   obtain ⟨ ⟨ answer, u' ⟩, e, h ⟩ :=
@@ -76,7 +76,7 @@ theorem u1_one_image {file image other : List UInt8} (h : Holds file image) (h' 
 
 /-- U2. However the file is cut into pieces, at every moment the words that came out are the ones of the
 image so far, each once, one after the other from the start of the staging area on. -/
-theorem u2_stores (law : VerifierLaw inst verifier) (run : Run inst verifier calls u)
+theorem u2_stores (law : VerifierLaw inst verifier) (run : Run inst verifier model calls u)
     (reading : u.step = .File) : ∃ before size takes, calls = before ++ .opened size :: takes ∧
       Takes takes ∧ ∃ image, image = ((given takes).take (size - 16)).drop 293 ∧
         stored takes = layout image (image.length / 4) := by
@@ -114,14 +114,14 @@ theorem u2_layout {image : List UInt8} (whole : 4 ∣ image.length) (fits : imag
 
 /-- U3, the headline. If the updater asks the boot program to install something, then this happened, in this
 order: a file was opened and came in whole; every word of its image went out to its place; the memory was
-read back and what came back is this image; it may start on this device, and a key that the boot program
-knows has signed it; the user read what it is and agreed; a PIN was right; and the user confirmed. The
+read back and what came back is this image; it may start on the device named by `model`, and a key that
+the boot program knows has signed it; the user read what it is and agreed; a PIN was right; and the user confirmed. The
 request names the distance from the start of the memory, not an address, and the image has room there. -/
-theorem u3_install (law : VerifierLaw inst verifier) (run : Run inst verifier calls u) {request : Install}
+theorem u3_install (law : VerifierLaw inst verifier) (run : Run inst verifier model calls u) {request : Install}
     {u' : Updater} (confirmed : Updater.confirm u = ok (Ok request, u')) :
     ∃ ready back said left tries first second login now,
       calls = ready ++ .agreed left :: tries ++ [.typed first second login, .answered true now] ∧
-      Ready ready back said ∧ Tries tries ∧
+      Ready model ready back said ∧ Tries tries ∧
       request.start.val = start ∧ request.length.val = back.length ∧
       request.start.val < 8 * 1024 * 1024 ∧ request.start.val + request.length.val ≤ room := by
   have h := (Proofs.run_story inst verifier law run).1
@@ -144,7 +144,7 @@ theorem u3_install (law : VerifierLaw inst verifier) (run : Run inst verifier ca
 /-- U4. Every PIN that comes out for the boot program is one that was typed since the last failure. Right
 before it the updater learned how many attempts are left, and if they are fewer than 8, the user agreed to
 this one attempt. -/
-theorem u4_login (law : VerifierLaw inst verifier) (run : Run inst verifier calls u)
+theorem u4_login (law : VerifierLaw inst verifier) (run : Run inst verifier model calls u)
     {before after : List Call} {first second login : List UInt8}
     (attempt : calls = before ++ .typed first second login :: after) :
     (∃ front asked, before = front ++ asked ∧ Allowed asked) ∧ IsPart first ∧ IsPart second ∧

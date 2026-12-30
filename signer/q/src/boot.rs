@@ -24,13 +24,11 @@ const THE_PIN: u32 = 1;
 const FIRMWARE: u32 = 0x40;
 
 /// Methods of the boot program, and what they do with the PIN.
-const LEAVE: u32 = 3;
 const PIN_CALL: u32 = 18;
 const SETUP: u32 = 0;
 const LOGIN: u32 = 2;
 const SET: u32 = 3;
 const INSTALL: u32 = 7;
-const SWITCH_OFF: u32 = 3;
 
 /// The answer to a wrong PIN.
 pub const WRONG: i32 = -112;
@@ -129,7 +127,10 @@ fn answer(number: i32) -> Result<(), i32> {
 }
 
 /// Has the boot program cut the power, which works on batteries. It wipes the memory once more.
+#[cfg(not(feature = "mk4"))]
 pub(crate) fn power_off() {
+    const LEAVE: u32 = 3;
+    const SWITCH_OFF: u32 = 3;
     call(LEAVE, &mut [0; 1], SWITCH_OFF);
 }
 

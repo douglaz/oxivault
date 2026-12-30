@@ -63,16 +63,49 @@ def image.SIGNATURE_IN_HEADER : Std.Usize := 64#usize
     Source: 'src/image.rs', lines 25:0-25:31 -/
 @[global_simps, irreducible] def image.MAGIC : Std.U32 := 3422556724#u32
 
-/-- [oxivault_signer_core::image::COLDCARD_Q]
-    Source: 'src/image.rs', lines 27:0-27:29 -/
-@[global_simps, irreducible] def image.COLDCARD_Q : Std.U32 := 16#u32
-
 /-- [oxivault_signer_core::image::HIGH_WATER]
-    Source: 'src/image.rs', lines 29:0-29:26 -/
+    Source: 'src/image.rs', lines 27:0-27:26 -/
 @[global_simps, irreducible] def image.HIGH_WATER : Std.U32 := 1#u32
 
+/-- [oxivault_signer_core::image::Model]
+    Source: 'src/image.rs', lines 31:0-34:1
+    Visibility: public -/
+@[discriminant isize]
+inductive image.Model where
+| Q : image.Model
+| Mk4 : image.Model
+
+/-- [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Model}::clone]:
+    Source: 'src/image.rs', lines 30:9-30:14
+    Visibility: public -/
+def image.Model.Insts.CoreCloneClone.clone
+  (self : image.Model) : Result image.Model := do
+  ok self
+
+/-- Trait implementation: [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Model}]
+    Source: 'src/image.rs', lines 30:9-30:14 -/
+@[reducible]
+def image.Model.Insts.CoreCloneClone : core.clone.Clone image.Model := {
+  clone := image.Model.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [oxivault_signer_core::image::{impl core::marker::Copy for oxivault_signer_core::image::Model}]
+    Source: 'src/image.rs', lines 30:16-30:20 -/
+@[reducible]
+def image.Model.Insts.CoreMarkerCopy : core.marker.Copy image.Model := {
+  cloneInst := image.Model.Insts.CoreCloneClone
+}
+
+/-- [oxivault_signer_core::image::{oxivault_signer_core::image::Model}::hardware_bit]:
+    Source: 'src/image.rs', lines 38:4-43:5
+    Visibility: public -/
+def image.Model.hardware_bit (self : image.Model) : Result Std.U32 := do
+  match self with
+  | image.Model.Q => ok 16#u32
+  | image.Model.Mk4 => ok 8#u32
+
 /-- [oxivault_signer_core::image::KEYS]
-    Source: 'src/image.rs', lines 34:0-71:2 -/
+    Source: 'src/image.rs', lines 49:0-86:2 -/
 @[global_simps, irreducible]
 def image.KEYS : Array (Array Std.U8 64#usize) 6#usize :=
   Array.make 6#usize [
@@ -135,14 +168,14 @@ def image.KEYS : Array (Array Std.U8 64#usize) 6#usize :=
     ]
 
 /-- Trait declaration: [oxivault_signer_core::image::Verifier]
-    Source: 'src/image.rs', lines 74:0-78:1
+    Source: 'src/image.rs', lines 89:0-93:1
     Visibility: public -/
 structure image.Verifier (Self : Type _) where
   verify : Self → Array Std.U8 64#usize → Array Std.U8 32#usize → Array
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::image::Image]
-    Source: 'src/image.rs', lines 82:0-92:1
+    Source: 'src/image.rs', lines 97:0-107:1
     Visibility: public -/
 structure image.Image where
   key : Std.U32
@@ -152,34 +185,34 @@ structure image.Image where
   forbids_older : Bool
 
 /-- [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Image}::clone]:
-    Source: 'src/image.rs', lines 81:9-81:14
+    Source: 'src/image.rs', lines 96:9-96:14
     Visibility: public -/
 def image.Image.Insts.CoreCloneClone.clone
   (self : image.Image) : Result image.Image := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Image}]
-    Source: 'src/image.rs', lines 81:9-81:14 -/
+    Source: 'src/image.rs', lines 96:9-96:14 -/
 @[reducible]
 def image.Image.Insts.CoreCloneClone : core.clone.Clone image.Image := {
   clone := image.Image.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::image::{impl core::marker::Copy for oxivault_signer_core::image::Image}]
-    Source: 'src/image.rs', lines 81:16-81:20 -/
+    Source: 'src/image.rs', lines 96:16-96:20 -/
 @[reducible]
 def image.Image.Insts.CoreMarkerCopy : core.marker.Copy image.Image := {
   cloneInst := image.Image.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Image}::official]:
-    Source: 'src/image.rs', lines 96:4-98:5
+    Source: 'src/image.rs', lines 111:4-113:5
     Visibility: public -/
 def image.Image.official (self : image.Image) : Result Bool := do
   ok (self.key != 0#u32)
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Image}::older_than]:
-    Source: 'src/image.rs', lines 101:4-103:5
+    Source: 'src/image.rs', lines 116:4-118:5
     Visibility: public -/
 def image.Image.older_than
   (self : image.Image) (date : Array Std.U8 8#usize) : Result Bool := do
@@ -188,35 +221,35 @@ def image.Image.older_than
   ok (i < i1)
 
 /-- [oxivault_signer_core::image::Reading]
-    Source: 'src/image.rs', lines 108:0-112:1 -/
+    Source: 'src/image.rs', lines 123:0-127:1 -/
 structure image.Reading where
   length : Std.U32
   header : Array Std.U8 128#usize
   signed : hash.Hasher sha256.Sha256 64#usize
 
 /-- [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Reading}::clone]:
-    Source: 'src/image.rs', lines 107:9-107:14
+    Source: 'src/image.rs', lines 122:9-122:14
     Visibility: public -/
 def image.Reading.Insts.CoreCloneClone.clone
   (self : image.Reading) : Result image.Reading := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::image::{impl core::clone::Clone for oxivault_signer_core::image::Reading}]
-    Source: 'src/image.rs', lines 107:9-107:14 -/
+    Source: 'src/image.rs', lines 122:9-122:14 -/
 @[reducible]
 def image.Reading.Insts.CoreCloneClone : core.clone.Clone image.Reading := {
   clone := image.Reading.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::image::{impl core::marker::Copy for oxivault_signer_core::image::Reading}]
-    Source: 'src/image.rs', lines 107:16-107:20 -/
+    Source: 'src/image.rs', lines 122:16-122:20 -/
 @[reducible]
 def image.Reading.Insts.CoreMarkerCopy : core.marker.Copy image.Reading := {
   cloneInst := image.Reading.Insts.CoreCloneClone
 }
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::new]:
-    Source: 'src/image.rs', lines 115:4-121:5 -/
+    Source: 'src/image.rs', lines 130:4-136:5 -/
 def image.Reading.new : Result image.Reading := do
   let a := Array.repeat 128#usize 0#u8
   let s ← sha256.Sha256.new
@@ -225,7 +258,7 @@ def image.Reading.new : Result image.Reading := do
   ok { length := 0#u32, header := a, signed := h }
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::add]:
-    Source: 'src/image.rs', lines 123:4-134:5 -/
+    Source: 'src/image.rs', lines 138:4-149:5 -/
 def image.Reading.add
   (self : image.Reading) (byte : Std.U8) : Result image.Reading := do
   let «at» ← lift (UScalar.cast .Usize self.length)
@@ -282,7 +315,7 @@ inductive problem.Problem where
 | OutOfTurn : problem.Problem
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::eight]:
-    Source: 'src/image.rs', lines 191:4-195:5 -/
+    Source: 'src/image.rs', lines 206:4-210:5 -/
 def image.Reading.eight
   (self : image.Reading) («at» : Std.Usize) :
   Result (Array Std.U8 8#usize)
@@ -298,7 +331,7 @@ def image.Reading.eight
   ok (to_slice_mut_back s2)
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::number]:
-    Source: 'src/image.rs', lines 182:4-189:5 -/
+    Source: 'src/image.rs', lines 197:4-204:5 -/
 def image.Reading.number
   (self : image.Reading) («at» : Std.Usize) : Result Std.U32 := do
   let i ← Array.index_usize self.header «at»
@@ -311,9 +344,9 @@ def image.Reading.number
   ok (core.num.U32.from_le_bytes (Array.make 4#usize [ i, i2, i4, i6 ]))
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::image]:
-    Source: 'src/image.rs', lines 138:4-166:5 -/
+    Source: 'src/image.rs', lines 153:4-181:5 -/
 def image.Reading.image
-  (self : image.Reading) :
+  (self : image.Reading) (model : image.Model) :
   Result (core.result.Result image.Image problem.Problem)
   := do
   let i ← image.Reading.number self 0#usize
@@ -335,22 +368,23 @@ def image.Reading.image
           then ok (core.result.Result.Err problem.Problem.Length)
           else
             let i3 ← image.Reading.number self 32#usize
-            let i4 ← lift (i3 &&& image.COLDCARD_Q)
-            if i4 = 0#u32
+            let i4 ← image.Model.hardware_bit model
+            let i5 ← lift (i3 &&& i4)
+            if i5 = 0#u32
             then ok (core.result.Result.Err problem.Problem.OtherDevice)
             else
               let key ← image.Reading.number self 20#usize
-              let i5 ← lift (UScalar.cast .Usize key)
+              let i6 ← lift (UScalar.cast .Usize key)
               let s ← lift (Array.to_slice image.KEYS)
-              let i6 := Slice.len s
-              if i5 >= i6
+              let i7 := Slice.len s
+              if i6 >= i7
               then ok (core.result.Result.Err problem.Problem.UnknownKey)
               else
-                let i7 ← image.Reading.number self 28#usize
-                let i8 ← lift (i7 &&& image.HIGH_WATER)
+                let i8 ← image.Reading.number self 28#usize
+                let i9 ← lift (i8 &&& image.HIGH_WATER)
                 if key = 0#u32
                 then
-                  if i8 != 0#u32
+                  if i9 != 0#u32
                   then ok (core.result.Result.Err problem.Problem.ForbidsOlder)
                   else
                     let a ← image.Reading.eight self 12#usize
@@ -361,7 +395,7 @@ def image.Reading.image
                         length := self.length,
                         version := a,
                         date := a1,
-                        forbids_older := (i8 != 0#u32)
+                        forbids_older := (i9 != 0#u32)
                       })
                 else
                   let a ← image.Reading.eight self 12#usize
@@ -372,11 +406,11 @@ def image.Reading.image
                       length := self.length,
                       version := a,
                       date := a1,
-                      forbids_older := (i8 != 0#u32)
+                      forbids_older := (i9 != 0#u32)
                     })
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::same_as]:
-    Source: 'src/image.rs', lines 169:4-173:5 -/
+    Source: 'src/image.rs', lines 184:4-188:5 -/
 def image.Reading.same_as
   (self : image.Reading) (other : image.Reading) : Result Bool := do
   if self.length = other.length
@@ -395,7 +429,7 @@ def image.Reading.same_as
   else ok false
 
 /-- [oxivault_signer_core::image::{oxivault_signer_core::image::Reading}::signed_by]:
-    Source: 'src/image.rs', lines 176:4-180:5 -/
+    Source: 'src/image.rs', lines 191:4-195:5 -/
 def image.Reading.signed_by
   {V : Type _} (VerifierInst : image.Verifier V) (self : image.Reading)
   (verifier : V) (key : Std.U32) :
@@ -1119,13 +1153,13 @@ def updater.Updater.read_back
     Source: 'src/updater.rs', lines 212:4-221:5 -/
 def updater.Updater.checked
   {V : Type _} (imageVerifierInst : image.Verifier V) (self : updater.Updater)
-  (verifier : V) :
+  (model : image.Model) (verifier : V) :
   Result (core.result.Result image.Image problem.Problem)
   := do
   let b ← image.Reading.same_as self.back self.sent
   if b
   then
-    let r ← image.Reading.image self.back
+    let r ← image.Reading.image self.back model
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
@@ -1144,7 +1178,7 @@ def updater.Updater.checked
     Visibility: public -/
 def updater.Updater.check
   {V : Type _} (imageVerifierInst : image.Verifier V) (self : updater.Updater)
-  (verifier : V) :
+  (model : image.Model) (verifier : V) :
   Result ((core.result.Result image.Image problem.Problem) × updater.Updater)
   := do
   let b ←
@@ -1153,7 +1187,8 @@ def updater.Updater.check
   if b
   then ok (core.result.Result.Err problem.Problem.OutOfTurn, self)
   else
-    let checked ← updater.Updater.checked imageVerifierInst self verifier
+    let checked ←
+      updater.Updater.checked imageVerifierInst self model verifier
     match checked with
     | core.result.Result.Ok _ =>
       ok (checked, { self with step := updater.Step.Image })

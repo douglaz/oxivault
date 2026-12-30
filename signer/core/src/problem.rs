@@ -18,7 +18,7 @@ pub enum Problem {
     NoFirmware,
     /// The boot program does not take this length, or the header has another one.
     Length,
-    /// The header does not allow the Coldcard Q.
+    /// The header does not allow this device.
     OtherDevice,
     /// The boot program has no key with this number.
     UnknownKey,

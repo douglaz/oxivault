@@ -1,10 +1,11 @@
 //! The updater's hardware.
 
+use crate::display::Shown;
 use crate::keyboard::{Keyboard, LOOK, TICK};
 #[cfg(feature = "trial")]
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_q as q;
-use oxivault_signer_screen::{Event, Frame, Off, Panel, HEIGHT, WIDTH};
+use oxivault_signer_screen::{Event, Frame, Off, Panel};
 #[cfg(feature = "trial")]
 use oxivault_signer_updater::Session;
 use oxivault_signer_updater::{Blocks, Bus, CardError, Machine, Outer, Pin, BLOCK};
@@ -21,32 +22,6 @@ pub struct Updating {
     shown: Shown,
     #[cfg(feature = "trial")]
     usb: q::Usb,
-}
-
-/// What the display shows now, so that only new pixels go there. Nothing, before the first screen.
-pub struct Shown {
-    last: &'static mut Frame,
-    whole: bool,
-}
-
-impl Shown {
-    pub fn new(last: &'static mut Frame) -> Self {
-        Shown { last, whole: false }
-    }
-
-    /// Calls `between` after each row.
-    pub fn show(&mut self, display: &mut q::Display, frame: &Frame, mut between: impl FnMut()) {
-        for y in 0..HEIGHT {
-            let changed = self.last.follow(frame, y);
-            let columns = if self.whole { changed } else { 0..WIDTH };
-            display.show(y, columns, |x| {
-                let [red, green, blue] = frame.pixel(x, y).rgb().map(u16::from);
-                red >> 3 << 11 | green >> 2 << 5 | blue >> 3
-            });
-            between();
-        }
-        self.whole = true;
-    }
 }
 
 /// The outer memory has the same two calls on both sides.
@@ -105,7 +80,7 @@ impl Updating {
     fn serve(&mut self, report: &mut q::Report) -> ! {
         /// So long without a word from the computer, in microseconds, and the device starts again.
         const SILENCE: u32 = 120_000_000;
-        let mut session = Session::new();
+        let mut session = Session::new(crate::MODEL);
         loop {
             let is_pin = report[0] == b'P';
             let answer = session.answer(self, &Secp256k1, report);
@@ -137,6 +112,16 @@ impl Updating {
 impl Panel for Updating {
     fn show(&mut self, frame: &Frame) {
         self.shown.show(&mut self.display, frame, || {});
+    }
+
+    #[cfg(feature = "mk4")]
+    fn show_screen(&mut self, _: &mut Frame, screen: &oxivault_signer_screen::Screen<'_>) {
+        self.shown.page(&mut self.display, screen);
+    }
+
+    #[cfg(feature = "mk4")]
+    fn menu_key(&self, key: oxivault_signer_screen::Press) -> oxivault_signer_screen::Press {
+        crate::keyboard::menu_key(key)
     }
 
     fn wait(&mut self) -> Result<Event, Off> {

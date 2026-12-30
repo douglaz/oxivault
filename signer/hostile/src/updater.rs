@@ -12,7 +12,7 @@ use crate::seen;
 use bitcoin::hashes::{sha256d, Hash};
 use k256::ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
-use oxivault_signer_core::Verifier;
+use oxivault_signer_core::{Model, Verifier};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_files::{Block, Blocks, CardError, CardError::*, BLOCK};
 use oxivault_signer_image::send::{send, Plug, User};
@@ -541,7 +541,7 @@ fn from_card<'a>(bench: &mut Bench<'a>, mut input: Input<'a>, file: &[u8], good:
     }
     let first = (reason == Reason::Asked && !files.is_empty() && calm).then_some(files.len());
     let mut frame = Frame::new();
-    let way = update(bench, &mut frame, &WithVendor, &OWN_DATE, reason);
+    let way = update(bench, &mut frame, &WithVendor, Model::Q, &OWN_DATE, reason);
     if let (Some(count), Way::Off, true) = (first, way, bench.pages.len() == 1) {
         // Nothing but the first page was ever shown.
         let (text, _) = bench.page(0);
@@ -699,7 +699,7 @@ fn over_usb(bench: &mut Bench, mut input: Input, file: &[u8], good: Option<&[u8]
     let good = good.filter(|_| bench.left >= 8);
     let mut wire = Wire {
         bench,
-        session: Session::new(),
+        session: Session::new(Model::Q),
         answers: Default::default(),
         troubles,
         sent: 0,

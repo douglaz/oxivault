@@ -1,4 +1,4 @@
-//! Makes firmware images for a Coldcard Q, as its boot program and its owner's updater want them.
+//! Makes firmware images for a Coldcard, as its boot program and its updater want them.
 //!
 //! What an image looks like: `../core/src/image.rs`, and what a file looks like:
 //! `../core/src/unwrapping.rs`. This is the other direction. [`check`] goes through a finished file with
@@ -8,7 +8,8 @@ pub mod send;
 pub mod wrong;
 
 use oxivault_signer_core::{
-    hash256, Curve, Image, Problem, Updater, HEADER_AT, HEADER_SIZE, PIECE, PIECE_WORDS, SHORTEST,
+    hash256, Curve, Image, Model, Problem, Updater, HEADER_AT, HEADER_SIZE, PIECE, PIECE_WORDS,
+    SHORTEST,
 };
 use oxivault_signer_curve::Secp256k1;
 
@@ -47,7 +48,7 @@ impl Header {
             version,
             key: 0,
             flags: 0,
-            devices: 0x10,
+            devices: Model::Q.hardware_bit(),
         }
     }
 }
@@ -130,6 +131,11 @@ fn sum(bytes: &[u8]) -> u32 {
 
 /// Takes a file apart as the updater would, and says what it is. Gives the image as well.
 pub fn check(file: &[u8]) -> Result<(Image, Vec<u8>), Problem> {
+    check_for(file, Model::Q)
+}
+
+/// Takes a file apart as the updater for this device would.
+pub fn check_for(file: &[u8], model: Model) -> Result<(Image, Vec<u8>), Problem> {
     let mut updater = Updater::new();
     let mut stored = Vec::new();
     updater.open(file.len() as u32)?;
@@ -144,7 +150,7 @@ pub fn check(file: &[u8]) -> Result<(Image, Vec<u8>), Problem> {
     for piece in stored.chunks(PIECE) {
         updater.read_back(piece)?;
     }
-    let image = updater.check(&Secp256k1)?;
+    let image = updater.check(model, &Secp256k1)?;
     Ok((image, stored))
 }
 

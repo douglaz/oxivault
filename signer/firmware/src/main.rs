@@ -1,4 +1,4 @@
-//! What runs on a Coldcard Q: first the updater, at every start, and then the normal part.
+//! What runs on a Coldcard: first the updater, at every start, and then the normal part.
 //!
 //! The updater decides at once whether it stays: if Cancel is held, if the user asked for it, or if the
 //! normal part ended by a mistake last time, on its first screen or later. The normal part runs under a
@@ -9,6 +9,8 @@
 
 #[cfg(broken)]
 mod broken;
+#[cfg_attr(feature = "mk4", path = "mk4/display.rs")]
+mod display;
 mod keyboard;
 mod normal;
 #[cfg(not(feature = "trial"))]
@@ -18,13 +20,17 @@ mod slot;
 mod trial;
 mod updating;
 
+use oxivault_signer_core::Model;
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_q as q;
 use oxivault_signer_screen::Frame;
 use oxivault_signer_updater::{run, Reason, Way};
 
 static FRAME: q::Lend<Frame> = q::Lend::new(Frame::new());
-static LAST: q::Lend<Frame> = q::Lend::new(Frame::new());
+#[cfg(not(feature = "mk4"))]
+const MODEL: Model = Model::Q;
+#[cfg(feature = "mk4")]
+const MODEL: Model = Model::Mk4;
 
 q::start!(main);
 
@@ -42,11 +48,11 @@ fn main(mut machine: q::Machine) -> ! {
         None
     };
     let frame = FRAME.take();
-    let mut shown = updating::Shown::new(LAST.take());
+    let mut shown = display::Shown::new();
     if let Some(reason) = reason {
         let own = q::own_date();
         let mut updating = updating::Updating::new(machine, shown);
-        let way = run(&mut updating, frame, &Secp256k1, &own, reason);
+        let way = run(&mut updating, frame, &Secp256k1, MODEL, &own, reason);
         (machine, shown) = updating.end();
         // Clear the updater's stack, including PIN entry, before starting the normal part.
         oxivault_signer_screen::wipe_stack(24);

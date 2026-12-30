@@ -1,15 +1,18 @@
-//! The hardware of the Coldcard Q, as far as the updater and the signer need it: time, display,
+//! The hardware of the Coldcard Q and Mk4, as far as the firmware needs it: time, display,
 //! keyboard, card, scanner, the outer memory, the calls to the boot program, and the watchdog.
 //!
 //! This crate has all the `unsafe` code of the firmware. Most of it is adapted from CatCard (MIT, see
-//! `../LICENSE-catcard`), commit b5da58f. `../../REPORT.md` has a table of what is taken for granted
-//! about the hardware, and from where.
+//! `../LICENSE-catcard`), commit b5da58f. The hardware tables are in `../../REPORT.md` and
+//! `../../docs/coldcard-mk4.md`.
 //!
 //! Interrupts stay off, and nothing transfers data on its own. Every wait has an end.
 #![no_std]
 
+#[cfg_attr(feature = "mk4", path = "mk4/board.rs")]
+mod board;
 mod boot;
 mod card;
+#[cfg_attr(feature = "mk4", path = "mk4/display.rs")]
 mod display;
 mod keys;
 mod leave;
@@ -17,8 +20,12 @@ mod lend;
 mod memory;
 mod noise;
 mod pins;
+#[cfg_attr(feature = "mk4", path = "mk4/power.rs")]
+mod power;
 mod reg;
+#[cfg(not(feature = "mk4"))]
 mod scanner;
+mod spi;
 mod start;
 mod time;
 #[cfg(feature = "usb")]
@@ -28,10 +35,12 @@ mod watchdog;
 pub use boot::{Boot, Pin, WRONG};
 pub use card::{Card, CardError, BLOCK};
 pub use display::{Display, HEIGHT, WIDTH};
-pub use keys::{Keys, Power};
+pub use keys::Keys;
 pub use leave::{reset, switch_off};
 pub use lend::Lend;
 pub use memory::{Outer, WORDS};
+pub use power::Power;
+#[cfg(not(feature = "mk4"))]
 pub use scanner::{Reading, Scanner};
 pub use time::{Limit, Time};
 #[cfg(feature = "usb")]
@@ -63,6 +72,7 @@ pub struct Guarded {
     pub keys: Keys,
     pub power: Power,
     pub card: Card,
+    #[cfg(not(feature = "mk4"))]
     pub scanner: Scanner,
     pub watchdog: Watchdog,
     #[cfg(feature = "usb")]
@@ -101,6 +111,7 @@ impl Machine {
             keys: self.keys,
             power: self.power,
             card: self.card,
+            #[cfg(not(feature = "mk4"))]
             scanner: Scanner::start(self.time),
             #[cfg(feature = "usb")]
             usb: self.usb,

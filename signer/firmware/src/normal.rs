@@ -1,8 +1,8 @@
 //! The normal part: the signer, or in the trial image the tests of the hardware. It has a watchdog, and no
 //! way to install anything.
 
+use crate::display::Shown;
 use crate::keyboard::{Keyboard, LOOK, TICK};
-use crate::updating::Shown;
 use core::cell::Cell;
 use oxivault_signer_q as q;
 use oxivault_signer_screen::{End, Event, Frame, Off, Panel};
@@ -24,6 +24,7 @@ pub struct Food {
 }
 
 /// Between two looks at the scanner, in microseconds.
+#[cfg(not(feature = "mk4"))]
 const PAUSE: u32 = 200;
 
 /// Enough for the longest work between two keys: checking and signing a file with 64 inputs, and looking
@@ -54,11 +55,27 @@ impl Food {
 
 impl Panel for Normal<'_> {
     fn show(&mut self, frame: &Frame) {
-        let q::Guarded {
-            display, scanner, ..
-        } = &mut self.machine;
-        self.shown.show(display, frame, || scanner.listen());
+        #[cfg(not(feature = "mk4"))]
+        {
+            let q::Guarded {
+                display, scanner, ..
+            } = &mut self.machine;
+            self.shown.show(display, frame, || scanner.listen());
+        }
+        #[cfg(feature = "mk4")]
+        self.shown.show(&mut self.machine.display, frame, || {});
         self.food.refill();
+    }
+
+    #[cfg(feature = "mk4")]
+    fn show_screen(&mut self, _: &mut Frame, screen: &oxivault_signer_screen::Screen<'_>) {
+        self.shown.page(&mut self.machine.display, screen);
+        self.food.refill();
+    }
+
+    #[cfg(feature = "mk4")]
+    fn menu_key(&self, key: oxivault_signer_screen::Press) -> oxivault_signer_screen::Press {
+        crate::keyboard::menu_key(key)
     }
 
     fn wait(&mut self) -> Result<Event, Off> {
@@ -67,21 +84,27 @@ impl Panel for Normal<'_> {
             #[cfg(feature = "trial")]
             self.listen();
             let machine = &mut self.machine;
-            let mut pause = machine.time.limit(LOOK);
-            while !pause.over() {
-                machine.scanner.listen();
-                machine.time.wait(PAUSE);
+            #[cfg(not(feature = "mk4"))]
+            {
+                let mut pause = machine.time.limit(LOOK);
+                while !pause.over() {
+                    machine.scanner.listen();
+                    machine.time.wait(PAUSE);
+                }
             }
-            let pressed = self.keyboard.look(&mut machine.keys, &machine.power)?;
+            #[cfg(feature = "mk4")]
+            machine.time.wait(LOOK);
+            let event = self.keyboard.look(&mut machine.keys, &machine.power)?;
             self.looks += 1;
             // A key first: nobody shall wait for a scanner that never stops.
-            let read = || {
+            #[cfg(not(feature = "mk4"))]
+            let event = event.or_else(|| {
                 machine.scanner.reading().map(|reading| match reading {
                     q::Reading::Text => Event::Scanned,
                     q::Reading::Unreadable => Event::Unreadable,
                 })
-            };
-            if let Some(event) = pressed.or_else(read) {
+            });
+            if let Some(event) = event {
                 self.food.refill();
                 return Ok(event);
             }

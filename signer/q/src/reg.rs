@@ -83,16 +83,23 @@ pub(crate) const RNG_CR: Reg = Reg(RNG);
 pub(crate) const RNG_SR: Reg = Reg(RNG + 0x04);
 pub(crate) const RNG_DR: Reg = Reg(RNG + 0x08);
 
-/// The serial line to the scanner.
-const USART2: u32 = 0x4000_4400;
-pub(crate) const USART_CR1: Reg = Reg(USART2);
-pub(crate) const USART_CR2: Reg = Reg(USART2 + 0x04);
-pub(crate) const USART_CR3: Reg = Reg(USART2 + 0x08);
-pub(crate) const USART_BRR: Reg = Reg(USART2 + 0x0c);
-pub(crate) const USART_ISR: Reg = Reg(USART2 + 0x1c);
-pub(crate) const USART_ICR: Reg = Reg(USART2 + 0x20);
-pub(crate) const USART_RDR: Reg = Reg(USART2 + 0x24);
-pub(crate) const USART_TDR: Reg = Reg(USART2 + 0x28);
+#[cfg(not(feature = "mk4"))]
+mod scanner {
+    use super::Reg;
+
+    /// The serial line to the scanner.
+    const USART2: u32 = 0x4000_4400;
+    pub(crate) const USART_CR1: Reg = Reg(USART2);
+    pub(crate) const USART_CR2: Reg = Reg(USART2 + 0x04);
+    pub(crate) const USART_CR3: Reg = Reg(USART2 + 0x08);
+    pub(crate) const USART_BRR: Reg = Reg(USART2 + 0x0c);
+    pub(crate) const USART_ISR: Reg = Reg(USART2 + 0x1c);
+    pub(crate) const USART_ICR: Reg = Reg(USART2 + 0x20);
+    pub(crate) const USART_RDR: Reg = Reg(USART2 + 0x24);
+    pub(crate) const USART_TDR: Reg = Reg(USART2 + 0x28);
+}
+#[cfg(not(feature = "mk4"))]
+pub(crate) use scanner::*;
 
 const SDMMC1: u32 = 0x5006_2400;
 pub(crate) const SD_POWER: Reg = Reg(SDMMC1);

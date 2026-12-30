@@ -153,6 +153,7 @@ misses-first-input Review.review_spec
 misses-first-output Review.review_spec
 misses-long-duplicate-keys Psbt.has_key_loop_spec
 misses-some-duplicates Review.refuse_duplicates_loop_spec
+mk4-as-q Image.hardware_bit_spec
 more-than-one-part Unwrapping.fits_spec
 negates-even-key Taproot.tweak_secret_spec
 new-file-keeps-old-parts Joining.clear_spec
@@ -183,6 +184,7 @@ pays-to-another-hash Keys.pay_to_spec
 previous-has-trailing-bytes Previous.read_end_spec
 prevouts-without-index Digest.hash_prevouts_loop_spec
 purpose-crosses-fields Keys.read_path_spec
+q-as-mk4 Image.hardware_bit_spec
 reads-another-map Review.shown_spec
 receiving-address-is-change Change.allows_spec
 receiving-branch-is-change Keys.read_path_spec

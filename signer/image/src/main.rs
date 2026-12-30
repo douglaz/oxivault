@@ -1,7 +1,8 @@
 mod plug;
 
+use oxivault_signer_core::Model;
 use oxivault_signer_image::send::{send, User};
-use oxivault_signer_image::{check, image, program, wrap, Header};
+use oxivault_signer_image::{check_for, image, program, wrap, Header};
 use rustix::termios::{
     isatty, tcgetattr, tcsetattr, LocalModes, OptionalActions, SpecialCodeIndex, Termios,
 };
@@ -14,20 +15,26 @@ use std::os::fd::AsFd;
 use std::process::exit;
 use zeroize::Zeroizing;
 
-const USAGE: &str = "usage: image make PROGRAM FILE.dfu VERSION YYYYMMDDHHMMSS | image check FILE.dfu | image send /dev/hidrawN FILE.dfu";
+const USAGE: &str = "usage: image [--mk4] make PROGRAM FILE.dfu VERSION YYYYMMDDHHMMSS | image [--mk4] check FILE.dfu | image [--mk4] send /dev/hidrawN FILE.dfu";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    let (model, args) = match args.as_slice() {
+        ["--mk4", rest @ ..] => (Model::Mk4, rest),
+        args => (Model::Q, args),
+    };
+    match *args {
         ["make", from, to, version, date] => {
-            let header = Header::new(letters(version), digits(date));
+            let mut header = Header::new(letters(version), digits(date));
+            header.devices = model.hardware_bit();
             let image = image(&program(&read(from)), &header);
             std::fs::write(to, wrap(&image)).unwrap_or_else(|e| stop(&format!("{to}: {e}")));
-            tell(to);
+            tell(to, model);
         }
-        ["check", file] => tell(file),
+        ["check", file] => tell(file, model),
         ["send", device, file] => {
-            tell(file);
+            tell(file, model);
             let mut plug = plug::Plug::open(device).unwrap_or_else(|e| stop(&e));
             let mut person = Person::open().unwrap_or_else(|e| stop(&e.to_string()));
             match send(&mut plug, &mut person, &read(file)) {
@@ -117,6 +124,33 @@ impl Drop for NoEcho {
 
 #[cfg(test)]
 #[test]
+fn compatibility_is_checked_for_the_installing_device() {
+    use oxivault_signer_core::{Problem, HEADER_AT, HEADER_SIZE};
+
+    let program = vec![0; HEADER_AT + HEADER_SIZE];
+    let mut header = Header::new(*b"trial\0\0\0", [0; 8]);
+    for (devices, q, mk4) in [
+        (0x10, true, false),
+        (0x08, false, true),
+        (0x28, false, true),
+        (0x20, false, false),
+        (0, false, false),
+    ] {
+        header.devices = devices;
+        let file = wrap(&image(&program, &header));
+        for (model, allowed) in [(Model::Q, q), (Model::Mk4, mk4)] {
+            let checked = check_for(&file, model);
+            if allowed {
+                assert!(checked.is_ok());
+            } else {
+                assert!(matches!(checked, Err(Problem::OtherDevice)));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn terminal_echo_is_hidden_and_restored() {
     use rustix::pty::{grantpt, ioctl_tiocgptpeer, openpt, unlockpt, OpenptFlags};
 
@@ -142,8 +176,8 @@ fn read(file: &str) -> Vec<u8> {
     std::fs::read(file).unwrap_or_else(|e| stop(&format!("{file}: {e}")))
 }
 
-fn tell(file: &str) {
-    match check(&read(file)) {
+fn tell(file: &str, model: Model) {
+    match check_for(&read(file), model) {
         Ok((image, _)) => println!(
             "{file}: version {}, {}, {} bytes, key {}",
             String::from_utf8_lossy(&image.version).trim_end_matches('\0'),

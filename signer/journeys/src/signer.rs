@@ -1342,6 +1342,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
     let unit = out.join("unit.dfu");
     roads::unit(&files.factory, &image, &unit);
     let mine = Files {
+        model: files.model,
         factory: unit.clone(),
         official: files.official.clone(),
         images: files.images.clone(),
