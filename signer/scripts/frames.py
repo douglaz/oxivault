@@ -5,6 +5,11 @@ from functools import cache
 import re, struct, subprocess, sys
 
 
+# An instruction that counts here, with a condition behind its name.
+CONDITIONAL = re.compile(r"(push|vpush|stmdb|vstmdb|strd?|movw?|subw?|ldr|b|bl|blx|bx)"
+                         r"(?:eq|ne|cs|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|hs|lo)")
+
+
 def tool(name, program, *flags):
     return subprocess.run([f"arm-none-eabi-{name}", *flags, program], check=True, capture_output=True,
                           text=True).stdout
@@ -24,6 +29,8 @@ def functions(program):
             continue
         code, rest = part[1].strip(), part[2].split(";")[0].split("@")[0].strip()
         root = code.split(".")[0]
+        if condition := CONDITIONAL.fullmatch(root):
+            root = condition[1]
         if root in ("push", "vpush") or (root in ("stmdb", "vstmdb") and rest.startswith("sp!")):
             for first, last in re.findall(r"\b([rsd]\d+|lr|fp|sl|ip)(?:-([rsd]?\w+))?", rest):
                 digits = [int(re.sub(r"\D", "", {"sl": "10", "fp": "11", "ip": "12", "lr": "14"}
@@ -32,11 +39,12 @@ def functions(program):
         elif root in ("str", "strd") and (back := re.search(r"\[sp, #-(\d+)\]!", rest)):
             frames[name] += int(back[1])
         elif root in ("mov", "movw") and (number := re.fullmatch(r"(\w+), #(\d+)", rest)):
-            numbers[number[1]] = int(number[2])
+            # After a condition the register holds one of two numbers, so it counts as unknown.
+            numbers[number[1]] = None if condition else int(number[2])
         elif root in ("sub", "subw") and (less := re.match(r"sp,(?: sp,)? (#\d+|\w+)$", rest)):
             # An unknown register fails here, and that is right: the frame would be unknown.
             frames[name] += int(less[1][1:]) if less[1][0] == "#" else numbers[less[1]]
-        elif root in ("bl", "blx", "b") or re.fullmatch(r"b(eq|ne|cs|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|hs|lo)", root):
+        elif root in ("bl", "blx", "b"):
             if target := re.search(r"<([^+>]+)>", rest):
                 # A branch to the first instruction can be a loop. A call saves a return address.
                 if target[1] != name or root in ("bl", "blx"):

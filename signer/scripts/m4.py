@@ -1,6 +1,6 @@
 """m4.py PROGRAM: code and worst stack of the whole signer for Cortex-M4, with the screens, the curve and
-all other libraries. The bounds are 24 KB without the curve, 4 KB per frame outside it, and two thirds of
-the 64 KB stack in all.
+all other libraries. The bounds are 24 KB without the curve and the wipe of the stack, 4 KB per frame
+outside the curve, and two thirds of the 64 KB stack in all.
 
 Reads the disassembly. A function's frame is everything that it takes from the stack, and the worst case
 is the deepest path of calls. Calls through pointers count each of their possible targets. Paths into a
@@ -9,7 +9,7 @@ panic are left out: they end the program.
 
 import re, sys
 
-from frames import deepest, functions, panics, tool
+from frames import WIPE, deepest, functions, panics, tool
 
 PROGRAM = sys.argv[1]
 run = lambda name, *flags: tool(name, PROGRAM, *flags)
@@ -60,8 +60,11 @@ for what in "public_key", "add", "negate", "sign", "verify", "sign_schnorr", "ve
     operations[what], = [f for f in frames if "oxivault_signer_curve" in f and "5curve5Curve" in f
                          and f.endswith(f"{len(what)}{what}")]
 entries = [f for f in frames if f.startswith("device_")]
-core = max(stack(e, operations.values()) for e in entries)[0]
-print(f"worst stack: all but the curve {core}")
+# The wipe goes as deep as its caller asks, on purpose. It counts in the sum of everything.
+wipe = [f for f in frames if f.endswith(WIPE)]
+assert len(wipe) == 1, wipe
+core = max(stack(e, {*operations.values(), *wipe}) for e in entries)[0]
+print(f"worst stack: all but the curve and the wipe {core}")
 for what, function in operations.items():
     print(f"  curve: {what:10} {stack(function)[0]:6}")
 size, path = max(stack(e) for e in entries)

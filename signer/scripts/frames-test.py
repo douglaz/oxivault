@@ -46,6 +46,26 @@ function stack_store
     strd r0, r1, [sp, #-8]!
     add sp, #8
     pop {{pc}}
+function conditional
+    push {{lr}}
+    cmp r0, #1
+    it hi
+    blhi stack_store
+    pop {{pc}}
+function conditional_indirect
+    push {{lr}}
+    cmp r0, #1
+    it hi
+    blxhi r3
+    pop {{pc}}
+function conditional_{wipe}
+    push {{r4, lr}}
+    mov r4, r0
+    cmp r4, #1
+    itt hi
+    subhi r0, r4, #1
+    blhi conditional_{wipe}
+    pop {{r4, pc}}
 function {wipe}
     push {{lr}}
     cmp r0, #1
@@ -63,3 +83,6 @@ function {wipe}
     assert deepest("indirect", *analysis, indirect=possible)[0] == 16
     assert deepest("stack_store", *analysis)[0] == 12
     assert deepest(wipe, *analysis)[0] == 24 * 4
+    assert deepest(f"conditional_{wipe}", *analysis)[0] == 24 * 8
+    assert deepest("conditional", *analysis)[0] == 16
+    rejected(lambda: deepest("conditional_indirect", *analysis), "unresolved indirect")
