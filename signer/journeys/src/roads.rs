@@ -480,7 +480,14 @@ fn choose(b: &mut Bench, says: &str) {
 fn type_pin(b: &mut Bench, pin: [&str; 2]) {
     for (part, digits) in ["PIN, first part", "PIN, second part"].into_iter().zip(pin) {
         b.wait(part, 60);
-        b.keys(digits);
+        // The second key counts while the finger before it is still down. A login shows which keys counted.
+        let (first, rest) = digits.split_at(1);
+        b.d.hold(first).expect("a key");
+        b.run(100);
+        b.press(&rest[..1]);
+        b.d.release(first).expect("a key");
+        b.run(100);
+        b.keys(&rest[1..]);
         if part == "PIN, first part" {
             b.picture("pin");
         }
@@ -1066,17 +1073,7 @@ fn refused(b: &mut Bench, files: &Files) {
     b.press("enter");
     answer(b, "Enter: check", "enter");
     answer(b, "Enter: go on", "enter");
-    // A key counts while the finger before it is still down.
-    b.wait("PIN, first part", 60);
-    b.d.hold("7").expect("a key");
-    b.run(100);
-    b.press("3");
-    b.d.release("7").expect("a key");
-    b.wait("**", 10);
-    b.press("enter");
-    b.wait("PIN, second part", 60);
-    b.keys("1111");
-    b.press("enter");
+    type_pin(b, ["73", "1948"]);
     page(b, "Wrong PIN");
     assert!(b.says("12 attempts left"), "{:?}", b.ours());
     assert!(whole_flash(b) == before, "the flash has changed");
