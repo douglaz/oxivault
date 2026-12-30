@@ -58,7 +58,11 @@ rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"
 for manifest in "$SIGNER"/*/Cargo.toml; do
   mkdir -p "$(dirname "$manifest")/target"
 done
-# This takes the longest and needs nothing from the others, so only the last "finish" waits for it.
+# Bitcoin Core first makes the shared wallet and its payments that the journeys of both devices take.
+export SHARED_JOURNEY_FILES="$LOGS/shared"
+start regtest sh "$S/regtest.sh"
+finish
+# These take the longest and need nothing from the others, so only the last "finish" waits for them.
 start device device
 start disco sh "$S/disco.sh"
 PARTS=
@@ -69,7 +73,6 @@ start hostile hostile
 start window sh "$S/window.sh"
 start builds sh "$S/builds.sh"
 start secrets sh "$S/secrets.sh"
-start regtest sh "$S/regtest.sh"
 result=0
 finish || result=1
 cat "$LOGS/quick-from-clean.log" "$LOGS/builds.log" "$LOGS/secrets.log" "$LOGS/regtest.log" \
