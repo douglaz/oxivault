@@ -131,4 +131,5 @@ import OxivaultSigner.Proofs.SharedClaim
 import OxivaultSigner.Proofs.SharedAcceptance
 import OxivaultSigner.Proofs.SharedApi
 import OxivaultSigner.Proofs.Approval
+import OxivaultSigner.Proofs.SharedBinding
 import OxivaultSigner.Proofs.Foundations

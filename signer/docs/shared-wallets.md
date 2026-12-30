@@ -118,6 +118,32 @@ meaning to a decoded descriptor and proves its bounds and origin checks.
   and Yes before the device can use that list to sign. The assumption is that a party without the
   dedicated key cannot compute a valid code for a new message.
 
+* **S7.** `s7_shared_money` is about every accepted payment, approved or not.
+  The bytes have exactly one reading as a shared payment, so no second reader
+  can arrive at other amounts or destinations than the device shows. Every
+  input carries its previous transaction, and the spent amount is the one of
+  the output that the outpoint names there. What goes to others, to ourselves,
+  to the fee and back as change is together what the inputs spend, as natural
+  numbers within 21 million coins: no 64-bit sum wraps. An output shown as
+  change or as our own pays the SHA-256 of `sortedmulti` with the approved
+  threshold over the child of every approved signer at the path shown. Another
+  threshold or another set of compressed keys behind the same output would be
+  two scripts with one SHA-256. Every other output carries no claim for this
+  device and is counted as leaving.
+* **S8.** `s8_order_of_signers` says that devices which approved the same
+  signers in another order, with one threshold, have the same script at every
+  branch and index and show the same receiving address. `s8_order_of_rows` says
+  that two accepted files with the same inputs and outputs in another order,
+  each with its map, are reviewed alike: the same spent outputs, the same
+  destination for every output, the same sums and the same fee.
+
+S7 and S8 add no assumption. They do not say that SHA-256 has no collisions:
+S7 names the collision that a second script would be. There is no upper limit
+on the fee. A fee above 5 % of what is paid is shown as a warning, and the
+balance of S7 holds for any fee. A truthful claim for this device that is not
+its BIP-48 path in this list, such as one for a single-key address of the same
+words, refuses the file like a false one.
+
 The [proof guide](proofs.md) describes the curve, toolchain and transaction
 identifier assumptions. The shared proofs also use the public tweak law,
 including failure on invalid points. They do not assume agreement between

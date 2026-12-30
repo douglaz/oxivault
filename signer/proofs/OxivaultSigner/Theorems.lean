@@ -9,6 +9,7 @@ import OxivaultSigner.Meaning.Shared
 import OxivaultSigner.Proofs.Foundations
 import OxivaultSigner.Proofs.SharedApi
 import OxivaultSigner.Proofs.Approval
+import OxivaultSigner.Proofs.SharedBinding
 
 /-!
 # What is proven about the Rust code
@@ -1286,7 +1287,7 @@ end Theorems
 
 /-! ## Shared wallets
 
-S1 through S6 are proved below.
+S1 through S8 are proved below.
 The list and payment histories start at the actual sessions returned by the constructors. -/
 
 namespace Theorems.Shared
@@ -1530,5 +1531,237 @@ theorem s6_signed_after_registration (laws : Meaning.CurveLaws inst c)
   exact ⟨listKey, payKey, rfl, rfl, m, record, w, signer, p, t, inputs, ds, leads, readFile, parsedList,
     bound, displayed.trans namedApproval, printable, code, required, count, fingerprints, named,
     bytes ▸ checked.payment, checked.shows, Proofs.Shared.all_pages checked started lastPage seen, written⟩
+
+/-! ## S7 and S8. The money of a shared payment
+
+S4 says which files are accepted and that their review shows `Spec.tells`. S7 says what that is
+worth: the file has no second reading, every spent amount is taken from its previous transaction,
+the sums add up without a remainder, and an output that the review keeps in the wallet pays the
+script of the approved list and of no other. S8 says that neither the order of the signers in the
+list nor the order of the inputs and outputs in the file changes any of it. -/
+
+/-- The script of the approved list at one branch and index, behind its SHA-256: `sortedmulti`
+with the list's threshold over the child of every signer. Each child is a compressed point, and
+no two are equal. Whoever shows another threshold or another set of 33-byte keys for the same
+script has two different scripts with one SHA-256, and the statement names both. That some two
+byte strings have one SHA-256 is true of every hash, and would say nothing here. -/
+def PaysList (w : Wallet) (script : List UInt8) (change : Bool) (index : Nat) : Prop :=
+  ∃ kids, w.signers.mapM (fun signer => childAt signer.key change index) = some kids ∧
+    (kids.map (·.point)).Nodup ∧ (∀ key ∈ kids.map (·.point), key.length = 33) ∧
+    script = program (sortedScript w.required (kids.map (·.point))) ∧
+    ∀ k keys, k ≤ 16 → (∀ key ∈ keys, key.length = 33) →
+      script = program (sortedScript k keys) →
+      (k = w.required ∧ keys.Perm (kids.map (·.point))) ∨
+      (sortedScript k keys ≠ sortedScript w.required (kids.map (·.point)) ∧
+        Spec.sha256 (sortedScript k keys) =
+          Spec.sha256 (sortedScript w.required (kids.map (·.point))))
+
+/-- What a row of the review says about its output, whose map in the file is `m`. Change and
+our own addresses are those of the approved list at the path shown, in the device's account.
+Anything else carries no claim for this device and is counted as leaving. -/
+def Goes (w : Wallet) (account : Nat) (signer : Signer) (used : List Spec.KeyPath)
+    (m : Spec.Map) (o : Spec.Output) : Spec.Destination → Prop
+  | .change path => path.account = account ∧ path.taproot = false ∧
+      PaysList w o.script path.change path.index ∧ Spec.MayBeChange used path
+  | .own path text => path.account = account ∧ path.taproot = false ∧
+      PaysList w o.script path.change path.index ∧ ¬ Spec.MayBeChange used path ∧
+      Spec.IsAddress o.script text
+  | .address text => Spec.claimsFor signer.fingerprint Spec.outBip32Derivation m = [] ∧
+      Spec.IsAddress o.script text
+  | .data bytes => Spec.claimsFor signer.fingerprint Spec.outBip32Derivation m = [] ∧
+      o.script = 0x6a :: bytes
+
+/-- Every input brings its whole previous transaction. The amount is the one of the output that
+the outpoint names there, and that output belongs to the approved list. Unlike G3, this does not
+depend on what a signature commits to. -/
+def Evidence (w : Wallet) (p : Spec.Psbt) (t : Spec.Transaction)
+    (inputs : List (Spec.Output × Witness)) : Prop :=
+  List.Forall₂ (fun (m, input) (o, v) => ∃ previous,
+      m.Has Spec.inNonWitnessUtxo (some previous) ∧ Spec.Spends input previous o ∧
+      PaysList w o.script v.path.change v.path.index)
+    (p.inputs.zip t.inputs) inputs
+
+/-- S7. An accepted shared payment has exactly one reading. Its inputs are funded by their
+previous transactions. What goes to others, to ourselves, to the fee and back as change is
+together what the inputs spend, as natural numbers within the 21 million coins, so that no sum
+of 64 bits wraps. Every row that the review shows is true of its output in the sense of `Goes`. -/
+def S7 : Prop := Meaning.CurveLaws inst c → ∀ wallet m w, Bound wallet m w →
+  ∀ signer, w.signers[wallet.own.val]? = some signer →
+  ∀ (file : Slice U8) psbt space r after, Psbt.parse file = ok (Ok psbt) →
+    SharedReview.new inst c wallet psbt space = ok (Ok r, after) →
+  let payment := Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val)
+  ∃ p t inputs ds, payment p t inputs ds ∧ Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
+    (∀ p' t' inputs' ds', payment p' t' inputs' ds' →
+      p' = p ∧ t' = t ∧ inputs' = inputs ∧ ds' = ds) ∧
+    Evidence w p t inputs ∧
+    (∃ fee, SharedReview.fee r = ok fee ∧
+      r.facts.to_others.val + r.facts.to_ourselves.val + fee.val +
+        Spec.totalTo Spec.Destination.isChange t.outputs ds = Spec.total (inputs.map (·.1)) ∧
+      Spec.total (inputs.map (·.1)) ≤ Spec.maxMoney) ∧
+    ∀ i shown, SharedReview.output r i = ok (Ok shown) →
+      ∃ m o, p.outputs[i.val]? = some m ∧ t.outputs[i.val]? = some o ∧
+        shown.amount.val = o.amount ∧
+        Goes w wallet.account.val signer (inputs.map (·.2.path)) m o
+          (Meaning.destination shown.destination)
+
+/-- S8. Two accepted files whose inputs and whose outputs are the same rows, each with its map,
+in another order: both reviews spend the same outputs with the same keys, send every output to
+the same destination, and show the same sums and the same fee. -/
+def S8 : Prop := Meaning.CurveLaws inst c → ∀ wallet m w, Bound wallet m w →
+  ∀ signer, w.signers[wallet.own.val]? = some signer →
+  ∀ (file file' : Slice U8) psbt psbt' space space' r r' after after',
+    Psbt.parse file = ok (Ok psbt) →
+    SharedReview.new inst c wallet psbt space = ok (Ok r, after) →
+    Psbt.parse file' = ok (Ok psbt') →
+    SharedReview.new inst c wallet psbt' space' = ok (Ok r', after') →
+  ∀ p t p' t', Spec.EncodesPsbt (Meaning.bytes file.val) p t →
+    Spec.EncodesPsbt (Meaning.bytes file'.val) p' t' →
+    (p.inputs.zip t.inputs).Perm (p'.inputs.zip t'.inputs) →
+    (p.outputs.zip t.outputs).Perm (p'.outputs.zip t'.outputs) →
+  ∃ (inputs : List (Spec.Output × Witness)) (ds : List Spec.Destination)
+      (inputs' : List (Spec.Output × Witness)) (ds' : List Spec.Destination),
+    Shows r (Spec.tells t (inputs.map (·.1)) ds) ∧
+    Shows r' (Spec.tells t' (inputs'.map (·.1)) ds') ∧
+    inputs.Perm inputs' ∧ (t.outputs.zip ds).Perm (t'.outputs.zip ds') ∧
+    r.facts.to_others = r'.facts.to_others ∧ r.facts.to_ourselves = r'.facts.to_ourselves ∧
+    SharedReview.fee r = SharedReview.fee r'
+
+/-- The script of a valid list at a branch and index is that list's, and no other's. -/
+theorem pays_list {w : Wallet} (valid : w.ValidList) {change : Bool} {index : Nat}
+    {script : List UInt8} (h : witnessScript w change index = some script) :
+    PaysList w (program script) change index := by
+  obtain ⟨kids, made, nodup, rfl⟩ := Proofs.Shared.script_children h
+  have length := Proofs.Shared.kids_length made
+  refine ⟨kids, made, nodup, length, rfl, ?_⟩
+  intro k keys small len same
+  by_cases eq : sortedScript k keys = sortedScript w.required (kids.map (·.point))
+  · exact .inl (Proofs.Shared.sortedScript_binds small
+      (Nat.le_trans valid.2.1 (Nat.le_trans valid.2.2.1 (by decide))) len length eq)
+  · exact .inr ⟨eq, (List.append_cancel_left same).symm⟩
+
+theorem matches_pays {w : Wallet} (valid : w.ValidList) {own account kind : Nat}
+    {signer : Signer} {m : Spec.Map} {script : List UInt8} {v : Witness}
+    (h : Matches w own account signer m kind script v) :
+    v.path.account = account ∧ v.path.taproot = false ∧
+      PaysList w script v.path.change v.path.index := by
+  obtain ⟨acc, tap, -, -, ws, rfl, -⟩ := h
+  exact ⟨acc, tap, pays_list valid ws⟩
+
+/-- The specification's destinations, with the script of the list written out. -/
+theorem goes {w : Wallet} (valid : w.ValidList) {own account : Nat} {signer : Signer}
+    {used : List Spec.KeyPath} {m : Spec.Map} {o : Spec.Output} {d : Spec.Destination}
+    (h : DestinationOf w own account signer used m o d) : Goes w account signer used m o d := by
+  rcases d with p | ⟨p, a⟩ | a | a
+  · obtain ⟨v, mt, -, rfl, near⟩ := h
+    obtain ⟨acc, tap, pays⟩ := matches_pays valid mt
+    exact ⟨acc, tap, pays, near⟩
+  · obtain ⟨v, mt, -, rfl, far, addr⟩ := h
+    obtain ⟨acc, tap, pays⟩ := matches_pays valid mt
+    exact ⟨acc, tap, pays, far, addr⟩
+  · exact h
+  · exact h
+
+theorem funded {w : Wallet} (valid : w.ValidList) {own account : Nat} {signer : Signer}
+    {bytes : List UInt8} {p : Spec.Psbt} {t : Spec.Transaction}
+    {inputs : List (Spec.Output × Witness)} {ds : List Spec.Destination}
+    (pay : Payment w own account signer bytes p t inputs ds) : Evidence w p t inputs := by
+  refine pay.spends.imp ?_
+  rintro ⟨m, input⟩ ⟨o, v⟩ ⟨funding, ⟨held, has⟩, -, -, mt⟩
+  rcases funding with ⟨previous, hp, spends, -⟩ | ⟨absent, -⟩
+  · exact ⟨previous, hp, spends, (matches_pays valid mt).2.2⟩
+  · cases Proofs.has_unique absent has
+
+/-- S7. Uniqueness is of the specification's reading, so a second honest reader of the same
+bytes cannot arrive at other destinations or amounts than the device shows. -/
+theorem s7_shared_money : S7 inst c := by
+  intro laws wallet m w bound signer named file psbt space r after decoded reviewed
+  dsimp only
+  obtain ⟨p, t, h, bytes⟩ := parsed decoded
+  obtain ⟨inputs, ds, checked⟩ := Proofs.Shared.review_sound laws bound named h reviewed
+  have pay : Payment w wallet.own.val wallet.account.val signer (Meaning.bytes file.val)
+      p t inputs ds := bytes ▸ checked.payment
+  refine ⟨p, t, inputs, ds, pay, checked.shows, ?_, funded bound.list.valid pay, ?_, ?_⟩
+  · intro p' t' inputs' ds' other
+    exact Proofs.Shared.payment_unique other pay
+  · obtain ⟨fee, call, value⟩ := checked.shows.fee
+    refine ⟨fee, call, ?_, pay.possible⟩
+    have parts := Proofs.total_parts (outputs := t.outputs) (ds := ds) (by
+      rw [← pay.goesTo.length_eq, List.length_zip, pay.file.1.outputMaps, Nat.min_self])
+    have others : r.facts.to_others.val =
+        Spec.totalTo Spec.Destination.isOther t.outputs ds := checked.shows.others
+    have ours : r.facts.to_ourselves.val =
+        Spec.totalTo Spec.Destination.isOwn t.outputs ds := checked.shows.ourselves
+    have paid : fee.val = Spec.total (inputs.map (·.1)) - Spec.total t.outputs := value
+    rw [others, ours]
+    exact Proofs.Shared.parts_add parts pay.covered paid
+  · intro i shown is_shown
+    have row := of_ok (checked.shows.output i) is_shown
+    change ((t.outputs.map Spec.Output.amount).zip ds)[i.val]? =
+      some (shown.amount.val, Meaning.destination shown.destination) at row
+    obtain ⟨amount, dest⟩ := List.getElem?_zip_eq_some.mp row
+    obtain ⟨o, ho, ha⟩ : ∃ o, t.outputs[i.val]? = some o ∧ o.amount = shown.amount.val := by
+      simpa [List.getElem?_map] using amount
+    have lt : i.val < t.outputs.length := (List.getElem?_eq_some_iff.mp ho).1
+    have hm := List.getElem?_eq_getElem (l := p.outputs) (i := i.val)
+      (by rw [pay.file.1.outputMaps]; exact lt)
+    obtain ⟨d, hd, reaches⟩ := Proofs.row_at pay.goesTo hm ho
+    obtain rfl := Option.some.inj (hd.symm.trans dest)
+    exact ⟨_, o, hm, ho, ha.symm, goes bound.list.valid reaches⟩
+
+/-- S8, for the rows of the file. -/
+theorem s8_order_of_rows : S8 inst c := by
+  intro laws wallet m w bound signer named file file' psbt psbt' space space' r r' after after'
+    decoded reviewed decoded' reviewed' p t p' t' encoded encoded' ins outs
+  obtain ⟨q, u, h, bytes⟩ := parsed decoded
+  obtain ⟨q', u', h', bytes'⟩ := parsed decoded'
+  obtain ⟨rfl, rfl⟩ := Proofs.psbt_unique encoded ⟨h.valid, bytes⟩
+  obtain ⟨rfl, rfl⟩ := Proofs.psbt_unique encoded' ⟨h'.valid, bytes'⟩
+  obtain ⟨inputs, ds, checked⟩ := Proofs.Shared.review_sound laws bound named h reviewed
+  obtain ⟨inputs', ds', checked'⟩ := Proofs.Shared.review_sound laws bound named h' reviewed'
+  obtain ⟨spent, told⟩ := Proofs.Shared.reordered checked.payment checked'.payment ins outs
+  have others : r.facts.to_others.val = r'.facts.to_others.val := by
+    rw [checked.shows.others, checked'.shows.others]
+    exact Proofs.Shared.totalTo_perm Spec.Destination.isOther told
+  have ours : r.facts.to_ourselves.val = r'.facts.to_ourselves.val := by
+    rw [checked.shows.ourselves, checked'.shows.ourselves]
+    exact Proofs.Shared.totalTo_perm Spec.Destination.isOwn told
+  obtain ⟨fee, call, value⟩ := checked.shows.fee
+  obtain ⟨fee', call', value'⟩ := checked'.shows.fee
+  have outputs := told.map Prod.fst
+  rw [Proofs.Shared.zip_fst _ _ (Proofs.Shared.destinations_length checked.payment),
+    Proofs.Shared.zip_fst _ _ (Proofs.Shared.destinations_length checked'.payment)] at outputs
+  have paid : fee.val = Spec.total (inputs.map (·.1)) - Spec.total t.outputs := value
+  have paid' : fee'.val = Spec.total (inputs'.map (·.1)) - Spec.total t'.outputs := value'
+  have same : fee.val = fee'.val := Proofs.Shared.fee_same paid paid'
+    (Proofs.Shared.total_perm (spent.map (·.1))) (Proofs.Shared.total_perm outputs)
+  refine ⟨inputs, ds, inputs', ds', checked.shows, checked'.shows, spent, told,
+    UScalar.eq_of_val_eq others, UScalar.eq_of_val_eq ours, ?_⟩
+  rw [call, call', UScalar.eq_of_val_eq same]
+
+/-- S8, for the list. Two devices that approved the same signers in another order, with one
+threshold, show the same receiving address at every index, or both show none. The masters may
+differ: each cosigner has its own. -/
+theorem s8_order_of_signers (laws : Meaning.CurveLaws inst c) {wallet wallet' m m' w w'}
+    (bound : Bound wallet m w) (bound' : Bound wallet' m' w')
+    (perm : w.signers.Perm w'.signers) (same : w.required = w'.required) (i : U32) :
+    (∀ change, witnessScript w change i.val = witnessScript w' change i.val) ∧
+    ∀ address, shared_script.SharedWallet.receiving_address inst wallet c i = ok (Ok address) →
+      ∃ address' text,
+        shared_script.SharedWallet.receiving_address inst wallet' c i = ok (Ok address') ∧
+        Meaning.Reads address text ∧ Meaning.Reads address' text := by
+  refine ⟨fun change => Proofs.Shared.witnessScript_perm perm same change i.val, ?_⟩
+  intro address shown
+  obtain ⟨script, text, made, reads, is⟩ :=
+    of_ok (s3_script_and_address inst c laws wallet m w bound i).2 shown
+  obtain ⟨answer, call, result⟩ :=
+    Proofs.comes_back (s3_script_and_address inst c laws wallet' m' w' bound' i).2
+  rw [Proofs.Shared.witnessScript_perm perm same] at made
+  rcases answer with address' | refusal
+  · obtain ⟨script', text', made', reads', is'⟩ := result
+    obtain rfl := Option.some.inj (made.symm.trans made')
+    obtain rfl := Proofs.address_unique is is'
+    exact ⟨address', text, call, reads, reads'⟩
+  · rw [result] at made
+    contradiction
 
 end Theorems.Shared
