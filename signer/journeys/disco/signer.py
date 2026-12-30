@@ -14,7 +14,7 @@ import traceback
 from device import Device, FINGERPRINT, PASSPHRASE, WORDS, card_files, command_line, make_card
 from journey import CARD_SIZE, Failure, Picture, SENTINEL, require, verify_title
 from reader import BIG
-from wallet import Secrets, join, keys, read_code, split
+from wallet import Secrets, SharedList, join, keys, read_code, split
 
 # From the test vectors of BIP-39.
 LONG = ("letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid "
@@ -1361,12 +1361,211 @@ def hands_on(run):
         require(pixels[0] == pixels[1], f"{old} is not what the board shows")
 
 
+def shared_wallets(run):
+    """One registered wallet on the board, with both payment transports and memory checks."""
+    fixtures = Path(os.environ["SHARED_JOURNEY_FILES"])
+    body = (fixtures / "list.wallet").read_bytes()
+    unanimous = (fixtures / "all-required.wallet").read_bytes()
+    device = run.device({"list.wallet": body, "required.wallet": unanimous,
+                         "payment.psbt": (fixtures / "first.psbt").read_bytes(),
+                         "wrong-key.wallet": (fixtures / "wrong-key.wallet").read_bytes()})
+    device.command("sysbus.iwdg Hungry 0")
+    device.unlock()
+    device.open("payment.psbt")
+    require("Shared wallets" in device.said("Refused"), "the refusal does not say which wallet to open")
+    device.keep("shared-payment-without-wallet")
+    device.tap("Go on", f"Wallet {FINGERPRINT}")
+    device.tap("Shared wallets", "Open from the card")
+    device.keep("shared-wallets")
+
+    def choose(name, wait):
+        device.tap("Open from the card", "Which file?")
+        while name not in device.page.text:
+            device.tap("Down")
+        device.tap(name, wait)
+
+    listed = SharedList(body, (fixtures / "address.txt").read_text())
+    secret = Secrets(WORDS, PASSPHRASE)
+    for path, label in (("48h/1h/0h/2h/0/0", "shared"), ("2147483647h", "approval")):
+        for scalar, chain in keys(WORDS, PASSPHRASE, (path,))[2][1:]:
+            secret.add(f"a {label} private key", scalar)
+            secret.add(f"a {label} chain code", chain)
+
+    def list_wiped(device, when):
+        for region in ("sram", "ccm", "sdram"):
+            found = listed.find(device.dump(region))
+            require(not found, f"{when}: the list stays in {region}: {found}")
+
+    for page in range(12):
+        choose("required.wallet", "3 of 3")
+        for _ in range(page):
+            device.tap("Next")
+        if page == 10:
+            device.keep("all-signers-required")
+        device.tap("Cancel", "Open from the card")
+
+    choose("wrong-key.wallet", "Refused")
+    device.keep("wrong-signer-key")
+    device.tap("Go on", "Open from the card")
+
+    code = device.directory / "descriptor-qr.txt"
+    code.write_bytes(body + b"\n")
+    device.tap("Open from a QR code", "Scan the QR codes")
+    device.keep("scan-wallet")
+    device.command(f"sysbus.usart6 Show @{code} 250")
+    device.until("2 of 3")
+    device.command("sysbus.usart6 Hide")
+    device.keep("scanned-wallet")
+    device.tap("Cancel", "Open from the card")
+
+    device.tap("Export this key", "Shared wallet account")
+    device.keep("coordinator-account")
+    device.tap("Go on", "Save to the card")
+    device.keep("coordinator-export")
+    key = b"[" + body.split(b"[", 1)[1].split(b"/<0;1>/*", 1)[0]
+    exported = save(device)
+    require(device.files()[exported] == key, "wrong coordinator key on the card")
+    device.tap("Show as QR codes", "Done")
+    require(read_code(device.keep("coordinator-key")).encode() == key, "wrong coordinator key in the QR code")
+    device.tap("Done", "Show as QR codes")
+    device.tap("Done", "Open from the card")
+    list_wiped(device, "after exporting the coordinator key")
+    search(device, secret, "after exporting the coordinator key", MASTER)
+
+    choose("list.wallet", "2 of 3")
+    # The search itself on trial.
+    require(any(listed.find(device.dump(region)) for region in ("sram", "ccm")), "the open list is not found")
+    for page in range(10):
+        device.keep(f"list-{page:02}")
+        device.tap("Next")
+    device.keep("approve-list")
+    device.tap("Approve", "Save the approval")
+    device.keep("shared-wallet")
+    device.tap("Save the approval", "Approval name")
+    device.type_text("Test wallet")
+    device.keep("approval-name")
+    device.command("sysbus.sd CutAfterWords 1 false")
+    device.tap("Go on", "The card")
+    device.keep("approval-card-pulled")
+    device.command("sysbus.sd Remove")
+    require(not any(name.endswith(".approval") for name in device.files()), "a cut approval stayed on the card")
+    device.command(f"sysbus.sd Insert @{device.card_image} {CARD_SIZE}")
+    device.tap("Go on", "Save the approval")
+    device.tap("Save the approval", "Approval name")
+    device.type_text("Test wallet")
+    device.tap("Go on", "Saved")
+    device.keep("approval-saved")
+    saved_name = "".join(device.page.text[1:-1])
+    saved = device.files()[saved_name]
+    device.tap("Go on", "Save the approval")
+    device.tap("Close shared wallet", "Open from the card")
+    list_wiped(device, "after saving the approval and closing")
+    search(device, secret, "after saving the approval and closing", MASTER)
+
+    card = run.folder / "shared-payment.img"
+
+    def replace_card(files):
+        device.command("sysbus.sd Remove")
+        make_card(card, files)
+        device.command(f"sysbus.sd Insert @{card} {CARD_SIZE}")
+        device.card_image = card
+
+    code_at = 8 + saved[7]
+    renamed = saved[:8] + bytes([saved[8] ^ 1]) + saved[9:]
+    altered = saved[:code_at + 64] + (fixtures / "changed.wallet").read_bytes()
+    for label, data, outcome in (("name", renamed, "Approval code is wrong"),
+                                 ("list", altered, "Approval code is wrong"),
+                                 ("cut", saved[:code_at], "Refused")):
+        replace_card({"saved.approval": data})
+        choose("saved.approval", outcome)
+        device.keep(f"approval-{label}")
+        if label == "list":
+            device.tap("Review the full list", "2 of 3")
+        device.tap("Go on" if label == "cut" else "Cancel", "Open from the card")
+        list_wiped(device, f"approval with a wrong {label}")
+
+    replace_card({"saved.approval": saved})
+    choose("saved.approval", "Saved approval")
+    device.tap("Cancel", "Open from the card")
+    for from_card in (True, False):
+        for name in ("first", "last"):
+            raw = (fixtures / f"{name}.psbt").read_bytes()
+            signed = (fixtures / f"{name}.signed").read_bytes()
+            replace_card({"saved.approval": saved, "payment.psbt": raw})
+            choose("saved.approval", "Saved approval")
+            device.keep("approval-confirmation")
+            device.tap("Open", "Save the approval")
+            device.tap("Show an address", "Address 0")
+            address = "".join(line.replace(" ", "") for line in device.page.text[1:5])
+            require(address == (fixtures / "address.txt").read_text(), f"another address: {address}")
+            device.keep("shared-address")
+            device.tap("Wallet", "Save the approval")
+            started = device.value("sysbus.cpu ExecutedInstructions")
+            if from_card:
+                device.open("payment.psbt")
+            else:
+                scan(device, split(raw, "2", 200))
+                device.until("This device adds", limit=60)
+                device.command("sysbus.usart6 Hide")
+            device.keep("shared-payment")
+            sign(device)
+            instructions = device.value("sysbus.cpu ExecutedInstructions") - started
+            if from_card:
+                saved_payment = save(device)
+                require(card_files(card)[saved_payment] == signed, f"{name}: the card has another file")
+            else:
+                require(show(device, f"shared-{name}") == signed, f"{name}: the codes give another file")
+            print(f"{name} by {'card' if from_card else 'QR'}: {instructions / 1e6:.0f} million instructions, "
+                  f"{device.stack_used()} bytes of stack")
+            device.tap("Done", "Save the approval")
+            device.tap("Close shared wallet", "Open from the card")
+            list_wiped(device, "Close shared wallet")
+            search(device, secret, "after closing the shared wallet", MASTER)
+
+    hungry = device.value("sysbus.iwdg Hungry")
+    print(f"shared wallet: no food for the watchdog for {hungry} ms")
+    require(hungry < 900, "too near to a new start")
+    replace_card({"saved.approval": saved})
+    choose("saved.approval", "Saved approval")
+    device.tap("Open", "Save the approval")
+    device.tap("Forget the words", "Oxivault signer")
+    search(device, secret, "after forgetting the words with a shared wallet open")
+    list_wiped(device, "Forget the words")
+    device.close()
+
+    for exit in ("Locked", "Switch off"):
+        device = Device(run.folder / exit.lower().replace(" ", "-"), run.panel, run.image, {"saved.approval": saved})
+        run.devices.append(device)
+        device.unlock()
+        device.tap("Shared wallets", "Open from the card")
+        choose("saved.approval", "Saved approval")
+        device.tap("Open", "Save the approval")
+        if exit == "Locked":
+            device.until("Locked", limit=310, step=5)
+        else:
+            device.tap("Switch off", "Switched off")
+        device.keep("shared-wallet-exit")
+        search(device, secret, exit)
+        list_wiped(device, exit)
+        device.close()
+
+    other = Device(run.folder / "other-passphrase", run.panel, run.image, {"saved.approval": saved})
+    run.devices.append(other)
+    device = other
+    other.unlock(passphrase="other", fingerprint=keys(WORDS, "other", ())[0])
+    other.tap("Shared wallets", "Open from the card")
+    choose("saved.approval", "Approval code is wrong")
+    other.keep("another-passphrase")
+    other.close()
+
+
 JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
             "receiving": receiving,
             "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
             "dice-12": lambda run: dice_setup(run, 12),
             "dice-24": lambda run: dice_setup(run, 24), "dice-exits": lambda run: dice_setup(run, 24, True),
-            "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on}
+            "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on,
+            "shared": shared_wallets}
 # These have a word behind their name.
 WITH = {"power": power, "payments": payments, "times": times}
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # disco.sh [FOLDER]: everything about the STM32F469I-DISCO: two equal builds of both images, and the journeys of
 # the trial and of the signer, with their faults. JOBS says how many emulated boards run side by side.
+# With SHARED_JOURNEY_FILES from regtest.sh, also takes a shared wallet through the signer.
 set -eu
 SIGNER_SHELL=disco
 . "$(dirname "$0")/env.sh"
@@ -114,3 +115,7 @@ nt35510 trial scan-factory
 nt35510 trial scan-specter
 nt35510 trial scan-one-speed
 LIST
+
+if [ -n "${SHARED_JOURNEY_FILES:-}" ]; then
+  sh "$SIGNER/scripts/disco-journey.sh" otm8009a signer shared
+fi

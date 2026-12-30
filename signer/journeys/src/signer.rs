@@ -413,6 +413,24 @@ impl Secrets {
         all
     }
 
+    /// The keys of all signers in a descriptor, as text and as the numbers in it, and an address.
+    fn list(descriptor: &str, address: &str) -> Self {
+        let mut all = Secrets(HashMap::new());
+        all.add("an address", address.as_bytes(), false);
+        for part in descriptor.split(']').skip(1) {
+            let text = part.split('/').next().unwrap();
+            let key: bitcoin::bip32::Xpub = text.parse().expect("a key of the list");
+            all.add("the text of a key", text.as_bytes(), false);
+            all.add("a chain code of the list", key.chain_code.as_bytes(), true);
+            all.add(
+                "a point of the list",
+                &key.public_key.serialize()[1..],
+                true,
+            );
+        }
+        all
+    }
+
     fn add(&mut self, what: &'static str, bytes: &[u8], number: bool) {
         let turned = |size: usize| -> Vec<u8> {
             let words = bytes.chunks_exact(size);
@@ -457,7 +475,10 @@ pub(crate) fn memories(b: &Bench) -> Vec<(&'static str, u64, Vec<u8>)> {
 }
 
 fn secrets_in(b: &Bench) -> Vec<String> {
-    let secrets = Secrets::new();
+    found_in(b, &Secrets::new())
+}
+
+fn found_in(b: &Bench, secrets: &Secrets) -> Vec<String> {
     let mut found = vec![];
     for (name, from, bytes) in memories(b) {
         let places = secrets.find(&bytes);
@@ -617,7 +638,7 @@ fn stays_on(b: &mut Bench, how: impl Fn(&mut Bench)) {
 
 /// Chooses a row of the wallet's menu, or of the trial image's.
 pub fn menu(b: &mut Bench, label: &str) {
-    for _ in 0..7 {
+    for _ in 0..8 {
         let frame = b.frame().expect("a menu");
         let shown = oxivault_signer_simulator::read(&frame).expect("the menu");
         let selected = shown.rows.iter().enumerate().any(|(row, text)| {
@@ -1351,4 +1372,342 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
             _ => {}
         }
     });
+}
+
+/// Registers a shared wallet, checks replay and cancellation, and signs both PSBT variants.
+pub fn shared_wallets(b: &mut Bench, files: &Files, fixtures: &Path) {
+    let read =
+        |name: &str| std::fs::read(fixtures.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let text = read("list.wallet");
+    let unanimous = read("all-required.wallet");
+    let open = |b: &mut Bench, name: &str, bytes: &[u8]| {
+        b.card(0, &[(name, bytes)]);
+        b.wait("Wallet ", 60);
+        menu(b, "Shared wallets");
+        b.wait("Open from the card", 10);
+        b.press("enter");
+        b.wait("Which file?", 10);
+        b.press("enter");
+    };
+    let list_pages = |b: &mut Bench, pages: usize, capture: bool| {
+        for i in 0..pages {
+            b.settle();
+            if capture {
+                b.picture(&format!("list-{i:02}"));
+            }
+            b.press("enter");
+        }
+    };
+
+    let listed = Secrets::list(
+        std::str::from_utf8(&text).unwrap(),
+        std::str::from_utf8(&read("address.txt")).unwrap(),
+    );
+    let list_wiped = |b: &Bench, when: &str| {
+        let mut found = found_in(b, &listed);
+        // The user's own copy.
+        found.retain(|hit| !hit.contains(" in the card, "));
+        assert!(found.is_empty(), "{when}: the list stays: {found:#?}");
+    };
+    // The single-key wallet is still open, so its master may stay.
+    let closed = |b: &Bench, when: &str| {
+        list_wiped(b, when);
+        let found = secrets_in(b);
+        assert!(
+            found
+                .iter()
+                .all(|hit| hit.starts_with("a private key in the inner memory")
+                    || hit.starts_with("a chain code in the inner memory")),
+            "{when}: {found:#?}"
+        );
+        println!("only the open wallet's master stays: {when}");
+    };
+    // A redraw can miss the key. Cancel also leaves the output menu alone.
+    let leave_codes = |b: &mut Bench| {
+        for _ in 0..8 {
+            b.press("cancel");
+            b.settle();
+            if b.says("Save to the card") {
+                break;
+            }
+        }
+        b.wait("Save to the card", 10);
+    };
+
+    // Threshold, three pages per signer, the unanimity warning and the final question.
+    b.load(&files.state("wallet"));
+    b.card(0, &[("all-required.wallet", &unanimous)]);
+    menu(b, "Shared wallets");
+    for at in 0..12 {
+        b.wait("Open from the card", 10);
+        b.press("enter");
+        b.wait("Which file?", 10);
+        b.press("enter");
+        b.wait("3 of 3", 60);
+        list_pages(b, at, false);
+        if at == 10 {
+            b.picture("all-signers-required");
+        }
+        b.press("cancel");
+        b.wait("Open from the card", 10);
+        assert_eq!(b.names(), ["all-required.wallet"]);
+    }
+
+    b.load(&files.state("wallet"));
+    open(b, "wrong-key.wallet", &read("wrong-key.wallet"));
+    b.wait("Refused", 60);
+    b.picture("wrong-signer-key");
+
+    b.load(&files.state("wallet"));
+    b.blank_card(0);
+    menu(b, "Shared wallets");
+    b.wait("Open from a QR code", 10);
+    b.picture("shared-wallets");
+    menu(b, "Open from a QR code");
+    b.wait("Scan the QR codes", 60);
+    b.picture("scan-wallet");
+    b.scanner().show(&text);
+    b.wait("2 of 3", 60);
+    b.picture("qr-wallet");
+    b.press("cancel");
+    b.wait("Open from the card", 10);
+
+    menu(b, "Export this key");
+    b.wait("Shared wallet account", 10);
+    b.picture("coordinator-account");
+    b.press("enter");
+    b.wait("Save to the card", 60);
+    b.picture("coordinator-key");
+    b.press("enter");
+    b.wait("Saved", 60);
+    let key = b.saved("shared-1ddb040f-0.txt");
+    let body = std::str::from_utf8(&text).unwrap();
+    let own = body.find('[').unwrap();
+    let end = body[own..].find("/<0;1>/*").unwrap();
+    assert_eq!(key, body.as_bytes()[own..own + end]);
+    b.press("enter");
+    menu(b, "Show as QR codes");
+    b.wait_for("coordinator QR code", 30, |b| {
+        b.ours()
+            .is_some_and(|page| page.title == oxivault_signer_simulator::QR_CODE)
+    });
+    b.picture("coordinator-qr");
+    leave_codes(b);
+    menu(b, "Done");
+    b.wait("Open from the card", 10);
+    closed(b, "after exporting the coordinator key");
+
+    // On without a new start, so that what the export left behind would still be there after closing.
+    b.press("cancel");
+    open(b, "list.wallet", &text);
+    b.wait("2 of 3", 60);
+    // The search itself on trial.
+    let there = found_in(b, &listed);
+    assert!(
+        there.iter().any(|hit| hit.contains(" in the inner memory")),
+        "{there:#?}"
+    );
+    list_pages(b, 10, true);
+    b.wait("Y: approve", 10);
+    b.picture("approve-list");
+    b.press("y");
+    b.wait("Save the approval", 10);
+    b.picture("shared-wallet");
+    b.press("enter");
+    b.wait("Approval name", 10);
+    b.text_keys("Test wallet");
+    b.picture("approval-name");
+    watch::CARD_WRITTEN.store(0, Ordering::Relaxed);
+    watch::CARD_LASTS.store(1, Ordering::Relaxed);
+    b.press("enter");
+    b.wait_for("the first write of the approval", 30, |_| {
+        watch::CARD_WRITTEN.load(Ordering::Relaxed) >= 1
+    });
+    let cut_card = b.d.wallet_mut().eject_card(0).expect("the card");
+    let cut_files = wltemu::fat::list(&cut_card, "/").expect("the cut card is readable");
+    assert!(cut_files
+        .iter()
+        .all(|entry| !entry.name.ends_with(".approval")));
+    watch::CARD_LASTS.store(u64::MAX, Ordering::Relaxed);
+    b.wait("The card", 60);
+    b.picture("approval-card-pulled");
+    b.card(0, &[("list.wallet", &text)]);
+    b.press("enter");
+    b.wait("Save the approval", 10);
+    b.press("enter");
+    b.wait("Approval name", 10);
+    b.text_keys("Test wallet");
+    b.press("enter");
+    b.wait("Saved", 60);
+    b.picture("approval-saved");
+    b.press("enter");
+    b.wait("Save the approval", 10);
+    let file = b
+        .names()
+        .into_iter()
+        .find(|name| name.ends_with(".approval"))
+        .unwrap();
+    let saved = b.saved(&file);
+    b.keep("saved.approval", &saved);
+    b.press("cancel");
+    b.wait("Open from the card", 10);
+    closed(b, "after saving the approval and closing");
+
+    let code_at = 8 + usize::from(saved[7]);
+    let mut renamed = saved.clone();
+    renamed[8] ^= 1;
+    let changed = [&saved[..code_at + 64], &read("changed.wallet")].concat();
+    for (name, bytes, shown) in [
+        ("renamed", renamed.as_slice(), "Approval code is wrong"),
+        ("changed", changed.as_slice(), "Approval code is wrong"),
+        ("cut", &saved[..code_at], "Refused"),
+    ] {
+        b.load(&files.state("wallet"));
+        open(b, "test.approval", bytes);
+        b.wait(shown, 60);
+        b.picture(name);
+        if name == "changed" {
+            b.press("enter");
+            b.wait("2 of 3", 60);
+            b.press("cancel");
+            b.wait("Open from the card", 10);
+            list_wiped(b, "after a wrong approval");
+        }
+    }
+
+    b.load(&files.state("signer"));
+    b.unlock_but_for_enter();
+    b.text_keys("x");
+    b.press("enter");
+    open(b, "test.approval", &saved);
+    b.wait("Approval code is wrong", 60);
+    b.picture("another-passphrase");
+
+    b.load(&files.state("wallet"));
+    b.card(0, &[("payment.psbt", &read("first.psbt"))]);
+    menu(b, "Sign a file");
+    b.wait("Which file?", 10);
+    b.press("enter");
+    b.wait("Refused", 60);
+    b.picture("shared-payment-without-wallet");
+
+    b.load(&files.state("wallet"));
+    open(b, "test.approval", &saved);
+    b.wait("Saved approval", 60);
+    b.press("cancel");
+    b.wait("Open from the card", 10);
+
+    for (from_card, name) in [
+        (true, "first"),
+        (true, "last"),
+        (false, "first"),
+        (false, "last"),
+    ] {
+        b.load(&files.state("wallet"));
+        open(b, "test.approval", &saved);
+        b.wait("Saved approval", 60);
+        b.picture("approval-confirmation");
+        b.press("y");
+        b.wait("Save the approval", 10);
+        menu(b, "Show an address");
+        b.wait("Address 0", 60);
+        let shown = b.ours().unwrap().rows[..4].concat().replace(' ', "");
+        assert_eq!(shown.as_bytes(), read("address.txt"));
+        b.picture("shared-address");
+        b.press("cancel");
+        b.wait("Save the approval", 10);
+        let payment = read(&format!("{name}.psbt"));
+        let started = b.d.now_ns();
+        if from_card {
+            b.card(0, &[("payment.psbt", &payment)]);
+            menu(b, "Sign a file");
+            b.wait("Which file?", 60);
+            b.press("enter");
+        } else {
+            b.blank_card(0);
+            menu(b, "Sign from QR codes");
+            b.wait("Scan the QR codes", 60);
+            for part in scenes::codes(&payment) {
+                b.scanner().show(&part);
+                b.run(500);
+            }
+        }
+        b.wait("This device adds", 60);
+        b.picture("shared-payment");
+        sign_review(b);
+        println!(
+            "{name} by {}: {} ms, {} bytes of stack",
+            if from_card { "card" } else { "QR" },
+            (b.d.now_ns() - started) / MS,
+            stack_used(b)
+        );
+        if !from_card {
+            menu(b, "Show as QR codes");
+            b.wait_for("signed QR codes", 30, |b| {
+                b.ours()
+                    .is_some_and(|page| page.title == oxivault_signer_simulator::QR_CODE)
+            });
+            let count: usize = b.ours().unwrap().rows[3].parse().unwrap();
+            let mut parts = std::collections::BTreeSet::new();
+            for _ in 0..count * 3 {
+                let part: usize = b.ours().unwrap().rows[1].parse().unwrap();
+                if parts.insert(part) {
+                    b.picture(&format!("shared-{name}-code-{part}"));
+                }
+                if parts.len() == count {
+                    break;
+                }
+                b.press("right");
+                b.settle();
+            }
+            assert_eq!(parts.len(), count, "the signed QR sequence missed a part");
+            leave_codes(b);
+        }
+        b.press("enter");
+        b.wait("Saved", 60);
+        let signed = b
+            .names()
+            .into_iter()
+            .find(|name| name.ends_with("-signed.psbt"))
+            .unwrap();
+        assert_eq!(b.saved(&signed), read(&format!("{name}.signed")));
+        b.press("enter");
+        b.wait("Done", 10);
+        menu(b, "Done");
+        b.wait("Save the approval", 10);
+        b.press("cancel");
+        b.wait("Open from the card", 10);
+        closed(b, "after signing and closing");
+        b.press("cancel");
+        b.wait("Wallet ", 10);
+        menu(b, "Forget the words");
+        b.wait("For test coins only", 10);
+        nothing_secret(
+            b,
+            "after closing the shared wallet and forgetting the words",
+        );
+    }
+
+    for exit in ["Forget the words", "Locked", "Update", "Switch off"] {
+        b.load(&files.state("wallet"));
+        open(b, "test.approval", &saved);
+        b.wait("Saved approval", 60);
+        b.press("y");
+        b.wait("Save the approval", 10);
+        b.blank_card(0);
+        match exit {
+            "Locked" => b.wait("Locked", 310),
+            "Update" => {
+                menu(b, exit);
+                b.wait("There is no firmware on this card", 60);
+            }
+            "Switch off" => switched_off(b, false, |b| menu(b, "Switch off")),
+            _ => {
+                menu(b, exit);
+                b.wait("For test coins only", 10);
+            }
+        }
+        nothing_secret(b, exit);
+        list_wiped(b, exit);
+    }
 }

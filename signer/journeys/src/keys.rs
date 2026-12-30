@@ -43,10 +43,23 @@ pub fn all() -> Vec<(&'static str, Vec<u8>)> {
         "m/86'/1'/1'/0/0",
         "m/86'/1'/1'/0/1",
         "m/86'/1'/1'/0/2147483647",
+        "m/48'",
+        "m/48'/1'",
+        "m/48'/1'/0'",
+        "m/48'/1'/0'/2'",
+        "m/48'/1'/0'/2'/0",
+        "m/48'/1'/0'/2'/0/0",
+        "m/48'/1'/0'/2'/1",
+        "m/48'/1'/0'/2'/1/0",
+        "m/2147483647'",
     ] {
         let tap = path.starts_with("m/86'") && path.matches('/').count() == 5;
         let labels = if path == "m" {
             ("a private key", "a chain code")
+        } else if path == "m/2147483647'" {
+            ("the approval key", "the approval chain code")
+        } else if path.starts_with("m/48'") {
+            ("a shared private key", "a shared chain code")
         } else if path.contains("/1'/1'") {
             ("a receiving private key", "a receiving chain code")
         } else {
