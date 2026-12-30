@@ -148,3 +148,11 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Shared.request_digest
 #print axioms Proofs.Shared.review_complete
 #print axioms Theorems.Shared.s4_review
+#print axioms Proofs.Shared.sortedScript_binds
+#print axioms Proofs.Shared.witnessScript_perm
+#print axioms Proofs.Shared.payment_unique
+#print axioms Proofs.Shared.reordered
+#print axioms Theorems.Shared.pays_list
+#print axioms Theorems.Shared.s7_shared_money
+#print axioms Theorems.Shared.s8_order_of_rows
+#print axioms Theorems.Shared.s8_order_of_signers

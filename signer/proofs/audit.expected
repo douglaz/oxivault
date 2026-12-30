@@ -117,6 +117,14 @@
 'Proofs.Shared.request_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Proofs.Shared.review_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s4_review' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.sortedScript_binds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.witnessScript_perm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.payment_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Shared.reordered' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.pays_list' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s7_shared_money' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s8_order_of_rows' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.s8_order_of_signers' depends on axioms: [propext, Classical.choice, Quot.sound]
 The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and the shared wallet API.
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
