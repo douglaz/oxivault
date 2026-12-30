@@ -14,6 +14,13 @@ archive=$SIGNER/.deps/official/2026-09-30T2026-v5.6.3-mk-coldcard
 "$SIGNER/.work/image/release/oxivault-signer-image" --mk4 make \
   "$images/trial.elf" "$images/second-trial.dfu" 3.0.1 20261225000000
 
+# States made from another trial, official firmware or unit are of no use to this one.
+made=$(cat "$images/trial.dfu" "$archive.dfu" "$STATES/6-pin.state" | sha256sum)
+if [ "$(cat "$STATES/made-from" 2>/dev/null)" != "$made" ]; then
+  rm -f -- "$STATES/trial.state" "$STATES/updater.state" "$STATES/question.state"
+  echo "$made" >"$STATES/made-from"
+fi
+
 journey_script='
 name=$6
 "$0" go-mk4 "$1-factory.dfu" "$1.dfu" "$2" "$3" "$4/$name" "$name" >"$4/$name.log" 2>&1 && code=0 || code=$?
