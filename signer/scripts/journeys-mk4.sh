@@ -78,6 +78,10 @@ for name; do
       break ;;
   esac
 done
-if [ "$*" = signer ]; then exit; fi
+# The states of `signer` are there now. In a batch it would write them again while others read them.
+names=
+for name; do [ "$name" = signer ] || names="$names $name"; done
+[ -n "$names" ] || exit 0
+set -- $names
 printf '%s\n' "$@" | xargs -n 1 -P "${JOBS:-6}" sh -c "$journey_script" \
   "$go" "$archive" "$images" "$STATES" "$PICTURES" "$SIGNER/scripts"
