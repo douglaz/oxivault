@@ -653,7 +653,7 @@ pub fn menu(b: &mut Bench, label: &str) {
                 Model::Q => (BODY_AT.1 + row * BODY.height) * WIDTH / 4,
                 Model::Mk4 => (row + 1) * 8 * oxivault_signer_screen::oled::WIDTH / 4,
             };
-            text == label && frame[at] == Color::White as u8 * 0x55
+            text == label && frame[at] >> 6 == Color::White as u8
         });
         if selected {
             b.press("enter");
@@ -662,7 +662,8 @@ pub fn menu(b: &mut Bench, label: &str) {
         b.press("down");
         b.settle();
     }
-    panic!("the menu has no {label:?}");
+    b.picture("menu-stopped");
+    panic!("the menu has no selected {label:?}: {:?}", b.ours());
 }
 
 pub fn receiving(b: &mut Bench, files: &Files) {
