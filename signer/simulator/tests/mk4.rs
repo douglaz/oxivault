@@ -46,6 +46,7 @@ fn repeated_ok_does_not_approve_signers() {
     let done = Simulator::script_for(Model::Mk4, &card.0, events(&script, &card.0).unwrap());
     let question = shot(&done, "question");
     assert_eq!(question.title, "Approve shared wallet");
+    assert!(question.keys.starts_with("5/5 "));
     assert!(question.keys.ends_with("3 approve"));
     assert_eq!(shot(&done, "stayed"), question);
     assert_eq!(shot(&done, "approved").title, "Shared wallet 2 of 3");

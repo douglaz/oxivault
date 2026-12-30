@@ -86,6 +86,7 @@ disco() {
 glass() {
   python3 "$S/font.py" --check-oled
   python3 "$S/oled-text.py"
+  (cd "$SIGNER/simulator" && cargo test --quiet --locked --test mk4)
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"

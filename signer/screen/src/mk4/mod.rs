@@ -9,7 +9,7 @@ use crate::oled::{self, direction};
 use crate::quiet::Quiet;
 use crate::{
     decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Color, Device, End, Face, File,
-    Files, Frame, Heard, Memory, Name, NumberFor, Off, Panel, Passphrase, Press, Progress,
+    Files, Frame, Heard, Line, Memory, Name, NumberFor, Off, Panel, Passphrase, Press, Progress,
     ReviewAction, Screen, Secret, Throws, Ui, Words, LAST_INDEX,
 };
 use oxivault_signer_core::{Curve, Key, Refusal, Splitter, ROWS};
@@ -329,16 +329,30 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
         action: ReviewAction,
     ) -> Result<Key, Off> {
         let last = number == count;
-        let keys = match (number > 1, last, action) {
-            (true, true, ReviewAction::Sign) => keys!(b"X exit 7 back", b"3 sign"),
-            (false, true, ReviewAction::Sign) => keys!(b"X exit", b"3 sign"),
-            (true, true, ReviewAction::ApproveList) => keys!(b"X exit 7 back", b"3 approve"),
-            (_, true, ReviewAction::ApproveList) => keys!(b"X exit", b"3 approve"),
-            (_, true, ReviewAction::OpenWallet) => keys!(b"X exit", b"3 open"),
-            (true, false, _) => keys!(b"X exit 7 back", b"OK next"),
-            (false, false, _) => keys!(b"X exit", b"OK next"),
+        let right: &[u8] = match (last, action) {
+            (true, ReviewAction::Sign) => b"3 sign",
+            (true, ReviewAction::ApproveList) => b"3 approve",
+            (true, ReviewAction::OpenWallet) => b"3 open",
+            (false, _) => b"OK next",
         };
-        self.page(title, *rows, None, title.starts_with(b"Warning"), keys);
+        let position = decimal(number as u32);
+        let total = decimal(count as u32);
+        let back: &[u8] = if number > 1 { b" 7<" } else { b"" };
+        let left = Line::<{ oled::LEGEND_COLUMNS }>::of(&[
+            position.as_bytes(),
+            b"/",
+            total.as_bytes(),
+            b" X exit",
+            back,
+        ])
+        .expect("review page number fits");
+        self.page(
+            title,
+            *rows,
+            None,
+            title.starts_with(b"Warning"),
+            [left.as_bytes(), right],
+        );
         loop {
             return Ok(match direction(self.key()?) {
                 Press::Cancel => Key::Cancel,
