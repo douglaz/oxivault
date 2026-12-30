@@ -4,9 +4,51 @@ Two bytes for each row of pixels, the leftmost pixel in the highest bit, one gly
 files in screen/font were made with this from Spleen 2.3.0 (https://github.com/fcambus/spleen, the
 release archive with the SHA-256 7b5729aaa8378e9987eccdb98c644180a875dcc22ee7258d8be3791238b87a02):
 title.bin from spleen-12x24.bdf, body.bin from spleen-16x32.bdf and small.bin from spleen-5x8.bdf.
+
+font.py --oled writes oled.bin and the four-column title font oled-title.bin.
+font.py --check-oled checks those same bytes and the distance between letters.
 """
 
+from itertools import combinations
+from pathlib import Path
 import sys
+
+
+def oled(check):
+    folder = Path(__file__).resolve().parents[1] / "screen/font"
+    source = (folder / "oled.txt").read_text().splitlines()
+    rows = [tuple(int(row, 16) for row in line.split()) for line in source if not line.startswith("#")]
+    assert len(rows) == 95
+    assert all(len(glyph) == 7 and all(0 <= row < 32 for row in glyph) for glyph in rows)
+    data = bytes(byte for glyph in rows for row in glyph for byte in (row << 3, 0))
+    path = folder / "oled.bin"
+    small = (folder / "small.bin").read_bytes()
+    # The four-column titles keep the ink of the last column by joining it
+    # to its neighbour. Only six Spleen glyphs use that extra column.
+    narrow = bytes((byte & 0xf0) | ((byte & 0x08) << 1) for byte in small)
+    title_path = folder / "oled-title.bin"
+    if not check:
+        path.write_bytes(data)
+        title_path.write_bytes(narrow)
+        return
+    assert path.read_bytes() == data, "regenerate oled.bin with font.py --oled"
+    assert title_path.read_bytes() == narrow, "regenerate oled-title.bin with font.py --oled"
+
+    # This superset includes both address alphabets, their prefixes, Base58 and hex.
+    letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    glyphs = [sum(row << (5 * y) for y, row in enumerate(rows[ord(c) - 32])) for c in letters]
+    for (a, x), (b, y) in combinations(zip(letters, glyphs), 2):
+        assert (x ^ y).bit_count() >= 4, f"{a} and {b} differ in fewer than four dots"
+    for letter, glyph in zip(letters, glyphs):
+        for bit in range(35):
+            changed = glyph ^ (1 << bit)
+            candidates = [candidate for candidate in glyphs if (candidate ^ changed).bit_count() <= 1]
+            assert candidates == [glyph], f"{letter} is ambiguous with dot {bit} flipped"
+
+
+if sys.argv[1:] in (["--oled"], ["--check-oled"]):
+    oled(sys.argv[1] == "--check-oled")
+    sys.exit()
 
 glyphs, code, rows = {}, None, None
 for line in open(sys.argv[1]):
