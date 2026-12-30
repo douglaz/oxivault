@@ -8,7 +8,7 @@ python3 "$SIGNER/scripts/frames-test.py"
 case ${1:-q} in
   q) export COLDCARD_BOARD=q; set -- signer trial; OUT=$SIGNER/.work/images
      rm -rf -- "$SIGNER/.work/firmware" ;;
-  mk4) export COLDCARD_BOARD=mk4; set -- trial; OUT=$SIGNER/.work/images-mk4
+  mk4) export COLDCARD_BOARD=mk4; set -- signer trial; OUT=$SIGNER/.work/images-mk4
        rm -rf -- "$SIGNER/.work/firmware-mk4" ;;
   *) echo 'usage: twice.sh [q|mk4]' >&2; exit 2 ;;
 esac

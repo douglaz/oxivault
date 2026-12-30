@@ -8,7 +8,7 @@ set -eu
 OUT=$1; shift
 case ${COLDCARD_BOARD:-q} in
   q) model= base= target=firmware; [ $# -gt 0 ] || set -- signer trial ;;
-  mk4) model=--mk4 base=mk4 target=firmware-mk4; [ $# -gt 0 ] || set -- trial ;;
+  mk4) model=--mk4 base=mk4 target=firmware-mk4; [ $# -gt 0 ] || set -- signer trial ;;
   *) echo 'COLDCARD_BOARD must be q or mk4' >&2; exit 2 ;;
 esac
 VERSION=3.0.0
