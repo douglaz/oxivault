@@ -185,7 +185,7 @@ fn write(normal: &mut Normal<'_>) -> &'static [u8] {
         Err(_) => return b"It cannot be read.",
     };
     if slot.card.read_only() {
-        return b"It is write-protected.";
+        return b"Write-protected card.";
     }
     let text = b"This file was written by the trial image of oxivault.\r\n";
     let text: [u8; 55 * 40] = core::array::from_fn(|i| text[i % 55]);
