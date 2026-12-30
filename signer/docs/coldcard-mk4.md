@@ -54,9 +54,13 @@ entry masks both parts. Use 5 and 8 to move, OK to confirm and X to go back.
 
 U1 to U4 cover both boards. U3 requires the signed header to allow the installing board.
 The shared PSRAM code also passed the test with a memory that spoils data on overly long bursts.
-The Mk4 trial has 82,488 bytes of code and constants, with a largest frame of 3,328 bytes and no
+The Mk4 trial has 85,656 bytes of code and constants, with a largest frame of 3,328 bytes and no
 heap. The display, USB, watchdog, card and recovery results are emulator evidence. Real-unit
 timing and the limits of the physical PSRAM remain open.
+
+The [Mk4 walkthrough](first-mk4.md) covers the signer and the return to the official firmware.
+The signer and the desktop simulator share the OLED face. OK advances through a review and 3
+confirms the final page when signing, approving a signer list or opening a saved approval.
 
 ## Replay
 
@@ -65,4 +69,6 @@ From the pinned shell, run `sh signer/scripts/emulator.sh mk4` and build both bo
 emulated factory unit through the stock setup with test PIN `12-3456` and save `6-pin.state`
 in STATES. Run
 `sh signer/scripts/journeys-mk4.sh STATES PICTURES` with the state and picture directories.
-The Q build supplies the actual Q trial for the cross-board refusal.
+The Q build supplies the actual Q trial for the cross-board refusal. Append a journey name to run
+one check. `hands-on` compares the guide pictures, `payments` and `shared` use Bitcoin Core,
+`quiet` reads the OLED controller's memory after the idle lock, and `many-max` measures large payments.
