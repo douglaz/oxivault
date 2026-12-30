@@ -194,9 +194,14 @@ impl Wallet {
         self.root.private_key.secret_bytes()
     }
 
-    /// The public key of an account, as wallets write it.
+    /// The public key of an account, as wallets write it. BIP-48 has a fourth step for the kind of script,
+    /// and 2 is native SegWit.
     pub fn account(&self, purpose: u32, account: u32) -> String {
-        let steps = [HARDENED + purpose, HARDENED + 1, HARDENED + account].map(ChildNumber::from);
+        let mut steps = vec![HARDENED + purpose, HARDENED + 1, HARDENED + account];
+        if purpose == 48 {
+            steps.push(HARDENED + 2);
+        }
+        let steps: Vec<_> = steps.into_iter().map(ChildNumber::from).collect();
         let key = self.root.derive_priv(&self.library, &steps).unwrap();
         Xpub::from_priv(&self.library, &key).to_string()
     }

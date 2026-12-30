@@ -553,6 +553,16 @@ impl Log {
     /// The text for a wallet that watches the account.
     fn account(&self, text: &[u8]) {
         let text = std::str::from_utf8(text).unwrap();
+        // This signer's key for a shared wallet has no descriptor around it.
+        if let Some(rest) = text.strip_prefix(&format!("[{}/48h/1h/", self.wallet)) {
+            let (account, key) = rest.split_once("h/2h]").unwrap();
+            let account: u32 = account.parse().unwrap();
+            if self.is_ours() {
+                assert_eq!(key, WALLET.account(48, account), "another shared key");
+            }
+            assert!(key.starts_with("tpub") && key.len() == 111);
+            return;
+        }
         let (start, purpose) = if text.starts_with("tr(") {
             ("tr", 86)
         } else {
