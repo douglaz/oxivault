@@ -24,14 +24,23 @@ if [ ! -e "$DEPS/rsemu-dev-stm32/.ready" ]; then
   touch "$DEPS/rsemu-dev-stm32/.ready"
 fi
 # The one for the soldering line, which the emulator starts from, and the one for users.
-while read -r digest name; do
-  file=$DEPS/official/$name
-  if [ ! -e "$file" ]; then
-    get "https://media.githubusercontent.com/media/TibaneLabs/coldcard-firmware-archive/main/q1/$name" "$file.new"
-    mv "$file.new" "$file"
-  fi
-  echo "$digest  $file" | sha256sum --quiet -c
-done <<LIST
+official() {
+  while read -r digest name; do
+    file=$DEPS/official/$name
+    if [ ! -e "$file" ]; then
+      get "https://media.githubusercontent.com/media/TibaneLabs/coldcard-firmware-archive/main/$1/$name" "$file.new"
+      echo "$digest  $file.new" | sha256sum --quiet -c
+      mv "$file.new" "$file"
+    fi
+    echo "$digest  $file" | sha256sum --quiet -c
+  done
+}
+case ${1:-q} in
+q) official q1 <<LIST
 8ecd640fe97d373c2002b5035ae9ba07deb2f9ff50d5291d4fa1500541e4b4b9 2026-09-30T2025-v1.5.3Q-q1-coldcard-factory.dfu
 66aa6a76ffe17ee53adb7a3278e095da39d32decb71f44e1b20a2ee642a1c74d 2026-09-30T2025-v1.5.3Q-q1-coldcard.dfu
 LIST
+;;
+mk4) official mk <"$SIGNER/scripts/mk4.sha256" ;;
+*) echo 'usage: emulator.sh [q|mk4]' >&2; exit 2 ;;
+esac

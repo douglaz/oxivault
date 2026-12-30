@@ -4,8 +4,34 @@
 use std::collections::HashMap;
 use wltemu::drive::glyph::{segment, Bitmap, GlyphBox, Line};
 use wltemu::drive::png;
+use wltemu::drive::{region_hash, Rect};
+use wltemu::wallet::Frame;
 
 const LETTERS: &str = include_str!("../letters.txt");
+
+/// Recognize fixed lines on the pinned stock Mk4 release and its boot program. The strip ends
+/// before the scroll bar and excludes the PIN entry, challenge words and other changing pixels.
+pub fn mk4_stock(frame: Frame<'_>) -> String {
+    const LINES: &[(&str, u16, u16, u64)] = &[
+        ("Enter PIN Prefix", 0, 16, 0x728b_cc73_b94c_9ac4),
+        ("Recognize these", 0, 16, 0xd6cc_25d3_cfd5_d3f1),
+        ("Enter rest of PIN", 0, 16, 0xfbd7_2785_7d35_85b5),
+        ("Import Existing", 30, 14, 0xbdb1_2996_3823_638b),
+        ("Upgrade Firmware", 30, 14, 0x309f_9587_3756_6adf),
+        ("From MicroSD", 16, 12, 0x5474_a25e_5543_f1f4),
+        ("trial.dfu", 2, 13, 0xe990_434f_dfbb_328d),
+        ("WARNING", 2, 15, 0xe301_b4f8_e4f6_9351),
+        ("Insert Card", 40, 16, 0xe8be_cd52_f544_3edf),
+    ];
+    LINES
+        .iter()
+        .filter_map(|&(name, y, h, expected)| {
+            let strip = Rect { x: 0, y, w: 118, h };
+            (region_hash(&frame, strip) == expected).then_some(name)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 pub struct Reader {
     letters: HashMap<u64, String>,

@@ -13,6 +13,7 @@ emulator with the vendor's real boot program. **Nothing has run on a device yet.
   plug (`image/src/plug.rs`) has not met one.
 
 The report on the proven signing core, unchanged by this step, is [docs/core-report.md](core-report.md).
+The Coldcard Mk4 has its own [hardware table and emulated recovery results](coldcard-mk4.md).
 
 ## What was proven
 

@@ -1,6 +1,7 @@
 //! Files that no updater may install, for the tests.
 
 use crate::{image, sign, sum_again, wrap, wrap_for, Header};
+use oxivault_signer_core::Model;
 
 /// A file, and what the updater has to say about it.
 pub struct Wrong {
@@ -11,9 +12,14 @@ pub struct Wrong {
 
 /// All of them come from one good image.
 pub fn files(good: &[u8]) -> Vec<Wrong> {
+    files_for(good, Model::Q)
+}
+
+pub fn files_for(good: &[u8], model: Model) -> Vec<Wrong> {
     let file = wrap(good);
     let header = |change: &dyn Fn(&mut Header)| {
         let mut header = Header::new(*b"3.0.0\0\0\0", [0x26, 0x12, 0x25, 0, 0, 0, 0, 0]);
+        header.devices = model.hardware_bit();
         change(&mut header);
         let mut program = good.to_vec();
         program[0x3f80..0x4000].fill(0);
@@ -30,6 +36,10 @@ pub fn files(good: &[u8]) -> Vec<Wrong> {
         file
     };
     let not_a_file = "This is not a firmware file.";
+    let (other, refused) = match model {
+        Model::Q => (Model::Mk4, "not for the Coldcard Q"),
+        Model::Mk4 => (Model::Q, "not for the Mk4"),
+    };
     [
         ("short", file[..200_000].to_vec(), "wrong size"),
         (
@@ -49,8 +59,8 @@ pub fn files(good: &[u8]) -> Vec<Wrong> {
         ("place", wrap_for(good, 0x0800_0000), "for another device"),
         (
             "board",
-            header(&|h| h.devices = 0x08),
-            "not for the Coldcard Q",
+            header(&|h| h.devices = other.hardware_bit()),
+            refused,
         ),
         ("no such key", header(&|h| h.key = 6), "an unknown key"),
         (

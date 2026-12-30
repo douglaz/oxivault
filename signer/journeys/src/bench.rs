@@ -1,14 +1,16 @@
-//! One emulated Coldcard Q on the bench: its keys, its screen, its card, its power and its flash.
+//! An emulated Coldcard on the bench: its keys, its screen, its card, its power and its flash.
 
 use crate::common::WORDS;
 use crate::factory::PIN;
 use crate::reader::Reader;
+use oxivault_signer_core::{sha256, Model};
 use oxivault_signer_screen::Color;
 use oxivault_signer_simulator::{read, Seen};
 use rsemu_dev_stm32::watch;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+use wltemu::drive::script;
 use wltemu::drive::{Driver, Rect};
 use wltemu::wallet::{self, Engine, OpenOptions};
 
@@ -24,6 +26,27 @@ pub const BODY: Rect = Rect {
 };
 /// The official firmware sets its text in bands of this height below the status bar.
 const BAND: u16 = 22;
+
+pub fn official_image(model: Model, file: &Path) -> Vec<u8> {
+    let bytes = std::fs::read(file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    if matches!(model, Model::Mk4) {
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("an image name");
+        let expected = include_str!("../../scripts/mk4.sha256")
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .find_map(|(digest, listed)| (name == listed).then_some(digest))
+            .expect("the pinned Mk4 image");
+        let digest: String = sha256(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(digest, expected, "{name} has changed");
+    }
+    bytes
+}
 
 /// The key for a character, and the one that has to be held with it.
 fn key_for(c: char) -> (Option<&'static str>, &'static str) {
@@ -45,6 +68,7 @@ fn key_for(c: char) -> (Option<&'static str>, &'static str) {
 
 pub struct Bench {
     pub d: Driver,
+    pub model: Model,
     reader: Reader,
     out: PathBuf,
     shots: u32,
@@ -53,15 +77,24 @@ pub struct Bench {
 impl Bench {
     /// A unit fresh from the soldering line, its flash holding `image` with its boot program.
     pub fn new(image: &Path, out: &Path) -> Self {
-        let bytes = std::fs::read(image).unwrap_or_else(|e| panic!("{}: {e}", image.display()));
+        Self::on(Model::Q, image, out)
+    }
+
+    pub fn on(model: Model, image: &Path, out: &Path) -> Self {
+        let bytes = official_image(model, image);
         let opts = OpenOptions {
             engine: Engine::Jit,
             ..OpenOptions::default()
         };
-        let unit = wallet::open_opts("coldcard-q1", &bytes, opts).expect("the unit");
+        let board = match model {
+            Model::Q => "coldcard-q1",
+            Model::Mk4 => "coldcard-mk4",
+        };
+        let unit = wallet::open_opts(board, &bytes, opts).expect("the unit");
         std::fs::create_dir_all(out).expect("folder for pictures");
         Self {
             d: Driver::new(unit),
+            model,
             reader: Reader::new(),
             out: out.to_path_buf(),
             shots: 0,
@@ -84,12 +117,40 @@ impl Bench {
         self.d.run(ms * MS).expect("the emulator");
     }
 
+    pub fn scenario(&mut self, text: &str) {
+        let scenario = script::parse(text).expect("a scenario");
+        let mut host = script::MemoryHost::default();
+        let outcome = script::run(&scenario, &mut self.d, &mut host);
+        for line in host.log {
+            println!("{line}");
+        }
+        for (name, bytes) in host.files {
+            self.keep(&name, &bytes);
+        }
+        if !outcome.passed() {
+            self.picture("scenario-stopped");
+            panic!("{:?}: {}", outcome.failure(), self.text());
+        }
+    }
+
     pub fn press(&mut self, key: &str) {
+        let key = self.key_name(key);
         self.d.press(key).unwrap_or_else(|e| panic!("{key}: {e}"));
+    }
+
+    pub fn key_name<'a>(&self, key: &'a str) -> &'a str {
+        match (self.model, key) {
+            (Model::Mk4, "enter") => "ok",
+            (Model::Mk4, "cancel") => "x",
+            (Model::Mk4, "up") => "5",
+            (Model::Mk4, "down") => "8",
+            _ => key,
+        }
     }
 
     /// Hold a key until the screen says these words. They must stay while the key is still down.
     pub fn held(&mut self, key: &str, words: &str, seconds: u64) {
+        let key = self.key_name(key);
         self.d.hold(key).expect("a key");
         self.wait(words, seconds);
         self.run(1000);
@@ -157,6 +218,9 @@ impl Bench {
 
     /// The official firmware's text, one band at a time.
     pub fn text(&self) -> String {
+        if matches!(self.model, Model::Mk4) {
+            return crate::reader::mk4_stock(self.d.frame());
+        }
         let mut all = Vec::new();
         for band in 0..BODY.h / BAND {
             let r = Rect {
@@ -194,6 +258,9 @@ impl Bench {
 
     /// The text of one of our own screens, if this is one.
     pub fn ours(&self) -> Option<Seen> {
+        if matches!(self.model, Model::Mk4) {
+            return crate::oled::read(self.d.frame());
+        }
         read(&self.frame()?)
     }
 
@@ -247,6 +314,13 @@ impl Bench {
 
     /// Whether one of our own screens says this, or the official firmware.
     pub fn says(&self, words: &str) -> bool {
+        let adapted;
+        let words = if matches!(self.model, Model::Mk4) {
+            adapted = words.replace("Enter: ", "OK ").replace("Cancel: ", "X ");
+            &adapted
+        } else {
+            words
+        };
         match self.ours() {
             Some(s) => format!("{}\n{}\n{}", s.title, s.rows.join(" "), s.keys).contains(words),
             None => self.text().contains(words),
@@ -294,7 +368,14 @@ impl Bench {
         self.run(500);
         self.keys(PIN[0]);
         self.press("enter");
-        self.wait("Enter second part", 30);
+        if matches!(self.model, Model::Mk4) {
+            self.wait("Recognize these", 30);
+            self.run(1000);
+            self.press("enter");
+            self.wait("Enter rest of PIN", 30);
+        } else {
+            self.wait("Enter second part", 30);
+        }
         self.run(1000);
         self.keys(PIN[1]);
         self.press("enter");
