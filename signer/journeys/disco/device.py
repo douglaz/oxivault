@@ -1,30 +1,29 @@
 """The board under the hands of a user: Renode runs while the journey looks at the panel and touches what it
 sees there."""
 from pathlib import Path
-import os
 import re
 import subprocess
 
 from journey import Board, CARD_SIZE, Failure, require
+from monitor import Monitor
 from reader import BIG, Page
 
 SIGNER = Path(__file__).resolve().parents[2]
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
 PASSPHRASE = "TREZOR"
 FINGERPRINT = "1ddb040f"
-DONE = "@@@ DONE"
 LAYERS = {"abc": "abcdefghijklmnopqrstuvwxyz", "ABC": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
           "123": "1234567890.,:;!?'\"-+*/=()@#$&%", "{|}": "<>[]{}\\|^~`_"}
 
 
-class Device(Board):
+class Device(Monitor, Board):
     """`page` is what the panel shows. Everything that uses `tap` finds it there first."""
 
     def __init__(self, directory, panel, image, card=None, prepare=(), **options):
         super().__init__(directory, panel, **options)
-        self.process, self.log, self.saved, self.page = None, "", 0, None
+        self.saved, self.page = 0, None
         # What the models may complain about. After a reset the panel is dark for a while.
-        self.allowed = ["The panel has received no frame"]
+        self.allowed, self.sign = ["The panel has received no frame"], "Setting initial values"
         self.image = image
         self.card_image = directory / "card.img"
         if card is not None:
@@ -32,69 +31,7 @@ class Device(Board):
             self.command(f"sysbus.sd Insert @{self.card_image} {CARD_SIZE}")
         self.commands += prepare
         self.load(image)
-        temp = directory / "tmp"
-        temp.mkdir(exist_ok=True)
-        # On the console the log would come in the middle of the answers.
-        self.process = subprocess.Popen(
-            ["renode", "--disable-gui", "--console", "--plain", "--hide-log", "-P", "-1",
-             "--config", directory / "renode.config"],
-            cwd=temp, env=dict(os.environ, TMPDIR=str(temp), DOTNET_EnableDiagnostics="0"),
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.log_file = None
-        # The monitor repeats what it is told. A variable keeps the mark out of that.
-        self.process.stdin.write(f'$done="{DONE}"\n'.encode())
-        self.process.stdin.flush()
-        while DONE not in self.process.stdout.readline().decode(errors="replace"):
-            pass
-        self.command(f"logFile @{directory / 'renode.log'} true")
-        self.log_file = (directory / "renode.log").open(errors="replace")
-        for line in self.commands:
-            self.command(line)
-
-    def command(self, line):
-        """The answer of the monitor."""
-        if self.process is None:
-            self.commands.append(line)
-            return None
-        self.process.stdin.write(f"{line}\necho $done\n".encode())
-        self.process.stdin.flush()
-        answer = ""
-        while DONE not in answer:
-            got = self.process.stdout.readline().decode(errors="replace")
-            require(got, f"Renode ended at {line}")
-            answer += got
-        for bad in ("There was an error executing command", "No such command", "Could not"):
-            require(bad not in answer, f"{line}: {answer[-600:]}")
-        self.read_log()
-        return answer.replace("(monitor)", "").replace("(disco)", "")
-
-    def read_log(self):
-        """The log comes a little later than what it tells about."""
-        if self.log_file is None:
-            return
-        new = self.log_file.read()
-        self.log += new
-        errors = [row for row in new.splitlines() if "[ERROR]" in row]
-        require(all(any(text in row for text in self.allowed) for row in errors), f"{errors[:5]}")
-
-    def close(self, check=True):
-        """The end, with a last look at the log."""
-        if self.process:
-            process, self.process = self.process, None
-            if check:
-                process.stdin.write(b"quit\n")
-                process.stdin.close()
-            else:
-                process.kill()
-            process.stdout.read()
-            process.wait()
-            if check:
-                self.read_log()
-                require("Setting initial values" in self.log, "This is not the log of the board")
-
-    def value(self, line):
-        """The number that the monitor gives."""
-        return int(re.findall(r"^\s*(0x[0-9a-fA-F]+|\d+)\s*$", self.command(line), re.M)[-1], 0)
+        self.start_renode()
 
     def look(self):
         path = self.directory / "now.ppm"
@@ -262,6 +199,10 @@ def make_card(path, files):
     with path.open("wb") as file:
         file.truncate(CARD_SIZE)
     subprocess.run(["mkfs.fat", "-F", "16", "-i", "80A04690", path], check=True, stdout=subprocess.DEVNULL)
+    put_files(path, files)
+
+
+def put_files(path, files):
     for name, content in files.items():
         subprocess.run(["mcopy", "-i", path, "-", f"::{name}"], check=True, input=content)
 

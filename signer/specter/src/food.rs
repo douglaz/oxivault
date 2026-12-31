@@ -1,7 +1,7 @@
 //! What keeps the watchdog quiet.
 
+use crate::board::feed_watchdog;
 use core::cell::Cell;
-use oxivault_signer_disco::feed_watchdog;
 
 /// While the program works, the watchdog gets something for each piece of work that was done, but only so
 /// much until the program looks at the user's fingers again. A program that goes round in circles runs out
