@@ -53,11 +53,25 @@ pub const BODY: Font = Font {
     height: 32,
 };
 
-/// Printable ASCII for the Coldcard Mk4's OLED.
+/// The narrow title and key legends for the Coldcard Mk4's OLED.
 pub const SMALL: Font = Font {
     glyphs: include_bytes!("../font/small.bin"),
     step: 5,
     height: 8,
+};
+
+/// Narrower OLED titles use all the ink in four columns.
+pub const OLED_TITLE: Font = Font {
+    glyphs: include_bytes!("../font/oled-title.bin"),
+    step: 4,
+    height: 8,
+};
+
+/// The Mk4 body glyphs have five ink columns, one space and seven ink rows.
+pub const OLED_BODY: Font = Font {
+    glyphs: include_bytes!("../font/oled.bin"),
+    step: 6,
+    height: 7,
 };
 
 impl Font {

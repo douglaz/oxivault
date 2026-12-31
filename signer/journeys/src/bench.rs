@@ -144,6 +144,9 @@ impl Bench {
             (Model::Mk4, "cancel") => "x",
             (Model::Mk4, "up") => "5",
             (Model::Mk4, "down") => "8",
+            (Model::Mk4, "left") => "7",
+            (Model::Mk4, "right") => "9",
+            (Model::Mk4, "delete") => "x",
             _ => key,
         }
     }
@@ -174,6 +177,10 @@ impl Bench {
 
     /// Types any text into our firmware, with Shift and Symbol as on the keys of the device.
     pub fn text_keys(&mut self, text: &str) {
+        if matches!(self.model, Model::Mk4) {
+            self.mk4_steps(&crate::mk4::character_steps(text));
+            return;
+        }
         for c in text.chars() {
             let (layer, key) = key_for(c);
             if let Some(layer) = layer {
@@ -191,11 +198,15 @@ impl Bench {
     /// From our first page to the wallet of the test words.
     pub fn unlock(&mut self) {
         self.unlock_but_for_enter();
-        self.press("enter");
+        self.finish_characters();
         self.wait("Wallet 1ddb040f", 120);
     }
 
     pub fn unlock_but_for_enter(&mut self) {
+        if matches!(self.model, Model::Mk4) {
+            self.mk4_steps(&crate::mk4::unlock_steps());
+            return;
+        }
         self.wait("For test coins only", 60);
         self.press("enter");
         self.wait("Type the words", 10);
@@ -207,6 +218,29 @@ impl Bench {
         self.press("enter");
         self.wait("Type the passphrase", 10);
         self.text_keys("TREZOR");
+    }
+
+    pub fn finish_characters(&mut self) {
+        if matches!(self.model, Model::Mk4) {
+            self.press("0");
+            self.settle();
+        }
+        self.press("enter");
+    }
+
+    pub(crate) fn mk4_steps(&mut self, script: &str) {
+        for line in script.lines() {
+            if let Some(digits) = line.strip_prefix("type ") {
+                for digit in digits.chars() {
+                    self.press(&digit.to_string());
+                    self.settle();
+                }
+            } else {
+                assert_eq!(line, "enter");
+                self.press("enter");
+                self.settle();
+            }
+        }
     }
 
     /// Keep a picture of the screen, numbered in order.

@@ -3,7 +3,8 @@
 # and Core mines them. JOURNEY... is the start of the command for a journey, as in journeys.sh. See
 # payments.py.
 set -eu
-SIGNER_SHELL=window
+# ZBar and the reference BBQr reader are only needed for the Q's QR files.
+if [ "${3:-}" != go-mk4 ]; then SIGNER_SHELL=window; fi
 . "$(dirname "$0")/env.sh"
 cd "$SIGNER/cli"
 cargo build --quiet --release --locked --target-dir "$SIGNER/.work/cli"

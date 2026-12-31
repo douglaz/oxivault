@@ -98,12 +98,16 @@ Only the device's own pages can use those attempts. The signer image has no USB 
 **Before you try it on a device**, follow [docs/first-device.md](docs/first-device.md), and read the table in
 [REPORT.md](REPORT.md).
 
-## Coldcard Mk4 trial
+## Firmware for the Coldcard Mk4
 
-`sh signer/scripts/twice.sh mk4` builds `signer/.work/images-mk4/trial.dfu`. The trial tests the OLED,
-all 12 keys and the microSD slot. Choose *Update* or hold X at startup to open the updater. The trial
-can restore the official firmware by microSD or USB. The [Mk4 report](docs/coldcard-mk4.md) has the
-emulated recovery results and the replay commands.
+`sh signer/scripts/twice.sh mk4` builds `signer.dfu` and `trial.dfu` in `signer/.work/images-mk4`.
+The signer reads and writes files on microSD and shows receiving addresses as QR codes. On the last
+payment review page, press `3` to sign. Try the keypad on a desktop with
+`cargo run --release -- --mk4 CARD` in `signer/simulator` from the window shell.
+
+The trial tests the OLED, all 12 keys and the microSD slot. Choose *Update* or hold X at startup to
+open the updater. The trial can restore the official firmware by microSD or USB. See the
+[Mk4 walkthrough](docs/first-mk4.md) and the [recovery report](docs/coldcard-mk4.md).
 
 ## Firmware for the Specter DIY board
 
@@ -164,7 +168,7 @@ sh signer/scripts/full.sh         # all checks
 ```
 
 `full.sh` also needs a Coldcard Mk4 with a PIN, saved as `signer/.deps/states/mk4/6-pin.state`.
-No script makes it yet: [the Mk4 page](docs/coldcard-mk4.md#replay) says how.
+Run `sh signer/scripts/factory.sh mk4` to make it in the emulator. See the [Mk4 replay](docs/coldcard-mk4.md#replay).
 
 The [checks](docs/checks.md) cover the translation, proofs, comparisons, deliberate
 faults, [hostile input](docs/hostile-input-report.md), five target builds and emulated journeys. No hardware is needed.

@@ -22,13 +22,13 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         storage: &mut [u8; WALLET_FILE],
     ) -> Result<Option<Next>, Off> {
         loop {
-            let loaded = match self.face.choose(
+            let loaded = match self.choose_available(
                 b"Shared wallets",
-                &[
-                    b"Open from the card",
-                    b"Open from a QR code",
-                    b"Export this key",
-                    b"Back",
+                [
+                    Some(b"Open from the card"),
+                    F::QR_FILES.then_some(b"Open from a QR code"),
+                    Some(b"Export this key"),
+                    Some(b"Back"),
                 ],
             )? {
                 Choice::Row(0) => self.wallet_card(storage),
@@ -155,20 +155,17 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let title = Line::<TITLE_COLUMNS>::of(&[b"Shared wallet ", threshold.as_bytes()])
             .unwrap_or_default();
         loop {
-            let rows = [
-                b"Save the approval".as_slice(),
-                b"Show an address",
-                b"Sign a file",
-                b"Sign from QR codes",
-                b"Close shared wallet",
-                b"Forget the words",
-                if F::UPDATES { b"Update" } else { b"Switch off" },
-                b"Switch off",
+            let rows: [Option<&[u8]>; 8] = [
+                Some(b"Save the approval"),
+                Some(b"Show an address"),
+                Some(b"Sign a file"),
+                F::QR_FILES.then_some(b"Sign from QR codes"),
+                Some(b"Close shared wallet"),
+                Some(b"Forget the words"),
+                F::UPDATES.then_some(b"Update"),
+                Some(b"Switch off"),
             ];
-            match self
-                .face
-                .choose(title.as_bytes(), &rows[..if F::UPDATES { 8 } else { 7 }])?
-            {
+            match self.choose_available(title.as_bytes(), rows)? {
                 Choice::Row(0) => self.write_approval(&wallet)?,
                 Choice::Row(1) => self.receiving(
                     master,
@@ -184,8 +181,9 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 Choice::Row(3) => self.sign_codes(master, Some(&wallet))?,
                 Choice::Row(4) | Choice::Cancel => return Ok(None),
                 Choice::Row(5) => return Ok(Some(Next::Start)),
-                Choice::Row(6) if F::UPDATES => return Ok(Some(Next::Update)),
-                Choice::Row(_) => return Err(Off),
+                Choice::Row(6) => return Ok(Some(Next::Update)),
+                Choice::Row(_) if self.face.switch_off()? => return Err(Off),
+                Choice::Row(_) => {}
             }
         }
     }

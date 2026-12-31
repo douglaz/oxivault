@@ -54,6 +54,10 @@ def run(node, folder):
     mine = lambda blocks: node("generatetodescriptor", blocks, "raw(51)")
     mine(100)
 
+    if sys.argv[2:3] == ["--mk4-shared"]:
+        run_shared(node, folder, signer, pages, SIGNER, journey=sys.argv[3:])
+        return
+
     exported = signer(["descriptor"]).stdout.strip()
     assert node("getdescriptorinfo", exported)["issolvable"]
     # Without private keys, and empty.

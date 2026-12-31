@@ -36,7 +36,7 @@ pub struct Ui<'a, D> {
 }
 
 impl Screen<'_> {
-    pub(crate) fn draw(&self, frame: &mut Frame) {
+    pub fn draw(&self, frame: &mut Frame) {
         let bar = if self.warns {
             Color::Amber
         } else {

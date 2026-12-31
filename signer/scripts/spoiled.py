@@ -1,6 +1,7 @@
 """spoiled.py COPY FOLDER [NAME...]: one image for each fault in what the proofs do not see, from this copy
 of the sources. The journeys `spoiled-NAME` and `fault-NAME` show that the emulator and its harness catch
 it."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -57,8 +58,26 @@ SIGNER = [
     ("stack", "firmware/src/signer.rs", "const STACK: usize = 24;", "const STACK: usize = 0;", "signer"),
 ]
 
+MK4 = [
+    ("ok", "screen/src/mk4/mod.rs",
+     "                Press::Letter(b'3') if last => Key::Approve,",
+     "                Press::Enter | Press::Letter(b'3') if last => Key::Approve,", "signer"),
+    ("words", "screen/src/mk4/typing.rs", "            *row = word;\n",
+     "            *row = if word.as_bytes() == b\"year\" { Line::of(&[b\"zebra\"]).unwrap() } else { word };\n",
+     "signer"),
+    ("oled", "firmware/src/mk4/display.rs",
+     ("        for bank in 0..q::HEIGHT / 8 {\n",
+      "        oled::draw(screen, |bank, columns| display.page(bank, columns));\n"),
+     ("        if (0..q::WIDTH).all(|x| frame.pixel(x, 0) == Color::Black) { return; }\n"
+      "        for bank in 0..q::HEIGHT / 8 {\n",
+      "        oled::draw(screen, |bank, columns| {\n"
+      "            if screen.title != b\"Locked\" || bank != 6 { display.page(bank, columns); }\n"
+      "        });\n"), "signer"),
+]
+
 copy, folder = map(pathlib.Path, sys.argv[1:3])
-for name, file, old, new, image in FAULTS + SIGNER:
+faults = MK4 if os.environ.get("COLDCARD_BOARD") == "mk4" else FAULTS + SIGNER
+for name, file, old, new, image in faults:
     if sys.argv[3:] and name not in sys.argv[3:]:
         continue
     path = copy / file

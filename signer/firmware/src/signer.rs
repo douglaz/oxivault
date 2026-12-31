@@ -62,7 +62,11 @@ pub fn run(normal: &mut Normal<'_>, frame: &mut Frame) -> End {
         signatures: &mut lower.signatures,
         stack: STACK,
     };
-    oxivault_signer_screen::run_with_keys(&curve, normal, frame, memory)
+    #[cfg(feature = "mk4")]
+    let run = oxivault_signer_screen::run_mk4;
+    #[cfg(not(feature = "mk4"))]
+    let run = oxivault_signer_screen::run_with_keys;
+    run(&curve, normal, frame, memory)
 }
 
 #[inline(never)]
@@ -79,18 +83,26 @@ const OPERATION: u32 = 100;
 
 impl Device for Normal<'_> {
     fn scan(&mut self) -> bool {
-        self.machine.scanner.read(|| self.food.earned(1))
+        #[cfg(not(feature = "mk4"))]
+        return self.machine.scanner.read(|| self.food.earned(1));
+        #[cfg(feature = "mk4")]
+        false
     }
 
     fn stop_scanning(&mut self) {
+        #[cfg(not(feature = "mk4"))]
         self.machine.scanner.stop(|| self.food.earned(1));
     }
 
     fn scanned(&self) -> &[u8] {
-        self.machine.scanner.text()
+        #[cfg(not(feature = "mk4"))]
+        return self.machine.scanner.text();
+        #[cfg(feature = "mk4")]
+        &[]
     }
 
     fn forget_scan(&mut self) {
+        #[cfg(not(feature = "mk4"))]
         self.machine.scanner.forget();
     }
 

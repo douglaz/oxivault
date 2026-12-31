@@ -10,7 +10,7 @@ import sys
 from node import program
 from taproot import encode, maps
 
-def run_shared(node, folder, signer, pages, executable):
+def run_shared(node, folder, signer, pages, executable, journey=None):
     data = Path(__file__).resolve().parent.parent / "compare/data/shared-regtest.txt"
     roots = [line.split() for line in data.read_text().splitlines() if not line.startswith("#")]
     own, *others = roots
@@ -24,7 +24,8 @@ def run_shared(node, folder, signer, pages, executable):
     def desc(body):
         return body + "#" + node("getdescriptorinfo", body)["checksum"]
 
-    for required, count, ours_first in [(2, 2, True), (2, 3, False), (3, 5, False)]:
+    cases = [(2, 3, False)] if journey else [(2, 2, True), (2, 3, False), (3, 5, False)]
+    for required, count, ours_first in cases:
         print(f"shared   {required} of {count}, signer {'first' if ours_first else 'last'}")
         label = f"shared-{required}-{count}"
         watch = label + "-watch"
@@ -77,7 +78,7 @@ def run_shared(node, folder, signer, pages, executable):
         page_count, _ = pages(first.stdout)
         signed = signer(args, *consent, *[""] * (page_count - 1), "yes")
         assert signed.returncode == 0, signed.stderr
-        journey_files = os.environ.get("SHARED_JOURNEY_FILES")
+        journey_files = Path(folder, "shared") if journey else os.environ.get("SHARED_JOURNEY_FILES")
         if journey_files and (required, count) == (2, 3):
             evidence = Path(journey_files)
             evidence.mkdir(parents=True, exist_ok=True)
@@ -110,12 +111,23 @@ def run_shared(node, folder, signer, pages, executable):
         (new,) = [key for key in added[1] if key not in rows[1]]
         assert new[0] == 2
         assert max(map(len, added)) <= 40
-        combined = node("combinepsbt", [part, base64.b64encode(target.read_bytes()).decode()])
+        signed_bytes = target.read_bytes()
+        if journey:
+            env = dict(os.environ, SHARED_JOURNEY_FILES=str(journey_files))
+            subprocess.run([*journey, "shared"], env=env, check=True)
+            signed_bytes = (Path(journey[-1]) / "last-signed.psbt").read_bytes()
+            assert signed_bytes == target.read_bytes()
+        combined = node("combinepsbt", [part, base64.b64encode(signed_bytes).decode()])
         final = node("finalizepsbt", combined)
         assert final["complete"]
+        [verdict] = node("testmempoolaccept", [final["hex"]])
+        assert verdict["allowed"], verdict
         payment = node("sendrawtransaction", final["hex"])
         block, = node("generatetodescriptor", 1, "raw(51)")
         assert payment in node("getblock", block)["tx"]
+        if journey:
+            print(f"mined    Mk4 shared payment {payment}")
+            return
 
         original_file = state.with_suffix(".original")
         original_file.write_bytes(original)

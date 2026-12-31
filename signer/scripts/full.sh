@@ -3,6 +3,7 @@
 # comparison with other crates, a run with Bitcoin Core, the check for branches on secrets, the
 # deliberate faults, the device builds, and the journeys of an emulated Coldcard Q and Mk4. STATES as in
 # journeys.sh, with the state of the Mk4 in its folder mk4.
+# full.sh device runs the device builds and journeys with their regtest setup.
 set -eu
 if [ "${1:-}" = disco ]; then
   shift
@@ -48,15 +49,34 @@ hostile() {
 }
 # The images of the firmware, and then the journeys, which use them.
 device() {
+  state_source=${STATES:-$SIGNER/.deps/states}
+  sh "$S/emulator.sh" q
+  q_states=$state_source
+  q_result=0
+  if [ ! -r "$q_states/6-pin.state" ]; then
+    q_states=$SIGNER/.work/states-q
+    sh "$S/factory.sh" "$q_states" || q_result=$?
+  fi
   sh "$S/twice.sh"
   sh "$S/twice.sh" mk4
-  JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys.sh" ${Q_JOURNEYS:-}
+  if [ "$q_result" = 0 ]; then
+    STATES=$q_states JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys.sh" ${Q_JOURNEYS:-} || q_result=$?
+  fi
   # The Mk4 journeys leave states of this build beside the unit with a PIN.
   rm -rf -- "$SIGNER/.work/states-mk4"
   mkdir -p "$SIGNER/.work/states-mk4"
-  cp "${STATES:-$SIGNER/.deps/states}/mk4/6-pin.state" "$SIGNER/.work/states-mk4/"
+  cp "$state_source/mk4/6-pin.state" "$SIGNER/.work/states-mk4/"
   JOBS=${Q_JOBS:-${JOBS:-6}} sh "$S/journeys-mk4.sh" "$SIGNER/.work/states-mk4" "$SIGNER/.work/journeys-mk4"
+  [ "$q_result" = 0 ]
 }
+
+# Bitcoin Core first makes the shared wallet and its payments for the Q journeys.
+export SHARED_JOURNEY_FILES="$LOGS/shared"
+if [ "${1:-}" = device ]; then
+  sh "$S/regtest.sh"
+  device
+  exit
+fi
 
 rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"
 # Cargo makes a missing target folder under a passing name first. Another Cargo that lists the same crate at
@@ -64,8 +84,6 @@ rm -rf -- "$SIGNER/proofs/.lake/build" "$SIGNER/core/target"
 for manifest in "$SIGNER"/*/Cargo.toml; do
   mkdir -p "$(dirname "$manifest")/target"
 done
-# Bitcoin Core first makes the shared wallet and its payments that the journeys of both devices take.
-export SHARED_JOURNEY_FILES="$LOGS/shared"
 start regtest sh "$S/regtest.sh"
 finish
 # These take the longest and need nothing from the others, so only the last "finish" waits for them.

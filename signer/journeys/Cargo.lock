@@ -347,6 +347,7 @@ dependencies = [
  "oxivault-signer-screen",
  "oxivault-signer-simulator",
  "png",
+ "rsemu-core",
  "rsemu-dev-stm32",
  "wltemu",
 ]

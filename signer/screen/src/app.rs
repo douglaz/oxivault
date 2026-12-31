@@ -132,6 +132,28 @@ enum Output {
 type Wallet = Option<Secret<Master>>;
 
 impl<C: Curve, F: Face> App<'_, C, F> {
+    /// Hides unavailable entries while keeping each action at its original index.
+    fn choose_available<const N: usize>(
+        &mut self,
+        title: &[u8],
+        rows: [Option<&[u8]>; N],
+    ) -> Result<Choice, Off> {
+        let mut visible = [&b""[..]; N];
+        let mut original = [0; N];
+        let mut count = 0;
+        for (index, row) in rows.into_iter().enumerate() {
+            if let Some(row) = row {
+                visible[count] = row;
+                original[count] = index;
+                count += 1;
+            }
+        }
+        Ok(match self.face.choose(title, &visible[..count])? {
+            Choice::Row(row) => Choice::Row(original[row]),
+            Choice::Cancel => Choice::Cancel,
+        })
+    }
+
     fn wipe_wallet(&mut self) {
         self.face.device().forget_scan();
         self.file.zeroize();
@@ -185,8 +207,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                     made?;
                 }
                 Choice::Row(2) if F::UPDATES => return Ok(Next::Update),
-                Choice::Row(_) => return Err(Off),
-                Choice::Cancel => {}
+                Choice::Row(_) if self.face.switch_off()? => return Err(Off),
+                Choice::Row(_) | Choice::Cancel => {}
             }
         }
         match &wallet {
@@ -243,37 +265,28 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     fn home(&mut self, master: &Master, wallet_file: &mut [u8; WALLET_FILE]) -> Result<Next, Off> {
         let title = Line::<26>::of(&[b"Wallet ", &hex(&master.fingerprint())]).unwrap_or_default();
         loop {
-            let rows: &[&[u8]] = if F::UPDATES {
-                &[
-                    b"Sign a file",
-                    b"Sign from QR codes",
-                    b"Show the account",
-                    b"Show an address",
-                    b"Forget the words",
-                    b"Update",
-                    b"Switch off",
-                    b"Shared wallets",
-                ]
-            } else {
-                &[
-                    b"Sign a file",
-                    b"Sign from QR codes",
-                    b"Show the account",
-                    b"Show an address",
-                    b"Forget the words",
-                    b"Switch off",
-                    b"Shared wallets",
-                ]
-            };
-            match self.face.choose(title.as_bytes(), rows)? {
+            let rows: [Option<&[u8]>; 8] = [
+                Some(b"Sign a file"),
+                F::QR_FILES.then_some(b"Sign from QR codes"),
+                Some(b"Show the account"),
+                Some(b"Show an address"),
+                Some(b"Forget the words"),
+                F::UPDATES.then_some(b"Update"),
+                Some(b"Switch off"),
+                Some(b"Shared wallets"),
+            ];
+            match self.choose_available(title.as_bytes(), rows)? {
                 Choice::Row(0) => self.sign_file(master, None)?,
                 Choice::Row(1) => self.sign_codes(master, None)?,
                 Choice::Row(2) => self.show_account(master)?,
                 Choice::Row(3) => self.show_receiving(master)?,
                 Choice::Row(4) => return Ok(Next::Start),
-                Choice::Row(5) if F::UPDATES => return Ok(Next::Update),
-                Choice::Row(6) if F::UPDATES => return Err(Off),
-                Choice::Row(5) => return Err(Off),
+                Choice::Row(5) => return Ok(Next::Update),
+                Choice::Row(6) => {
+                    if self.face.switch_off()? {
+                        return Err(Off);
+                    }
+                }
                 Choice::Row(_) => {
                     if let Some(next) = self.shared_menu(master, wallet_file)? {
                         return Ok(next);
@@ -532,8 +545,12 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         output: Output,
     ) -> Result<(), Off> {
         loop {
-            let rows: [&[u8]; 3] = [b"Save to the card", b"Show as QR codes", b"Done"];
-            match self.face.choose(title, &rows)? {
+            let rows: [Option<&[u8]>; 3] = [
+                Some(b"Save to the card"),
+                F::QR_FILES.then_some(b"Show as QR codes"),
+                Some(b"Done"),
+            ];
+            match self.choose_available(title, rows)? {
                 Choice::Row(0) => self.save(length, name, output)?,
                 Choice::Row(1) => match output {
                     Output::Signed => self.show_codes(length)?,
@@ -630,9 +647,27 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     fn fail(&mut self, error: FileError) -> Result<(), Off> {
         let text = match error {
             FileError::Missing => F::NO_CARD,
+            FileError::OnlyReading
+            | FileError::Locked
+            | FileError::Full
+            | FileError::NotWritten
+                if !F::QR_FILES =>
+            {
+                card_write_error(error)
+            }
             _ => file_error(error),
         };
         self.face.tell(b"The card", true, text)
+    }
+}
+
+fn card_write_error(error: FileError) -> &'static str {
+    match error {
+        FileError::OnlyReading => "The signer cannot write to this card. Use a FAT32 card.",
+        FileError::Locked => "Nobody may write to this card. Use an unlocked card.",
+        FileError::Full => "The card has no room for the file. Use another card.",
+        FileError::NotWritten => "The file could not be written. Try again with another card.",
+        _ => file_error(error),
     }
 }
 

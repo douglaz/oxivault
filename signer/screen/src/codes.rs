@@ -49,6 +49,17 @@ const ADDRESS_SIZE: Size = Size {
     version: 4,
     letters: 78,
 };
+/// For a display of 64 lines: one for the 42 letters of a key's address, and one for the 62 of a script's.
+const OLED_ADDRESS_SIZES: [Size; 2] = [
+    Size {
+        version: 2,
+        letters: 47,
+    },
+    Size {
+        version: 3,
+        letters: 77,
+    },
+];
 const BORDER: usize = 4;
 const LETTERS: usize = SIZES[1].letters;
 const BUFFER: usize = Version::new(SIZES[1].version).buffer_len();
@@ -130,6 +141,23 @@ impl Painter {
     /// A compact code so the receiving address can stay on the same screen.
     pub fn address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
         self.plain(text, ADDRESS_SIZE)
+    }
+
+    /// Bech32 addresses may be all uppercase. This lets QR use its compact alphanumeric mode.
+    pub(crate) fn oled_address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
+        let place = self
+            .text
+            .get_mut(..text.len())
+            .ok_or(Refusal::CodesTooLarge)?;
+        place.copy_from_slice(text);
+        place.make_ascii_uppercase();
+        let [short, long] = OLED_ADDRESS_SIZES;
+        let size = if text.len() <= short.letters {
+            short
+        } else {
+            long
+        };
+        self.letters(text.len(), size)
     }
 
     fn plain(&mut self, text: &[u8], size: Size) -> Result<Code<'_>, Refusal> {

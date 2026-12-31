@@ -40,6 +40,8 @@ pub trait Face {
     type Device: Device;
     /// Whether the menus lead to the installation of another firmware.
     const UPDATES: bool;
+    /// Whether files may come and go as QR codes.
+    const QR_FILES: bool = true;
     /// What is said if there is no card.
     const NO_CARD: &'static str;
     /// What is said after five minutes without anybody.
@@ -54,6 +56,11 @@ pub trait Face {
     }
     /// Whether the last [`Off`] came because nobody was there for a while.
     fn was_quiet(&mut self) -> bool;
+
+    /// Returns false if the user goes back from the switch-off page.
+    fn switch_off(&mut self) -> Result<bool, Off> {
+        Ok(true)
+    }
 
     /// A message.
     fn tell(&mut self, title: &[u8], warns: bool, text: &str) -> Result<(), Off>;

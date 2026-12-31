@@ -7,7 +7,7 @@ description = "The Coldcard updater and the programs it starts"
 publish = false
 
 [features]
-mk4 = ["trial", "oxivault-signer-q/mk4"]
+mk4 = ["oxivault-signer-q/mk4"]
 # For trying the way there and back on a device: a page that tests the hardware, and the updater's road
 # over USB. The signer's image never has it.
 trial = ["oxivault-signer-q/usb", "oxivault-signer-updater/usb"]

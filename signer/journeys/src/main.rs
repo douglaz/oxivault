@@ -3,6 +3,7 @@ mod bench;
 mod common;
 mod factory;
 mod keys;
+mod mk4;
 mod oled;
 mod reader;
 mod roads;
@@ -23,9 +24,17 @@ fn main() {
             let n = |s: &str| s.parse().expect("a number");
             reader::learn(file, n(x), n(y), n(w), n(h), text);
         }
-        ["factory", image, out, states] => {
+        [command @ ("factory" | "factory-mk4"), image, out, states] => {
             factory::road(
-                &mut Bench::new(Path::new(image), Path::new(out)),
+                &mut Bench::on(
+                    if *command == "factory-mk4" {
+                        Model::Mk4
+                    } else {
+                        Model::Q
+                    },
+                    Path::new(image),
+                    Path::new(out),
+                ),
                 Path::new(states),
             );
         }
@@ -73,7 +82,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: journeys learn PICTURE X Y W H TEXT | factory IMAGE FOLDER STATES | unit FACTORY IMAGE UNIT | cuts | go[-mk4] FACTORY OFFICIAL IMAGES STATES FOLDER JOURNEY | steps[-mk4] IMAGE FOLDER STEP... | bench-mk4 FACTORY FOLDER"
+                "usage: journeys learn PICTURE X Y W H TEXT | factory[-mk4] IMAGE FOLDER STATES | unit FACTORY IMAGE UNIT | cuts | go[-mk4] FACTORY OFFICIAL IMAGES STATES FOLDER JOURNEY | steps[-mk4] IMAGE FOLDER STEP... | bench-mk4 FACTORY FOLDER"
             );
             std::process::exit(2);
         }

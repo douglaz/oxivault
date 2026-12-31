@@ -67,7 +67,7 @@ firmware() {
   export RUSTFLAGS="-C target-cpu=cortex-m4"
   (cd "$SIGNER/q" && cargo check --quiet --locked --release --target thumbv7em-none-eabihf \
     --features mk4,usb)
-  for features in "" trial mk4; do
+  for features in "" trial mk4 mk4,trial; do
     cargo clippy --quiet --locked --release --target thumbv7em-none-eabihf --features "$features" -- -D warnings
   done
   # The whole signer as builds.sh measures it.
@@ -87,6 +87,9 @@ disco() {
 
 # The shared screens and the pages for a touch screen.
 glass() {
+  python3 "$S/font.py" --check-oled
+  python3 "$S/oled-text.py"
+  (cd "$SIGNER/simulator" && cargo test --quiet --locked --test mk4)
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"

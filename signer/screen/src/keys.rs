@@ -82,7 +82,7 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
                 right: b"Enter: choose",
                 ..Screen::default()
             });
-            match self.key()? {
+            match self.menu_key()? {
                 Press::Up => chosen = chosen.saturating_sub(1),
                 Press::Down if chosen + 1 < files.len() => chosen += 1,
                 Press::Enter => return Ok(Some(files[chosen])),
