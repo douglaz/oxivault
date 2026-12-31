@@ -179,8 +179,8 @@ fn a_transaction(input: &mut Input, coins: Vec<OutPoint>, output: Vec<TxOut>) ->
 fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map>, bool) {
     let key_at = |path| list.map_or_else(|| WALLET.key(path), |list| list.key(path));
     let claim = |input, key: &Key| match list {
-        Some(list) => list.claim(input, key),
-        None => WALLET.claim(input, key),
+        Some(list) if key.witness.is_some() => list.claim(input, key),
+        _ => WALLET.claim(input, key),
     };
     let shape = input.byte();
     let many = |choice: u8, rare: usize| match choice {
@@ -201,10 +201,10 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
         if !same && i < 8 {
             last = a_path(input);
         }
-        let key = key_at(KeyPath {
+        let path = KeyPath {
             index: last.index.wrapping_add(i as u32) >> 1,
             ..last
-        });
+        };
         let how = input.byte();
         if how == 0xfe && i > 0 {
             // The same coin twice.
@@ -213,6 +213,19 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
             good = false;
             continue;
         }
+        let foreign = list.filter(|_| how & 0x38 == 0x38);
+        let key = match foreign {
+            // It says that it is ours, and belongs to another list or to our words alone.
+            Some(_) if how & 1 != 0 => WALLET.key(path),
+            Some(list) if how & 2 != 0 => list.with_a_stranger().key(path),
+            // With the script of our list beside it.
+            Some(list) => Key {
+                script: list.with_a_stranger().key(path).script,
+                ..list.key(path)
+            },
+            None => key_at(path),
+        };
+        good &= foreign.is_none();
         let amount = if i < 8 { an_amount(input) } else { 1000 };
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
@@ -235,7 +248,7 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
             txid: previous.compute_txid(),
             vout: vout as u32,
         });
-        let (whole, short) = (how >> 3 & 3 != 3, how >> 3 & 3 != 0);
+        let (whole, short) = (how >> 3 & 3 != 3 || foreign.is_some(), how >> 3 & 3 != 0);
         let mut map: Map = vec![];
         if whole {
             map.push((vec![0], serialize(&previous)));

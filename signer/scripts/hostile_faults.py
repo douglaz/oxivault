@@ -110,6 +110,8 @@ FAULTS = [
     ("program", "list-stays-after-closing", "screen/src/shared.rs", "            storage.zeroize();\n", ""),
     ("program", "change-of-another-list", "core/src/shared_review.rs",
      "if expected.as_slice() != program", "if kind == INPUT_KEY && expected.as_slice() != program"),
+    ("shared", "signs-for-another-list", "core/src/shared_review.rs",
+     "if expected.as_slice() != program", "if kind != INPUT_KEY && expected.as_slice() != program"),
     ("shared", "script-without-its-length", "core/src/digest.rs",
      "(&[script.len() as u8], script, &[])", "(&[], script, &[])"),
     ("shared", "approval-without-its-name", "core/src/approval.rs", "    mac.update(name);\n", ""),
