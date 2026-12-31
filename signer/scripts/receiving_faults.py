@@ -26,7 +26,7 @@ def run(source, work, name):
 with tempfile.TemporaryDirectory(prefix="receiving-faults.") as tmp:
     work = pathlib.Path(tmp)
     source = work / "signer"
-    for crate in ("core", "curve", "screen", "simulator"):
+    for crate in ("buttons", "core", "curve", "screen", "simulator"):
         shutil.copytree(SIGNER / crate, source / crate, ignore=shutil.ignore_patterns("target"))
     previous, address, codes, end = run(source, work, "control")
     assert previous != address and len(address) == 62 and codes == [address]
