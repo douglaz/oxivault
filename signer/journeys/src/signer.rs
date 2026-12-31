@@ -527,11 +527,26 @@ pub(crate) fn nothing_secret(b: &Bench, when: &str) {
     println!("nothing secret: {when}");
 }
 
+/// The flash and the card.
+pub(crate) fn lasting(b: &Bench) -> Vec<Vec<u8>> {
+    let lasting = memories(b)
+        .into_iter()
+        .filter(|(name, ..)| matches!(*name, "the flash" | "the card"));
+    lasting.map(|(_, _, bytes)| bytes).collect()
+}
+
 /// While a wallet from dice is open, only its keys may be found, and only inside. Later nothing.
-pub(crate) fn dice_secrets(b: &Bench, rolls: &str, words: &bip39::Mnemonic, open: bool) {
+pub(crate) fn dice_secrets(
+    b: &Bench,
+    rolls: &str,
+    words: &bip39::Mnemonic,
+    before: &[Vec<u8>],
+    open: bool,
+) {
+    // The programs on them can have a short piece of the throws or the words, so every byte is compared.
+    assert!(lasting(b) == before, "the flash or the card was changed");
     let mut found = found_in(b, &Secrets::dice(rolls, words));
-    // A short piece of the throws can be a part of the installed program.
-    found.retain(|f| !f.contains("the flash"));
+    found.retain(|f| !f.contains("the flash") && !f.contains("the card"));
     println!("the dice wallet, open: {open}: {found:#?}");
     assert!(
         found.iter().any(|f| f.starts_with("private key")) == open,

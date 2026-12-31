@@ -338,6 +338,7 @@ pub fn dice_on(b: &mut Bench, length: &str) {
     let rolls = &include_str!("../../compare/data/dice.txt")[..roll_count];
     let digest = sha256::Hash::hash(rolls.as_bytes()).to_byte_array();
     let words = bip39::Mnemonic::from_entropy(&digest[..bytes]).expect("the dice words");
+    let before = signer::lasting(b);
     b.press("enter");
     b.wait("Type the words", 10);
     signer::menu(b, "New words from dice");
@@ -370,10 +371,10 @@ pub fn dice_on(b: &mut Bench, length: &str) {
     b.finish_characters();
     b.wait("Wallet ", 120);
     b.picture("dice-wallet");
-    signer::dice_secrets(b, rolls, &words, true);
+    signer::dice_secrets(b, rolls, &words, &before, true);
     signer::menu(b, "Forget the words");
     b.wait("For test coins only", 10);
-    signer::dice_secrets(b, rolls, &words, false);
+    signer::dice_secrets(b, rolls, &words, &before, false);
     signer::nothing_secret(b, "after leaving the dice wallet");
 }
 
