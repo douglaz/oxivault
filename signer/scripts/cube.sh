@@ -32,7 +32,7 @@ signing="$SIGNER/journeys/cube/signing.py"
 # The longest come first, so that all end at about the same time. An end is that of the wallet, of typed words, of
 # new words from dice or of a shared wallet, each on the display.
 start signer python3 "$signing" "$out/images/signer.bin" "$tools" "$out/signer" ${SHARED_JOURNEY_FILES:+shared} \
-  dice pulled receiving presses buttons typing refusals new-words accounts files hands-on \
+  pulled receiving presses buttons typing refusals new-words accounts files hands-on \
   leave-wallet-forget leave-wallet-quiet leave-wallet-off leave-wallet-silent leave-wallet-crash leave-wallet-hang \
   leave-typed-quiet leave-typed-crash leave-typed-hang leave-typed-reset leave-dice-quiet leave-dice-reset \
   leave-dice-crash leave-shared-forget leave-shared-quiet leave-shared-silent \

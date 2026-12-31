@@ -141,7 +141,8 @@ def leave(run, what):
             device.take(digit)
         device.take("Make", "Keep these private")
         device.press("enter")
-        require(words[0] in str(device.page), f"Other words: {device.page}")
+        seen = [row.split() for row in device.page.rows]
+        require(seen == [[str(i), word] for i, word in enumerate(words[:6], 1)], f"Other words: {device.page}")
     else:
         device.unlock()
         nothing_shown(device, WORDS, "with a wallet")
@@ -208,6 +209,9 @@ def leave(run, what):
         device.expect("Oxivault signer" if end == "reset" else "Started again")
         if end != "reset":
             run.keep(device, "started-again")
+    if end in ("crash", "hang"):
+        kept = device.value("cube_mark_at_reset") != 0
+        require(kept == (end == "hang"), f"{end}: the restart found the memory {'as it was' if kept else 'wiped'}")
     for mark in marks:
         require(device.value(f"sysbus ReadDoubleWord {mark}") == 0, f"{end} leaves the memory at {mark:#x}")
     require(device.log.count("Watchdog 0 reset") - restarts == (end == "hang"), "Another kind of start")
@@ -351,31 +355,6 @@ def receiving(run):
         device.take("Done")
         search(device, Secrets(WORDS, PASSPHRASE), f"after leaving {kind}", OPEN)
     run.check_pages()
-
-
-def dice(run):
-    """24 new words, typed again, and the wallet that they make."""
-    device, rolls = run.device({}), ROLLS[:99]
-    words = sentence(hashlib.sha256(rolls).digest())
-    device.press("enter")
-    device.take("New words from dice", "How many words?")
-    device.take("24 words", "Throw the dice")
-    for digit in rolls.decode():
-        device.take(digit)
-    device.take("Make", "Keep these private")
-    seen = []
-    while not device.page.enter == "Enter: type them":
-        device.press("enter")
-        seen += [row.split() for row in device.page.rows]
-    require(seen == [[str(n), word] for n, word in enumerate(words, 1)], f"Other words: {seen}")
-    device.press("enter")
-    for word in words:
-        device.type_word(word)
-    device.take("These are all words", "Passphrase: 0")
-    nothing_shown(device, words, "at the passphrase")
-    device.type_text(PASSPHRASE)
-    device.expect(f"Wallet {keys(words, PASSPHRASE, [])[0]}")
-    require(device.files() == OTHERS, "The new words changed the card")
 
 
 def shared(run):
@@ -587,7 +566,7 @@ def hands_on(run):
     require(device.OFF in device.log and device.page is None, "It does not switch off")
 
 
-JOURNEYS = {"hands-on": hands_on, "refusals": refusals, "pulled": pulled, "receiving": receiving, "dice": dice, "shared": shared,
+JOURNEYS = {"hands-on": hands_on, "refusals": refusals, "pulled": pulled, "receiving": receiving, "shared": shared,
             "presses": presses}
 # These have a word behind their name.
 WITH = {"payments": payments, "times": times, "leave": leave, "power": power}

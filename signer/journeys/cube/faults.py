@@ -54,7 +54,7 @@ def run(name, root):
         text += "\n.Lbusy:\n    addi t1, t1, 1\n    j .Lbusy\n"
     changed.write_text(text)
     image = output / "image"
-    build = subprocess.run(["sh", source / "scripts/cube-image.sh", image], capture_output=True, text=True)
+    build = subprocess.run(["sh", source / "scripts/cube-image.sh", image, "trial"], capture_output=True, text=True)
     (output / "build.log").write_text(build.stdout + build.stderr)
     if journey is None:
         if build.returncode and detector in build.stderr:

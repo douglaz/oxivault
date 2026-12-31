@@ -97,6 +97,14 @@ def mc_cube_stack():
     print(deepest)
 
 
+marked = 0
+
+
+def mc_cube_mark_at_reset():
+    """What was at the mark of ../chip.py before the start of the program."""
+    print(marked)
+
+
 def mc_cube_trial_reset(path):
     payload = File.ReadAllBytes(path)
     bus = monitor.Machine.SystemBus
@@ -107,6 +115,8 @@ def mc_cube_trial_reset(path):
     bus.WriteDoubleWord(0x1008, 0xffdff06f)  # j -4
 
     def boot(cpu, _):
+        global marked
+        marked = bus.ReadDoubleWord(0x80300000)
         bus.WriteBytes(payload, 0x80000000)
         cpu.PC = RegisterValue.Create(0x80000000, 64)
 

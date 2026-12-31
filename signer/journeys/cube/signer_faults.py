@@ -40,6 +40,8 @@ BOARD = [
      "li t1, 0x80800000", "li t1, 0x80200000"),
     ("end-keeps-memory", "leave-wallet-silent", "silent leaves the memory", "cube/src/end.s",
      "li t1, 0x80600000", "li t1, 0x80200000"),
+    ("crash-keeps-memory", "leave-typed-crash", "crash: the restart found", "maix/src/main.rs",
+     "    board::wipe_after_crash();\n", ""),
     ("second-core-awake", "leave-typed-reset", "The second core is awake", "cube/src/start.s",
      "    bnez t0, .Lpark\n", "    bnez t0, .Lbusy\n", "cube/src/start.s",
      ".balign 4\ntrap:", ".Lbusy:\n    addi t1, t1, 1\n    j .Lbusy\n.balign 4\ntrap:"),

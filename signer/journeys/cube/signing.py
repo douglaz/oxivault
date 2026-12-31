@@ -41,8 +41,9 @@ class Run(signer.Run):
     def device(self, files=None, **options):
         folder = self.folder / f"device-{len(self.devices) + 1}"
         files = None if files is None else {**OTHERS, **files}
-        self.devices.append(Cube(folder, self.image, files, **options) if self.emulated else Desk(self.image, folder / "card", files))
-        return self.devices[-1]
+        device = Cube(folder, self.image, files, **options) if self.emulated else Desk(self.image, folder / "card", files)
+        self.devices.append(device)
+        return device
 
     def keep(self, device, name):
         """The page is as it was when somebody looked at it."""
@@ -122,7 +123,13 @@ def new_words(run):
         device.type_word(word)
     take("These are all words", "Word 1 is wrong")
     keep("wrong-word")
-    take("Cancel", "Oxivault signer")
+    take("Type them again", "Word 1")
+    for word in new:
+        device.type_word(word)
+    take("These are all words", "Passphrase: 0")
+    require(not any(word in str(device.page) for word in new), f"The words are still there: {device.page}")
+    device.type_text("")
+    device.expect(f"Wallet {keys(new, '', [])[0]}")
     run.check_pages()
 
 
