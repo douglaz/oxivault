@@ -4,7 +4,7 @@ use crate::food::Food;
 use oxivault_signer_card::file_error;
 use oxivault_signer_disco::card::{Card, Fed};
 use oxivault_signer_disco::display::Display;
-use oxivault_signer_disco::scanner::Scanner;
+use oxivault_signer_disco::scanner::{ScanError, Scanner};
 use oxivault_signer_disco::{idle, millis, touch};
 use oxivault_signer_files::Volume;
 use oxivault_signer_screen::{Device, File, FileError, Files, Name, Off};
@@ -65,19 +65,9 @@ impl Glass for Hardware<'_> {
     fn wait(&mut self) -> Result<Event, Off> {
         self.food.refill();
         loop {
-            if let Some(scanner) = &mut self.scanner {
-                match scanner.poll(self.code) {
-                    Ok(None) => {}
-                    Ok(Some(length)) => {
-                        self.length = length;
-                        return Ok(Event::Scanned);
-                    }
-                    Err(_) => return Ok(Event::Unreadable),
-                }
-            }
             let now = millis();
             if now.wrapping_sub(self.tick) >= TICK {
-                self.tick = now;
+                self.tick = self.tick.wrapping_add(TICK);
                 return Ok(Event::Tick);
             }
             if now.wrapping_sub(self.look) >= LOOK {
@@ -91,6 +81,20 @@ impl Glass for Hardware<'_> {
                         }
                         touch::Fingers::More => Fingers::More,
                     }));
+                }
+            }
+            if let Some(scanner) = &mut self.scanner {
+                match scanner.poll(self.code) {
+                    Ok(None) => {}
+                    Ok(Some(length)) => {
+                        self.length = length;
+                        return Ok(Event::Scanned);
+                    }
+                    Err(ScanError::Missing) => {
+                        self.stop_scanning();
+                        return Ok(Event::ScannerMissing);
+                    }
+                    Err(_) => return Ok(Event::Unreadable),
                 }
             }
             idle();

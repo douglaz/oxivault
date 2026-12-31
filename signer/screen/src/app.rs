@@ -329,8 +329,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     ) -> Result<(), Off> {
         self.face.wait_for("Waking the scanner.");
         if !self.face.device().scan() {
-            let text = "It does not answer. Switch the device off and on, or use a card.";
-            return self.face.tell(b"The scanner", true, text);
+            return self.scanner_missing();
         }
         let scanned = self.scan();
         self.face.device().stop_scanning();
@@ -362,6 +361,10 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             unreadable = match self.face.listen(&progress)? {
                 Heard::Code => false,
                 Heard::Unreadable => true,
+                Heard::Missing => {
+                    self.scanner_missing()?;
+                    return Ok(Ok(false));
+                }
                 Heard::Stop => return Ok(Ok(false)),
             };
             if !unreadable {
@@ -371,6 +374,14 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
         }
         Ok(Ok(true))
+    }
+
+    fn scanner_missing(&mut self) -> Result<(), Off> {
+        self.face.tell(
+            b"The scanner",
+            true,
+            "It does not answer. Switch the device off and on, or use a card.",
+        )
     }
 
     fn choose_file(&mut self) -> Result<Option<File>, Off> {

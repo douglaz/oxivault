@@ -26,6 +26,7 @@ pub(crate) enum Input {
     Button(usize),
     Scanned,
     Unreadable,
+    ScannerMissing,
     Tick,
 }
 
@@ -77,6 +78,7 @@ impl<'a, G: Glass + Device> Touch<'a, G> {
             match self.glass.wait().inspect_err(|Off| self.ticks = 0)? {
                 Event::Scanned => return Ok(Input::Scanned),
                 Event::Unreadable => return Ok(Input::Unreadable),
+                Event::ScannerMissing => return Ok(Input::ScannerMissing),
                 Event::Tick => {
                     self.ticks += 1;
                     if self.ticks >= LONGEST {
@@ -422,6 +424,7 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
                 Input::Button(_) => return Ok(Heard::Stop),
                 Input::Scanned => return Ok(Heard::Code),
                 Input::Unreadable => return Ok(Heard::Unreadable),
+                Input::ScannerMissing => return Ok(Heard::Missing),
                 Input::Tick => {}
             }
         }

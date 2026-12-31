@@ -274,6 +274,49 @@ def scanners(run):
     require("payment-signed.psbt" in device.files(), "No signed file")
 
 
+def scanner_silent(run, action):
+    """The scanner loses its connection after sending the first part."""
+    device = run.device()
+    device.unlock()
+    parts = split(PAYMENT, "2", 200)
+    reads = f"1 of {len(parts)}"
+
+    def lose_scanner(part):
+        device.tap("Sign from QR codes", "Scan the QR codes")
+        device.finish()
+        device.command(f'sysbus.usart6 SendText "{part}"')
+        device.run_for(0.04)  # The code has arrived, but the 100 ms pause has not ended.
+        device.command("sysbus.usart6 SetBaud 0")
+
+    lose_scanner(parts[0])
+    device.run_for(0.18)  # The request for the next code is awaiting an answer.
+    # The captured frame can still be in the middle of drawing the progress.
+    require(any(row.startswith("Parts rea") for row in device.look().text),
+            f"First part missing: {device.page.text}")
+    if action == "stop":
+        device.down(*device.page.find("Stop").middle)
+        device.run_for(0.05)
+        device.up()
+        device.until("Sign a file", limit=2)
+        device.command("sysbus.usart6 SetBaud 115200")
+        lose_scanner(parts[1])
+        device.until("The scanner", limit=2)
+        require(device.said("The scanner") == SILENT, f"{device.page.text}")
+        device.tap("Go on", "Sign a file")
+        device.command("sysbus.usart6 SetBaud 115200")
+        device.tap("Sign from QR codes", "Scan the QR codes")
+        device.finish()
+        device.command(f'sysbus.usart6 SendText "{parts[2]}"')
+        device.until(reads)
+        return
+    device.run_for(1)
+    notice = list(device.look().text)
+    device.run_for(309)
+    require("Locked" in device.look().text, f"Scanner silence prevented the lock: {device.page.text}")
+    require(notice[0] == "The scanner" and " ".join(notice[1:-1]) == SILENT, f"Scanner notice: {notice}")
+    search(device, Secrets(WORDS, PASSPHRASE), "after the scanner fell silent")
+
+
 def texts(run):
     """B3: every kind of page of the core, and long lists of files."""
     names = ["outputs", "no-payment", "everything", "many"]
@@ -1570,7 +1613,7 @@ JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners"
             "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on,
             "shared": shared_wallets}
 # These have a word behind their name.
-WITH = {"power": power, "payments": payments, "times": times}
+WITH = {"power": power, "payments": payments, "times": times, "scanner": scanner_silent}
 
 
 def main():

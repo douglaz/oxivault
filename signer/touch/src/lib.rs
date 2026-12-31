@@ -25,6 +25,8 @@ pub enum Event {
     Scanned,
     /// The scanner has sent something that is not a whole text.
     Unreadable,
+    /// The scanner no longer answers.
+    ScannerMissing,
     /// Another quarter of a second has gone by.
     Tick,
 }
