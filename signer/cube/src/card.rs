@@ -162,11 +162,13 @@ impl Blocks for Card {
             if Self::response(READ_MS)? != 0xfe {
                 return Err(CardError::Broken);
             }
-            for byte in bytes {
+            for byte in &mut *bytes {
                 *byte = Self::byte(0xff)?;
             }
-            Self::byte(0xff)?;
-            Self::byte(0xff)?;
+            let received = u16::from_be_bytes([Self::byte(0xff)?, Self::byte(0xff)?]);
+            if received != crc16(bytes) {
+                return Err(CardError::Broken);
+            }
             Ok(())
         })
     }
@@ -180,8 +182,9 @@ impl Store for Card {
             for &byte in bytes {
                 Self::byte(byte)?;
             }
-            Self::byte(0xff)?;
-            Self::byte(0xff)?;
+            for byte in crc16(bytes).to_be_bytes() {
+                Self::byte(byte)?;
+            }
             if Self::response(WRITE_MS)? & 0x1f != 5 {
                 return Err(CardError::Broken);
             }
@@ -194,4 +197,16 @@ impl Store for Card {
             Err(CardError::Broken)
         })
     }
+}
+
+/// SD's CRC16, most significant bit first, with an initial value of zero.
+fn crc16(bytes: &Block) -> u16 {
+    let mut crc = 0;
+    for &byte in bytes {
+        crc ^= u16::from(byte) << 8;
+        for _ in 0..8 {
+            crc = (crc << 1) ^ if crc & 0x8000 != 0 { 0x1021 } else { 0 };
+        }
+    }
+    crc
 }

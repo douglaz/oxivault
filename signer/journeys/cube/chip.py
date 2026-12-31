@@ -255,6 +255,13 @@ def refusals(run):
     says("The card", "must have FAT format", "no-format")
     # The card does not answer in the middle of a file.
     device.insert_card({"payment.psbt": run.file("payment")}, "stalled")
+    device.take("Sign a file", "Which file?")
+    # A bit in the master boot record's unused boot code changes on the way to the signer.
+    device.command("cube_corrupt_card_read")
+    device.take("payment.psbt")
+    require(device.page.title == "The card" and "does not answer as it should" in device.page.text,
+            f"bad-crc: {device.page}")
+    device.press("enter")
     device.open("payment.psbt")
     device.read_through()
     device.approve("Signed")

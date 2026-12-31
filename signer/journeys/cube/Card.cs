@@ -4,6 +4,7 @@ using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.SD;
+using Antmicro.Renode.Utilities;
 
 namespace Antmicro.Renode.Peripherals.SPI
 {
@@ -45,6 +46,13 @@ namespace Antmicro.Renode.Peripherals.SPI
             stalled = true;
         }
 
+        public bool CheckWriteCrc { get; set; }
+
+        public void CorruptNextRead()
+        {
+            corruptNextRead = true;
+        }
+
         public void Reset()
         {
             stalled = false;
@@ -84,6 +92,8 @@ namespace Antmicro.Renode.Peripherals.SPI
                 if(!selected && card != null)
                 {
                     selected = true;
+                    corruptRead = corruptNextRead && data == 0x51; // CMD17
+                    seenToken = false;
                     if(data == 0x40 && clock > 400_000)
                     {
                         this.Log(LogLevel.Error, "SD initialization clock exceeds 400 kHz: {0}", clock);
@@ -97,6 +107,15 @@ namespace Antmicro.Renode.Peripherals.SPI
                     }
                 }
                 byte reply = card == null ? (byte)0xff : writePosition == 0 ? card.Transmit(data) : WriteByte(data);
+                if(corruptRead && seenToken)
+                {
+                    reply ^= 1; // Change the first data byte, preserving the checksum supplied by SDCard.
+                    corruptRead = corruptNextRead = false;
+                }
+                else if(corruptRead && reply == 0xfe)
+                {
+                    seenToken = true;
+                }
                 result = (result << 8) | reply;
             }
             return result;
@@ -120,6 +139,14 @@ namespace Antmicro.Renode.Peripherals.SPI
             if(position > WriteToken && position <= WriteToken + SectorSize)
             {
                 payload[position - WriteToken - 1] = data;
+            }
+            if(position > WriteToken + SectorSize && position < WriteResponse)
+            {
+                wireCrc = (ushort)((wireCrc << 8) | data);
+            }
+            if(position == WriteResponse && CheckWriteCrc && wireCrc != crc16.Calculate(payload))
+            {
+                this.Log(LogLevel.Error, "Wrong SD write checksum");
             }
 
             byte result;
@@ -172,6 +199,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             card?.Dispose();
             card = null;
             selected = false;
+            corruptNextRead = corruptRead = false;
             writePosition = 0;
         }
 
@@ -184,11 +212,14 @@ namespace Antmicro.Renode.Peripherals.SPI
         private readonly CubeGpioHs gpio;
         private readonly CubeSysctl sysctl;
         private readonly byte[] payload = new byte[SectorSize];
+        private readonly CRCEngine crc16 = new CRCEngine(0x1021, 16, false, false, 0);
         private string path;
         private long capacity;
         private uint address;
+        private ushort wireCrc;
         private int writeNumber, writePosition, interruptBlock, interruptByte, tornPrefix;
         private bool blockAddressed, cutPower, selected, stalled;
+        private bool corruptNextRead, corruptRead, seenToken;
         private SDCard card;
     }
 }

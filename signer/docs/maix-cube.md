@@ -63,6 +63,10 @@ might be installed over the cable.
 `signer.bin` has the program of the other devices and the [pages for three buttons](../buttons/). It reads and writes
 the card, and shows addresses as QR codes. It stores nothing on the Cube.
 
+**Card transfers.** The driver checks the CRC16 on every 512-byte block it reads. A mismatch is a card error. On writes
+the driver sends the block's CRC16. Both directions use polynomial `0x1021` and an initial value of zero. The card stays
+in its default SPI CRC mode, so older cards do not have to accept CMD59.
+
 **Buttons.** The row that signs or approves is never the marked one. It lies above the mark, and asks once more with the
 mark on *Not yet*. So it takes Previous, Enter, Next and Enter. Whoever presses only two of the three buttons, in
 whatever order, approves nothing. Only Previous and Next repeat when they are held. Repeats move through choices or
