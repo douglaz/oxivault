@@ -369,6 +369,7 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
                 b"ends",
             ];
             self.show_code(&rows);
+            self.device.device().code_drawn();
             loop {
                 match self.device.wait()? {
                     Event::Key(Press::Enter | Press::Cancel) => return Ok(Ok(())),

@@ -27,8 +27,7 @@ pub enum Event {
     Scanned,
     /// The scanner has sent something that is not a whole text. Nothing of it is kept.
     Unreadable,
-    /// Another quarter of a second has gone by, whatever else has happened in it. A picture that moves
-    /// takes its next step.
+    /// A quarter-second tick. A picture that moves takes its next step.
     Tick,
 }
 
@@ -212,6 +211,14 @@ pub trait Panel {
 
     /// Waits for the next event.
     fn wait(&mut self) -> Result<Event, Off>;
+
+    /// Elapsed quarters for the idle lock, counted once per tick event.
+    fn idle_ticks(&mut self) -> u32 {
+        1
+    }
+
+    /// Gives a QR part its viewing time once it is on the display.
+    fn code_drawn(&mut self) {}
 }
 
 /// The scanner and the card.

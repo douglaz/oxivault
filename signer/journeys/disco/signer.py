@@ -311,8 +311,10 @@ def scanner_silent(run, action):
         return
     device.run_for(1)
     notice = list(device.look().text)
-    device.run_for(309)
-    require("Locked" in device.look().text, f"Scanner silence prevented the lock: {device.page.text}")
+    device.run_for(292)
+    require("Locked" not in device.look().text, "Scanner silence locked the wallet too early")
+    waited = device.until("Locked", limit=17, step=1)
+    print(f"Locked about {293.22 + waited:.0f} s after the first part was sent")
     require(notice[0] == "The scanner" and " ".join(notice[1:-1]) == SILENT, f"Scanner notice: {notice}")
     search(device, Secrets(WORDS, PASSPHRASE), "after the scanner fell silent")
 
@@ -1248,6 +1250,42 @@ def payments(run, folder):
         device.tap("Go on", "Sign a file")
 
 
+def series_timing(device):
+    """How long each of the first four complete codes is visible after a long signature."""
+    device.down(*device.page.find("Show as QR codes").middle)
+    device.run_for(0.05)
+    device.up()
+    # The model samples the panel at five frames a second. Read the QR square in its framebuffer
+    # to time the parts more closely, and use the QR reader to recognize complete parts.
+    raw, picture = (device.directory / name for name in ("series.rgb565", "series.pgm"))
+    frame, since, changed, part, spans = b"", 0, 0, None, []
+    for ms in range(70, 6000, 20):
+        device.run_for(0.02)
+        device.command(f"sysbus.sdram DumpBinary @{raw} 0 768000")
+        pixels = raw.read_bytes()[::2]
+        square = b"".join(pixels[i + 56:i + 536] for i in range(0, 800 * 480, 800))
+        if square != frame:
+            if part == len(spans) + 1:
+                spans.append((since - changed, ms - since))
+                changed = ms
+            frame, since, part = square, ms, None
+        elif ms - since == 40:
+            picture.write_bytes(b"P5\n480 480\n255\n" + square)
+            try:
+                code = read_code(picture)
+            except AssertionError:
+                continue
+            if code.startswith("B$") and int(code[4:6], 36) > 12:
+                part = int(code[6:8], 36) + 1
+                if part == 5 and len(spans) == 4:
+                    break
+    print(f"Version 23 QR first four parts (until whole, still), ms: {spans}")
+    require(len(spans) == 4 and min(still for _, still in spans) >= 350, "A large QR part did not stay")
+    device.look()
+    device.tap("Hold", "Move")
+    device.tap("Done", "Save to the card")
+
+
 def times(run, name):
     """How long somebody waits, in instructions of the core and in the time of an instruction for each cycle."""
     content = run.file(name) if name != "keys" else PAYMENT
@@ -1282,6 +1320,8 @@ def times(run, name):
         measure(f"reading and checking {name}, {len(content)} bytes", "a.psbt", "Page 1 of")
         device.read_through()
         measure(f"signing {name}", "Sign", "Save to the card")
+        if name == "time-64-2-0":
+            series_timing(device)
         measure(f"saving {name}", "Save to the card", "Saved")
     hungry = device.value("sysbus.iwdg Hungry")
     print(f"{name}: no food for the watchdog for {hungry} ms, stack used {device.stack_used()}")

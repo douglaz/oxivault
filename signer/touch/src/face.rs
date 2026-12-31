@@ -80,7 +80,7 @@ impl<'a, G: Glass + Device> Touch<'a, G> {
                 Event::Unreadable => return Ok(Input::Unreadable),
                 Event::ScannerMissing => return Ok(Input::ScannerMissing),
                 Event::Tick => {
-                    self.ticks += 1;
+                    self.ticks += self.glass.idle_ticks();
                     if self.ticks >= LONGEST {
                         return Err(Off);
                     }
@@ -90,6 +90,7 @@ impl<'a, G: Glass + Device> Touch<'a, G> {
                     // Something that lies on the glass all the time is nobody.
                     if self.finger.is_up() && fingers != Fingers::None {
                         self.ticks = 0;
+                        self.glass.touched();
                     }
                     let before = self.finger.held();
                     let chosen = self.finger.feel(fingers, |x, y| buttons.at(x, y));

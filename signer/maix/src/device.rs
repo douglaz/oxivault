@@ -6,7 +6,7 @@ use oxivault_signer_buttons::SIDE;
 use oxivault_signer_card::file_error;
 use oxivault_signer_files::Volume;
 use oxivault_signer_screen::{
-    Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press,
+    Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press, elapsed_ticks,
 };
 
 /// The time of a tick, in milliseconds.
@@ -29,6 +29,7 @@ pub struct Hardware<'a> {
     food: &'a Food,
     looked: u32,
     tick: u32,
+    idle: u32,
     /// When the button that is held counts again.
     again: u32,
 }
@@ -36,13 +37,15 @@ pub struct Hardware<'a> {
 impl<'a> Hardware<'a> {
     /// The display is black.
     pub fn new(display: Display, shown: &'a mut Frame, food: &'a Food) -> Self {
+        let now = millis();
         Hardware {
             display,
             buttons: Buttons::open(),
             shown,
             food,
             looked: 0,
-            tick: 0,
+            tick: now,
+            idle: now,
             again: 0,
         }
     }
@@ -75,6 +78,7 @@ impl<'a> Hardware<'a> {
             Some(Event::Repeat(press))
         } else {
             self.tick = now;
+            self.idle = now;
             Some(Event::Key(press))
         }
     }
@@ -114,7 +118,7 @@ impl Panel for Hardware<'_> {
             let now = millis();
             self.looked = now;
             if now.wrapping_sub(self.tick) >= TICK {
-                self.tick = self.tick.wrapping_add(TICK);
+                self.tick = now;
                 return Ok(Event::Tick);
             }
             if let Some(event) = self.pressed(now) {
@@ -122,6 +126,10 @@ impl Panel for Hardware<'_> {
             }
             board::wait(2);
         }
+    }
+
+    fn idle_ticks(&mut self) -> u32 {
+        elapsed_ticks(&mut self.idle, self.tick, TICK)
     }
 }
 

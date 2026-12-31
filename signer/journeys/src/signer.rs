@@ -1361,6 +1361,51 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         assert!(b.says(legend), "the last review page does not come");
         measure(b, &format!("signing {what}"), approve, "Save to the card");
         println!("stack after signing {what}: {} bytes", stack_used(b));
+        if tap == Some(MAX_INPUTS) && matches!(b.model, Model::Q) {
+            b.press("down");
+            b.d.hold("enter").expect("Enter");
+            b.run(40);
+            b.d.release("enter").expect("Enter");
+            let (mut frame, mut since, mut changed, mut part) = (0, 0, 0, None);
+            let mut spans = Vec::new();
+            // Read the first four complete frames, starting with the one after signing.
+            for ms in (50..6000).step_by(10) {
+                b.run(10);
+                let pixels = b.d.frame_hash();
+                if pixels != frame {
+                    if part == Some(spans.len() + 1) {
+                        spans.push((since - changed, ms - since));
+                        changed = ms;
+                    }
+                    (frame, since, part) = (pixels, ms, None);
+                } else if ms - since == 20 {
+                    part = b
+                        .ours()
+                        .filter(|page| {
+                            page.title == oxivault_signer_simulator::QR_CODE
+                                && page.rows[3].parse::<usize>().is_ok_and(|total| total > 12)
+                                && page.keys == "ends"
+                        })
+                        .and_then(|page| page.rows[1].parse().ok());
+                    if part == Some(5) && spans.len() == 4 {
+                        break;
+                    }
+                }
+            }
+            println!("Version 23 QR first four parts (until whole, still), ms: {spans:?}");
+            // The old key counter could already be partway to its first tick.
+            let minimum = [800, 930, 930, 930];
+            assert!(
+                spans.len() == minimum.len()
+                    && spans
+                        .iter()
+                        .zip(minimum)
+                        .all(|(&(_, still), min)| still >= min),
+                "A large QR part did not stay"
+            );
+            b.press("enter");
+            b.wait("Save to the card", 10);
+        }
         measure(b, &format!("saving {what}"), "enter", "Saved");
         // Counted from the start of this case.
         let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;
@@ -1498,6 +1543,7 @@ pub fn scanner_quiet(b: &mut Bench, files: &Files) {
         }
         if b.says("Locked") {
             assert!(seconds >= 298, "locked before five minutes");
+            println!("Locked after {seconds} s of scanner noise");
             nothing_secret(b, "after scanner noise");
             return;
         }

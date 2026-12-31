@@ -27,7 +27,7 @@ pub enum Event {
     Unreadable,
     /// The scanner no longer answers.
     ScannerMissing,
-    /// Another quarter of a second has gone by.
+    /// A quarter-second tick.
     Tick,
 }
 
@@ -38,4 +38,12 @@ pub trait Glass {
 
     /// Waits for the next event. Nobody looks at the fingers between two calls.
     fn wait(&mut self) -> Result<Event, Off>;
+
+    /// Elapsed quarters for the idle lock, counted once per tick event.
+    fn idle_ticks(&mut self) -> u32 {
+        1
+    }
+
+    /// A finger has just touched the glass.
+    fn touched(&mut self) {}
 }

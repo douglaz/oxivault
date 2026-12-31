@@ -5,7 +5,7 @@ use crate::display::Shown;
 use crate::keyboard::{Keyboard, LOOK};
 use core::cell::Cell;
 use oxivault_signer_q as q;
-use oxivault_signer_screen::{End, Event, Frame, Off, Panel};
+use oxivault_signer_screen::{elapsed_ticks, End, Event, Frame, Off, Panel};
 
 pub struct Normal<'a> {
     pub machine: q::Guarded,
@@ -14,6 +14,8 @@ pub struct Normal<'a> {
     pub food: &'a Food,
     /// Cycle counter at the last tick or key press.
     tick: u32,
+    /// Cycle counter through the last quarter counted toward the idle lock.
+    idle: u32,
 }
 
 /// A key, a scanner event or a new frame refills the watchdog budget. This limits work
@@ -114,15 +116,24 @@ impl Panel for Normal<'_> {
             if let Some(event) = event {
                 if matches!(event, Event::Key(_)) {
                     self.tick = now;
+                    self.idle = now;
                 }
                 self.food.refill();
                 return Ok(event);
             }
             if tick_due {
-                self.tick = self.tick.wrapping_add(quarter);
+                self.tick = now;
                 return Ok(Event::Tick);
             }
         }
+    }
+
+    fn idle_ticks(&mut self) -> u32 {
+        elapsed_ticks(&mut self.idle, self.tick, self.machine.time.cycles() * TICK)
+    }
+
+    fn code_drawn(&mut self) {
+        self.tick = self.machine.time.counter();
     }
 }
 
@@ -141,6 +152,7 @@ pub fn run(machine: q::Guarded, frame: &mut Frame, shown: Shown) -> ! {
         shown,
         food: &food,
         tick,
+        idle: tick,
     };
     #[cfg(broken)]
     {

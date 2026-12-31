@@ -41,7 +41,7 @@ pub use keys::{run_with_keys, ADDRESS_QR_TEXT_AT};
 pub use line::{decimal, Line};
 pub use mk4::run_mk4;
 pub use oxivault_signer_core::descriptor_checksum as checksum;
-pub use quiet::LONGEST;
+pub use quiet::{elapsed_ticks, LONGEST};
 pub use reason::reason;
 pub use receiving::{AddressKey, AddressPage, NumberFor, LAST_INDEX};
 pub use secret::{wipe_stack, Secret};
