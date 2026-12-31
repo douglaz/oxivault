@@ -50,11 +50,13 @@ the K210 SHA-256 peripheral. The mask ROM's serial-programming mode is outside
 this check.
 
 The trial starts its watchdog before opening the display. Hart 1 parks in
-`wfi`. Start clears SRAM above the loaded program, including stack, variables
-and AI SRAM. Only the panel and card carry output. The linked-image audit checks
-the stack frames and looks for SPI3, OTP and UART addresses. The trial's MMIO
-store checks its destination against the board's peripheral ranges. Neither
-check covers arbitrary machine code that might be installed over the cable.
+`wfi`. Start writes zeros over SRAM above the loaded program, including stack,
+variables and AI SRAM, through the data cache. The trial has no secrets, so it
+leaves open when they reach the memory itself. Only the panel and card carry
+output. The linked-image audit checks the stack frames and looks for SPI3, OTP
+and UART addresses. The trial's MMIO store checks its destination against the
+board's peripheral ranges. Neither check covers arbitrary machine code that
+might be installed over the cable.
 
 ## The signer
 
@@ -75,21 +77,40 @@ nobody has measured with this program. The core runs at 390 MHz, so the last col
 | Payment | Reading and checking | Signing | Both on a chip |
 |---|---|---|---|
 | 1 input, Taproot | 19 million | 15 million | 0.1 to 0.3 s |
-| 2 inputs, SegWit | 16 million | 18 million | 0.1 to 0.3 s |
+| 2 inputs, SegWit | 18 million | 18 million | 0.1 to 0.4 s |
 | 20 inputs, SegWit | 74 million | 108 million | 0.5 to 1.9 s |
 | 64 inputs, SegWit | 226 million | 416 million | 1.6 to 6.6 s |
-| 64 inputs, Taproot | 336 million | 520 million | 2.2 to 8.8 s |
+| 64 inputs, Taproot | 336 million | 521 million | 2.2 to 8.8 s |
 
 One signature is about 5 million instructions. The longest time without food for the watchdog is 28 million, which is
 at most 0.3 s at 4 cycles. The watchdog bites after 2.58 s. The stack of the largest payments is 13,424 bytes, and
 the program wipes 64 KB. The data bus of the panel adds up to 0.06 s for a page, which the emulator does not count.
 
 **Secrets.** They are in the general memory only. The second core sleeps, and the clocks of the camera, the DMA, the
-neural network's processor, the serial ports and the OTP are off. *Forget the words*, five quiet minutes and the
-switching off wipe all of it, and so does every start, also after a crash or the watchdog. The journeys search both
-memories, the flash, the card and the serial line for the words, the passphrase, the seed and the keys after each of
-these ends, with words on the display, new words from dice, an open wallet and an open shared wallet. The panel is
-checked by its dots. The model of the SPI keeps nothing but the last words from the card.
+neural network's processor, the serial ports and the OTP are off. *Forget the words* and five quiet minutes wipe the
+variables and the stack. The switching off, a crash and every start, also after the watchdog, wipe all general memory
+behind the program. The journeys search both memories, through the cache and past it, the flash, the card and the serial
+line for the words, the passphrase, the seed and the keys after each of these ends, with words on the display, new words
+from dice, an open wallet and an open shared wallet. The panel is checked by its dots. The model of the SPI keeps nothing
+but the last words from the card.
+
+**The cache.** A wipe must reach the memory itself, because a restart may lose what is only in the cache.
+
+- *Known:* each core has a data cache of 32 KiB, and the same memory is there twice, through the cache from
+  `0x80000000` and past it from `0x40000000` ([Canaan data
+  sheet](https://dl.sipeed.com/fileList/MAIX/SDK/Document/kendryte_datasheet_20181011163248_en.pdf), sections 3.1 and
+  3.4). Canaan's [DMA driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/dmac.c) has a
+  switch, `FIX_CACHE`, with which it copies whatever the DMA shall read to the second view first.
+- *Not known:* when a write reaches the memory, and what a restart does with the cache. We have found no source for it.
+- *Assumed:* the worst. A write through the cache may reach the memory at any time or never, and a write past it always
+  does. So the end and a crash wipe first through the cache and then past it. The start of the signer, and each page
+  after it is shown, copy what the cache has to the same place past it.
+- *So:* when a page is on the display, the memory itself has what the program has, and nothing that was wiped before.
+- *Shown:* in the emulator, where the two views are separate memories for the signer. They are the same one for Krux
+  and the trial. **No chip was tried.**
+
+The copy takes 0.4 million instructions for each page, which itself takes 2 to 4 million. It covers the variables and
+64 KB of the stack, and the signer writes nothing else.
 
 **Switching off.** After the memory is wiped, bit 7 of register 32H tells the AXP173 to end its outputs
 ([datasheet](https://dl.linux-sunxi.org/AXP/AXP173%20Datasheet%20v1.12_cn.pdf)). One of them enables the 5 V of the
@@ -99,9 +120,9 @@ module (schematic 2757, net EXTEN). If the power chip does not obey, the last pa
 ROM ([ktool](https://github.com/loboris/ktool)), which can
 [write, read and run memory](https://github.com/kendryte/kflash.py) over USB. So whoever has the cable can replace the
 program, and may read words that are still in the memory, because a restart into the loader starts nothing that wipes
-it. IO16 is also *Next*. A crash therefore wipes the memory before it restarts the chip. The watchdog cannot do that.
-Ending that would mean writing to the OTP, which this program never does. No documented generator of random
-numbers means words from dice only and no blinding of the curve library.
+it. IO16 is also *Next*. A crash therefore wipes the memory before it restarts the chip, past the cache too. The
+watchdog cannot do that. Closing the loader would mean writing to the OTP, which this program never does. No documented
+generator of random numbers means words from dice only and no blinding of the curve library.
 
 ## What the checks can show
 

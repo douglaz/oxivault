@@ -11,7 +11,9 @@ You may lose the board.
 - **Whoever holds the cable can replace the program.** The chip's own loader can also [read and write
   memory](https://github.com/kendryte/kflash.py) over the same cable. The program never ends that, because it would mean
   writing to memory that can be written once. So **words may be read by whoever takes the Cube while they are in its
-  memory**: a restart into the loader does not wipe them. Forget them, or switch off, before you put it down.
+  memory**: a restart into the loader does not wipe them. Forget them, or switch off, before you put it down. The
+  program then writes zeros over them, also past the chip's cache, which may keep a write for itself. Nobody has read the
+  memory of a real chip to [see that they are gone](maix-cube.md#the-signer).
 - Its chip has no generator of random numbers that its maker documents. New words come from your dice alone.
 
 **A second file is a second payment** even if the computer says the first failed and asks you to sign again, because
@@ -49,11 +51,11 @@ Previous, Enter and Next, and the separate power button.
    two of the buttons does not sign. *Save to the card*. On the computer, `cmp` must find `payment-signed.psbt` equal to
    [this one](first-device/payment-signed.psbt).
 9. **Switch off** from the menu. Everything is forgotten, and the Cube turns its power off. If [this
-   page](first-maix-cube/off.png) stays, the words are gone but the power is on: hold the power button for [8
+   page](first-maix-cube/off.png) stays, the words are overwritten but the power is on: hold the power button for [8
    seconds](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html).
 10. **Go back again** as in step 4.
 
-*Forget the words* and five minutes without a press wipe the memory too.
+*Forget the words* and five minutes without a press overwrite the words too.
 
 **Stop and write down what you see** if a page differs from its picture, if the display stays dark, if *Started again*
 comes without a reason, or if you wait more than 10 seconds for a page. Step 4 should then still work, because our
