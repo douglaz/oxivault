@@ -26,8 +26,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 words[pin] = pin < 4 ? (uint)pin : 0xff;
             }
-            words[48] = words[56] = 1u << 16; // Arbitration input of SPI0.
-            words[50] = words[58] = 1u << 18;  // Arbitration input of SPI1.
         }
 
         public uint ReadDoubleWord(long offset)

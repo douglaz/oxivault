@@ -1,4 +1,3 @@
-using System;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 
@@ -19,7 +18,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 case 0x00: return output;
                 case 0x04: return direction;
-                case 0x50: return output & direction;
                 default:
                     this.Log(LogLevel.Error, "GPIO read at unsupported offset 0x{0:x}", offset);
                     return 0;

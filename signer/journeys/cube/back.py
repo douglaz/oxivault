@@ -19,8 +19,7 @@ def replay(reference, trial, directory):
     vendor_page = PICTURES["judge"]["disclaimer"]
     own_page = PICTURES["trial"]["start"]
     check(flash, directory / "krux-first", True, vendor_page, 12)
-    payload = trial.read_bytes()
-    trial_prefix = boot.trial_flash(payload)[:len(payload) + 37]
+    trial_prefix = boot.plain_image(trial.read_bytes())
     flash[:len(trial_prefix)] = trial_prefix
     check(flash, directory / "trial", False, own_page, 0.85)
     flash[:] = original

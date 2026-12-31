@@ -121,7 +121,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             uint previous = registers[offset / 4];
-            if(offset == 0x20 && (value & 0xf001) != 0 && PllRate(0) == 0)
+            if(offset == 0x20 && ((~previous & value) & 0xf001) != 0 && PllRate(0) == 0)
             {
                 this.Log(LogLevel.Error, "SYSCTL selected PLL0 before lock and output enable");
                 return;
@@ -134,7 +134,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     this.Log(LogLevel.Error, "SYSCTL reserved PLL2 reference");
                     return;
                 }
-                if(((previous ^ value) & 0x0c3fffff) != 0)
+                bool relock = ((previous ^ value) & 0x0c3fffff) != 0;
+                if(pll == 0 && (registers[0x20 / 4] & 1) != 0 && (value & PllBypass) == 0
+                    && (relock || (value & PllOutput) == 0 || !Locked(0)))
+                {
+                    this.Log(LogLevel.Error, "SYSCTL changed PLL0 while ACLK uses its unlocked output");
+                    return;
+                }
+                if(relock)
                 {
                     lockAt[pll] = Now + 10;
                 }
@@ -163,16 +170,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private ulong PllRate(int pll)
         {
             uint value = registers[2 + pll];
-            if((value & (1 << 25)) == 0)
-            {
-                return 0;
-            }
             ulong parent = PllParent(pll, value);
-            if((value & (1 << 23)) != 0)
+            if((value & PllBypass) != 0)
             {
                 return parent;
             }
-            return Locked(pll) ? Vco(parent, value) / (1 + ((value >> 10) & 15)) : 0;
+            return (value & PllOutput) != 0 && Locked(pll)
+                ? Vco(parent, value) / (1 + ((value >> 10) & 15)) : 0;
         }
 
         private bool Locked(int pll)
@@ -207,6 +211,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             0, 0x3fff_ffff, 0x3f, 0xff,
         };
 
+        private const uint PllBypass = 1 << 23;
+        private const uint PllOutput = 1 << 25;
         private const uint Crystal = 26_000_000;
         private readonly IMachine machine;
         private readonly CoreLevelInterruptor clint;

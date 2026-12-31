@@ -50,8 +50,6 @@ namespace Antmicro.Renode.Peripherals.SPI
                 case 0x28 when stalled: return 1;
                 case 0x28: return (tx.Count == 0 ? 4u : 0u) | (tx.Count < 32 ? 2u : 0u)
                     | (Received != 0 ? 8u : 0u) | (Received == 32 ? 16u : 0u);
-                case 0x30: case 0x34: return (Received > regs[0x1c / 4] ? 16u : 0u) | (tx.Count == 0 ? 1u : 0u);
-                case 0x48: return 0;
             }
             if(IsFifo(offset))
             {
@@ -150,8 +148,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             switch(offset)
             {
-                case 0x00: case 0x04: case 0x08: case 0x10: case 0x14: case 0x18:
-                case 0x1c: case 0x2c: case 0x4c: case 0x50: case 0x54:
+                case 0x00: case 0x04: case 0x08: case 0x10: case 0x14:
+                case 0x2c: case 0x4c: case 0x50: case 0x54:
                 case 0xf0: case 0xf4: case 0x118:
                     return true;
                 default:

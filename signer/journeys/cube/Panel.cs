@@ -110,11 +110,9 @@ namespace Antmicro.Renode.Peripherals.SPI
             at = 0;
             switch(value)
             {
-                case 0x00: case 0x13: break;
+                case 0x13: break;
                 case 0x01: Reset(); break;
-                case 0x10: sleeping = true; break;
                 case 0x11: sleeping = false; break;
-                case 0x20: inverted = false; break;
                 case 0x21: inverted = true; break;
                 case 0x28: enabled = false; break;
                 case 0x29: enabled = !sleeping; break;
@@ -127,13 +125,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                         this.Log(LogLevel.Error, "LCD RAM write while asleep or without RGB565");
                     }
                     break;
-                case 0x36: case 0x3a: case 0xb7: case 0xbb: case 0xc0: case 0xc2:
-                case 0xc3: case 0xc4: case 0xc6:
-                    pending = 1;
-                    break;
-                case 0xb2: pending = 5; break;
-                case 0xd0: pending = 2; break;
-                case 0xe0: case 0xe1: pending = 14; break;
+                case 0x36: case 0x3a: pending = 1; break;
                 default:
                     this.Log(LogLevel.Error, "LCD unsupported command 0x{0:x2}", value);
                     break;
@@ -232,7 +224,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         private const int Width = 240;
         private const int Rows = 320;
         private readonly ushort[] gram = new ushort[Width * Rows];
-        private readonly byte[] args = new byte[14];
+        private readonly byte[] args = new byte[4];
         private readonly CubePins pins;
         private readonly CubeGpioHs gpio;
         private readonly CubeSysctl sysctl;

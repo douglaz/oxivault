@@ -43,8 +43,7 @@ def krux_flash(release):
             start = entry["address"]
             data = files.read(entry["bin"])
             if entry["sha256Prefix"]:
-                data = struct.pack("<BI", 0, len(data)) + data
-                data += hashlib.sha256(data).digest()
+                data = plain_image(data)
             if not end <= start < start + len(data) <= FLASH_SIZE:
                 raise ValueError("Overlapping or out-of-range kflash entry")
             end = start + len(data)
@@ -63,10 +62,13 @@ def rom_load(flash):
     return flash[5:end]
 
 
-def trial_flash(payload):
+def plain_image(payload):
     image = struct.pack("<BI", 0, len(payload)) + payload
-    image += hashlib.sha256(image).digest()
-    return image.ljust(FLASH_SIZE, b"\xff")
+    return image + hashlib.sha256(image).digest()
+
+
+def trial_flash(payload):
+    return plain_image(payload).ljust(FLASH_SIZE, b"\xff")
 
 
 def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
@@ -111,7 +113,6 @@ def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
         f'emulation RunFor "{seconds}"',
         *after,
         f"cube_save_picture @{directory / 'panel.ppm'}",
-        "sysbus.hart0 PC",
         "sysbus.hart1 PC",
         'echo "BOOT PROBE COMPLETE"',
         "quit",

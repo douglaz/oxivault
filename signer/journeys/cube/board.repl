@@ -35,7 +35,6 @@ flash: SPI.CubeFlash @ sysbus 0x54000000
 sha: Miscellaneous.CubeSha @ sysbus 0x502c0000
 dma: DMA.CubeDma @ sysbus 0x50000000
     sysctl: sysctl
-    [0-5] -> plic@[27-32]
 pins: GPIOPort.CubePins @ sysbus 0x502b0000
 card: SPI.CubeCard @ none
     pins: pins

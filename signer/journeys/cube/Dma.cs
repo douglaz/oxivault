@@ -13,23 +13,16 @@ namespace Antmicro.Renode.Peripherals.DMA
         bool CanWrite { get; }
     }
 
-    public sealed class CubeDma : IQuadWordPeripheral, IKnownSize, INumberedGPIOOutput
+    public sealed class CubeDma : IQuadWordPeripheral, IKnownSize
     {
         public CubeDma(IMachine machine, CubeSysctl sysctl)
         {
             bus = machine.GetSystemBus(this);
             this.sysctl = sysctl;
-            var irqs = new Dictionary<int, IGPIO>();
-            for(int channel = 0; channel < 6; channel++)
-            {
-                irqs.Add(channel, new GPIO());
-            }
-            Connections = irqs;
             Reset();
         }
 
         public long Size => 0x700;
-        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
         public void Attach(ulong address, uint receive, uint transmit, ICubeDmaPort peripheral)
         {
@@ -41,19 +34,12 @@ namespace Antmicro.Renode.Peripherals.DMA
             enabled = 0;
             config = 0;
             Array.Clear(registers, 0, registers.Length);
-            for(int n = 0; n < 6; n++)
-            {
-                registers[At(n, 0x90)] = ulong.MaxValue;
-                Connections[n].Unset();
-            }
         }
 
         public ulong ReadQuadWord(long offset)
         {
             switch(offset)
             {
-                case 0x00: return 0;
-                case 0x08: return 0x3130322a;
                 case 0x10: return config;
                 case 0x18: Transfer(); return enabled;
                 case 0x38: case 0x58: return 0;
@@ -90,11 +76,10 @@ namespace Antmicro.Renode.Peripherals.DMA
                 int channel = (int)(offset / 0x100) - 1;
                 if(offset % 0x100 == 0x98)
                 {
-                    registers[At(channel, 0x88)] &= ~value;
-                    UpdateInterrupt(channel);
+                    // The polled DMA path has no interrupt status to clear.
                     return;
                 }
-                if(offset % 0x100 != 0x88 && offset % 0x100 != 0x30 && (enabled & (1u << channel)) == 0)
+                if((enabled & (1u << channel)) == 0)
                 {
                     registers[offset / 8] = value;
                     if(offset % 0x100 == 0x10)
@@ -132,8 +117,8 @@ namespace Antmicro.Renode.Peripherals.DMA
             ref ulong target = ref registers[At(channel, 0x08)];
             int width = 1 << (int)((ctl >> 8) & 7);
             uint type = (uint)((cfg >> 32) & 7);
-            if(count == 0 || count > 0x400000 || width > 8 || width != (1 << (int)((ctl >> 11) & 7))
-                || type > 2 || registers[At(channel, 0x28)] != 0)
+            if(count == 0 || count > 0x400000 || width != 4 || ((ctl >> 11) & 7) != 2
+                || (type != 1 && type != 2))
             {
                 this.Log(LogLevel.Error, "Unsupported DMAC block on channel {0}", channel);
                 enabled &= ~(1u << channel);
@@ -141,25 +126,17 @@ namespace Antmicro.Renode.Peripherals.DMA
             }
             while(completed < count)
             {
-                if(type == 2 && !Ready(source, (int)((cfg >> 39) & 15), false)
-                    || type == 1 && !Ready(target, (int)((cfg >> 44) & 15), true))
+                bool write = type == 1;
+                if(!Ready(write ? target : source, (int)((cfg >> (write ? 44 : 39)) & 15), write))
                 {
                     return;
                 }
-                switch(width)
-                {
-                    case 1: bus.WriteByte(target, bus.ReadByte(source)); break;
-                    case 2: bus.WriteWord(target, bus.ReadWord(source)); break;
-                    case 4: bus.WriteDoubleWord(target, bus.ReadDoubleWord(source)); break;
-                    case 8: bus.WriteQuadWord(target, bus.ReadQuadWord(source)); break;
-                }
-                source += (ctl & 0x10) == 0 ? (uint)width : 0;
-                target += (ctl & 0x40) == 0 ? (uint)width : 0;
+                bus.WriteDoubleWord(target, bus.ReadDoubleWord(source));
+                source += (ctl & 0x10) == 0 ? 4u : 0;
+                target += (ctl & 0x40) == 0 ? 4u : 0;
                 completed++;
             }
             enabled &= ~(1u << channel);
-            registers[At(channel, 0x88)] |= registers[At(channel, 0x80)] & 3;
-            UpdateInterrupt(channel);
         }
 
         private bool Ready(ulong address, int channel, bool write)
@@ -173,12 +150,6 @@ namespace Antmicro.Renode.Peripherals.DMA
             return write ? endpoint.port.CanWrite : endpoint.port.CanRead;
         }
 
-        private void UpdateInterrupt(int channel)
-        {
-            Connections[channel].Set((config & 2) != 0
-                && (registers[At(channel, 0x88)] & registers[At(channel, 0x90)]) != 0);
-        }
-
         private static int At(int channel, int register) => (0x100 * (channel + 1) + register) / 8;
 
         private static bool IsChannelRegister(long offset)
@@ -189,8 +160,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             }
             switch(offset % 0x100)
             {
-                case 0x00: case 0x08: case 0x10: case 0x18: case 0x20: case 0x28:
-                case 0x30: case 0x80: case 0x88: case 0x90: case 0x98:
+                case 0x00: case 0x08: case 0x10: case 0x18: case 0x20: case 0x98:
                     return true;
                 default:
                     return false;

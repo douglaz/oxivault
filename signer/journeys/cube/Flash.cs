@@ -121,14 +121,14 @@ namespace Antmicro.Renode.Peripherals.SPI
             int addressWords = (registers[0] >> 22) == 0 ? 4 : 2;
             switch(command)
             {
-                case 0x03: case 0x0b: case 0x3b: case 0x6b: case 0xbb: case 0xeb:
+                case 0xeb:
                     if(tx.Count < addressWords)
                     {
                         return;
                     }
                     cursor = addressWords == 4
                         ? ((tx[1] & 0xff) << 16) | ((tx[2] & 0xff) << 8) | (tx[3] & 0xff)
-                        : (command == 0xbb || command == 0xeb ? tx[1] >> 8 : tx[1]);
+                        : tx[1] >> 8;
                     break;
                 default:
                     cursor = 0;
@@ -165,12 +165,9 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 // GD25LQ128 manufacturer and device IDs.
                 case 0x90: return (cursor++ & 1) == 0 ? 0xc8u : 0x17u;
-                case 0x9f:
-                    var id = new byte[] { 0xc8, 0x60, 0x18 };
-                    return id[cursor++ % id.Length];
                 case 0x05: return status1;
                 case 0x35: return status2;
-                case 0x03: case 0x0b: case 0x3b: case 0x6b: case 0xbb: case 0xeb:
+                case 0xeb:
                     return flash[cursor++ & ((uint)flash.Length - 1)];
                 default:
                     this.Log(LogLevel.Error, "SPI3 unsupported flash read command 0x{0:x2}", opcode);
@@ -196,11 +193,6 @@ namespace Antmicro.Renode.Peripherals.SPI
                 status1 |= 2;
                 return;
             }
-            if(command == 0x04)
-            {
-                status1 &= 0xfd;
-                return;
-            }
             if((status1 & 2) == 0)
             {
                 this.Log(LogLevel.Error, "Flash command 0x{0:x2} without write-enable latch", command);
@@ -221,21 +213,18 @@ namespace Antmicro.Renode.Peripherals.SPI
                 status2 = (byte)tx[1];
                 return;
             }
-            int header = command == 0x32 ? 2 : 4;
-            if(tx.Count >= header && (command == 0x20 || command == 0x02 || command == 0x32))
+            if(command == 0x20 && tx.Count == 4)
             {
-                int address = header == 2 ? (int)(tx[1] & 0xffffff)
-                    : (int)(((tx[1] & 0xff) << 16) | ((tx[2] & 0xff) << 8) | (tx[3] & 0xff));
-                if(command == 0x20)
+                int address = (int)(((tx[1] & 0xff) << 16) | ((tx[2] & 0xff) << 8) | (tx[3] & 0xff));
+                Array.Fill(flash, (byte)0xff, address & ~4095, 4096);
+                return;
+            }
+            if(command == 0x32 && tx.Count > 2)
+            {
+                int address = (int)(tx[1] & 0xffffff);
+                for(int n = 2; n < tx.Count; n++)
                 {
-                    Array.Fill(flash, (byte)0xff, address & ~4095, 4096);
-                }
-                else
-                {
-                    for(int n = header; n < tx.Count; n++)
-                    {
-                        flash[(address & ~255) | ((address + n - header) & 255)] &= (byte)tx[n];
-                    }
+                    flash[(address & ~255) | ((address + n - 2) & 255)] &= (byte)tx[n];
                 }
                 return;
             }
