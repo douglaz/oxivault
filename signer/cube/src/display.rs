@@ -2,6 +2,9 @@ use crate::{
     SPI0, SYSCTL, change, feed, gpio, output, pin, read, retry, spi_clock, spi_init, wait, write,
 };
 
+#[cfg(feature = "signer")]
+mod row;
+
 const WIDTH: u16 = 240;
 const HEIGHT: u16 = 240;
 const FONT: &[u8] = include_bytes!("../../screen/font/body.bin");

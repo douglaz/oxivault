@@ -1,0 +1,27 @@
+[package]
+name = "oxivault-signer-maix"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "The signer on a Sipeed Maix Cube"
+publish = false
+
+[dependencies]
+oxivault-signer-buttons = { path = "../buttons" }
+oxivault-signer-card = { path = "../card" }
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-cube = { path = "../cube", features = ["signer"] }
+oxivault-signer-curve = { path = "../curve" }
+oxivault-signer-files = { path = "../files" }
+oxivault-signer-screen = { path = "../screen" }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

@@ -70,10 +70,10 @@ pub(super) struct Cells<'a> {
 
 #[derive(Clone, Copy)]
 struct Cell<'a> {
-    row: usize,
-    column: usize,
+    row: u8,
+    column: u8,
     /// How many letters are marked.
-    width: usize,
+    width: u8,
     label: &'a [u8],
 }
 
@@ -84,13 +84,13 @@ impl<'a> Cells<'a> {
 
     pub fn at(&mut self, row: usize, column: usize, width: usize, label: &'a [u8]) {
         assert!(
-            row < ROWS && column + label.len() <= COLUMNS,
+            row < ROWS && column + label.len().max(width) <= COLUMNS,
             "a cell is off the page"
         );
         self.cells[self.count] = Cell {
-            row,
-            column,
-            width,
+            row: row as u8,
+            column: column as u8,
+            width: width as u8,
             label,
         };
         self.count += 1;
@@ -114,7 +114,9 @@ impl<'a> Cells<'a> {
         for label in labels {
             let before = self.cells[..self.count].last();
             let column = match before {
-                Some(cell) if cell.row == row => cell.column + cell.label.len() + 2,
+                Some(cell) if usize::from(cell.row) == row => {
+                    usize::from(cell.column) + cell.label.len() + 2
+                }
                 _ => 0,
             };
             self.at(row, column, label.len(), label);
@@ -130,12 +132,10 @@ impl<'a> Cells<'a> {
     pub fn mark(&self, marked: usize, frame: &mut Frame) {
         let cell = &self.cells[marked];
         let (x, y) = cell.corner();
-        let width = if cell.width == COLUMNS {
-            SIDE
-        } else {
-            cell.width * LARGE.step + 3
+        let (left, width) = match usize::from(cell.width) {
+            COLUMNS => (0, SIDE),
+            letters => (x - 1, letters * LARGE.step + 3),
         };
-        let left = if cell.width == COLUMNS { 0 } else { x - 1 };
         frame.fill(left, y, width, ROW, Color::White);
         cell.draw(frame, Color::Black);
     }
@@ -143,7 +143,8 @@ impl<'a> Cells<'a> {
 
 impl Cell<'_> {
     fn corner(&self) -> (usize, usize) {
-        (LEFT + self.column * LARGE.step, TOP + 2 + self.row * ROW)
+        let (column, row) = (usize::from(self.column), usize::from(self.row));
+        (LEFT + column * LARGE.step, TOP + 2 + row * ROW)
     }
 
     fn draw(&self, frame: &mut Frame, color: Color) {

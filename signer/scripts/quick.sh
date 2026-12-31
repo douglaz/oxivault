@@ -85,11 +85,15 @@ disco() {
   done
 }
 
-# The Maix Cube trial builds without the Coldcard emulator.
+# The trial and the signer of the Maix Cube.
 cube() {
+  for crate in cube maix; do
+    cd "$SIGNER/$crate"
+    cargo fmt --check
+    cargo clippy --quiet --locked --release --target riscv64gc-unknown-none-elf -- -D warnings
+  done
   cd "$SIGNER/cube"
-  cargo fmt --check
-  cargo clippy --quiet --locked --release --target riscv64gc-unknown-none-elf -- -D warnings
+  cargo clippy --quiet --locked --release --lib --features signer --target riscv64gc-unknown-none-elf -- -D warnings
   CUBE_TARGET="$LOGS/cube-target" sh "$S/cube-image.sh" "$LOGS/cube"
 }
 
@@ -103,7 +107,7 @@ glass() {
   mkdir -p "$LOGS/tools/files"
   "$SIGNER/.work/simulator/release/examples/files" "$LOGS/tools/files"
   python3 "$SIGNER/journeys/cube/signing.py" "$SIGNER/.work/simulator/release/oxivault-signer-simulator" \
-    "$LOGS/tools" "$LOGS/cube-journeys" pages buttons
+    "$LOGS/tools" "$LOGS/cube-journeys" new-words typing files accounts buttons
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"
