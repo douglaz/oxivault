@@ -45,6 +45,8 @@ SIGNER = [
      "        entries.write(card, &place)?;\n"
      "        let start = self.data + first.saturating_sub(2) * self.per_cluster;\n", "signer"),
     ("garbled", "q/src/scanner.rs", "                _ => self.bad = true,\n", "                _ => {}\n", "signer"),
+    ("scanner-quiet", "firmware/src/normal.rs", "                if tick_due {\n                    return None;\n                }\n",
+     "", "signer"),
     ("speed", "q/src/scanner.rs", "const SPEEDS: [u32; 5] = [9600, FAST, 115_200, 38_400, 19_200];",
      "const SPEEDS: [u32; 5] = [9600, FAST, 9600, FAST, 9600];", "signer"),
     ("silent", "q/src/scanner.rs", "        while !limit.over() {\n            for speed in SPEEDS {",

@@ -165,6 +165,7 @@ fn take(b: &mut Bench, step: &Step, moves: bool) {
         // the quarter of a second to see that. Five minutes must not become more.
         Step::Do(Event::Tick) if !moves => b.run(250 - SETTLED),
         Step::Do(Event::Tick) => {}
+        Step::Do(Event::Repeat(_)) => {} // The Coldcard keyboards report only new presses.
         // Bytes that are no letters, as when the line is disturbed.
         Step::Do(Event::Unreadable) => b.scanner().say(b"B$ZP\xff\x00\x80\r\n"),
         Step::Do(Event::Scanned) => unreachable!("a script has the text"),

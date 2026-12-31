@@ -40,7 +40,7 @@ passphrase, in the inner memory, the outer one, the whole flash, the registers t
 | When | Where a secret is |
 |---|---|
 | A wallet is open, also after signing and saving | Private keys and chain codes in the inner memory, in the wallet and on the stack below it. No words, no passphrase, no seed |
-| After *Forget the words*, or five minutes without a key | Nowhere |
+| After *Forget the words*, or five minutes without a new key press, including while the scanner sends unreadable codes | Nowhere |
 | The first page of the updater, asked for from the wallet or after a crash | Nowhere |
 | Switched off, on a cable or on batteries | Nowhere. On a cable all of the inner memory is zero |
 

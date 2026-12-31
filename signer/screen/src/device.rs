@@ -21,6 +21,8 @@ pub enum Press {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Key(Press),
+    /// Navigation from a button that is still down. It adds no activity to the idle timer.
+    Repeat(Press),
     /// The scanner has read a QR code. Its text is in [`Device::scanned`].
     Scanned,
     /// The scanner has sent something that is not a whole text. Nothing of it is kept.

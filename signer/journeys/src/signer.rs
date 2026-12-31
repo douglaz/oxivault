@@ -1483,6 +1483,28 @@ pub fn scanner_memory(b: &mut Bench, files: &Files) {
     assert!(left.is_empty(), "scanned text remains after {left:?}");
 }
 
+pub fn scanner_quiet(b: &mut Bench, files: &Files) {
+    b.load(&files.state("wallet"));
+    menu(b, "Sign from QR codes");
+    b.wait("Hold the scanner to", 30);
+    let noise = [0xff, b'\r'].repeat(8);
+    b.scanner().say(&noise);
+    b.wait("That was not readable", 10);
+    // Feed short bursts throughout the wait, without a large backlog on the serial line.
+    for seconds in 1..=310 {
+        for _ in 0..50 {
+            b.scanner().say(&noise);
+            b.run(20);
+        }
+        if b.says("Locked") {
+            assert!(seconds >= 298, "locked before five minutes");
+            nothing_secret(b, "after scanner noise");
+            return;
+        }
+    }
+    panic!("The Q did not lock after five minutes of scanner noise");
+}
+
 /// The harness on trial again: an image with a fault in what the signer does with the hardware, from
 /// `../../scripts/spoiled.py`, on a unit that was never without it.
 pub fn spoiled(files: &Files, out: &Path, what: &str) {
@@ -1497,6 +1519,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
         "unread" => "nobody has read it back",
         "order" => "the new file: ",
         "garbled" => "does not come",
+        "scanner-quiet" => "did not lock after five minutes",
         "speed" => "for \"Hold the scanner to\"",
         "silent" => "does not come",
         "noise" => "for \"For test coins only\"",
@@ -1532,6 +1555,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
             "over" => scenes(&mut b, &mine, "files"),
             "outer" => scenes(&mut b, &mine, "cancelled"),
             "garbled" | "silent" => scenes(&mut b, &mine, "bad-scanner"),
+            "scanner-quiet" => scanner_quiet(&mut b, &mine),
             "speed" => scanner(&mut b, &mine),
             "dark" | "power" | "stack" => secrets(&mut b, &mine),
             "unread" => card_cuts(&mut b, &mine, false),

@@ -180,10 +180,14 @@ def leave(run, what):
         device.take("Forget the words", "Forget the words?")
         device.take("Forget them", "Oxivault signer")
     elif end == "quiet":
+        if place == "wallet":
+            device.hold("next")
         device.rest(295)
         require(device.page.title != "Locked", "Too early")
-        device.rest(10)
-        device.expect("Locked")
+        device.rest(15)
+        require(device.page.title == "Locked", f"Five quiet minutes: {device.page}")
+        if place == "wallet":
+            device.hold("next", False)
     elif end in ("off", "silent"):
         if end == "silent":
             device.command("sysbus.i2c0 Stall")

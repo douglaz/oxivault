@@ -11,7 +11,7 @@ use oxivault_signer_screen::{
 
 /// The time of a tick, in milliseconds.
 const TICK: u32 = 250;
-/// Previous or Next that is held for so long counts as pressed again, and then every so often.
+/// Previous or Next that is held for so long repeats, and then every so often.
 const HELD: u32 = 600;
 const AGAIN: u32 = 120;
 /// If the program was away for so long, the user has seen another page before.
@@ -53,22 +53,29 @@ impl<'a> Hardware<'a> {
         Ok((card, volume))
     }
 
-    fn pressed(&mut self, now: u32) -> Option<Press> {
+    fn pressed(&mut self, now: u32) -> Option<Event> {
         let mut button = self.buttons.pressed();
         let held = self.buttons.held();
-        if button != 0 {
+        let repeat = button == 0;
+        if !repeat {
             self.again = now.wrapping_add(HELD);
         } else if held & (NEXT | PREVIOUS) != 0 && now.wrapping_sub(self.again) as i32 >= 0 {
             button = held;
             self.again = now.wrapping_add(AGAIN);
         }
         // Two buttons at once are no press.
-        match button {
-            _ if button != held => None,
-            ENTER => Some(Press::Enter),
-            NEXT => Some(Press::Down),
-            PREVIOUS => Some(Press::Up),
-            _ => None,
+        let press = match button {
+            _ if button != held => return None,
+            ENTER => Press::Enter,
+            NEXT => Press::Down,
+            PREVIOUS => Press::Up,
+            _ => return None,
+        };
+        if repeat {
+            Some(Event::Repeat(press))
+        } else {
+            self.tick = now;
+            Some(Event::Key(press))
         }
     }
 }
@@ -106,12 +113,12 @@ impl Panel for Hardware<'_> {
         loop {
             let now = millis();
             self.looked = now;
-            if let Some(press) = self.pressed(now) {
-                return Ok(Event::Key(press));
-            }
             if now.wrapping_sub(self.tick) >= TICK {
-                self.tick = now;
+                self.tick = self.tick.wrapping_add(TICK);
                 return Ok(Event::Tick);
+            }
+            if let Some(event) = self.pressed(now) {
+                return Ok(event);
             }
             board::wait(2);
         }

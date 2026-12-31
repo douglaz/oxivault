@@ -46,7 +46,7 @@ impl<D: Panel> Panel for Quiet<'_, D> {
         match event {
             Event::Key(_) => self.ticks = 0,
             Event::Tick => self.ticks += 1,
-            Event::Scanned | Event::Unreadable => {}
+            Event::Repeat(_) | Event::Scanned | Event::Unreadable => {}
         }
         if self.ticks >= LONGEST {
             return Err(Off);

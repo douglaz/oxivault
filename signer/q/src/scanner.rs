@@ -172,7 +172,10 @@ impl Scanner {
     /// Takes what has come from the module. The line keeps only eight letters, so this must be called
     /// every millisecond.
     pub fn listen(&mut self) {
-        while self.reads && self.state != State::Finished {
+        for _ in 0..8 {
+            if !self.reads || self.state == State::Finished {
+                return;
+            }
             let Some(byte) = receive() else {
                 if self.state == State::Open && self.last.over() {
                     self.bad = true;

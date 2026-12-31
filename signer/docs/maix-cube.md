@@ -65,8 +65,9 @@ the card, and shows addresses as QR codes. It stores nothing on the Cube.
 
 **Buttons.** The row that signs or approves is never the marked one. It lies above the mark, and asks once more with the
 mark on *Not yet*. So it takes Previous, Enter, Next and Enter. Whoever presses only two of the three buttons, in
-whatever order, approves nothing. Only Previous and Next repeat when they are held. A button that is down when a work
-ends does not count.
+whatever order, approves nothing. Only Previous and Next repeat when they are held. Repeats move through choices or
+review pages. The five-minute idle timer starts again on a fresh press. During a long review, lift and press Next again
+before five minutes have passed to continue. A button already down when work ends does not count as a fresh press.
 
 **Presses.** The twelve test words take 178, or 15 a word, and none more than 20. The average over the whole list
 is 17 and the longest way 31. The passphrase `TREZOR` takes 67. From the first page to the wallet it is 246.
