@@ -61,6 +61,9 @@ pub fn join(maps: &[Map]) -> Vec<u8> {
 
 // ---- Building ----
 
+/// The bytes of data that a page of a review shows.
+const DATA_ON_A_PAGE: usize = 48;
+
 fn a_path(input: &mut Input) -> KeyPath {
     let choice = input.byte();
     let index = [0, 1, 100_000, 99_999, 100, 101, 102, 0x7fff_ffff][choice as usize >> 5];
@@ -165,8 +168,9 @@ fn a_transaction(input: &mut Input, coins: Vec<OutPoint>, output: Vec<TxOut>) ->
     }
 }
 
-/// The maps of a file that an honest computer could make, and whether the signer has to take it.
-fn honest(input: &mut Input) -> (Vec<Map>, bool) {
+/// The maps of a file that an honest computer could make, and whether the signer has to take it. The last output has
+/// data for so many pages, if any.
+fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
     let wallet = &*WALLET;
     let shape = input.byte();
     let many = |choice: u8, rare: usize| match choice {
@@ -275,6 +279,14 @@ fn honest(input: &mut Input) -> (Vec<Map>, bool) {
         paid.push(an_output(amount, script));
         out_maps.push(map);
     }
+    if data_pages > 0 {
+        // Each page has its own number.
+        let data = (0..data_pages).flat_map(|page| [page as u8; DATA_ON_A_PAGE]);
+        let script = [0x6a].into_iter().chain(data).collect();
+        paid.push(an_output(0, ScriptBuf::from_bytes(script)));
+        out_maps.push(vec![]);
+        good &= paid.len() <= 64;
+    }
     let unsigned = a_transaction(input, coins, paid);
     good &= locks(&unsigned).is_some();
     // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
@@ -373,7 +385,11 @@ fn change_bytes(input: &mut Input, file: &mut Vec<u8>) {
 
 /// A file, and whether nothing in it has been changed that the signer would have to take.
 pub fn build(input: &mut Input) -> (Vec<u8>, bool) {
-    let (mut maps, good) = honest(input);
+    build_long(input, 0)
+}
+
+pub fn build_long(input: &mut Input, data_pages: usize) -> (Vec<u8>, bool) {
+    let (mut maps, good) = honest(input, data_pages);
     let changes = [0, 1, 1, 2, 3, 0, 0, 1][input.below(8)];
     for _ in 0..changes {
         change(input, &mut maps);

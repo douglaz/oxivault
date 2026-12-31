@@ -463,6 +463,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxivault-signer-buttons"
+version = "0.0.0"
+dependencies = [
+ "oxivault-signer-core",
+ "oxivault-signer-screen",
+]
+
+[[package]]
 name = "oxivault-signer-card"
 version = "0.0.0"
 dependencies = [
@@ -497,6 +505,7 @@ dependencies = [
  "k256",
  "libfuzzer-sys",
  "miniz_oxide",
+ "oxivault-signer-buttons",
  "oxivault-signer-card",
  "oxivault-signer-core",
  "oxivault-signer-curve",
