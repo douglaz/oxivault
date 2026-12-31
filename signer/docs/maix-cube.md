@@ -1,0 +1,128 @@
+# Sipeed Maix Cube hardware notes
+
+These notes cover the Maix Cube 2757 schematic and the `maixpy_cube` build of Krux.
+The Cube was not tested on hardware.
+
+## Hardware facts
+
+| Fact | Source | Used on boards | If wrong |
+|---|---|---|---|
+| Two RV64IMAFDC harts. The K210 uses RISC-V privileged specification 1.9.1. Renode's stock K210 description selects 1.10. | [Canaan K210 datasheet](https://dl.sipeed.com/fileList/MAIX/SDK/Document/kendryte_datasheet_20181011163248_en.pdf), [Linux K210 device tree](https://github.com/torvalds/linux/blob/v6.12/arch/riscv/boot/dts/canaan/k210.dtsi) | Linux uses the K210 with address translation disabled | Illegal instruction or an interrupt that never arrives |
+| 6 MiB general SRAM at `0x80000000` and 2 MiB AI SRAM at `0x80600000`, with uncached aliases at `0x40000000` and `0x40600000`. The board has a 16 MiB GD25LQ128 SPI flash. | Canaan and the [Sipeed Cube datasheet, pp. 2–4](https://dl.sipeed.com/fileList/MAIX/HDK/Sipeed-Maix-Cube/ProductSpecification/Sipeed%20Maix%20Cube%20Datasheet%20V1.0.pdf) | The Canaan SDK and MaixPy use both address ranges | Dark screen or a restart during startup |
+| The flash entry at offset zero has an encryption flag, a little-endian length, the program and a SHA-256 checksum. The mask ROM loads the program at `0x80000000`. Krux's first stage starts on both harts and uses the SPI3 XIP window at `0x54000000` to copy the second stage. | [Kflash](https://github.com/kendryte/kflash.py), [Krux's Kboot first stage](https://github.com/selfcustody/Kboot/blob/66d7848d1c31f5defc9197fadb7eca503d7f9b98/src/bootloader_lo/main.c) | Kflash writes the format and Kboot ships with Krux | Dark screen; the first or second stage fails to start |
+| At ROM handoff, the 26 MHz crystal feeds PLL0 at 780 MHz. ACLK starts at PLL0 / 2, or 390 MHz. The trial reads the source and divider and leaves them as it found them. | [Canaan SDK clock driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/sysctl.c), [Linux K210 clock driver](https://github.com/torvalds/linux/blob/v6.12/drivers/clk/clk-k210.c), [rsemu handoff notes](https://github.com/rsemu/rsemu-dev-k210/blob/bd5ee224c73ea99c601f89fc42df08cc429997fe/src/sysctl.rs) | The SDK and Linux agree on the initial core rate. The emulator uses the documented clock tree and the inferred ROM register values. | Wrong waits, boot failure or a restart |
+| `mtime` counts ACLK / 50, or 7.8 MHz at the handoff. The trial derives display waits, a 20 ms debounce and driver deadlines from it. | [Canaan CLINT driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/clint.c), [OpenSBI K210 platform](https://github.com/riscv-software-src/opensbi/blob/v1.4/platform/kendryte/k210/platform.c), Linux K210 device tree | The SDK and OpenSBI derive the timer from the core clock | A short press counts or the display starts at the wrong time |
+| WDT0 uses the crystal divided by twice one plus the SYSCTL threshold. The trial sets the threshold to zero and selects TOP 9 at 26 MHz. Its reset window is 2²⁵ ticks at 13 MHz, about 2.581 s. | Canaan datasheet §3.13, Canaan SDK clock driver, [Linux DW watchdog driver](https://github.com/torvalds/linux/blob/v6.12/drivers/watchdog/dw_wdt.c) | Canaan SDK and Linux | A stalled driver hangs or the trial restarts during work |
+| The nominal K210 core rail is 0.9 V. The trial retains the board voltage and the 390 MHz handoff speed, within the K210's listed 400 MHz operating frequency. | Canaan datasheet §§2.3, 3.1 and 4 | The Cube supplies the core rail before the program runs | Unreliable boot or resets |
+| SPI0 and SPI1 derive their clocks from PLL0 and their SYSCTL and SSI dividers. The trial targets at most 15 MHz for the panel, 350 kHz during card initialization and 12 MHz for card data. | Canaan SDK clock and SPI drivers | The SDK and MaixPy set these clocks from the same tree | Dark display, card initialization failure or corrupt transfers |
+| ST7789V, 240 by 240, 8-bit MCU bus. SPI0 in octal mode drives the LCD data lines through the shared DVP bus. IO36 is CS, IO37 reset, IO38 D/C, IO39 WR. IO17 and IO32 are backlight signals. | [Sipeed 2757 schematic](https://dl.sipeed.com/fileList/MAIX/HDK/Sipeed-Maix-Cube/Maix-Cube-2757/Maix-Cube-2757%28Schematic%29.pdf), Cube datasheet, [Krux MaixPy Cube pinout](https://github.com/selfcustody/MaixPy/blob/f8e401ba757cf69a4c0c313b5afc2504b1a92380/components/boards/config/cube.config.json) | MaixPy and Krux | Dark, reversed or miscoloured picture |
+| KEY1 and KEY2 use IO10 and IO11 with active-low contacts. IO16 is BOOT. The Cube has a separate PMU power switch. | 2757 schematic and MaixPy Cube pinout | MaixPy and Krux | A press has no effect or invokes the wrong action |
+| The card socket uses IO26 MISO, IO27 clock, IO28 MOSI and IO29 CS. SPI function numbers in the pin matrix are independent of the schematic's net labels. | 2757 schematic and MaixPy Cube pinout | MaixPy | No card or failed file read |
+| AXP173, address `0x34` on IO30 SCL and IO31 SDA. The PMU shares a physical I2C bus with the audio codec. | 2757 schematic and [Sipeed Cube guide](https://wiki.sipeed.com/hardware/en/maix/maixpy_develop_kit_board/maix_cube.html) | MaixPy | No battery reading or a dark screen |
+| The OV7740 camera uses the DVP and SCCB. IO40 is SDA, 41 SCL, 42 reset, 43 VSYNC, 44 PWDN, 45 HSYNC, 46 XCLK, 47 PCLK. DVP D0–D7 are separate nets shared with the LCD data bus. | 2757 schematic, Cube datasheet, MaixPy Cube pinout | MaixPy | Camera missing or no QR read |
+| USB-C connects to a CH552T serial/programming bridge in the 2757 schematic. | 2757 schematic | Sipeed factory board | No serial boot or programming interface |
+
+## Reference release
+
+[Krux v26.11.0](https://github.com/selfcustody/krux/releases/tag/v26.11.0), `krux-v26.11.0.zip`,
+SHA-256 `e0227a8b692be28d9c906e3caa5ff700054e38ed1307c4c8cb95be4f39b1926a`.
+The `maixpy_cube/kboot.kfpkg` inside it has SHA-256
+`3a435353e05ed37b906c3ce3cf84c1ac292ab7bf3773a3b5226d19226481e7f3`.
+`SHA256SUMS.sig` verifies against [Krux's published selfcustody.pem](https://github.com/selfcustody/krux/blob/v26.11.0/selfcustody.pem)
+(DER public-key SHA-256 `a4d49415dadb858e7211e0668586d79227986f54183b32f62ab1ae61b4a3a8d5`).
+The maintainer's signature in `SHA256SUMS.asc` verifies with fingerprint
+`6DC76DC81B5C35D7F432712945D7F41053AF05F3` from [the maintainer's GitHub profile](https://github.com/jdlcdl.gpg).
+The profile and the release are the provenance for that key.
+
+## Running the checks
+
+Run `sh signer/scripts/emulator.sh cube` to put the release files in
+`signer/.deps/krux-v26.11.0`. The script checks the pinned archive and project
+key digests and verifies the project signature. `sh signer/scripts/full.sh cube`
+checks the cached release again before booting it and can populate a missing
+cache. A clean clone can reuse a copy of `signer/.deps`. Run
+`sh signer/scripts/quick.sh cube` for Clippy and the linked-image audit.
+
+The plain-image loader checks the length and checksum, then puts the first
+program in SRAM. Both harts enter Kboot on the first start. Kboot still reads
+its second stage and MaixPy through SPI3 and checks the application hash with
+the K210 SHA-256 peripheral. The mask ROM's serial-programming mode is outside
+this check.
+
+The trial starts its watchdog before opening the display. Hart 1 parks in
+`wfi`. Start clears SRAM above the loaded program, including stack, variables
+and AI SRAM. Only the panel and card carry output. The linked-image audit checks
+the stack frames and looks for SPI3, OTP and UART addresses. The trial's MMIO
+store checks its destination against the board's peripheral ranges. Neither
+check covers arbitrary machine code that might be installed over the cable.
+
+## What the checks can show
+
+- The unchanged Krux release shows the disclaimer and login menu, lists the
+  card's `KEEP.TXT` and decodes a test QR from the camera. Krux's wallet loader
+  rejects the text as an invalid mnemonic.
+- The trial shows the board, colors and border, button events, card and power
+  status, and the cause of watchdog and crash restarts. It adds `trial.txt`
+  after an explicit Enter on the confirmation page. The upcoming signer
+  uses the card first. Camera input is deferred to work after the card
+  signer, and the Krux camera journey remains part of the gate.
+- In the clock journey, 195 MHz ACLK halves the `mtime` rate. A 15 ms press
+  is ignored and a 40 ms press reaches *Colors and edges*. The planted
+  faults select a PLL before lock or divide ACLK by 100 in the firmware.
+- A stalled panel interface leads to one watchdog restart. A card that stays busy after taking a block
+  shows *Card did not answer*. A power chip that leaves its I2C
+  read pending shows *Power chip silent*.
+- The DVP check injects pixels at the sensor. The preview is cropped in
+  landscape. Optics, sensor timing, brightness PWM and voltage behaviour
+  require a board.
+
+## Card interruption results
+
+The FAT32 fixture is saved once as a control to identify the six block
+writes. The matrix repeats the save with an interruption at each of 19
+points for both card removal and board power loss. It checks the root
+directory and compares both the existing root file and a nested binary
+file byte for byte. It also checks that the card's final `trial.txt` is
+absent or complete at the expected point. It does not promise that the
+volume will need no repair. A read-only `fsck.fat` found differing FAT copies
+after the torn primary FAT write and a stale free-cluster count after the
+torn directory write.
+
+| Writes | Interruptions | What a reader sees |
+|---|---|---|
+| Data | Command, argument, token, data, first CRC byte, data response and both sides of busy completion | No `trial.txt` |
+| Backup and primary FAT | Data, CRC, busy after persistence and a torn primary FAT sector | No `trial.txt`. Interrupted allocation can leave used clusters or mismatched FAT copies |
+| Directory staging and publication | Staged entry, publication CRC, torn prefixes on either side of the short entry and busy after persistence | The file appears whole as soon as the short entry is published |
+| FSInfo | Command and busy | The file is whole. A stale free-cluster count can remain |
+
+A pull before the save completes can show *No card* or *Card did not
+answer*, depending on whether it interrupts a command or an in-flight data
+block.
+A pull during the final free-space hint can leave *trial.txt saved*
+because the file already passed read-back. Power loss returns to the
+power-on page with the card still inserted. The injected programming
+window allows a sector to stay old, persist, or take a torn prefix. Actual
+card controllers can fail differently, including in unrelated sectors.
+
+## Krux accesses outside the peripheral coverage
+
+Offsets are relative to the listed bases. The startup, card and camera
+journeys recorded the following accesses.
+
+| Peripheral | Base | Register offsets |
+|---|---|---|
+| UART3 | `0x50230000` | `0x00`, `0x04`, `0x08`, `0x0c`, `0xc0` |
+| TIMER0 and PWM | `0x502d0000` | `0x00`, `0x08`, `0xb0` |
+| TIMER1 and PWM | `0x502e0000` | `0x00`, `0x08` |
+| RTC | `0x50460000` | `0x00`, `0x04`, `0x10`, `0x14`, `0x1c`, `0x28` |
+
+The clocked SPI and watchdog checks use virtual time and the programmed
+rates. SPI transfers do not model individual edges or analog behaviour.
+
+The K210 documentation lists no random generator intended for this use.
+K1b uses deterministic signatures and user-supplied dice. Without an
+independent source of random bits, the current per-session random
+blinding cannot be assumed to protect signing against physical measurements.
+
+See [the first-board guide](first-maix-cube.md) for recovery and
+[the K1b plan](maix-cube-k1b.md) for the signer changes.

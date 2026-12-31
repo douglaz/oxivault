@@ -16,6 +16,7 @@ Everything else is this project's, under MIT or Apache 2.0.
 | `screen/font/` | The letters | BSD-2-Clause: [`LICENSE`](screen/font/LICENSE) |
 | `journeys/emulator/wltemu.patch` | Changes to wltemu, with lines of it around them | MIT: [`LICENSE-wltemu`](journeys/emulator/LICENSE-wltemu) |
 | `journeys/emulator/rsemu-dev-stm32.patch` | The same for the crate `rsemu-dev-stm32` | MIT: [`LICENSE-rsemu`](journeys/emulator/LICENSE-rsemu) |
+| `journeys/cube/` | Hardware references and the externally supplied Krux release | Krux [MIT and Apache 2.0](https://github.com/selfcustody/krux/blob/v26.11.0/LICENSE.md), Kboot and MaixPy Apache 2.0 (MaixPy also includes MIT components), Canaan standalone SDK Apache 2.0, Kflash and rsemu-dev-k210 MIT, k210-pac ISC. Sources consulted for device behaviour and file formats |
 
 The crates in the `Cargo.lock` files, the tools in `flake.nix`, the emulators and the official firmware images are not
 here. The scripts download them, and each has its own licence. This project has no connection to the makers of Coldcard,
