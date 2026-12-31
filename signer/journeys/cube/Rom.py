@@ -50,6 +50,10 @@ def mc_cube_save_picture(path):
     panel.SavePicture(path)
 
 
+def mc_cube_half_command():
+    monitor.Machine["sysbus.spi0"].Target.ReceiveHalfCommand()
+
+
 def mc_cube_insert_card(path, size):
     monitor.Machine["sysbus.spi1"].Target.Insert(path, size)
 

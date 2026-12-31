@@ -30,5 +30,5 @@ finish
 start there-back python3 "$SIGNER/journeys/cube/back.py" "$reference" "$out/images/trial.bin" "$out/restore"
 finish
 start faults env SIGNER_CACHE="$SIGNER_CACHE" python3 "$SIGNER/journeys/cube/faults.py" "$out/faults" \
-  flash otp colors axes double-press unbounded-wait second-hart watchdog panel-off no-confirmation pll-unlocked mtime-divider
+  flash otp colors axes double-press unbounded-wait second-hart watchdog panel-off panel-reset no-confirmation pll-unlocked mtime-divider
 finish

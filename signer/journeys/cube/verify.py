@@ -153,7 +153,8 @@ def trial_steps(steps, kind):
 
 
 def run_trial(flash, out, setup, commands):
-    boot.run_image(flash, out, 0.85, setup, commands)
+    # Every start finds the panel as a restart in the middle of drawing leaves it.
+    boot.run_image(flash, out, 0.85, ["cube_half_command", *setup], commands)
     log = (out / "renode.log").read_text(errors="replace")
     hart1 = log.split("BOOT PROBE COMPLETE", 1)[0].strip().splitlines()[-1].strip()
     if hart1 not in ("0x80000050", "0x80000054", "0x1004", "0x1008"):

@@ -69,6 +69,9 @@ check covers arbitrary machine code that might be installed over the cable.
 - In the clock journey, 195 MHz ACLK halves the `mtime` rate. A 15 ms press
   is ignored and a 40 ms press reaches *Colors and edges*. The planted
   faults select a PLL before lock or divide ACLK by 100 in the firmware.
+- The panel keeps its power when the chip restarts. Every trial journey starts
+  with the panel in the middle of a command, and the trial clears it with the
+  panel's reset line.
 - A stalled panel interface leads to one watchdog restart. A card that stays busy after taking a block
   shows *Card did not answer*. A power chip that leaves its I2C
   read pending shows *Power chip silent*.

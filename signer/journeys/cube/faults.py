@@ -32,6 +32,8 @@ FAULTS = {
                  "resets", "different pixels in restarted-watchdog"),
     "panel-off": ("display.rs", "lcd.command(0x29, &[])", "lcd.command(0x28, &[])",
                   "no-card", "LCD has no visible frame"),
+    "panel-reset": ("display.rs", "output(37, RESET, false)", "output(37, RESET, true)",
+                    "no-card", "LCD command 0x01 interrupted data"),
     "no-confirmation": ("main.rs", "ENTER if page == 3 && confirm", "ENTER if page == 3",
                          "deny", "Trial file appeared"),
 }

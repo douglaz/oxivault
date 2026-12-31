@@ -19,6 +19,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             Connections = lines;
         }
 
+        public event Action Written;
+
         public long Size => 0x44;
         public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
@@ -83,6 +85,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     regs[offset / 4] = value;
                 }
                 UpdateInterrupts();
+                Written?.Invoke();
                 return;
             }
             this.Log(LogLevel.Error, "GPIOHS write at unsupported offset 0x{0:x}", offset);
