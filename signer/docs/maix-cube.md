@@ -98,7 +98,9 @@ module (schematic 2757, net EXTEN). If the power chip does not obey, the last pa
 **What the chip cannot do.** It has no PIN and no secure element. Holding IO16 low at a reset starts the loader in its
 ROM ([ktool](https://github.com/loboris/ktool)), which can
 [write, read and run memory](https://github.com/kendryte/kflash.py) over USB. So whoever has the cable can replace the
-program. Ending that would mean writing to the OTP, which this program never does. No documented generator of random
+program, and may read words that are still in the memory, because a restart into the loader starts nothing that wipes
+it. IO16 is also *Next*. A crash therefore wipes the memory before it restarts the chip. The watchdog cannot do that.
+Ending that would mean writing to the OTP, which this program never does. No documented generator of random
 numbers means words from dice only and no blinding of the curve library.
 
 ## What the checks can show
