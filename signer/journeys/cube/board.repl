@@ -1,0 +1,76 @@
+// Addresses from the Canaan SDK. The cached and uncached views share memory.
+sram: Memory.MappedMemory @ { sysbus 0x80000000; sysbus 0x40000000 }
+    size: 0x600000
+aisram: Memory.MappedMemory @ { sysbus 0x80600000; sysbus 0x40600000 }
+    size: 0x200000
+rom: Memory.MappedMemory @ sysbus 0x88000000
+    size: 0x20000
+
+hart0: CPU.RiscV64 @ sysbus
+    cpuType: "rv64imafdc_zicsr_zifencei"
+    privilegedArchitecture: PrivilegedArchitecture.Priv1_09
+    timeProvider: clint
+    hartId: 0
+hart1: CPU.RiscV64 @ sysbus
+    cpuType: "rv64imafdc_zicsr_zifencei"
+    privilegedArchitecture: PrivilegedArchitecture.Priv1_09
+    timeProvider: clint
+    hartId: 1
+clint: IRQControllers.CoreLevelInterruptor @ sysbus 0x02000000
+    [0,1] -> hart0@[3,7]
+    [2,3] -> hart1@[3,7]
+    frequency: 1 // CubeSysctl supplies ACLK / 50
+    numberOfTargets: 2
+plic: IRQControllers.PlatformLevelInterruptController @ sysbus 0x0C000000
+    [0,1] -> hart0@[11,9]
+    [2,3] -> hart1@[11,9]
+    numberOfSources: 65
+    numberOfContexts: 4
+uart: UART.SiFive_UART @ sysbus 0x38000000
+    -> plic@33
+sysctl: Miscellaneous.CubeSysctl @ sysbus 0x50440000
+    clint: clint
+flash: SPI.CubeFlash @ sysbus 0x54000000
+    sysctl: sysctl
+sha: Miscellaneous.CubeSha @ sysbus 0x502c0000
+dma: DMA.CubeDma @ sysbus 0x50000000
+    sysctl: sysctl
+pins: GPIOPort.CubePins @ sysbus 0x502b0000
+card: SPI.CubeCard @ none
+    pins: pins
+    gpio: gpiohs
+    sysctl: sysctl
+spi1: SPI.CubeSpi @ sysbus 0x53000000
+    sysctl: sysctl
+    index: 1
+    target: card
+gpiohs: GPIOPort.CubeGpioHs @ sysbus 0x38001000
+    pins: pins
+    [0-31] -> plic@[34-65]
+i2c0: I2C.CubeI2c @ sysbus 0x50280000
+    pins: pins
+panel: SPI.CubePanel @ none
+    pins: pins
+    gpio: gpiohs
+    sysctl: sysctl
+spi0: SPI.CubeSpi @ sysbus 0x52000000
+    sysctl: sysctl
+    index: 0
+    target: panel
+i2c2: I2C.CubeI2c @ sysbus 0x502a0000
+    pins: pins
+    sensor: dvp
+gpio: GPIOPort.CubeGpio @ sysbus 0x50200000
+dvp: Video.CubeCamera @ sysbus 0x50430000
+    pins: pins
+    IRQ -> plic@24
+watchdog0: Timers.CubeWatchdog @ sysbus 0x50400000
+    index: 0
+    sysctl: sysctl
+    IRQ -> plic@21
+watchdog1: Timers.CubeWatchdog @ sysbus 0x50410000
+    index: 1
+    sysctl: sysctl
+    IRQ -> plic@22
+resetVector: Memory.MappedMemory @ sysbus 0x1000
+    size: 0x1000

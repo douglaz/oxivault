@@ -3,7 +3,13 @@
 # both with small changes (../journeys/emulator), and the official firmware as its vendor published it.
 # Needs the network. Safe to run again.
 set -eu
+if [ "${1:-}" = cube ]; then
+  SIGNER_SHELL=disco
+fi
 . "$(dirname "$0")/env.sh"
+if [ "${1:-}" = cube ]; then
+  exec sh "$SIGNER/scripts/cube-release.sh"
+fi
 DEPS=$SIGNER/.deps
 mkdir -p "$DEPS/official"
 get() { curl -fsSL --retry 3 -o "$2" "$1"; }
@@ -42,5 +48,5 @@ q) official q1 <<LIST
 LIST
 ;;
 mk4) official mk <"$SIGNER/scripts/mk4.sha256" ;;
-*) echo 'usage: emulator.sh [q|mk4]' >&2; exit 2 ;;
+*) echo 'usage: emulator.sh [q|mk4|cube]' >&2; exit 2 ;;
 esac

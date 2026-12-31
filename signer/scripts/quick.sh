@@ -1,13 +1,13 @@
 #!/bin/sh
 # Quick gate: format, Clippy, faults that fit, Rust tests, current translation, Lean build, axiom audit,
 # and the crates of the firmware.
-# quick.sh [PART...] runs only these parts: rust, translation, proofs, firmware, disco, glass.
+# quick.sh [PART...] runs only these parts: rust, translation, proofs, firmware, disco, cube, glass.
 set -eu
-[ $# -gt 0 ] || set -- rust translation proofs firmware disco glass
+[ $# -gt 0 ] || set -- rust translation proofs firmware disco cube glass
 seen=" "
 for part in "$@"; do
   case $part in
-    rust | translation | proofs | firmware | disco | glass) ;;
+    rust | translation | proofs | firmware | disco | cube | glass) ;;
     *) echo "quick.sh has no part \"$part\"" >&2; exit 2 ;;
   esac
   case $seen in *" $part "*) echo "the part $part is named twice" >&2; exit 2 ;; esac
@@ -83,6 +83,14 @@ disco() {
     cargo fmt --check
     cargo clippy --quiet --locked --release --target thumbv7em-none-eabihf -- -D warnings
   done
+}
+
+# The Maix Cube trial builds without the Coldcard emulator.
+cube() {
+  cd "$SIGNER/cube"
+  cargo fmt --check
+  cargo clippy --quiet --locked --release --target riscv64gc-unknown-none-elf -- -D warnings
+  CUBE_TARGET="$LOGS/cube-target" sh "$S/cube-image.sh" "$LOGS/cube"
 }
 
 # The shared screens and the pages for a touch screen.

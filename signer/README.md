@@ -116,6 +116,12 @@ has the same program as on the Q and [pages for a finger](touch/). There is no *
 by its own programmer. [The report](docs/specter-board.md) has the evidence. **Before you try it on a board**,
 follow [docs/first-specter.md](docs/first-specter.md).
 
+## Trial for the Sipeed Maix Cube
+
+`sh signer/scripts/cube-image.sh FOLDER` builds the Maix Cube `trial.bin`.
+The first signer will use the card. The trial exercises the other board functions needed for that path. The [board notes](docs/maix-cube.md)
+describe the checks and the [first-board guide](docs/first-maix-cube.md) explains recovery.
+
 ## Proofs and fee checks
 
 The [proof guide](docs/proofs.md) lists the verified contracts, their assumptions and limits.
