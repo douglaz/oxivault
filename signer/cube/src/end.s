@@ -38,3 +38,17 @@ wipe_and_go_on:
     li t5, 0
     li t6, 0
     jr a0
+
+// For a trap: the same, and then the soft reset.
+.balign 4
+.global wipe_and_restart
+wipe_and_restart:
+    la a0, .Lrestart
+    j wipe_and_go_on
+.Lrestart:
+    li t0, 0x50440030
+    li t1, 1
+    sw t1, 0(t0)
+.Lasleep:
+    wfi
+    j .Lasleep

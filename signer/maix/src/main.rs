@@ -60,6 +60,7 @@ board::start!(main);
 
 fn main() -> ! {
     let cause = board::start();
+    board::wipe_after_crash();
     board::stop_the_rest();
     let food = Food::new();
     let inner = INNER.take();

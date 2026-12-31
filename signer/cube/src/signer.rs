@@ -1,7 +1,7 @@
 //! What only the signer needs: the time, buttons that are held, and an end that leaves nothing in the memory.
 //! Without the feature, the trial is compiled from the same code as before.
 
-use core::arch::global_asm;
+use core::arch::{asm, global_asm};
 
 use crate::{
     Buttons, GPIOHS, I2C, SYSCTL, change, power_register, power_status, read, ticks, timer_hz,
@@ -40,6 +40,14 @@ global_asm!(include_str!("end.s"));
 
 unsafe extern "C" {
     fn wipe_and_go_on(then: extern "C" fn() -> !) -> !;
+    fn wipe_and_restart() -> !;
+}
+
+/// From now on a crash wipes the memory before it restarts the chip, and not only the start behind it. If the
+/// user holds Next meanwhile, that start may never come: its pin is the one that calls the chip's own loader.
+pub fn wipe_after_crash() {
+    // SAFETY: the address is a multiple of 4, and what runs there uses no stack and never returns.
+    unsafe { asm!("csrw mtvec, {}", in(reg) wipe_and_restart as *const () as usize) }
 }
 
 /// Overwrites all general memory behind the program, and the registers. Then `then` begins with an empty stack.

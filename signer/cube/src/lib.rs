@@ -15,7 +15,7 @@ mod signer;
 #[cfg(feature = "signer")]
 pub use {
     lend::Lend,
-    signer::{forget_everything, millis, power_off, stop_the_rest},
+    signer::{forget_everything, millis, power_off, stop_the_rest, wipe_after_crash},
 };
 
 global_asm!(include_str!("start.s"));
