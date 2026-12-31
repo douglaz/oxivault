@@ -120,9 +120,8 @@ The clocked SPI and watchdog checks use virtual time and the programmed
 rates. SPI transfers do not model individual edges or analog behaviour.
 
 The K210 documentation lists no random generator intended for this use.
-K1b uses deterministic signatures and user-supplied dice. Without an
+A signer here has to use deterministic signatures and words from dice. Without an
 independent source of random bits, the current per-session random
 blinding cannot be assumed to protect signing against physical measurements.
 
-See [the first-board guide](first-maix-cube.md) for recovery and
-[the K1b plan](maix-cube-k1b.md) for the signer changes.
+See [the first-board guide](first-maix-cube.md) for recovery.

@@ -12,7 +12,8 @@ pub struct Card {
 
 impl Card {
     pub fn open() -> Result<Self, CardError> {
-        pin(26, 71, 0x0010_0000);
+        // With a pull-up, an empty slot reads as ones.
+        pin(26, 71, 0x0011_0000);
         pin(27, 83, 0x0000_1f00);
         pin(28, 70, 0x0000_1f00);
         output(29, CS, true);
