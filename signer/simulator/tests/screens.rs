@@ -96,7 +96,7 @@ fn a_long_passphrase_can_be_seen_in_full() {
     same_picture("passphrase", &done.frames[shown..=shown]);
     let last = &seen[shown];
     assert_eq!(last.title, "Passphrase full");
-    assert!(last.keys.starts_with("126 characters"));
+    assert!(last.keys.starts_with("126 chars "));
     // A space at the end of a row cannot be seen.
     let rows = passphrase.as_bytes()[..126].chunks(21);
     let rows: Vec<String> = rows
