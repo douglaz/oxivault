@@ -51,6 +51,8 @@ pub enum FileError {
     Format,
     /// The same, but only for writing.
     OnlyReading,
+    /// The FAT32 table exceeds the write budget.
+    TableTooLarge,
     /// Nobody may write to the card.
     Locked,
     /// There is no place for another file.

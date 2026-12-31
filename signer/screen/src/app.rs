@@ -697,6 +697,7 @@ pub(crate) fn file_error(error: FileError) -> &'static str {
         FileError::OnlyReading => {
             "The signer cannot write to this card. Take one in FAT32 format, or show QR codes."
         }
+        FileError::TableTooLarge => "The FAT32 table is too large to write.",
         FileError::Locked => "Nobody may write to this card. Take another one, or show QR codes.",
         FileError::Full => {
             "The card has no place for the file. Take another one, or show QR codes."

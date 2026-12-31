@@ -194,6 +194,7 @@ fn write(normal: &mut Normal<'_>) -> &'static [u8] {
         Err(WriteError::Exists) => b"is there already.",
         Err(WriteError::Full) => b"has no room.",
         Err(WriteError::Unsupported) => b"No way to write here.",
+        Err(WriteError::TableTooLarge) => b"FAT32 table too large",
         Err(WriteError::Different) => b"came back different.",
         Err(WriteError::Card(_)) => b"was not written.",
     }

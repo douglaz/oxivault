@@ -313,6 +313,7 @@ fn write_card() -> &'static [u8] {
     match result {
         Ok(()) => b"Card: trial.txt saved and read back",
         Err(WriteError::Exists) => b"Card: trial.txt already exists",
+        Err(WriteError::TableTooLarge) => b"FAT32 table too large",
         Err(WriteError::Card(error)) => card_message(error),
         Err(_) => b"Card: could not save the file",
     }

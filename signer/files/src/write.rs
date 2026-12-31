@@ -22,8 +22,10 @@ pub enum WriteError {
     Exists,
     /// There is no place in one piece for the content, or none for the name.
     Full,
-    /// FAT12, tables that are not copies of each other, or one that is too large or wrong about too much.
+    /// FAT12, conflicting table copies, or allocation that cannot be verified.
     Unsupported,
+    /// Searching this FAT32 table would exceed the block read budget.
+    TableTooLarge,
     /// The card has other bytes than those that were written.
     Different,
 }
@@ -161,7 +163,11 @@ impl Volume {
     fn run<S: Store>(&self, card: &mut S, from: u32, count: u32) -> Result<u32, WriteError> {
         let mut from = from;
         let blocks = (self.clusters + 2).div_ceil(self.per_table_block());
-        for _ in 0..TRIES.min(MOST_READ / (2 * blocks)) {
+        let tries = TRIES.min(MOST_READ / (2 * blocks));
+        if tries == 0 {
+            return Err(WriteError::TableTooLarge);
+        }
+        for _ in 0..tries {
             let first = self.free(card, from, count)?;
             match self.claimed(card, first..first + count)? {
                 None => return Ok(first),
