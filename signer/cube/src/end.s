@@ -1,4 +1,18 @@
 .section .text.end,"ax",@progbits
+// write_back(from, to): reads each word through the cache, and writes it to the same place past the cache.
+.global write_back
+write_back:
+    li t0, 0x40000000
+    sub t0, a0, t0
+.Lback:
+    ld t1, 0(a0)
+    sd t1, 0(t0)
+    addi a0, a0, 8
+    addi t0, t0, 8
+    bltu a0, a1, .Lback
+    fence rw, rw
+    ret
+
 .global wipe_and_go_on
 wipe_and_go_on:
     csrci mstatus, 8
@@ -8,6 +22,18 @@ wipe_and_go_on:
     sd zero, 0(t0)
     addi t0, t0, 8
     bltu t0, t1, .Lforget
+    fence rw, rw
+
+    // The same past the cache, because the zeros above may never leave it. This comes second: what the cache still
+    // writes back later is zeros too.
+    la t0, __wipe_start
+    li t2, 0x40000000
+    sub t0, t0, t2
+    sub t1, t1, t2
+.Lbehind:
+    sd zero, 0(t0)
+    addi t0, t0, 8
+    bltu t0, t1, .Lbehind
     fence rw, rw
     la sp, __stack_end
     li ra, 0

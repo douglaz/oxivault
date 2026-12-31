@@ -97,6 +97,12 @@ def mc_cube_stack():
     print(deepest)
 
 
+def mc_cube_write_back():
+    """The cache of apart.repl may do this at any time, once or not at all."""
+    bus = monitor.Machine.SystemBus
+    bus.WriteBytes(bus.ReadBytes(0x80000000, 0x600000), 0x40000000)
+
+
 marked = 0
 
 
@@ -116,7 +122,7 @@ def mc_cube_trial_reset(path):
 
     def boot(cpu, _):
         global marked
-        marked = bus.ReadDoubleWord(0x80300000)
+        marked = bus.ReadDoubleWord(0x80300000) | bus.ReadDoubleWord(0x40300000)
         bus.WriteBytes(payload, 0x80000000)
         cpu.PC = RegisterValue.Create(0x80000000, 64)
 

@@ -18,6 +18,7 @@ SECTIONS {
     .bss (NOLOAD) : {
         *(.sbss .sbss.* .bss .bss.*)
         . = ALIGN(16);
+        __variables_end = .;
     } > SRAM
     __global_pointer$ = ADDR(.data) + 0x800;
     __stack_end = ORIGIN(SRAM) + LENGTH(SRAM);

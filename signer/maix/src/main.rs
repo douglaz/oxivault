@@ -61,6 +61,9 @@ board::start!(main);
 fn main() -> ! {
     let cause = board::start();
     board::wipe_after_crash();
+    // The start has wiped the memory through the cache only. To read all of it also pushes the last zeros for the
+    // AI memory out of the cache while that has its clock.
+    board::write_back_all();
     board::stop_the_rest();
     let food = Food::new();
     let inner = INNER.take();

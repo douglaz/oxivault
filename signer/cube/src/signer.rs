@@ -39,8 +39,33 @@ impl Buttons {
 global_asm!(include_str!("end.s"));
 
 unsafe extern "C" {
+    static __wipe_start: u64;
+    static __variables_end: u64;
+    static __stack_end: u64;
+    fn write_back(from: usize, to: usize);
     fn wipe_and_go_on(then: extern "C" fn() -> !) -> !;
     fn wipe_and_restart() -> !;
+}
+
+/// Gives the memory itself all that the cache has, for the general memory behind the program. Nobody says whether
+/// the cache does this for every write, and what it keeps for itself is lost in a restart. Then a loader finds
+/// what was there before, also if the program has wiped it.
+pub fn write_back_all() {
+    copy_past_the_cache(&raw const __wipe_start, &raw const __stack_end as usize);
+}
+
+/// The same for the variables and so many KB of the stack, which is all that the program writes.
+pub fn write_back_used(stack: usize) {
+    copy_past_the_cache(&raw const __wipe_start, &raw const __variables_end as usize);
+    let end = &raw const __stack_end;
+    copy_past_the_cache(end.wrapping_byte_sub(stack * 1024), end as usize);
+}
+
+fn copy_past_the_cache(from: *const u64, to: usize) {
+    // SAFETY: both ends are multiples of 8 in the general memory. Each word goes to the place that it came from,
+    // so no value changes, for the program or for anybody else: the second core sleeps, and nobody uses the DMA,
+    // which has no clock.
+    unsafe { write_back(from as usize, to) }
 }
 
 /// From now on a crash wipes the memory before it restarts the chip, and not only the start behind it. If the
@@ -50,7 +75,8 @@ pub fn wipe_after_crash() {
     unsafe { asm!("csrw mtvec, {}", in(reg) wipe_and_restart as *const () as usize) }
 }
 
-/// Overwrites all general memory behind the program, and the registers. Then `then` begins with an empty stack.
+/// Overwrites all general memory behind the program, through the cache and past it, and the registers. Then
+/// `then` begins with an empty stack.
 pub fn forget_everything(then: extern "C" fn() -> !) -> ! {
     // SAFETY: nothing after this uses the stack or a variable of the program before.
     unsafe { wipe_and_go_on(then) }

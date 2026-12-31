@@ -11,7 +11,7 @@ from page import Page
 from verify import CARD_SIZE, empty_card
 
 PADS = {"enter": 10, "next": 16, "previous": 11}
-MEMORY = {"sram": 0x600000, "aisram": 0x200000}
+MEMORY = {"sram": 0x600000, "aisram": 0x200000, "past": 0x800000}
 
 
 class Cube(Monitor, Hands):
@@ -21,7 +21,8 @@ class Cube(Monitor, Hands):
     def __init__(self, directory, image, files=None, measure=False):
         self.directory, self.image, self.card = directory, image, None
         # The panel keeps its state over a restart, so every start finds it in the middle of a command.
-        self.commands = [*boot.commands(boot.trial_flash(image.read_bytes()), directory), "cube_half_command"]
+        flash = boot.trial_flash(image.read_bytes())
+        self.commands = [*boot.commands(flash, directory, platform="apart.repl"), "cube_half_command"]
         if measure:
             self.commands.append(f"cube_measure_stack {self.address('wipe_stack')}")
         self.start_renode()
@@ -77,7 +78,7 @@ class Cube(Monitor, Hands):
             self.hold(button)
             self.run_for(0.045)
             self.hold(button, False)
-            self.run_for(0.035)
+            self.run_for(0.045)
         self.settle()
 
     def rest(self, seconds):
@@ -110,6 +111,10 @@ class Cube(Monitor, Hands):
         content = path.read_bytes()
         path.unlink()
         return content
+
+    def memory(self):
+        """The general memory, through the cache and past it."""
+        return self.dump("sram") + self.dump("past")
 
     def address(self, name):
         """Where this function is."""

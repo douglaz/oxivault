@@ -71,7 +71,7 @@ def trial_flash(payload):
     return plain_image(payload).ljust(FLASH_SIZE, b"\xff")
 
 
-def commands(flash, directory, judge=False):
+def commands(flash, directory, judge=False, platform="board.repl"):
     """What makes a board with this flash, in a new folder."""
     directory.mkdir(parents=True, exist_ok=False)
     (directory / "flash.bin").write_bytes(flash)
@@ -92,7 +92,7 @@ def commands(flash, directory, judge=False):
         f"include @{HERE / 'Panel.cs'}",
         f"include @{HERE / 'Card.cs'}",
         'mach create "cube"',
-        f"machine LoadPlatformDescription @{HERE / 'board.repl'}",
+        f"machine LoadPlatformDescription @{HERE / platform}",
         "sysbus.dma Attach 0x54000060 6 7 sysbus.flash",
         "sysbus.dma Attach 0x53000060 2 3 sysbus.spi1",
         "sysbus.dma Attach 0x52000060 0 1 sysbus.spi0",

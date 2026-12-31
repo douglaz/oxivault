@@ -92,6 +92,8 @@ impl Panel for Hardware<'_> {
                 }
             }
         }
+        // While this page is there, the memory itself has nothing that was wiped before it.
+        board::write_back_used(crate::STACK);
     }
 
     fn wait(&mut self) -> Result<Event, Off> {

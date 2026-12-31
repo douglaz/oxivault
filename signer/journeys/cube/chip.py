@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from board import MEMORY
 from device import FINGERPRINT, PASSPHRASE, WORDS
 from dice_reference import ROLLS, sentence
 from signer import MASTER, OPEN, OTHERS, REFUSALS, require
@@ -91,19 +92,21 @@ def times(run, name):
 
 
 def search(device, secrets, when, allowed=()):
-    """Nothing of these secrets is anywhere, but for the kinds that are allowed in the general memory."""
-    memories = {name: device.dump(name) for name in ("sram", "aisram")}
+    """Nothing of these secrets is anywhere, but for the kinds that are allowed in the general memory. Says whether
+    there are some, both through the cache and past it."""
+    memories = {name: device.dump(name) for name in MEMORY}
     memories |= {name: (device.directory / name).read_bytes() for name in ("flash.bin", "serial.log", "card.img")
                  if (device.directory / name).exists()}
     found = {name: secrets.find(memory) for name, memory in memories.items()}
     found = {name: kinds for name, kinds in found.items() if kinds}
     print(f"{when}: {found or 'nothing secret'}")
     for name, kinds in found.items():
-        require(name == "sram" and set(kinds) <= set(allowed), f"{when}: {kinds} in {name}")
-    require(not any(memories["aisram"]), f"{when}: something is in the memory of the neural network's processor")
+        require(name in ("sram", "past") and set(kinds) <= set(allowed), f"{when}: {kinds} in {name}")
+    others = memories["aisram"] + memories["past"][MEMORY["sram"]:]
+    require(not any(others), f"{when}: something is in the memory of the neural network's processor")
     asleep = device.value("sysbus.hart1 PC")
     require(asleep in (0x80000050, 0x80000054, 0x1004, 0x1008), f"The second core is awake, at {asleep:#x}")
-    return found
+    return {"sram", "past"} <= found.keys()
 
 
 def nothing_shown(device, words, when):
@@ -162,14 +165,16 @@ def leave(run, what):
             device.approve("Shared wallet 2 of 3")
             require(search(device, secret, "with a shared wallet", MASTER), "The search does not find the keys")
     # What is no secret goes as well.
-    file, private = run.file("tap-1"), device.dump("sram")
+    file = run.file("tap-1")
     if place == "wallet":
-        require(file in private, "The payment is not where it was read")
+        require(file in device.dump("sram") and file in device.dump("past"), "The payment is not where it was read")
 
     # A start overwrites all memory behind the program, and an end that of the first kind.
     marks = [] if end in ("forget", "quiet") else [0x80300000] if end in ("off", "silent") else [0x80300000, 0x80700000]
     for mark in marks:
         device.command(f"sysbus WriteDoubleWord {mark} 0x5EC2E700")
+    # Until now the memory has only what the program has sent past the cache. Now it has everything.
+    device.command("cube_write_back")
     restarts = device.log.count("Watchdog 0 reset")
     if end == "forget":
         device.take("Forget the words", "Forget the words?")
@@ -213,11 +218,12 @@ def leave(run, what):
         kept = device.value("cube_mark_at_reset") != 0
         require(kept == (end == "hang"), f"{end}: the restart found the memory {'as it was' if kept else 'wiped'}")
     for mark in marks:
-        require(device.value(f"sysbus ReadDoubleWord {mark}") == 0, f"{end} leaves the memory at {mark:#x}")
+        for view in (mark, mark - 0x40000000):
+            require(device.value(f"sysbus ReadDoubleWord {view}") == 0, f"{end} leaves the memory at {view:#x}")
     require(device.log.count("Watchdog 0 reset") - restarts == (end == "hang"), "Another kind of start")
     nothing_shown(device, words, f"after {end}")
     search(device, secret, f"{place}, after {end}")
-    require(file not in device.dump("sram"), "The payment is still there")
+    require(file not in device.memory(), "The payment is still there")
     run.check_pages("leave")
 
 
@@ -387,7 +393,7 @@ def shared(run):
     device.open("list.wallet", menu)
     pages = device.read_through()
     text = "".join(row.replace(" ", "") for _, rows in pages for row in rows)
-    require(any(listed.find(device.dump("sram")).values()), "The open list is not found")
+    require(listed.find(device.memory()), "The open list is not found")
     require("tpub" in text, "The pages have no keys")
     device.approve(title)
     device.take("Save the approval", "Approval name: 0")
@@ -397,7 +403,7 @@ def shared(run):
     approval = device.files()[name]
     device.press("enter")
     device.take("Close shared wallet")
-    require(not listed.find(device.dump("sram")), "The list stays in the memory")
+    require(not listed.find(device.memory()), "The list stays in the memory")
     search(device, secret, "after closing the shared wallet", MASTER)
 
     # The code of the approval counts, and the list that it belongs to.
@@ -423,7 +429,7 @@ def shared(run):
         _, saved = sign(device)
         require(device.files()[saved] == read(f"{payment}.signed"), f"{payment}: another file")
         device.take("Close shared wallet")
-        require(not listed.find(device.dump("sram")), "The list stays in the memory")
+        require(not listed.find(device.memory()), "The list stays in the memory")
         search(device, secret, f"after the {payment} payment", MASTER)
     run.check_pages()
 
@@ -478,10 +484,7 @@ def presses(run):
     require(len(device.files()) == 3, "Something was signed")
 
     # Presses while the program signs, and one that lasts until it is ready.
-    if device.page.title.endswith("?") and "Not yet" in device.cells()[0]:
-        device.take("Not yet")
-    while not device.page.place:
-        device.press("enter")
+    device.take("Not yet")
     device.take("Leave, do not sign", "Refused")
     device.press("enter")
     device.open("long.psbt")
