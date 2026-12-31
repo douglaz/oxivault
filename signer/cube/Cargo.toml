@@ -1,0 +1,19 @@
+[package]
+name = "oxivault-signer-cube"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Trial firmware for the Sipeed Maix Cube"
+publish = false
+
+[dependencies]
+oxivault-signer-files = { path = "../files" }
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+codegen-units = 1
+lto = true
+
+[workspace]
