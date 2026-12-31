@@ -1,7 +1,8 @@
 """codes.py DRIVER SIMULATOR: QR codes against the reference implementation of BBQr and another reader.
 
 First random files, split by one side and joined by the other. Then the whole way: codes of the
-reference go into the simulator, and what it shows is read from the saved pictures with ZBar.
+reference go into the simulator, and what it shows is read from the saved pictures with ZBar. So are
+the addresses on the small display of the Mk4.
 """
 
 import os, pathlib, random, subprocess, sys, tempfile, types
@@ -13,6 +14,9 @@ FILES = 2000
 LARGEST = 262_144 - 2685
 # From the test vectors of BIP-39, like the passphrase TREZOR. Everybody knows these words.
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow".split()
+# On the Mk4's keys: the steps down to a word that shares its digits, and the way to each letter of TREZOR.
+MK4_CHOICE = {"year": ["type 888"], "wave": ["type 8"]}
+MK4_TREZOR = ["29999888", "55", "29", "999998", "77555", "888"]
 
 # The reference asks this library for one table only: how many letters a version of the QR code holds.
 # Here it gets a number of our choice, which gives more ways to split a file.
@@ -124,8 +128,32 @@ def pictures(folder):
             assert account.read_text().startswith("tr(" if encoding == "2" else "wpkh(")
 
 
+def mk4_addresses(folder):
+    """The address of a key and that of a script have codes of their own sizes on the Mk4."""
+    keys = "abc2 def3 ghi4 jkl5 mno6 pqrs7 tuv8 wxyz9".split()
+    digits = str.maketrans({letter: group[-1] for group in keys for letter in group[:-1]})
+    # The words fit the same keys as others do, and this many steps down is the right one.
+    unlock = ["enter 2"]
+    for word in WORDS:
+        unlock += [f"type {word.translate(digits)}", "enter", *MK4_CHOICE.get(word, []), "enter"]
+    unlock += ["type 0", *[s for presses in MK4_TREZOR for s in (f"type {presses}", "enter")], "type 0", "enter"]
+    (folder / "empty").mkdir()
+    for name, length in [("tb1q", 42), ("tb1p", 62)]:
+        script = folder / f"{name}.txt"
+        script.write_text("\n".join([*unlock, "down 2", "enter", *["down"] * (name == "tb1p"), "enter", "type 1",
+                                     "enter", "shot text", "enter", "shot code"]) + "\n")
+        shown = subprocess.run([SIMULATOR, "--mk4", folder / "empty", script, folder / name],
+                               check=True, capture_output=True, text=True).stdout
+        [page] = [line for line in shown.splitlines() if " Address 0 | " in line]
+        address = "".join(page.split(" | ")[1].split(" / ")[:4]).replace(" ", "")
+        assert address.startswith(name) and len(address) == length, page
+        assert read(folder / name / "code.png").lower() == address
+        print(f"pictures: the Mk4's code with {address}")
+
+
 compare(int.from_bytes(os.urandom(4)))
 with tempfile.TemporaryDirectory(prefix="codes.") as folder:
     pictures(pathlib.Path(folder))
+    mk4_addresses(pathlib.Path(folder))
 driver.stdin.close()
 assert driver.wait(20) == 0

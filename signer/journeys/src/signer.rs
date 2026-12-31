@@ -805,12 +805,21 @@ pub fn receiving(b: &mut Bench, files: &Files) {
         let expected = address(2147483647);
         if mk4 {
             b.settle();
-            let bitmap = b.d.bitmap();
-            assert_eq!((bitmap.width, bitmap.height), (128, 64));
-            assert!(
-                bitmap.ink[..64].iter().all(|&pixel| pixel == bitmap.ink[0]),
-                "the QR border is clipped"
-            );
+            let shown = b.d.frame();
+            assert_eq!((shown.width, shown.height), (128, 64));
+            // Whether a program can read it is asked in `../../scripts/codes.py`. This is the same place
+            // and size, on a lit field: the three corner marks of the code, whose squares have two dots.
+            let squares = if taproot { 29 } else { 25 };
+            let top = (64 - 2 * squares) / 2;
+            let lit = |x: usize, y: usize| shown.rgba[4 * (y * 128 + x)] >= 128;
+            assert!((0..16 + 2 * squares).all(|x| lit(x, 0) && lit(x, 63)));
+            for (left, up) in [(0, 0), (squares - 7, 0), (0, squares - 7)] {
+                for (x, y) in (0..14usize).flat_map(|y| (0..14usize).map(move |x| (x, y))) {
+                    let ring = (x / 2).abs_diff(3).max((y / 2).abs_diff(3));
+                    let pixel = lit(8 + 2 * left + x, top + 2 * up + y);
+                    assert_eq!(pixel, ring == 2, "a corner mark of the QR code");
+                }
+            }
         } else {
             b.wait("Enter: back", 10);
             assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
