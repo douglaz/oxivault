@@ -527,11 +527,26 @@ pub(crate) fn nothing_secret(b: &Bench, when: &str) {
     println!("nothing secret: {when}");
 }
 
+/// The flash and the card.
+pub(crate) fn lasting(b: &Bench) -> Vec<Vec<u8>> {
+    let lasting = memories(b)
+        .into_iter()
+        .filter(|(name, ..)| matches!(*name, "the flash" | "the card"));
+    lasting.map(|(_, _, bytes)| bytes).collect()
+}
+
 /// While a wallet from dice is open, only its keys may be found, and only inside. Later nothing.
-pub(crate) fn dice_secrets(b: &Bench, rolls: &str, words: &bip39::Mnemonic, open: bool) {
+pub(crate) fn dice_secrets(
+    b: &Bench,
+    rolls: &str,
+    words: &bip39::Mnemonic,
+    before: &[Vec<u8>],
+    open: bool,
+) {
+    // The programs on them can have a short piece of the throws or the words, so every byte is compared.
+    assert!(lasting(b) == before, "the flash or the card was changed");
     let mut found = found_in(b, &Secrets::dice(rolls, words));
-    // A short piece of the throws can be a part of the installed program.
-    found.retain(|f| !f.contains("the flash"));
+    found.retain(|f| !f.contains("the flash") && !f.contains("the card"));
     println!("the dice wallet, open: {open}: {found:#?}");
     assert!(
         found.iter().any(|f| f.starts_with("private key")) == open,
@@ -790,12 +805,21 @@ pub fn receiving(b: &mut Bench, files: &Files) {
         let expected = address(2147483647);
         if mk4 {
             b.settle();
-            let bitmap = b.d.bitmap();
-            assert_eq!((bitmap.width, bitmap.height), (128, 64));
-            assert!(
-                bitmap.ink[..64].iter().all(|&pixel| pixel == bitmap.ink[0]),
-                "the QR border is clipped"
-            );
+            let shown = b.d.frame();
+            assert_eq!((shown.width, shown.height), (128, 64));
+            // Whether a program can read it is asked in `../../scripts/codes.py`. This is the same place
+            // and size, on a lit field: the three corner marks of the code, whose squares have two dots.
+            let squares = if taproot { 29 } else { 25 };
+            let top = (64 - 2 * squares) / 2;
+            let lit = |x: usize, y: usize| shown.rgba[4 * (y * 128 + x)] >= 128;
+            assert!((0..16 + 2 * squares).all(|x| lit(x, 0) && lit(x, 63)));
+            for (left, up) in [(0, 0), (squares - 7, 0), (0, squares - 7)] {
+                for (x, y) in (0..14usize).flat_map(|y| (0..14usize).map(move |x| (x, y))) {
+                    let ring = (x / 2).abs_diff(3).max((y / 2).abs_diff(3));
+                    let pixel = lit(8 + 2 * left + x, top + 2 * up + y);
+                    assert_eq!(pixel, ring == 2, "a corner mark of the QR code");
+                }
+            }
         } else {
             b.wait("Enter: back", 10);
             assert_eq!(b.ours().unwrap().rows.concat().replace(' ', ""), expected);
