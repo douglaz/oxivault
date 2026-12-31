@@ -14,10 +14,12 @@ from taproot import payments as taproot_payments, refusals
 
 SIGNER, OUT, *JOURNEY = sys.argv[1:]
 MK4 = JOURNEY[1] == "go-mk4"
+# These have no scanner, or show no codes.
+CARD_ONLY = MK4 or JOURNEY[1].endswith("cube/signing.py")
 WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow"
 COIN = 100_000_000
 # See codes.py.
-if not MK4:
+if not CARD_ONLY:
     sys.modules["pyqrcode"] = types.SimpleNamespace(tables=types.SimpleNamespace(data_capacity={}))
     sys.path.insert(0, os.environ["BBQR"])
     from bbqr import join_qrs
@@ -55,7 +57,7 @@ def run(node, out):
     # The way there and back, the coins, and the amount: all of it leaves no change.
     payments = {"card-card": ([COIN, 2 * COIN], 2 * COIN), "card-codes": ([3 * COIN], COIN),
                 "codes-card": ([COIN], COIN), "codes-codes": ([COIN, 2 * COIN, 70_000], 2 * COIN)}
-    if MK4:
+    if CARD_ONLY:
         payments = {"card-card": payments["card-card"]}
     todo = out / "files"
     todo.mkdir(parents=True)
@@ -78,7 +80,7 @@ def run(node, out):
 
     counts = {name: len(amounts) for name, (amounts, _) in payments.items()}
     for name, size, file, _ in taproot_payments(node, signer("descriptor", "--taproot").strip()):
-        if not MK4 or name.endswith("-card"):
+        if not CARD_ONLY or name.endswith("-card"):
             (todo / f"{name}.psbt").write_bytes(file)
             counts[name] = size
 

@@ -1,0 +1,426 @@
+{
+ "new-words": {
+  "first": [
+   "Oxivault signer | For test coins only. | Never type the words | of a wallet with real | money. |  |  |  | Enter: go on",
+   "744220ab144aaa23ca43bfb916b9cd494b055f4a3f65caa1d8643777d36ca037"
+  ],
+  "start": [
+   "Oxivault signer | [Type the words] | New words from dice | Switch off |  |  |  | Previous, Next: move | Enter: choose",
+   "d9f15b7d2743d65a71e109753553ad53586a659c5b30a3094e77f9a81a9a5f02"
+  ],
+  "how-many": [
+   "How many words? | [12 words] | 24 words | Cancel |  |  |  | Previous, Next: move | Enter: choose",
+   "1265fa3bdf8d2764e90f66bc4eaf97e540fd932de73a39e209c73564929fa811"
+  ],
+  "throws": [
+   "Throw the dice | Throws: 0 | Need at least 50 |  | Use only a fair die. | [1 2 3 4 5 6] | Delete  Leave | Previous, Next: move | Enter: choose",
+   "800be10f27b97203fbfba95d2fcbb36be78cfed830c5daa02cbdd9374ac16721"
+  ],
+  "throws-enough": [
+   "Throw the dice | Throws: 54 | Need at least 50 | 456123456123456123456 | Use only a fair die. | [1 2 3 4 5 6] | Delete  Leave  Make | Previous, Next: move | Enter: choose",
+   "3484e658ba6c90cd1ee23eff3ddee09f0990039faf78a707c737f1bb181f1b69"
+  ],
+  "forget-throws": [
+   "Forget the throws? | [Go on throwing] | Forget them |  |  |  |  | Previous, Next: move | Enter: choose",
+   "2a3e165aafae3409daba820882d65b461d3e39dad33535110f51db50e08874fc"
+  ],
+  "bad-dice": [
+   "Bad dice | One face came too | often, or the throws | repeat. Start with | fresh throws. |  |  |  | Enter: go on",
+   "30ffd5ab4e827cb5d1b3f4b62d8bdb7726ffe6394f68ca9b48d730aa403e6765"
+  ],
+  "private": [
+   "Keep these private | Hide the screen from | people and cameras. | Write the words on | paper in order. | There is no other | copy. | Previous: leave | Enter: show the words",
+   "baecb702e63de43c37113e1bd1c1d797e9ca08a01f3cc74b4dff51970a8cd226"
+  ],
+  "words-1": [
+   "Words 1 to 6 | 1  spray | 2  leaf | 3  idea | 4  day | 5  picnic | 6  this | Previous: leave | Enter: next page",
+   "0e674434c7c28576564c03b2a289a1e81432139d034f71f4dd03dff26b98442f"
+  ],
+  "words-7": [
+   "Words 7 to 12 | 7  favorite | 8  axis | 9  cabin | 10  upset | 11  thumb | 12  cargo | Previous: back | Enter: type them",
+   "91b47012c85d2ec607709c6c144944bbd91dd071a0550053b499a3e815c0c4bc"
+  ],
+  "leave-new-words": [
+   "Leave the new words? | These words and | throws will be gone. |  |  | [Stay] | Leave them | Previous, Next: move | Enter: choose",
+   "a029af998379f0c77094885c804b02eef0cf0815ada82aecbf339225ec95367f"
+  ],
+  "wrong-word": [
+   "Word 1 is wrong | [See the words again] | Type them again | Cancel |  |  |  | Previous, Next: move | Enter: choose",
+   "bc377900d2ea92123535a9067114da642793b6eef6f55ed08d46ccfd0be2ab00"
+  ]
+ },
+ "typing": {
+  "word-1": [
+   "Word 1 | Choose its letters. |  | [a b c d e f g h i j k] | l m n o p q r s t u v | w y z | Leave | Previous, Next: move | Enter: choose",
+   "a9dfae38d214140f34c077ddd83f14260f6bb53035f5645208392b02bfb14b87"
+  ],
+  "second-letter": [
+   "Word 1 | s |  | [a c e h i k l m n o p] | q t u w y |  | Delete letter | Previous, Next: move | Enter: choose",
+   "054569977385fda036bbf1f5250102afd289bc49b1c412901576ac5e5a33e1d8"
+  ],
+  "whole-words": [
+   "Word 1 | sad        Delete | [sad        saddle] | sadness |  |  |  | Previous, Next: move | Enter: take it",
+   "0df88489b59f49a7260c1b27b0cdfa74133a4f8b16df9afc756c0452a7446775"
+  ],
+  "word-12": [
+   "Word 12 | Last word: thank |  | [a b c d e f g h i j k] | l m n o p q r s t u v | w y z | Delete word  Leave | Previous, Next: move | Enter: choose",
+   "82dd802ce453c56b8dad1b21d06570b638d9e114552e6c70a7145085dbfa8c34"
+  ],
+  "discard": [
+   "Discard this entry? | What you have typed | so far will be gone. |  |  | [Go on typing] | Discard it | Previous, Next: move | Enter: choose",
+   "3910a5e57c8b4aa1fa7188b42fea29b10dcefe173179ef8a80efe99a395730ba"
+  ],
+  "all-words": [
+   "Word 13 | Last word: zoo | [These are all words] | a b c d e f g h i j k | l m n o p q r s t u v | w y z | Delete word  Leave | Previous, Next: move | Enter: choose",
+   "240dbe64161565d3b6a52880f638b3c41bfa2e88e8d380809ff20281b217ee77"
+  ],
+  "passphrase": [
+   "Passphrase: 0 |  | [Small letters] | Capital letters | Digits and signs | Delete one  Leave | Go on | Previous, Next: move | Enter: choose",
+   "cab4ddcbaab2c44f0c43ff8c2b6989199d6712af88e734600e229cb7bed2a7e0"
+  ],
+  "no-passphrase": [
+   "Passphrase: 0 | There is none. |  |  |  |  |  | Previous: change it | Enter: use it",
+   "de0c8a7cd71d13d72a4c234f50f73a324b8ef8aac60c578f7b904dead8a49358"
+  ],
+  "wrong-checksum": [
+   "Refused | The words are wrong: | their checksum does | not fit. |  |  |  |  | Enter: go on",
+   "02be0cb3c4d3adf3e3340ad8593eed9623bc493676d9f2ae8450dae13492b68d"
+  ],
+  "small-letters": [
+   "Passphrase: 0 |  | [a b c d e f g h i j k] | l m n o p q r s t u v | w x y z |  | Other letters | Previous, Next: move | Enter: choose",
+   "2062bc1decd25217ee196ee4d33ddfb9608c50c18b7351d56076c9b3f4dfbea5"
+  ],
+  "capital-letters": [
+   "Passphrase: 0 |  | [A B C D E F G H I J K] | L M N O P Q R S T U V | W X Y Z |  | Other letters | Previous, Next: move | Enter: choose",
+   "aa0886866e67079bc283a34b6787b6a7411f143c4b645a431da3c72670d32b76"
+  ],
+  "digits-and-signs": [
+   "Passphrase: 0 |  | [0 1 2 3 4 5 6 7 8 9] | . , : ; ! ? ' \" - + * | / = ( ) @ # $ & % < > | [ ] { } \\ | ^ ~ ` _ | Space  Other letters | Previous, Next: move | Enter: choose",
+   "a8febfbd9abd39b492208da2395e8fe1572f6a15b9ef510305e550ee82aadb1e"
+  ],
+  "forget": [
+   "Forget the words? | To go on with this | wallet, type them | again. |  | [Keep them] | Forget them | Previous, Next: move | Enter: choose",
+   "60ceeceaf047c54aacf23ec59af839f761a9eb3557164cef10edfdc7b67155ef"
+  ]
+ },
+ "files": {
+  "wallet": [
+   "Wallet 1ddb040f | [Sign a file] | Show the account | Show an address | Forget the words | Switch off | Shared wallets | Previous, Next: move | Enter: choose",
+   "1c5aa1bebfc81a98b090c964056621b8fc915e1633fd3055911eda7e2009c688"
+  ],
+  "files": [
+   "Which file? | Go back | [a-name-th..e-row.psbt] | everything.psbt | no-payment.psbt | outputs.psbt | payment.psbt | 1 of 6 | Enter: choose",
+   "1abbaa5c82e8cfda5823e0b3352a92d83c2202f1c38b05465b27647f30b5562e"
+  ],
+  "files-end": [
+   "Which file? | [refusals.psbt] |  |  |  |  |  | 6 of 6 | Enter: choose",
+   "b77eeee299cb612773796410e1d96879a1ee6d601d587a9080e2eb1483df8494"
+  ],
+  "outputs-1": [
+   "Output 1 of 4: payment | 0.01000000 BTC | tb1p qurs wpc8 qurs | wpc8 qurs wpc8 qurs | wpc8 qurs wpc8 qurs | wpc8 qurs 8ycg dn |  | Page 1 of 9 | Enter: next page",
+   "4f15303337eb3919932a733c09577b25798574f770d8e1b2022a451da14d4cc1"
+  ],
+  "outputs-2": [
+   "Output 2 of 4: data | 0.00000000 BTC | is lost, with data | 2800 0102 0304 0506 | 0708 090a 0b0c 0d0e | 0f10 1112 1314 1516 | 1718 191a 1b1c 1d1e | Page 2 of 9 | Enter: next page",
+   "d6d5d94fabc9e01343c38a0e1bfab534b73a200e97f87924e29eed8d41db969d"
+  ],
+  "outputs-3": [
+   "Output 2 of 4: data | 1f20 2122 2324 2526 | 27 |  |  |  |  | Page 3 of 9 | Enter: next page",
+   "cde6a629db2edeb9dcd1bb3bc71e2d4c61169c186ace048502ee8f20f5ed8a3d"
+  ],
+  "outputs-4": [
+   "Output 3 of 4: yourself | 0.02000000 BTC | tb1q la4y 5s4a eh7y | fwfk ycv6 s0xl dt9h | uh99 chhh ff | m/84h/1h/0h/0/9 |  | Page 4 of 9 | Enter: next page",
+   "5c0907952c127979bc89f831712ae6119f929c3daa3afb34548e821efad2a6dd"
+  ],
+  "outputs-5": [
+   "Output 4 of 4: change | 0.90000000 BTC | comes back to you at | m/84h/1h/0h/1/0 |  |  |  | Page 5 of 9 | Enter: next page",
+   "7e1495a5ea322551a476e778a530a13dde6ce49af8ef840e4541859b8b77dba3"
+  ],
+  "outputs-6": [
+   "Totals | To others | 0.01000000 BTC | To you besides change | 0.02000000 BTC | Fee | 0.07000000 BTC | Page 6 of 9 | Enter: next page",
+   "69cfca760c890656aff89506baddbc8089eab5b96c706780caff7e8dab8bfbcf"
+  ],
+  "outputs-7": [
+   "Warning: high fee | The fee is above 5 % | of what is paid. | Fee | 0.07000000 BTC | Paid | 0.01000000 BTC | Page 7 of 9 | Enter: next page",
+   "c3b6fd65f7cb8fffde7d1af3fc183b02be2c278fd875d269723e3fcec53fd072"
+  ],
+  "outputs-8": [
+   "Warning: not change | An output pays one of | your own addresses, | but it is not where | change should go. |  |  | Page 8 of 9 | Enter: next page",
+   "584e0642c5ef57eaf561b60f654a2805591df3ce6e4cc278bf42b7da611d17f2"
+  ],
+  "outputs-9": [
+   "Sign this transaction? | You have now seen all | there is to see. |  | Sign the payment | [Back to the pages] | Leave, do not sign | Page 9 of 9 | Enter: choose",
+   "35f21f9b48d0ef9af34478b40e12879aa566cbe58408e01dea585cdddab6dd68"
+  ],
+  "leave-payment": [
+   "Leave these pages? | Nothing will be | signed. |  |  | [Go on reading] | Leave | Previous, Next: move | Enter: choose",
+   "888dce8519fd4ddee5678e8476dc9d7f2eb05fc4eca86ef92048a7f71eec7784"
+  ],
+  "rejected": [
+   "Refused | Rejected. Nothing is | signed. |  |  |  |  |  | Enter: go on",
+   "88b9bb083e16622192bfb1b61d4578cdb35cbd8117d90f56770a36b1a5de2bd5"
+  ],
+  "no-payment-1": [
+   "Output 1 of 1: change | 0.99999000 BTC | comes back to you at | m/84h/1h/0h/1/0 |  |  |  | Page 1 of 5 | Enter: next page",
+   "5b7d17af7308a2e2a7904205de2aff2652b7f93f3ad03e227b88bf70b11d1f6e"
+  ],
+  "no-payment-2": [
+   "Totals | To others | 0.00000000 BTC | To you besides change | 0.00000000 BTC | Fee | 0.00001000 BTC | Page 2 of 5 | Enter: next page",
+   "24c0b2675d1254857a6aa5376ff8526f6c0cb302a6268996f6bda4b6997be969"
+  ],
+  "no-payment-3": [
+   "Warning: high fee | The fee is above 5 % | of what is paid. | Fee | 0.00001000 BTC | Paid | 0.00000000 BTC | Page 3 of 5 | Enter: next page",
+   "bfe967906ae35b753de1484d9afb7f8302a22a254aeba89756c8a21dcee34012"
+  ],
+  "no-payment-4": [
+   "Warning: no payment | No output pays | anybody else. |  |  |  |  | Page 4 of 5 | Enter: next page",
+   "9dbf1ec25a8efb63e8115583c78cc4966259a506bb726a991008a1b80f4d542b"
+  ],
+  "no-payment-5": [
+   "Sign this transaction? | You have now seen all | there is to see. |  | Sign the payment | [Back to the pages] | Leave, do not sign | Page 5 of 5 | Enter: choose",
+   "a8bc8197e009f8e51c1668b0470f8a7a5ae2fce608b6062abc4f3215fdca19d3"
+  ],
+  "everything-1": [
+   "Output 1 of 1: payment | 21000000.00000000 BTC | tb1p qyqs zqgp qyqs | zqgp qyqs zqgp qyqs | zqgp qyqs zqgp qyqs | zqgp qyqs n60v lk |  | Page 1 of 3 | Enter: next page",
+   "8024c1eec6dff09d0c7e31632a46ed1cae59cdd4b2cf1e62cb909419f75ee425"
+  ],
+  "everything-2": [
+   "Totals | To others | 21000000.00000000 BTC | To you besides change | 0.00000000 BTC | Fee | 0.00000000 BTC | Page 2 of 3 | Enter: next page",
+   "c9bd1e7b9ba3d446c1baf772fc62c59de734b2f3b8a27a103197b2290af7dab1"
+  ],
+  "everything-3": [
+   "Sign this transaction? | You have now seen all | there is to see. |  | Sign the payment | [Back to the pages] | Leave, do not sign | Page 3 of 3 | Enter: choose",
+   "4c8fde9b490594a17beb3230be046bd9b7eefee1f1df3184ccd1d7f9c1e462af"
+  ],
+  "not-honest": [
+   "Refused | The file is not | honest: a previous | transaction is not | the one that the | input names. |  |  | Enter: go on",
+   "46008f461113bdd54e783e1460fff5b4fd80a76581d3c7cff997473baa2d79fc"
+  ],
+  "sign-now": [
+   "Sign the payment? | The coins then go | where you have read. |  |  | [Not yet] | Sign now | Previous, Next: move | Enter: choose",
+   "5774e02413f3a9fd673d1fb14e92e8a1852cc0557b15be00f5326b9bdce0060b"
+  ],
+  "signed": [
+   "Signed | [Save to the card] | Done |  |  |  |  | Previous, Next: move | Enter: choose",
+   "8c06d13bc3ddfcdae334d281c7521088470f9ff2f2d37bfe6115388cf274579b"
+  ],
+  "saved": [
+   "Saved | payment-signed.psbt |  |  |  |  |  |  | Enter: go on",
+   "bb21d51f44be3346bbd30001faf26160315b91dc31a3a1754e92039baed52e1f"
+  ]
+ },
+ "accounts": {
+  "address-type": [
+   "Address type | [SegWit (tb1q)] | Taproot (tb1p) |  |  |  |  | Previous, Next: move | Enter: choose",
+   "0c622aed1f2ad959bbb9b581c40c837c1295fcfd80d5150ef51af6d69931e8a2"
+  ],
+  "account-number": [
+   "Account for watching | Number: 0 | This key shows all | payments. It cannot | spend any coins. | 0 1 2 3 4 5 6 7 8 9 | [Delete  Leave  Go on] | Previous, Next: move | Enter: choose",
+   "8924a856b312a77eec885a0f5ef8388c2dffb01cf9d58961ceec07e024628d90"
+  ],
+  "account": [
+   "Account | [Save to the card] | Done |  |  |  |  | Previous, Next: move | Enter: choose",
+   "b0cf718e7d0a0563269d57dbfd5a49622a78b2821371f86b7955647eae8ee336"
+  ],
+  "receiving-account": [
+   "Receiving account | Number: 0 |  |  |  | 0 1 2 3 4 5 6 7 8 9 | [Delete  Leave  Go on] | Previous, Next: move | Enter: choose",
+   "126cb54daa13affc3c4a6c61c86f61d1be7da119c7291c2cc6865fcb94492149"
+  ],
+  "address": [
+   "Address 0 | tb1p xj7d st6x rmkl | ktl7 tgfy qt4v 8s3x | a2yn 3pqd rhaa awhz | khqa t49s 06pv dz | m/86h/1h/0h/0/0 |  | Previous, Next: address | Enter: more",
+   "1135eb4ebf49b8ff7c24465214931c728a003a90c22eebe5424253c69994d592"
+  ],
+  "address-more": [
+   "Address 0 | [Show the QR code] | Type the number | Back to the wallet |  |  |  | Previous, Next: move | Enter: choose",
+   "ec8dafac5f236032fe5deeb6bf6e84f2e1db435d7220649ba3cb2021071a6bcc"
+  ],
+  "address-code": [
+   "Address 0 |  |  |  |  |  |  |  | Enter: go back",
+   "31e6bb06c7b69c7549b166663d32f1a5163c895e2b9a6b231ce0cc977b562479"
+  ],
+  "number-too-large": [
+   "Address number | Number is too large |  |  |  | [0 1 2 3 4 5 6 7 8 9] | Delete  Leave  Go on | Previous, Next: move | Enter: choose",
+   "dd4466d8e4f25c2fb60f646affea7fdba3ea67e99c1cc01073a2420dd7b2b2e1"
+  ],
+  "shared-wallets": [
+   "Shared wallets | [Open from the card] | Export this key | Back |  |  |  | Previous, Next: move | Enter: choose",
+   "7b0b933c336d62538efa1e0acad98ba06ed85273b0192798d0d520bf3c328aaf"
+  ],
+  "shared-account": [
+   "Shared wallet account | Number: 0 |  |  |  | 0 1 2 3 4 5 6 7 8 9 | [Delete  Leave  Go on] | Previous, Next: move | Enter: choose",
+   "cc7ee10ee6b69afc8e8a597a886fd5fdeebd251fcfdb9d8216fdc631f94a0a5e"
+  ],
+  "list-1": [
+   "Shared wallet | 2 of 3 | Compare every signer. |  |  |  |  | Page 1 of 5 | Enter: next page",
+   "424983afd3c122f074f6b7aa869956bc688e71095653e593ba9afe03185c79bf"
+  ],
+  "list-2": [
+   "Signer 1 (this device) | Fingerprint 1ddb040f | /48h/1h/0h/2h |  |  |  |  | Page 2 of 5 | Enter: next page",
+   "3f9d05a81510d43b85cc5852acd953d997aa019945166e0484d8544ea91b3e19"
+  ],
+  "list-3": [
+   "Signer 1 tpub groups | 01 tpub DELc xo66 | 04 jHJ3 kkVP q9kE | 07 CjS4 LF51 wi2h | 10 5y6B JfuH oCvc | 13 hwFY NtoV 65AK | 16 8Zr5 C7ik F5eg | Page 2 of 5 | Enter: next page",
+   "e3e22cf68c22119b21adc196661c75d1ce501b9b33c38515bd31983776c53767"
+  ],
+  "list-4": [
+   "Signer 1 tpub groups | 19 qE4f a6Xn QZEX | 22 j8NA 7Tk3 cqRa | 25 fgKM 5e72 o8cs | 28 zjj |  |  | Page 2 of 5 | Enter: next page",
+   "1527978a665edaef4fb540fb19bde1f3131947322a9361513de2f1ff62799434"
+  ],
+  "list-5": [
+   "Signer 2 path | Fingerprint 4ba43603 | /48h/1h/0h/2h |  |  |  |  | Page 3 of 5 | Enter: next page",
+   "858f91248f97a00f64131942f3a57b2e98b6fc3ee6f215a11146529e22fbb9aa"
+  ],
+  "list-6": [
+   "Signer 2 tpub groups | 01 tpub DDwf 2gdF | 04 xFah r9RU tDQC | 07 uZms x34C fdZ7 | 10 RALA irwC 2FGe | 13 LBzW 1TDi EpqF | 16 eRdx LdZD 7rfs | Page 3 of 5 | Enter: next page",
+   "e1417b101785c1dd24e0579cd910cd9d79d096916483601839c68c0dde8bec2b"
+  ],
+  "list-7": [
+   "Signer 2 tpub groups | 19 bZHY wSaT 6CLM | 22 3TAc YRw6 xfRv | 25 4U6K CQt4 Zuhv | 28 jkz |  |  | Page 3 of 5 | Enter: next page",
+   "37c4d625604670059e61e1f1463390e5a0d3ac46ab562afc060fc9015f122313"
+  ],
+  "list-8": [
+   "Signer 3 path | Fingerprint 8dfc9b34 | /48h/1h/0h/2h |  |  |  |  | Page 4 of 5 | Enter: next page",
+   "d39d0f6250d0b812ce1c94a3091a92ef9c65a53a91fcb6d26cc3cae0d3fe189b"
+  ],
+  "list-9": [
+   "Signer 3 tpub groups | 01 tpub DEXi q2SV | 04 hhqA Lktx fVFg | 07 j3C9 M3T2 G7xL | 10 11ie zYg2 LJAf | 13 245Y kNyq p2K9 | 16 TrvH ABDC p223 | Page 4 of 5 | Enter: next page",
+   "332db17c5a987ffda144ca3d7af41d98daf65a17012ba87adc6ea0c63a374a3f"
+  ],
+  "list-10": [
+   "Signer 3 tpub groups | 19 2k34 UegU 4aKE | 22 tUZN igit 8EEq | 25 oLNe 2JKM zMiL | 28 wYq |  |  | Page 4 of 5 | Enter: next page",
+   "bb9ecc3e8fa93960d611adfa83158cedd6d12be69e8c913d4ba0ed8725f2c47e"
+  ],
+  "list-11": [
+   "Approve shared wallet | Is this the list | you agreed to use? |  | Approve the list | [Back to the pages] | Leave, do not approve | Page 5 of 5 | Enter: choose",
+   "b51501c14ca6424e252035bae82f64e388fa795ccfb261aabb011c29a2966900"
+  ],
+  "leave-list": [
+   "Leave these pages? | The shared wallet | stays closed. |  |  | [Go on reading] | Leave | Previous, Next: move | Enter: choose",
+   "07dd07cd524b686a2351bf2123930b41f56e48aca391817e69e2010e5250cb38"
+  ],
+  "approve-now": [
+   "Approve the list? | You have compared | every key in it. |  |  | [Not yet] | Approve now | Previous, Next: move | Enter: choose",
+   "48bcce9c19332373839b68022975a1f8566e0e8e91d6362ac8bb0da9fdd374fc"
+  ],
+  "shared-wallet": [
+   "Shared wallet 2 of 3 | [Save the approval] | Show an address | Sign a file | Close shared wallet | Forget the words | Switch off | Previous, Next: move | Enter: choose",
+   "355f7f108f1ab04f7ac06f577f261c2eecbbd49e1c0885b8cc3384eb0311806f"
+  ],
+  "approval-name": [
+   "Approval name: 0 |  | [Small letters] | Capital letters | Digits and signs | Delete one  Leave | Go on | Previous, Next: move | Enter: choose",
+   "d4b74f0ae9918b554a81a2120c20a0a8b3180630aee7f64a6105f802d6eb1d5e"
+  ],
+  "approval-saved": [
+   "Saved | wallet-Test wallet.ap | proval |  |  |  |  |  | Enter: go on",
+   "84448980030b7dd546c7e15a45f68648cf810f31fd8f3ee5bf2abbebf918c109"
+  ],
+  "saved-approval": [
+   "Saved approval | Test wallet | 2 of 3 | 1ddb040f 4ba43603 | 8dfc9b34 |  | Open this wallet? | Page 1 of 1 | Enter: go on",
+   "5f2ff06aa5156df3464c9d791d1d54b5bded06519f85f12eb67386c6697b2d0e"
+  ],
+  "open-wallet": [
+   "Saved approval |  |  |  | Open the wallet | [Back to the pages] | Leave, do not open | Page 1 of 1 | Enter: choose",
+   "57e1bdb3a1aa96584aa53bd659914acc814a105b5d187e4b9389bdc33aef27be"
+  ],
+  "open-now": [
+   "Open the wallet? | You have approved its | list before. |  |  | [Not yet] | Open now | Previous, Next: move | Enter: choose",
+   "d356ef1ad00f729416a3eaa1333746dc0d1e451f897d71d35c45cdee10fde9df"
+  ],
+  "no-card": [
+   "The card | Put a microSD card in | the slot. |  |  |  |  |  | Enter: go on",
+   "bb305807280117623db95a3cb33f01a0ab900592f4dcfb224b983206bf9928a7"
+  ],
+  "switch-off": [
+   "Switch off? | The signer will | forget the words. |  |  | [Stay on] | Switch off | Previous, Next: move | Enter: choose",
+   "f94fc3b5d171f4cff4b52b979069470caa1f7861e9d3beb45fc71b24742306cd"
+  ],
+  "locked": [
+   "Locked | No button was pressed | for five minutes. The | words have been | forgotten. |  |  |  | Enter: go on",
+   "0a86b535d6e88ce8991b4129b5a40797bba11eeb32f3b7767a05e72afadf71f4"
+  ]
+ },
+ "refusals": {
+  "refusals": [
+   "Refused | The file is not | honest: a previous | transaction is not | the one that the | input names. |  |  | Enter: go on",
+   "46008f461113bdd54e783e1460fff5b4fd80a76581d3c7cff997473baa2d79fc"
+  ],
+  "refusals-1": [
+   "Refused | The file ends too | early. |  |  |  |  |  | Enter: go on",
+   "bfa7cb99d5146014d43103755459ac7c2d72f7c993e36c92232a88ebafc383f9"
+  ],
+  "refusals-2": [
+   "Refused | This is not a PSBT | file. Files in Base64 | have to be decoded | first. |  |  |  | Enter: go on",
+   "d61f51f4cba78286c5ec7c7eb217c3d8131aa3140da52ce059e7a9e438bf1cec"
+  ],
+  "no-previous": [
+   "Refused | The file lacks the | previous transaction | of an input. |  |  |  |  | Enter: go on",
+   "d9c4bdcac67163ff7f5f06ebc183dfe8da576459f159f7c9c7b6e6d3a83f01f3"
+  ],
+  "other": [
+   "Refused | An input is not from | this wallet. |  |  |  |  |  | Enter: go on",
+   "911b1a5a7427bb901de1131c4ee99ccd52981b2d445913579528762fb1d192b3"
+  ],
+  "too-large": [
+   "The card | The file is too | large. This signer | reads up to 160 KB. |  |  |  |  | Enter: go on",
+   "1237e581f233dc303cfad8e898681e517e2abef8e523b08c4c0920b092505a2c"
+  ],
+  "no-file": [
+   "No file | There is no PSBT file | on the card. It must | not be in a folder. |  |  |  |  | Enter: go on",
+   "0b5d526e1d5ff481aed9d7d585b65ec8a7f3f1cb0bc711c09f9f307b6d87752e"
+  ],
+  "no-format": [
+   "The card | The signer cannot | read this card. It | must have FAT format. |  |  |  |  | Enter: go on",
+   "38a8de428d2b24b855e778c54143fdf09637c537cab80d0399e9805891193adf"
+  ],
+  "card-stalled": [
+   "The card | The card does not | answer as it should. | Take another one. |  |  |  |  | Enter: go on",
+   "3dfdfe9a144884189bd24340bfd0a64f22ea7452c57c0efb36d685adea662ab3"
+  ]
+ },
+ "shared": {
+  "wrong-name": [
+   "Approval code is wrong | [Review the full list] | Cancel |  |  |  |  | Previous, Next: move | Enter: choose",
+   "ec56a32e4461f705a1ce1cbb2aaae2c214a0a7e8e00216c15738039935c1f2bf"
+  ],
+  "wrong-list": [
+   "Approval code is wrong | [Review the full list] | Cancel |  |  |  |  | Previous, Next: move | Enter: choose",
+   "ec56a32e4461f705a1ce1cbb2aaae2c214a0a7e8e00216c15738039935c1f2bf"
+  ]
+ },
+ "receiving": {
+  "code-84-0": [
+   "Address 0 |  |  |  |  |  |  |  | Enter: go back",
+   "0edcf5d7c540364c82eaafe804a35f7b3cf13bf8e5fde9a98321a395d752b53e"
+  ],
+  "code-84-1": [
+   "Address 1 |  |  |  |  |  |  |  | Enter: go back",
+   "d54ecdbf0dca81141ae6e3a4c473f7b13ada4d804f52eb3f54e86e1bd91cf532"
+  ],
+  "code-84-2147483647": [
+   "Address 2147483647 |  |  |  |  |  |  |  | Enter: go back",
+   "bf9bc5cf365964bb8689082fb8fc6c40ed3d5124914c9f0e1af1f2344be890dd"
+  ],
+  "code-86-0": [
+   "Address 0 |  |  |  |  |  |  |  | Enter: go back",
+   "22f5c7fa5f15c9c1f602f829f08330511f727708d2ab0e7a9419fa309ddbda4a"
+  ],
+  "code-86-1": [
+   "Address 1 |  |  |  |  |  |  |  | Enter: go back",
+   "e0c9cedf2216ad2175de90550d5990c6d221d316cf47cbff89b77b2ea4fc6014"
+  ],
+  "code-86-2147483647": [
+   "Address 2147483647 |  |  |  |  |  |  |  | Enter: go back",
+   "0834b5da9e34978b5699da025a7727f895fb60c911ab236c687d002333eecf77"
+  ]
+ },
+ "leave": {
+  "switched-off": [
+   "Switched off | Everything is | forgotten. If this | page stays, the power | is still on. |  |  |  | ?",
+   "4479692d6e18ad24487f6bacd2de8f97d0f35d48a42043388bb6e6e09a9c705e"
+  ],
+  "started-again": [
+   "Started again | The signer stopped by | a mistake. It has | forgotten the words. |  |  |  |  | Enter: go on",
+   "82ef6b932704db2cebb2d9277807f344317bb4fc8dada2336adb2679e4a604a1"
+  ]
+ }
+}

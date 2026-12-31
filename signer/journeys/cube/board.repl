@@ -49,6 +49,7 @@ gpiohs: GPIOPort.CubeGpioHs @ sysbus 0x38001000
     [0-31] -> plic@[34-65]
 i2c0: I2C.CubeI2c @ sysbus 0x50280000
     pins: pins
+    sysctl: sysctl
 panel: SPI.CubePanel @ none
     pins: pins
     gpio: gpiohs
@@ -59,6 +60,7 @@ spi0: SPI.CubeSpi @ sysbus 0x52000000
     target: panel
 i2c2: I2C.CubeI2c @ sysbus 0x502a0000
     pins: pins
+    sysctl: sysctl
     sensor: dvp
 gpio: GPIOPort.CubeGpio @ sysbus 0x50200000
 dvp: Video.CubeCamera @ sysbus 0x50430000

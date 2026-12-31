@@ -1,39 +1,70 @@
-# First Maix Cube trial
+# The first try on a Sipeed Maix Cube
 
-This procedure has only been exercised in Renode. Leave the real Cube in
-its box until its owner approves an installation. This trial has no signer.
-Keep any device that has held real keys out of this procedure.
+**Take a spare Cube that never held a wallet.** Nobody has tried this on a real Cube yet, the way back included. The
+order was rehearsed in the emulator with exactly these files (`signing.py`, journey `hands-on`, and `back.py`), and the
+pictures are from there. The emulator has no programmer: what this page says about it is from the documents of others.
+You may lose the board.
 
-1. Check the label and board revision against the 2757 schematic. Identify
-   the three sides of the user switch, the separate power button and the
-   microSD slot. Use a stable USB-C data connection. The CH552T bridge
-   presents a serial device and controls K210 reset and ISP entry.
-   [Sipeed Cube guide](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html)
-2. Before writing anything, use Ktool's **Read** operation in the Cube's
-   serial ISP mode to save the entire 16 MiB flash, starting at offset zero.
-   Read it a second time, compare the two files byte for byte and retain a
-   checksum with the backup. Keep one copy elsewhere. Ktool can also verify
-   contents after a write.
-   [Ktool read, write and verify operations](https://github.com/loboris/ktool)
-3. Following owner approval, choose the Cube layout in the programming tool
-   and write the plain `trial.bin` payload at offset zero with the K210
-   firmware header enabled. The programming tool adds the flag, length and
-   checksum. Leave encryption, protection, OTP programming and chip-wide
-   erase off. Stop on a failed read-back or a board that does not re-enter ISP.
-   [Kflash format and board options](https://github.com/kendryte/kflash.py)
-4. The first page says *MAIX CUBE TRIAL*. Next advances through colors, a
-   three-button check, microSD, the power chip, watchdog and crash. The card
-   check lists files. Enter displays a confirmation, then Enter again adds
-   `trial.txt`. Use a disposable card. Each reset test also asks for a
-   second Enter. Expect the corresponding reason on the first page. The
-   camera is deferred. The signer will use the card first.
-5. To restore the factory program, re-enter ISP and write the complete saved
-   flash from offset zero as **raw data**, with firmware header disabled.
-   Read back and compare it before restarting. A wrong offset or accidental
-   extra header can leave the program unbootable. If the serial bridge, reset
-   or ISP pin stops working, this procedure has no recovery route. Erase and
-   OTP changes can leave no usable backup or way back.
+**Never type real words on this device.** There is no procedure for real words. The Cube cannot protect them:
 
-The Cube has neither a secure element nor a PIN in this trial. A computer
-connected to the programming cable can replace the program. The trial
-keeps nothing on the Cube itself.
+- It has **no PIN and no secure element**. Whoever holds the Cube holds all that it has.
+- **Whoever holds the cable can replace the program.** The chip's own loader can also [read and write
+  memory](https://github.com/kendryte/kflash.py) over the same cable. The program never ends that, because it would mean
+  writing to memory that can be written once. So **words may be read by whoever takes the Cube while they are in its
+  memory**: a restart into the loader does not wipe them. Forget them, or switch off, before you put it down. The
+  program then writes zeros over them, also past the chip's cache, which may keep a write for itself. Nobody has read the
+  memory of a real chip to [see that they are gone](maix-cube.md#the-signer).
+- Its chip has no generator of random numbers that its maker documents. New words come from your dice alone.
+
+**A second file is a second payment** even if the computer says the first failed and asks you to sign again, because
+both can go through and the signer keeps no record of what it signed.
+
+**Get ready.** `sh signer/scripts/cube-image.sh FOLDER` makes `trial.bin` and `signer.bin`. Put
+[payment.psbt](first-device/payment.psbt) on a microSD card with FAT32 format that has nothing you need. Look at the board
+for the revision 2757, to which our [notes](maix-cube.md) belong. Find the switch on its edge with its three directions,
+Previous, Enter and Next, and the separate power button.
+
+1. **Keep what is on it.** Connect the USB-C plug. With [ktool](https://github.com/loboris/ktool), *Read* the whole
+   flash, 16 MiB from offset 0. Read it a second time and compare the two files byte for byte. Keep one copy elsewhere.
+2. **Install `trial.bin`** with ktool or [kflash](https://github.com/kendryte/kflash.py) at offset 0, with the option
+   that adds the header of the K210 (length and checksum). Never use encryption, protection or anything that has to do
+   with OTP, which cannot be undone. Stop if reading back gives something else.
+3. **Try the parts.** The first page says *MAIX CUBE TRIAL*. Next goes on through colors, the three buttons, the card,
+   the power chip, the watchdog and a crash. The card page writes `trial.txt` after a second Enter. The two last tests
+   start the Cube again, and its first page must then name the reason.
+4. **Go back, the most important test.** Write your copy of the whole flash at offset 0 as **raw data, without the
+   header**. Read it back and compare. The Cube must be as it was before. Then install `signer.bin`, as in step 2.
+5. **Pull the cable before you type any words.** The Cube has a battery. If it has gone off, a short press of the power
+   button starts it. Do not hold Next meanwhile: its pin calls the chip's loader, and the display stays dark. [The first
+   page](first-maix-cube/first.png) says that it is for test coins.
+6. **Type the words.** The last line always says what Enter does, and the marked place is what it takes. Previous and
+   Next move the mark. If you hold them, they go on. Choose *Type the words*: `legal winner thank year wave sausage
+   worth useful legal winner thank yellow`. [Only letters that lead to a word](first-maix-cube/letters.png) are there,
+   and the last few words come as a list, so a word takes about 15 presses. The passphrase is `TREZOR`, from *Capital
+   letters*. After about 250 presses the page must say [Wallet 1ddb040f](first-maix-cube/wallet.png).
+7. **Receive.** *Show the account*, *SegWit (tb1q)*, *Go on*, *Save to the card* gives the file for Sparrow (*Output
+   Descriptor*). For every address that Sparrow shows, choose *Show an address* with the same kind, account and number,
+   and [compare each group of four](first-maix-cube/address.png). Enter leads to the QR code and to other numbers.
+8. **Sign.** *Sign a file*, `payment.psbt`. Read each page, and go on with Enter. On [the last
+   one](first-maix-cube/sign.png) the mark is on the way back. Go up to *Sign the payment* and press Enter. [One more
+   question](first-maix-cube/sign-now.png) has its mark on *Not yet*: go down to *Sign now*. Whoever only repeats one or
+   two of the buttons does not sign. *Save to the card*. On the computer, `cmp` must find `payment-signed.psbt` equal to
+   [this one](first-device/payment-signed.psbt).
+9. **Switch off** from the menu. Everything is forgotten, and the Cube turns its power off. If [this
+   page](first-maix-cube/off.png) stays, the words are overwritten but the power is on: hold the power button for [8
+   seconds](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html).
+10. **Go back again.** Write your copy of the whole flash as in the first half of step 4, read it back and compare. Leave
+    `signer.bin` out this time.
+
+*Forget the words* and five minutes without a press overwrite the words too.
+
+**Stop and write down what you see** if a page differs from its picture, if the display stays dark, if *Started again*
+comes without a reason, or if you wait more than 10 seconds for a page. Going back as in step 4 should then still work, because our
+images cannot write to the flash. It needs a cable, the chip's loader, and the copy from step 1. If the USB chip or the
+reset line fails, nothing here helps.
+
+## New words from dice
+
+*New words from dice* asks for at least 50 throws of a fair die for 12 words, or 99 for 24. Mark the number you have
+thrown and press Enter. Next goes from 6 around to *Delete* and *Make*, and then back to 1. Keep other people away from
+the display, write the numbered words on paper, and type them back in order. Use these words for a test only.

@@ -9,6 +9,10 @@ publish = false
 [dependencies]
 oxivault-signer-files = { path = "../files" }
 
+[features]
+# What the trial does not need. See src/signer.rs.
+signer = []
+
 [profile.release]
 opt-level = "s"
 panic = "abort"

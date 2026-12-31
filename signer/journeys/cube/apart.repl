@@ -1,0 +1,8 @@
+// The worst that a cache can do to somebody who relies on it: it never writes back, so what goes past it is a
+// memory of its own. The signer never reads there. `cube_write_back` of Rom.py is the opposite.
+using "./board.repl"
+
+sram: @ sysbus 0x80000000
+aisram: @ sysbus 0x80600000
+past: Memory.MappedMemory @ sysbus 0x40000000
+    size: 0x800000

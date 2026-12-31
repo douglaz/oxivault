@@ -3,6 +3,7 @@
 import re
 
 from Antmicro.Renode.Peripherals.CPU import RegisterValue
+from System import Array, Byte
 from System.IO import File
 
 
@@ -58,12 +59,56 @@ def mc_cube_insert_card(path, size):
     monitor.Machine["sysbus.spi1"].Target.Insert(path, size)
 
 
+def mc_cube_remove_card():
+    monitor.Machine["sysbus.spi1"].Target.Remove()
+
+
 def mc_cube_stall_card():
     monitor.Machine["sysbus.spi1"].Target.Stall()
 
 
 def mc_cube_interrupt_write(block, byte, prefix, power):
     monitor.Machine["sysbus.spi1"].Target.InterruptWrite(block, byte, prefix, power)
+
+
+deepest = 0
+
+
+def mc_cube_measure_stack(address):
+    """The signer calls `wipe_stack` after every work. This does it instead, and first looks how deep the work went."""
+    bus = monitor.Machine.SystemBus
+    top, size, whole = 0x80600000, 0x20000, 64
+
+    def wipe(cpu, _):
+        global deepest
+        if cpu.GetRegister(10).RawValue != whole:
+            return
+        pointer = cpu.GetRegister(2).RawValue
+        below = bus.ReadBytes(top - size, int(pointer - (top - size)))
+        used = next((i for i, byte in enumerate(below) if byte), len(below))
+        deepest = max(deepest, size - used)
+        bus.WriteBytes(Array.CreateInstance(Byte, len(below)), top - size)
+        cpu.PC = cpu.GetRegister(1)
+
+    monitor.Machine["sysbus.hart0"].AddHook(address, wipe)
+
+
+def mc_cube_stack():
+    print(deepest)
+
+
+def mc_cube_write_back():
+    """The cache of apart.repl may do this at any time, once or not at all."""
+    bus = monitor.Machine.SystemBus
+    bus.WriteBytes(bus.ReadBytes(0x80000000, 0x600000), 0x40000000)
+
+
+marked = 0
+
+
+def mc_cube_mark_at_reset():
+    """What was at the mark of ../chip.py before the start of the program."""
+    print(marked)
 
 
 def mc_cube_trial_reset(path):
@@ -76,6 +121,8 @@ def mc_cube_trial_reset(path):
     bus.WriteDoubleWord(0x1008, 0xffdff06f)  # j -4
 
     def boot(cpu, _):
+        global marked
+        marked = bus.ReadDoubleWord(0x80300000) | bus.ReadDoubleWord(0x40300000)
         bus.WriteBytes(payload, 0x80000000)
         cpu.PC = RegisterValue.Create(0x80000000, 64)
 

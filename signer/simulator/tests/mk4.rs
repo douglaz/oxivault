@@ -1,9 +1,9 @@
 mod common;
 
 use common::{at, pages, psbt, shop, Card, To};
-use oxivault_signer_core::{descriptor_checksum, Model};
+use oxivault_signer_core::descriptor_checksum;
 use oxivault_signer_screen::WIDTH;
-use oxivault_signer_simulator::{events, read_oled, Seen, Simulator};
+use oxivault_signer_simulator::{events, read_oled, Board, Seen, Simulator};
 
 fn shot(done: &Simulator, name: &str) -> Seen {
     let (_, frame) = done.shots.iter().find(|(label, _)| label == name).unwrap();
@@ -48,7 +48,7 @@ fn repeated_ok_does_not_approve_signers() {
     let mut script = unlock();
     script += "down 6\nenter 3\nenter 10\nshot question\n\
                enter 30\nshot stayed\ntype 3\nshot approved\n";
-    let done = Simulator::script_for(Model::Mk4, &card.0, events(&script, &card.0).unwrap());
+    let done = Simulator::script_for(Board::Mk4, &card.0, events(&script, &card.0).unwrap());
     let question = shot(&done, "question");
     assert_eq!(question.title, "Approve shared wallet");
     assert!(question.keys.starts_with("5/5 "));
@@ -62,7 +62,7 @@ fn leaving_the_dice_asks_before_discarding_throws() {
     let card = Card::new(&[]);
     let script = "enter\ndown\nenter 2\ntype 123456\nshot throws\ntype 0\nshot question\n\
                   enter\nshot kept\ntype 0\ndown\nenter\nshot discarded\n";
-    let done = Simulator::script_for(Model::Mk4, &card.0, events(script, &card.0).unwrap());
+    let done = Simulator::script_for(Board::Mk4, &card.0, events(script, &card.0).unwrap());
     assert_eq!(shot(&done, "question").title, "Discard this entry?");
     let throws = shot(&done, "throws");
     assert_eq!(throws.rows[3], "123456");
@@ -85,7 +85,7 @@ fn a_payment_of_more_than_a_thousand_pages_is_read_and_signed() {
             "enter 2\nshot first\nenter {}\nshot last\ntype 3\nshot signed\n",
             count - 1
         );
-    let done = Simulator::script_for(Model::Mk4, &card.0, events(&script, &card.0).unwrap());
+    let done = Simulator::script_for(Board::Mk4, &card.0, events(&script, &card.0).unwrap());
     assert!(shot(&done, "first")
         .keys
         .starts_with(&format!("1/{count} ")));

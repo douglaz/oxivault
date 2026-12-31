@@ -7,6 +7,19 @@ pub mod card;
 mod display;
 
 pub use display::Display;
+#[cfg(feature = "signer")]
+#[path = "../../q/src/lend.rs"]
+mod lend;
+#[cfg(feature = "signer")]
+mod signer;
+#[cfg(feature = "signer")]
+pub use {
+    lend::Lend,
+    signer::{
+        forget_everything, millis, power_off, stop_the_rest, wipe_after_crash, write_back_all,
+        write_back_used,
+    },
+};
 
 global_asm!(include_str!("start.s"));
 

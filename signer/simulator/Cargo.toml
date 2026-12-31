@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 minifb = { version = "=0.29.1", default-features = false, features = ["x11"] }
+oxivault-signer-buttons = { path = "../buttons" }
 oxivault-signer-core = { path = "../core" }
 oxivault-signer-curve = { path = "../curve" }
 oxivault-signer-screen = { path = "../screen" }

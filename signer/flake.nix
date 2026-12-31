@@ -168,6 +168,11 @@
 
       llvm = pkgs.llvmPackages_23;
       common = [ pkgs.git pkgs.curl pkgs.cacert pkgs.jq pkgs.zstd pkgs.gnutar pkgs.python3 pkgs.util-linux ];
+      # The C code of the curve libraries for the K210. Without the wrapper, which knows only this machine.
+      # It has no library of C for this chip. The declarations in newlib's headers are the same for all. The calling
+      # convention and the reach of an address are those of the Rust target.
+      riscvClang = "${llvm.clang-unwrapped}/bin/clang";
+      riscvFlags = "-isystem ${pkgs.gcc-arm-embedded}/arm-none-eabi/include -mabi=lp64d -mcmodel=medany";
     in {
       packages.${system} = { inherit aeneas lean rust espRust renode; };
 
@@ -175,9 +180,11 @@
         default = pkgs.mkShell {
           packages = common ++ [
             rust aeneas lean pkgs.cargo-nextest
-            pkgs.valgrind pkgs.gcc-arm-embedded pkgs.bitcoind
+            pkgs.valgrind pkgs.gcc-arm-embedded pkgs.bitcoind pkgs.zbar
           ];
           AENEAS_LEAN = "${aeneasLean}";
+          CC_riscv64gc_unknown_none_elf = riscvClang;
+          CFLAGS_riscv64gc_unknown_none_elf = riscvFlags;
           IN_SIGNER_SHELL = "default";
         };
         # A window that nobody sees, programs that look at it, and Sparrow.
@@ -208,6 +215,8 @@
             rust pkgs.gcc-arm-embedded renode pkgs.imagemagick pkgs.dosfstools pkgs.mtools pkgs.zbar pkgs.bitcoind pkgs.openssl
           ];
           BBQR = "${bbqr}/python";
+          CC_riscv64gc_unknown_none_elf = riscvClang;
+          CFLAGS_riscv64gc_unknown_none_elf = riscvFlags;
           IN_SIGNER_SHELL = "disco";
         };
       };

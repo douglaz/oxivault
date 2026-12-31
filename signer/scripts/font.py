@@ -6,7 +6,8 @@ release archive with the SHA-256 7b5729aaa8378e9987eccdb98c644180a875dcc22ee7258
 title.bin from spleen-12x24.bdf, body.bin from spleen-16x32.bdf and small.bin from spleen-5x8.bdf.
 
 font.py --oled writes oled.bin and the four-column title font oled-title.bin.
-font.py --check-oled checks those same bytes and the distance between letters.
+font.py --check-oled checks those same bytes and the distance between letters, there and on the Maix Cube,
+which shows title.bin with 11 columns from one letter to the next.
 """
 
 from itertools import combinations
@@ -34,13 +35,21 @@ def oled(check):
     assert path.read_bytes() == data, "regenerate oled.bin with font.py --oled"
     assert title_path.read_bytes() == narrow, "regenerate oled-title.bin with font.py --oled"
 
+    apart(lambda code: sum(row << (5 * y) for y, row in enumerate(rows[code - 32])), 35)
+    title = (folder / "title.bin").read_bytes()
+    row = lambda code, y: int.from_bytes(title[2 * (24 * (code - 32) + y):][:2], "big") >> 5
+    apart(lambda code: sum(row(code, y) << (11 * y) for y in range(24)), 11 * 24)
+
+
+def apart(dots, count):
+    """No letter looks like another one, even if one of its dots is wrong."""
     # This superset includes both address alphabets, their prefixes, Base58 and hex.
     letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-    glyphs = [sum(row << (5 * y) for y, row in enumerate(rows[ord(c) - 32])) for c in letters]
+    glyphs = [dots(ord(c)) for c in letters]
     for (a, x), (b, y) in combinations(zip(letters, glyphs), 2):
         assert (x ^ y).bit_count() >= 4, f"{a} and {b} differ in fewer than four dots"
     for letter, glyph in zip(letters, glyphs):
-        for bit in range(35):
+        for bit in range(count):
             changed = glyph ^ (1 << bit)
             candidates = [candidate for candidate in glyphs if (candidate ^ changed).bit_count() <= 1]
             assert candidates == [glyph], f"{letter} is ambiguous with dot {bit} flipped"

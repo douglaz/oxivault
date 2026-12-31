@@ -15,14 +15,19 @@ its own.
 | | |
 |---|---|
 | Coldcard Q | Firmware with its own updater. Rehearsed in an emulator, with the way back to the official firmware |
+| Coldcard Mk4 | The same, for its small display and twelve keys |
 | Specter DIY board (STM32F469I-DISCO) | Firmware used by touch. Rehearsed in an emulator |
+| Sipeed Maix Cube | Firmware used with three buttons and a card. Rehearsed in an emulator. The device has no PIN and no secure chip |
 | Desktop | A simulator of the screens, and a command line |
 | Payments | Single-key SegWit (`tb1q`, BIP-84) and Taproot (`tb1p`, BIP-86), including mixed payments. Bitcoin Core and Sparrow accept the signed files |
-| Not there yet | Multisig, making new words, real money |
+| Shared wallets | 2 to 5 signers, of which at least two must sign ([guide](signer/docs/shared-wallets.md)) |
+| New words | From throws of a die, on the device itself |
+| Not there yet | A try on a real device, an outside review, real money |
 
 **Trying it on a device can cost you the device and every key on it.** Use one that you can afford to lose and that holds
-no wallet, and read the first steps to the end before you begin: for the [Coldcard Q](signer/docs/first-device.md) and
-for the [Specter DIY board](signer/docs/first-specter.md).
+no wallet, and read the first steps to the end before you begin: for the [Coldcard Q](signer/docs/first-device.md),
+the [Coldcard Mk4](signer/docs/first-mk4.md), the [Specter DIY board](signer/docs/first-specter.md) and the
+[Maix Cube](signer/docs/first-maix-cube.md).
 
 ## What is proven
 
@@ -68,7 +73,9 @@ test network.
 |---|---|
 | [signer/README.md](signer/README.md) | The signer: how to use it, what is proven and what is not, how to run the checks |
 | [signer/REPORT.md](signer/REPORT.md) | The evidence for the Coldcard Q, and what the firmware relies on |
+| [signer/docs/coldcard-mk4.md](signer/docs/coldcard-mk4.md) | The evidence for the Coldcard Mk4 |
 | [signer/docs/specter-board.md](signer/docs/specter-board.md) | The evidence for the Specter DIY board |
+| [signer/docs/maix-cube.md](signer/docs/maix-cube.md) | The evidence for the Sipeed Maix Cube |
 | [signer/docs/core-report.md](signer/docs/core-report.md) | The evidence for the proven core |
 | [signer/docs/taproot-report.md](signer/docs/taproot-report.md) | Taproot, mixed payments and the fee rule |
 | [signer/docs/updater-report.md](signer/docs/updater-report.md) | The updater of the Coldcard Q, and the way back |
@@ -94,4 +101,4 @@ is not safe to use.
 ## License
 
 MIT or Apache-2.0, as you like. There is no warranty. A few folders hold files of others under their own licences, which
-are beside them. This project has no connection to the makers of Coldcard, Specter or Sparrow.
+are beside them. This project has no connection to the makers of Coldcard, Specter, Maix Cube, Krux or Sparrow.

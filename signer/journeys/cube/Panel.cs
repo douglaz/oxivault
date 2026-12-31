@@ -15,6 +15,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             this.gpio = gpio;
             this.sysctl = sysctl;
             Reset();
+            sysctl.PowerLost += Reset;
             // Restarting the chip leaves the panel powered. Its reset line, or
             // command 0x01, clears it.
             gpio.Written += () =>

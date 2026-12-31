@@ -1,6 +1,6 @@
-use crate::{letter, pixels};
+use crate::{letter, pixels, Board};
 use minifb::{InputCallback, Key, Scale, Window, WindowOptions};
-use oxivault_signer_core::Model;
+use oxivault_signer_buttons::SIDE;
 use oxivault_signer_screen::{oled, Color, Event, Frame, Off, Press, HEIGHT, WIDTH};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -52,20 +52,21 @@ impl InputCallback for Keys {
 }
 
 impl Display {
-    pub fn open(model: Model) -> Result<Self, String> {
-        let (width, height, scale, title) = match model {
-            Model::Q => (
+    pub fn open(board: Board) -> Result<Self, String> {
+        let (width, height, scale, title) = match board {
+            Board::Q => (
                 WIDTH,
                 HEIGHT,
                 Scale::X2,
                 "Oxivault signer - for test coins only",
             ),
-            Model::Mk4 => (
+            Board::Mk4 => (
                 oled::WIDTH,
                 oled::HEIGHT,
                 Scale::X4,
                 "Oxivault Mk4 - for test coins only",
             ),
+            Board::Cube => (SIDE, SIDE, Scale::X2, "Oxivault Cube - for test coins only"),
         };
         let options = WindowOptions {
             scale,

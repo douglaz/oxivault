@@ -7,7 +7,8 @@ import os
 import subprocess
 import sys
 
-SIGNER = Path(__file__).resolve().parents[2]
+from planted import copied, named, planted, verdict
+
 PARTS = ("card", "core", "curve", "disco", "files", "q", "screen", "scripts", "specter", "touch")
 # Name, journey, what it says, and the file, what is there and what the fault makes of it, once or more.
 FAULTS = [
@@ -62,21 +63,12 @@ FAULTS = [
 def build(folder, copy, fault):
     """The image with this fault. All of them share what does not change."""
     name, _, _, *edits = fault
-    changed = {}
-    for file, old, new in zip(edits[::3], edits[1::3], edits[2::3]):
-        path = copy / file
-        text = path.read_text()
-        changed.setdefault(path, text)
-        if text.count(old) != 1:
-            sys.exit(f"{name} does not fit {file}")
-        path.write_text(text.replace(old, new))
-    os.utime(copy / "specter/src/main.rs")
-    done = subprocess.run(["sh", copy / "scripts/disco-image.sh", folder / name, "signer"], capture_output=True,
-                          text=True, env=dict(os.environ, DISCO_TARGET=str(folder / "target")))
-    if done.returncode:
-        sys.exit(f"{name}: {done.stdout[-500:]}{done.stderr[-2000:]}")
-    for path, text in changed.items():
-        path.write_text(text)
+    with planted(copy, name, edits):
+        os.utime(copy / "specter/src/main.rs")
+        done = subprocess.run(["sh", copy / "scripts/disco-image.sh", folder / name, "signer"], capture_output=True,
+                              text=True, env=dict(os.environ, DISCO_TARGET=str(folder / "target")))
+        if done.returncode:
+            sys.exit(f"{name}: {done.stdout[-500:]}{done.stderr[-2000:]}")
     # Cargo does not know that the program depends on this.
     os.utime(copy / "specter/src/main.rs")
     return folder / name / "signer.bin"
@@ -86,20 +78,13 @@ def check(folder, panel, tools, fault, image):
     name, journey, says, *_ = fault
     done = subprocess.run([sys.executable, Path(__file__).with_name("signer.py"), panel, image, tools,
                            folder / name / "journey", journey], capture_output=True, text=True)
-    why = [line for line in done.stderr.splitlines() if line.startswith(("journey.Failure:", "AssertionError:"))]
-    caught = done.returncode == 1 and len(why) == 1 and says in why[0]
-    print(f"{name}: {'caught' if caught else 'NOT CAUGHT'} by {journey}: {why[0][:160] if why else done.stdout[-300:]}",
-          flush=True)
-    return caught
+    return verdict(name, journey, says, done)
 
 
 def main():
     folder, panel, tools = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve()
-    chosen = [fault for fault in FAULTS if not sys.argv[4:] or fault[0] in sys.argv[4:]]
-    copy = folder / "signer"
-    copy.mkdir(parents=True)
-    packed = subprocess.run(["tar", "-C", SIGNER, "--exclude", "target", "-c", *PARTS], check=True, capture_output=True)
-    subprocess.run(["tar", "-C", copy, "-x"], input=packed.stdout, check=True)
+    chosen = named(FAULTS, sys.argv[4:])
+    copy = copied(folder / "signer", PARTS)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = [pool.submit(check, folder, panel, tools, fault, build(folder, copy, fault)) for fault in chosen]
         caught = sum(result.result() for result in results)

@@ -9,14 +9,15 @@ mod script;
 mod window;
 
 pub use oled::read_oled;
-pub use picture::{oled_png, pixels, png, sheet};
+pub use picture::{cube_png, oled_png, pixels, png, sheet};
 pub use reader::{read, Seen, QR_CODE};
 pub use script::{events, Step};
 
-use oxivault_signer_core::{Joiner, Model, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_buttons::Cube;
+use oxivault_signer_core::{Joiner, Signature, WalletKey, MAX_INPUTS, MAX_OUTPUTS};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    oled as mk4_display, run_mk4, run_with_keys, Color, Device, End, Event, FileError, Files,
+    oled as mk4_display, run, run_mk4, run_with_keys, Color, Device, End, Event, FileError, Files,
     Frame, Memory, Name, Off, Painter, Panel, Press, Screen, Unpacker, LARGEST, WALLET_FILE,
 };
 use std::collections::VecDeque;
@@ -28,12 +29,23 @@ use window::Display;
 /// What the core and the curve libraries may use of the stack, in KB.
 const STACK: usize = 128;
 
+/// The device whose display and keys are shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Board {
+    Q,
+    Mk4,
+    /// The arrow keys are Previous and Next.
+    Cube,
+}
+
 pub struct Simulator {
-    model: Model,
+    board: Board,
     card: PathBuf,
     /// What is still to come from the script or the scanner.
     steps: VecDeque<Step>,
     display: Option<Display>,
+    /// Another program looks and presses. See [`Simulator::piped`].
+    piped: bool,
     scanned: Vec<u8>,
     /// The scanner does not answer.
     mute: bool,
@@ -52,38 +64,43 @@ pub struct Simulator {
 impl Simulator {
     /// Runs a script without a window, until its last step.
     pub fn script(card: &Path, steps: Vec<Step>) -> Self {
-        Self::script_for(Model::Q, card, steps)
+        Self::script_for(Board::Q, card, steps)
     }
 
-    pub fn script_for(model: Model, card: &Path, steps: Vec<Step>) -> Self {
-        let mut simulator = Simulator {
-            model,
-            card: card.into(),
-            steps: steps.into(),
-            display: None,
-            scanned: vec![],
-            mute: false,
-            listed: vec![],
-            end: None,
-            frames: vec![],
-            shots: vec![],
-            waited: vec![],
-        };
+    pub fn script_for(board: Board, card: &Path, steps: Vec<Step>) -> Self {
+        let mut simulator = Self::new(board, card);
+        simulator.steps = steps.into();
         simulator.run();
         simulator
     }
 
     /// Opens a window, and runs until it is closed.
     pub fn window(card: &Path) -> Result<(), String> {
-        Self::window_for(Model::Q, card)
+        Self::window_for(Board::Q, card)
     }
 
-    pub fn window_for(model: Model, card: &Path) -> Result<(), String> {
-        let mut simulator = Simulator {
-            model,
+    pub fn window_for(board: Board, card: &Path) -> Result<(), String> {
+        let mut simulator = Self::new(board, card);
+        simulator.display = Some(Display::open(board)?);
+        simulator.run();
+        Ok(())
+    }
+
+    /// Another program looks and presses: it gets every frame on which the signer waits, as
+    /// [`Frame::bytes`] has it, and answers with a line of a script.
+    pub fn piped(board: Board, card: &Path) {
+        let mut simulator = Self::new(board, card);
+        simulator.piped = true;
+        simulator.run();
+    }
+
+    fn new(board: Board, card: &Path) -> Self {
+        Simulator {
+            board,
             card: card.into(),
             steps: VecDeque::new(),
-            display: Some(Display::open(model)?),
+            display: None,
+            piped: false,
             scanned: vec![],
             mute: false,
             listed: vec![],
@@ -91,8 +108,23 @@ impl Simulator {
             frames: vec![],
             shots: vec![],
             waited: vec![],
-        };
-        simulator.run();
+        }
+    }
+
+    /// The next step from the other program.
+    fn ask(&mut self) -> Result<(), Off> {
+        let frame = self.frames.pop().unwrap_or_default();
+        self.frames.clear();
+        let mut out = std::io::stdout();
+        let sent = out.write_all(&frame).and_then(|()| out.flush());
+        self.frames.push(frame);
+        let mut line = String::new();
+        match (sent, std::io::stdin().read_line(&mut line)) {
+            (Ok(()), Ok(1..)) => self
+                .steps
+                .extend(events(&line, &self.card).map_err(|_| Off)?),
+            _ => return Err(Off),
+        }
         Ok(())
     }
 
@@ -109,10 +141,20 @@ impl Simulator {
             stack: STACK,
         };
         let frame = &mut Frame::new();
-        self.end = Some(match self.model {
-            Model::Q => run_with_keys(&Secp256k1, self, frame, memory),
-            Model::Mk4 => run_mk4(&Secp256k1, self, frame, memory),
+        self.end = Some(match self.board {
+            Board::Q => run_with_keys(&Secp256k1, self, frame, memory),
+            Board::Mk4 => run_mk4(&Secp256k1, self, frame, memory),
+            Board::Cube => run(&Secp256k1, &mut Cube::new(self, frame), memory),
         });
+    }
+
+    /// The Cube has two buttons where a keyboard has four arrows.
+    fn felt(&self, event: Event) -> Event {
+        match event {
+            Event::Key(Press::Left) if self.board == Board::Cube => Event::Key(Press::Up),
+            Event::Key(Press::Right) if self.board == Board::Cube => Event::Key(Press::Down),
+            _ => event,
+        }
     }
 
     /// The QR codes that a user would hold before the scanner: one text in each line of this file.
@@ -133,11 +175,11 @@ impl Panel for Simulator {
     }
 
     fn show_screen(&mut self, frame: &mut Frame, screen: &Screen<'_>) {
-        match self.model {
-            Model::Q => {
+        match self.board {
+            Board::Q | Board::Cube => {
                 screen.draw(frame);
             }
-            Model::Mk4 => mk4_display::draw(screen, |bank, columns| {
+            Board::Mk4 => mk4_display::draw(screen, |bank, columns| {
                 for (x, &column) in columns.iter().enumerate() {
                     for y in 0..8 {
                         let color = if column & (1 << y) == 0 {
@@ -154,7 +196,7 @@ impl Panel for Simulator {
     }
 
     fn menu_key(&self, key: Press) -> Press {
-        if matches!(self.model, Model::Mk4) {
+        if self.board == Board::Mk4 {
             mk4_display::direction(key)
         } else {
             key
@@ -166,7 +208,7 @@ impl Panel for Simulator {
             let step = self.steps.pop_front();
             self.waited.push(self.frames.len());
             match step {
-                Some(Step::Do(event)) => return Ok(event),
+                Some(Step::Do(event)) => return Ok(self.felt(event)),
                 Some(Step::Scan(text)) => {
                     self.scanned = text;
                     return Ok(Event::Scanned);
@@ -176,11 +218,12 @@ impl Panel for Simulator {
                     let frame = self.frames.last().cloned().unwrap_or_default();
                     self.shots.push((name, frame));
                 }
+                None if self.piped => self.ask()?,
                 None => match &mut self.display {
                     None => return Err(Off),
                     Some(display) => match display.wait()? {
-                        window::Input::Event(event) => return Ok(event),
-                        window::Input::Scan if matches!(self.model, Model::Q) => self.scan(),
+                        window::Input::Event(event) => return Ok(self.felt(event)),
+                        window::Input::Scan if matches!(self.board, Board::Q) => self.scan(),
                         window::Input::Scan => {}
                     },
                 },

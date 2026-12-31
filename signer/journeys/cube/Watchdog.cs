@@ -11,6 +11,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         public CubeWatchdog(IMachine machine, CubeSysctl sysctl, int index)
         {
             this.sysctl = sysctl;
+            clock = machine;
             this.index = index;
             timer = new LimitTimer(machine.ClockSource, 1, this, "watchdog", 65536,
                 Direction.Descending, workMode: WorkMode.OneShot, eventEnabled: true);
@@ -20,6 +21,9 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         public long Size => 0x18;
         public GPIO IRQ { get; } = new GPIO();
+
+        // The longest time without food, in milliseconds.
+        public int Hungry { get; set; }
 
         public void Reset()
         {
@@ -65,6 +69,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                 case 0x0c when value == 0x76:
                     if((control & 1) != 0)
                     {
+                        Hungry = System.Math.Max(Hungry, (int)(Now - fed));
                         Reload(timeout & 15);
                     }
                     return;
@@ -76,6 +81,7 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void Reload(uint top)
         {
+            fed = Now;
             timer.Limit = 1uL << (16 + (int)top);
             timer.ResetValue();
             UpdateClock();
@@ -104,6 +110,10 @@ namespace Antmicro.Renode.Peripherals.Timers
             sysctl.Restart(4u << index);
         }
 
+        private double Now => clock.ElapsedVirtualTime.TimeElapsed.TotalMilliseconds;
+
+        private readonly IMachine clock;
+        private double fed;
         private readonly CubeSysctl sysctl;
         private readonly int index;
         private readonly LimitTimer timer;
