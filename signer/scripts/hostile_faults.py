@@ -60,8 +60,11 @@ FAULTS = [
      " typed.0.as_bytes().split(|b| *b == b' ').next().unwrap_or(b\"\"))"),
     ("program", "dice-skips-a-word-page", "screen/src/dice.rs",
      "Key::Next => first += ROWS,", "Key::Next => first += if first == 0 { 2 * ROWS } else { ROWS },"),
-    ("program", "signs-without-asking", "core/src/session.rs",
-     "Key::Approve if self.position + 1 == self.count =>", "Key::Approve =>"),
+    ("program", "signs-with-enter", "screen/src/keys.rs",
+     "Press::Right | Press::Down | Press::Enter => Key::Next,",
+     "Press::Enter if last => Key::Approve,\n                Press::Right | Press::Down | Press::Enter => Key::Next,"),
+    ("program", "leaves-out-pages", "core/src/session.rs",
+     "position: self.position + 1,", "position: self.count - 1,"),
     ("program", "never-locks", "screen/src/quiet.rs", "if self.ticks >= LONGEST {", "if self.ticks > LONGEST {"),
     ("program", "saves-the-wrong-memory", "screen/src/app.rs",
      "self.joiner.lend()[..bytes.len()].copy_from_slice(bytes);", ""),
@@ -116,11 +119,9 @@ def replay(target):
     if build.returncode:
         sys.exit(f"does not compile\n{build.stderr}")
     program = Path(os.environ["CARGO_TARGET_DIR"]) / "release" / "examples" / "replay"
-    try:
-        run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
-                             text=True, capture_output=True, errors="replace", timeout=600)
-    except subprocess.TimeoutExpired:
-        return "no end"
+    # A run that takes this long says nothing about the rules, and ends the whole script.
+    run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
+                         text=True, capture_output=True, errors="replace", timeout=600)
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)

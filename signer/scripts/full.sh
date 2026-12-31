@@ -50,6 +50,7 @@ recheck() {
 hostile() {
   (cd "$SIGNER/hostile" && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked)
   sh "$S/hostile.sh" short 20
+  sh "$S/hostile.sh" faults
 }
 # The images of the firmware, and then the journeys, which use them.
 device() {
