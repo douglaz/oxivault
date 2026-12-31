@@ -6,9 +6,10 @@ and any effective lock height, and signs once the user approves the last page. T
 [Charon and Aeneas](https://github.com/AeneasVerif/aeneas) translate it to Lean, and the theorems speak
 about the translation. The same code compiles for five kinds of device.
 
-Around it is firmware for a Coldcard Q, with an updater that can bring back the official one, and for the
-STM32F469I-DISCO, the board of Specter DIY, which is used by touch. The screens of the Q run in a simulator on
-the desktop too. Files come and go on a card, or as series of QR codes in the BBQr format.
+Around it is firmware for a Coldcard Q, with an updater that can bring back the official one, for the
+STM32F469I-DISCO, the board of Specter DIY, which is used by touch, and for the Sipeed Maix Cube with its three
+buttons. The screens run in a simulator on the desktop too. Files come and go on a card, or as series of QR codes
+in the BBQr format.
 
 **For test coins only.** It works on the test networks, has run in an emulator but on no device, and
 nobody else has reviewed it. [REPORT.md](REPORT.md) has the verdict.
@@ -116,11 +117,12 @@ has the same program as on the Q and [pages for a finger](touch/). There is no *
 by its own programmer. [The report](docs/specter-board.md) has the evidence. **Before you try it on a board**,
 follow [docs/first-specter.md](docs/first-specter.md).
 
-## Trial for the Sipeed Maix Cube
+## Firmware for the Sipeed Maix Cube
 
-`sh signer/scripts/cube-image.sh FOLDER` builds the Maix Cube `trial.bin`.
-The first signer will use the card. The trial exercises the other board functions needed for that path. The [board notes](docs/maix-cube.md)
-describe the checks and the [first-board guide](docs/first-maix-cube.md) explains recovery.
+`sh signer/scripts/cube-image.sh FOLDER` builds `trial.bin` and `signer.bin`. Payments come and go on the card.
+Try the [three buttons](buttons/) on a desktop with `--cube CARD` in the simulator. The Cube has no PIN and no secure
+element. The [notes](docs/maix-cube.md) have the evidence. **Before you try it**, follow
+[docs/first-maix-cube.md](docs/first-maix-cube.md).
 
 ## Proofs and fee checks
 
@@ -129,9 +131,8 @@ It also explains when a payment needs every previous transaction and when the fe
 
 ## Limits
 
-- **Never type real words on the Specter board.** No procedure for real words exists yet.
-  With the memory lock open, a computer on the ST-LINK plug can replace the program and may
-  read memory. That removes the separation between signer and computer. The published test
+- **Never type real words on the Specter board or the Maix Cube.** No procedure for real words exists yet.
+  A computer on the programming cable can replace the program and may read memory. That removes the separation between signer and computer. The published test
   words put no real money at risk.
 - **A second file is a second payment** even if the computer says the first failed and asks you
   to sign again, because both can go through and the signer keeps no record of what it signed.
@@ -183,7 +184,7 @@ faults, [hostile input](docs/hostile-input-report.md), five target builds and em
 
 Start with [review](core/src/review.rs), [pages](core/src/pages.rs) and [session](core/src/session.rs).
 [The screen](screen/) runs on the [simulator](simulator/), the [Q](firmware/) and the
-[Specter board](specter/). See also the [curve](curve/), [comparisons](compare/),
+[Specter board](specter/), [Maix Cube](maix/). See also the [curve](curve/), [comparisons](compare/),
 [test data](compare/data/README.md), [hostile input](hostile/),
 [journeys](journeys/) and [proof examples](proofs/OxivaultSigner/Run.lean).
 

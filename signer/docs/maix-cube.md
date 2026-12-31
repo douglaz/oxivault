@@ -56,16 +56,64 @@ the stack frames and looks for SPI3, OTP and UART addresses. The trial's MMIO
 store checks its destination against the board's peripheral ranges. Neither
 check covers arbitrary machine code that might be installed over the cable.
 
+## The signer
+
+`signer.bin` has the program of the other devices and the [pages for three buttons](../buttons/). It reads and writes
+the card, and shows addresses as QR codes. It stores nothing on the Cube.
+
+**Buttons.** The row that signs or approves is never the marked one. It lies above the mark, and asks once more with the
+mark on *Not yet*. So it takes Previous, Enter, Next and Enter. Whoever presses only two of the three buttons, in
+whatever order, approves nothing. Only Previous and Next repeat when they are held. A button that is down when a work
+ends does not count.
+
+**Presses.** The twelve test words take 178, or 15 a word, and none more than 20. The average over the whole list
+is 17 and the longest way 31. The passphrase `TREZOR` takes 67. From the first page to the wallet it is 246.
+
+**Time.** The emulator counts instructions. The time for one on the chip depends on its caches and pipeline, which
+nobody has measured with this program. The core runs at 390 MHz, so the last column takes 1 and 4 cycles for each.
+
+| Payment | Reading and checking | Signing | Both on a chip |
+|---|---|---|---|
+| 1 input, Taproot | 19 million | 15 million | 0.1 to 0.3 s |
+| 2 inputs, SegWit | 16 million | 18 million | 0.1 to 0.3 s |
+| 20 inputs, SegWit | 74 million | 108 million | 0.5 to 1.9 s |
+| 64 inputs, SegWit | 226 million | 416 million | 1.6 to 6.6 s |
+| 64 inputs, Taproot | 336 million | 520 million | 2.2 to 8.8 s |
+
+One signature is about 5 million instructions. The longest time without food for the watchdog is 28 million, which is
+at most 0.3 s at 4 cycles. The watchdog bites after 2.58 s. The stack of the largest payments is 13,424 bytes, and
+the program wipes 64 KB. The data bus of the panel adds up to 0.06 s for a page, which the emulator does not count.
+
+**Secrets.** They are in the general memory only. The second core sleeps, and the clocks of the camera, the DMA, the
+neural network's processor, the serial ports and the OTP are off. *Forget the words*, five quiet minutes and the
+switching off wipe all of it, and so does every start, also after a crash or the watchdog. The journeys search both
+memories, the flash, the card and the serial line for the words, the passphrase, the seed and the keys after each of
+these ends, with words on the display, new words from dice, an open wallet and an open shared wallet. The panel is
+checked by its dots. The model of the SPI keeps nothing but the last words from the card.
+
+**Switching off.** After the memory is wiped, bit 7 of register 32H tells the AXP173 to end its outputs
+([datasheet](https://dl.linux-sunxi.org/AXP/AXP173%20Datasheet%20v1.12_cn.pdf)). One of them enables the 5 V of the
+module (schematic 2757, net EXTEN). If the power chip does not obey, the last page stays and says so.
+
+**What the chip cannot do.** It has no PIN and no secure element. Holding IO16 low at a reset starts the loader in its
+ROM ([ktool](https://github.com/loboris/ktool)), which can
+[write, read and run memory](https://github.com/kendryte/kflash.py) over USB. So whoever has the cable can replace the
+program. Ending that would mean writing to the OTP, which this program never does. No documented generator of random
+numbers means words from dice only and no blinding of the curve library.
+
 ## What the checks can show
 
+- The signer signs SegWit, Taproot and mixed payments in the emulator, which Bitcoin Core then mines, and a shared
+  wallet with 2 of 3 signers gives the files that Bitcoin Core has accepted from the command line. It refuses 21
+  dishonest files, and leaves the card as it was. A card that is pulled or a power cut at nine places of the save
+  leaves the other files whole, and the new file whole or absent.
 - The unchanged Krux release shows the disclaimer and login menu, lists the
   card's `KEEP.TXT` and decodes a test QR from the camera. Krux's wallet loader
   rejects the text as an invalid mnemonic.
 - The trial shows the board, colors and border, button events, card and power
   status, and the cause of watchdog and crash restarts. It adds `trial.txt`
-  after an explicit Enter on the confirmation page. The upcoming signer
-  uses the card first. Camera input is deferred to work after the card
-  signer, and the Krux camera journey remains part of the gate.
+  after an explicit Enter on the confirmation page. The Krux camera journey shows that the model of the board is
+  right about the shared bus.
 - In the clock journey, 195 MHz ACLK halves the `mtime` rate. A 15 ms press
   is ignored and a 40 ms press reaches *Colors and edges*. The planted
   faults select a PLL before lock or divide ACLK by 100 in the firmware.
@@ -123,8 +171,8 @@ The clocked SPI and watchdog checks use virtual time and the programmed
 rates. SPI transfers do not model individual edges or analog behaviour.
 
 The K210 documentation lists no random generator intended for this use.
-A signer here has to use deterministic signatures and words from dice. Without an
-independent source of random bits, the current per-session random
-blinding cannot be assumed to protect signing against physical measurements.
+The signer uses deterministic signatures and words from dice. Without an
+independent source of random bits it is not blinded, so nothing protects signing
+against physical measurements.
 
 See [the first-board guide](first-maix-cube.md) for recovery.
