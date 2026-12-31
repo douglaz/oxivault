@@ -37,7 +37,7 @@ BOARD = [
      "        let end = match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n"
      "        };\n        core::mem::forget(wallet);\n        end\n"),
     ("start-keeps-memory", "leave-typed-reset", "reset leaves the memory", "cube/src/start.s",
-     "li t1, 0x80800000", "li t1, 0x80200000"),
+     "li t1, 0x80600000", "li t1, 0x80200000"),
     ("end-keeps-memory", "leave-wallet-silent", "silent leaves the memory", "cube/src/end.s",
      "li t1, 0x80600000", "li t1, 0x80200000"),
     ("crash-keeps-memory", "leave-typed-crash", "crash: the restart found", "maix/src/main.rs",

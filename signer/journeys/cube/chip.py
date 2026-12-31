@@ -169,10 +169,13 @@ def leave(run, what):
     if place == "wallet":
         require(file in device.dump("sram") and file in device.dump("past"), "The payment is not where it was read")
 
-    # A start overwrites all memory behind the program, and an end that of the first kind.
-    marks = [] if end in ("forget", "quiet") else [0x80300000] if end in ("off", "silent") else [0x80300000, 0x80700000]
+    # The general memory behind the program is wiped on a restart or switch-off.
+    marks = [] if end in ("forget", "quiet") else [0x80300000]
     for mark in marks:
         device.command(f"sysbus WriteDoubleWord {mark} 0x5EC2E700")
+    accelerator = (0x80600000, 0x40600000) if end == "reset" and place == "typed" else ()
+    for view in accelerator:
+        device.command(f"sysbus WriteDoubleWord {view} 0x5EC2E700")
     # Until now the memory has only what the program has sent past the cache. Now it has everything.
     device.command("cube_write_back")
     restarts = device.log.count("Watchdog 0 reset")
@@ -224,6 +227,13 @@ def leave(run, what):
     for mark in marks:
         for view in (mark, mark - 0x40000000):
             require(device.value(f"sysbus ReadDoubleWord {view}") == 0, f"{end} leaves the memory at {view:#x}")
+    if accelerator:
+        require(device.value("sysbus ReadDoubleWord 0x50440018") & 0x300 == 0, "PLL1 was started")
+        for view in accelerator:
+            require(device.value(f"sysbus ReadDoubleWord {view}") == 0x5EC2E700,
+                    f"Startup touched accelerator SRAM at {view:#x}")
+            # Remove the monitor's marker before checking the rest of memory.
+            device.command(f"sysbus WriteDoubleWord {view} 0")
     require(device.log.count("Watchdog 0 reset") - restarts == (end == "hang"), "Another kind of start")
     nothing_shown(device, words, f"after {end}")
     search(device, secret, f"{place}, after {end}")
