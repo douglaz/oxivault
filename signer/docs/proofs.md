@@ -17,8 +17,8 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | Dice D1 to D3 | Valid throws give the BIP-39 sentence of the specified SHA-256 bytes. The reading of words gives its BIP-39 seed. The dice checks can only refuse the list. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
-| S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
-| S7, S8 | A shared payment has one reading. Every spent amount comes from its previous transaction, the sums add up without a remainder, and change pays the script of the approved list and of no other. Neither the order of the signers nor the order of the inputs and outputs changes what is reviewed. |
+| Shared S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
+| Shared S7, S8 | A shared payment has one reading. Every spent amount comes from its previous transaction, the sums add up without a remainder, and change pays the script of the approved list and of no other. Neither the order of the signers nor the order of the inputs and outputs changes what is reviewed. |
 | T1, T3 | Every single-key public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
@@ -66,7 +66,7 @@ explains the assumptions. The file alone cannot establish that a coin exists.
   a signature around the session is checked by the compiler, in [`only_way.rs`](../core/src/only_way.rs).
 - **Writing a saved approval, and the key that this signer exports for a shared wallet**, the functions
   `save_approval` and `shared_public_key`. They are tested against files made without this code. What a
-  device accepts later does not rest on them: `m7_approval_code` covers the code in the file, and S1 the list.
+  device accepts later does not rest on them: `m7_approval_code` covers the code in the file, and shared S1 the list.
 - **QR codes beyond their text**: the picture, the scanning, and the compression that BBQr allows. Two
   parts of different files with equal headers and sizes can be joined. The result must then still be a
   valid PSBT, and its own review must be approved.
