@@ -20,7 +20,7 @@ You may lose the board.
 both can go through and the signer keeps no record of what it signed.
 
 **Get ready.** `sh signer/scripts/cube-image.sh FOLDER` makes `trial.bin` and `signer.bin`. Put
-[payment.psbt](first-device/payment.psbt) on a microSD card with FAT format that has nothing you need. Look at the board
+[payment.psbt](first-device/payment.psbt) on a microSD card with FAT32 format that has nothing you need. Look at the board
 for the revision 2757, to which our [notes](maix-cube.md) belong. Find the switch on its edge with its three directions,
 Previous, Enter and Next, and the separate power button.
 
@@ -53,12 +53,13 @@ Previous, Enter and Next, and the separate power button.
 9. **Switch off** from the menu. Everything is forgotten, and the Cube turns its power off. If [this
    page](first-maix-cube/off.png) stays, the words are overwritten but the power is on: hold the power button for [8
    seconds](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html).
-10. **Go back again** as in step 4.
+10. **Go back again.** Write your copy of the whole flash as in the first half of step 4, read it back and compare. Leave
+    `signer.bin` out this time.
 
 *Forget the words* and five minutes without a press overwrite the words too.
 
 **Stop and write down what you see** if a page differs from its picture, if the display stays dark, if *Started again*
-comes without a reason, or if you wait more than 10 seconds for a page. Step 4 should then still work, because our
+comes without a reason, or if you wait more than 10 seconds for a page. Going back as in step 4 should then still work, because our
 images cannot write to the flash. It needs a cable, the chip's loader, and the copy from step 1. If the USB chip or the
 reset line fails, nothing here helps.
 

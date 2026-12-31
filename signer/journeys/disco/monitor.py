@@ -26,8 +26,10 @@ class Monitor:
         # The monitor repeats what it is told. A variable keeps the mark out of that.
         self.process.stdin.write(f'$done="{DONE}"\n'.encode())
         self.process.stdin.flush()
-        while DONE not in self.process.stdout.readline().decode(errors="replace"):
-            pass
+        line = b""
+        while DONE not in line.decode(errors="replace"):
+            line = self.process.stdout.readline()
+            require(line, "Renode ended at its start")
         self.command(f"logFile @{self.directory / 'renode.log'} true")
         self.log_file = (self.directory / "renode.log").open(errors="replace")
         for line in self.commands:

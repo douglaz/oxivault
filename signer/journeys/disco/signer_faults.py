@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-from planted import copied, planted, verdict
+from planted import copied, named, planted, verdict
 
 PARTS = ("card", "core", "curve", "disco", "files", "q", "screen", "scripts", "specter", "touch")
 # Name, journey, what it says, and the file, what is there and what the fault makes of it, once or more.
@@ -83,7 +83,7 @@ def check(folder, panel, tools, fault, image):
 
 def main():
     folder, panel, tools = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve()
-    chosen = [fault for fault in FAULTS if not sys.argv[4:] or fault[0] in sys.argv[4:]]
+    chosen = named(FAULTS, sys.argv[4:])
     copy = copied(folder / "signer", PARTS)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = [pool.submit(check, folder, panel, tools, fault, build(folder, copy, fault)) for fault in chosen]

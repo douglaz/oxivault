@@ -9,7 +9,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path[1:1] = [str(HERE.parent / "disco")]
-from planted import copied, planted, verdict  # noqa: E402
+from planted import copied, named, planted, verdict  # noqa: E402
 
 PARTS = ("buttons", "card", "core", "cube", "curve", "files", "maix", "q", "screen", "scripts", "simulator", "specter")
 # Name, journey, what it says, and the file, what is there and what the fault makes of it, once or more.
@@ -105,7 +105,7 @@ def check(folder, tools, fault, where):
 
 def main():
     folder, tools = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    chosen = [fault for fault in SIMULATOR + BOARD if not sys.argv[3:] or fault[0] in sys.argv[3:]]
+    chosen = named(SIMULATOR + BOARD, sys.argv[3:])
     copy = copied(folder / "signer", PARTS)
     with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as pool:
         results = [pool.submit(check, folder, tools, fault, build(folder, copy, fault)) for fault in chosen]

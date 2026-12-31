@@ -37,3 +37,11 @@ def verdict(name, journey, says, done):
     print(f"{name}: {'caught' if caught else 'NOT CAUGHT'} by {journey}: {why[0][:160] if why else done.stdout[-300:]}",
           flush=True)
     return caught
+
+
+def named(faults, names):
+    """All faults, or those with these names."""
+    unknown = set(names) - {fault[0] for fault in faults}
+    if unknown:
+        raise SystemExit(f"Unknown faults: {sorted(unknown)}")
+    return [fault for fault in faults if not names or fault[0] in names]

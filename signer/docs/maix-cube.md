@@ -90,9 +90,16 @@ the program wipes 64 KB. The data bus of the panel adds up to 0.06 s for a page,
 neural network's processor, the serial ports and the OTP are off. *Forget the words* and five quiet minutes wipe the
 variables and the stack. The switching off, a crash and every start, also after the watchdog, wipe all general memory
 behind the program. The journeys search both memories, through the cache and past it, the flash, the card and the serial
-line for the words, the passphrase, the seed and the keys after each of these ends, with words on the display, new words
-from dice, an open wallet and an open shared wallet. The panel is checked by its dots. The model of the SPI keeps nothing
-but the last words from the card.
+line for the words, the passphrase, the seed and the keys after 16 of these ends:
+
+| On the display | Left by |
+|---|---|
+| An open wallet | *Forget*, five quiet minutes, *Switch off* with and without a power chip that obeys, crash, watchdog |
+| Typed words | Five quiet minutes, crash, watchdog, reset |
+| New words from dice | Five quiet minutes, crash, reset |
+| An open shared wallet | *Forget*, five quiet minutes, *Switch off* without a power chip that obeys |
+
+The panel is checked by its dots. The model of the SPI keeps nothing but the last words from the card.
 
 **The cache.** A wipe must reach the memory itself, because a restart may lose what is only in the cache.
 
@@ -128,7 +135,7 @@ generator of random numbers means words from dice only and no blinding of the cu
 
 - The signer signs SegWit, Taproot and mixed payments in the emulator, which Bitcoin Core then mines, and a shared
   wallet with 2 of 3 signers gives the files that Bitcoin Core has accepted from the command line. It refuses 21
-  dishonest files, and leaves the card as it was. A card that is pulled or a power cut at nine places of the save
+  dishonest files, and leaves the card as it was. A card that is pulled at nine places of the save, or a power cut at five,
   leaves the other files whole, and the new file whole or absent.
 - The unchanged Krux release shows the disclaimer and login menu, lists the
   card's `KEEP.TXT` and decodes a test QR from the camera. Krux's wallet loader
