@@ -15,7 +15,8 @@ MEMORY = {"sram": 0x600000, "aisram": 0x200000}
 
 
 class Cube(Monitor, Hands):
-    sign = "cube: Machine started."
+    sign, allowed = "cube: Machine started.", ["LCD has no visible frame"]
+    OFF = "The power chip has switched off"
 
     def __init__(self, directory, image, files=None, measure=False):
         self.directory, self.image, self.card = directory, image, None
@@ -31,9 +32,11 @@ class Cube(Monitor, Hands):
     # ---- Eyes and fingers ----
 
     def picture(self):
+        """None if the display is dark."""
         path = self.directory / "now.ppm"
+        path.unlink(missing_ok=True)
         self.command(f"cube_save_picture @{path}")
-        return path.read_bytes()
+        return path.read_bytes() if path.exists() else None
 
     def settle(self, seconds=0.06, limit=60):
         """Until the page stands still, and is not the one of a work that goes on."""
@@ -43,8 +46,8 @@ class Cube(Monitor, Hands):
             self.run_for(0.03)
             now = self.picture()
             if now == before:
-                self.page = Page.of_panel(now)
-                if self.page.title != "One moment":
+                self.page = now and Page.of_panel(now)
+                if now and self.page.title != "One moment" or self.OFF in self.log:
                     return
             before, waited = now, waited + 0.03
             require(waited < limit, f"This page does not go away: {self.page}")
@@ -54,7 +57,7 @@ class Cube(Monitor, Hands):
         of it."""
         try:
             return Page.of_panel(self.picture()).title
-        except (AssertionError, KeyError):
+        except (AssertionError, KeyError, AttributeError):
             return None
 
     def run_for(self, seconds):

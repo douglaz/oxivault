@@ -55,6 +55,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             machine.RequestReset();
         }
 
+        // The board loses its power. The memories keep what they had, for whoever searches them.
+        public void SwitchOff()
+        {
+            this.Log(LogLevel.Info, "The power chip has switched off");
+            PowerLost?.Invoke();
+            foreach(var cpu in machine.SystemBus.GetCPUs())
+            {
+                cpu.IsHalted = true;
+            }
+        }
+
+        public event Action PowerLost;
+
         public void Reset()
         {
             Array.Clear(registers, 0, registers.Length);

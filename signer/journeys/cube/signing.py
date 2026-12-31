@@ -36,13 +36,12 @@ class Run(signer.Run):
 
     def __init__(self, folder, where, tools):
         super().__init__(folder, None, where, tools)
-        self.pages, self.kept = {}, 0
+        self.pages, self.kept, self.emulated = {}, 0, where.suffix == ".bin"
 
     def device(self, files=None, **options):
         folder = self.folder / f"device-{len(self.devices) + 1}"
         files = None if files is None else {**OTHERS, **files}
-        emulated = self.image.suffix == ".bin"
-        self.devices.append(Cube(folder, self.image, files, **options) if emulated else Desk(self.image, folder / "card", files))
+        self.devices.append(Cube(folder, self.image, files, **options) if self.emulated else Desk(self.image, folder / "card", files))
         return self.devices[-1]
 
     def keep(self, device, name):
@@ -56,13 +55,14 @@ class Run(signer.Run):
         (self.folder / "pages.json").write_text(json.dumps(self.pages, indent=1) + "\n")
         return picture
 
-    def check_pages(self):
-        """All pages of this journey, and none with something that the Cube has not."""
-        known = PICTURES.get(self.folder.name, {})
+    def check_pages(self, group=None):
+        """The pages of this journey, or some of those that belong to a group of journeys. None has something that
+        the Cube has not."""
+        known = PICTURES.get(group or self.folder.name, {})
         for name, page in self.pages.items():
             require(known.get(name) == page, f"{name} has changed: {page[0]}")
             require(not re.search("[Ss]can|as QR codes", page[0]), f"{name}: {page[0]}")
-        require(known.keys() == self.pages.keys(), f"These did not come: {known.keys() - self.pages.keys()}")
+        require(group or known.keys() == self.pages.keys(), f"These did not come: {known.keys() - self.pages.keys()}")
         print(f"{len(self.pages)} pages, each as it was when somebody looked at it")
 
 
@@ -298,12 +298,14 @@ def buttons(run):
     print(f"{device.presses} presses from the first page to the wallet")
     dice = random.Random(7)
 
+    # The emulated board is slow. It shows that its buttons do the same as the keys of the simulator.
+    pairs = [] if run.emulated else [["next", "enter"], ["previous", "enter"], ["previous", "next"]]
+
     def nothing(title, home, begin, done):
         """`title` is the page with the row that signs or approves, and `home` where the user started."""
-        for pair in (["enter"], ["next"], ["previous"], ["next", "enter"], ["previous", "enter"],
-                     ["previous", "next"]):
+        for pair in (["enter"], ["next"], ["previous"], *pairs):
             times, at_the_end = 0, 0
-            while times < (40 if len(pair) == 1 else 200):
+            while times < (12 if run.emulated else 40 if len(pair) == 1 else 200):
                 if device.page.title == home:
                     begin()
                     device.read_through()
@@ -317,6 +319,7 @@ def buttons(run):
             print(f"{title} {times} times {' or '.join(pair)}, {at_the_end} of them on this page: nothing")
             require(device.files() == {**OTHERS, **files}, f"{pair} changed the card")
             while device.page.title != home:
+                require(not device.page.title.startswith(done), f"{pair}, then Enter: {device.page}")
                 if device.page.title in ("Refused", title) or device.page.title.endswith("now?"):
                     device.press("enter")
                 elif "Leave" in device.cells()[0]:

@@ -338,5 +338,89 @@
    "Locked | No button was pressed | for five minutes. The | words have been | forgotten. |  |  |  | Enter: go on",
    "0a86b535d6e88ce8991b4129b5a40797bba11eeb32f3b7767a05e72afadf71f4"
   ]
+ },
+ "refusals": {
+  "refusals": [
+   "Refused | The file is not | honest: a previous | transaction is not | the one that the | input names. |  |  | Enter: go on",
+   "46008f461113bdd54e783e1460fff5b4fd80a76581d3c7cff997473baa2d79fc"
+  ],
+  "refusals-1": [
+   "Refused | The file ends too | early. |  |  |  |  |  | Enter: go on",
+   "bfa7cb99d5146014d43103755459ac7c2d72f7c993e36c92232a88ebafc383f9"
+  ],
+  "refusals-2": [
+   "Refused | This is not a PSBT | file. Files in Base64 | have to be decoded | first. |  |  |  | Enter: go on",
+   "d61f51f4cba78286c5ec7c7eb217c3d8131aa3140da52ce059e7a9e438bf1cec"
+  ],
+  "no-previous": [
+   "Refused | The file lacks the | previous transaction | of an input. |  |  |  |  | Enter: go on",
+   "d9c4bdcac67163ff7f5f06ebc183dfe8da576459f159f7c9c7b6e6d3a83f01f3"
+  ],
+  "other": [
+   "Refused | An input is not from | this wallet. |  |  |  |  |  | Enter: go on",
+   "911b1a5a7427bb901de1131c4ee99ccd52981b2d445913579528762fb1d192b3"
+  ],
+  "too-large": [
+   "The card | The file is too | large. This signer | reads up to 160 KB. |  |  |  |  | Enter: go on",
+   "1237e581f233dc303cfad8e898681e517e2abef8e523b08c4c0920b092505a2c"
+  ],
+  "no-file": [
+   "No file | There is no PSBT file | on the card. It must | not be in a folder. |  |  |  |  | Enter: go on",
+   "0b5d526e1d5ff481aed9d7d585b65ec8a7f3f1cb0bc711c09f9f307b6d87752e"
+  ],
+  "no-format": [
+   "The card | The signer cannot | read this card. It | must have FAT format. |  |  |  |  | Enter: go on",
+   "38a8de428d2b24b855e778c54143fdf09637c537cab80d0399e9805891193adf"
+  ],
+  "card-stalled": [
+   "The card | The card does not | answer as it should. | Take another one. |  |  |  |  | Enter: go on",
+   "3dfdfe9a144884189bd24340bfd0a64f22ea7452c57c0efb36d685adea662ab3"
+  ]
+ },
+ "shared": {
+  "wrong-name": [
+   "Approval code is wrong | [Review the full list] | Cancel |  |  |  |  | Previous, Next: move | Enter: choose",
+   "ec56a32e4461f705a1ce1cbb2aaae2c214a0a7e8e00216c15738039935c1f2bf"
+  ],
+  "wrong-list": [
+   "Approval code is wrong | [Review the full list] | Cancel |  |  |  |  | Previous, Next: move | Enter: choose",
+   "ec56a32e4461f705a1ce1cbb2aaae2c214a0a7e8e00216c15738039935c1f2bf"
+  ]
+ },
+ "receiving": {
+  "code-84-0": [
+   "Address 0 |  |  |  |  |  |  |  | Enter: go back",
+   "0edcf5d7c540364c82eaafe804a35f7b3cf13bf8e5fde9a98321a395d752b53e"
+  ],
+  "code-84-1": [
+   "Address 1 |  |  |  |  |  |  |  | Enter: go back",
+   "d54ecdbf0dca81141ae6e3a4c473f7b13ada4d804f52eb3f54e86e1bd91cf532"
+  ],
+  "code-84-2147483647": [
+   "Address 2147483647 |  |  |  |  |  |  |  | Enter: go back",
+   "bf9bc5cf365964bb8689082fb8fc6c40ed3d5124914c9f0e1af1f2344be890dd"
+  ],
+  "code-86-0": [
+   "Address 0 |  |  |  |  |  |  |  | Enter: go back",
+   "22f5c7fa5f15c9c1f602f829f08330511f727708d2ab0e7a9419fa309ddbda4a"
+  ],
+  "code-86-1": [
+   "Address 1 |  |  |  |  |  |  |  | Enter: go back",
+   "e0c9cedf2216ad2175de90550d5990c6d221d316cf47cbff89b77b2ea4fc6014"
+  ],
+  "code-86-2147483647": [
+   "Address 2147483647 |  |  |  |  |  |  |  | Enter: go back",
+   "0834b5da9e34978b5699da025a7727f895fb60c911ab236c687d002333eecf77"
+  ]
+ },
+ "leave": {
+  "switched-off": [
+   "Switched off | Everything is | forgotten. If this | page stays, the power | is still on. |  |  |  | ?",
+   "4479692d6e18ad24487f6bacd2de8f97d0f35d48a42043388bb6e6e09a9c705e"
+  ],
+  "started-again": [
+   "Started again | The signer stopped by | a mistake. It has | forgotten the words. |  |  |  |  | Enter: go on",
+   "82ef6b932704db2cebb2d9277807f344317bb4fc8dada2336adb2679e4a604a1"
+  ]
  }
 }

@@ -96,8 +96,10 @@ impl Panel for Hardware<'_> {
 
     fn wait(&mut self) -> Result<Event, Off> {
         self.food.refill();
-        if millis().wrapping_sub(self.looked) > AWAY {
+        let now = millis();
+        if now.wrapping_sub(self.looked) > AWAY {
             self.buttons.ignore_held();
+            self.again = now.wrapping_add(HELD);
         }
         loop {
             let now = millis();

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""signer_faults.py FOLDER TOOLS [NAME...]: the journeys of the signer on trial. Each fault goes into a copy of the
+sources, and the journey named with it must fail with these words. JOBS says how many run side by side."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path[1:1] = [str(HERE.parent / "disco")]
+from planted import copied, planted, verdict  # noqa: E402
+
+PARTS = ("buttons", "card", "core", "cube", "curve", "files", "maix", "q", "screen", "scripts", "simulator", "specter")
+# Name, journey, what it says, and the file, what is there and what the fault makes of it, once or more.
+# The pages are the same in the simulator, where this is much faster.
+SIMULATOR = [
+    ("enter-again-signs", "buttons", "[Sign the payment]", "buttons/src/lib.rs",
+     "            return Ok(match self.pick(&page, 1, false)? {\n                0 if self.sure(question, text, b\"Not yet\", now)? =>",
+     "            return Ok(match self.pick(&page, 0, false)? {\n                0 if question != text.as_bytes() || now.is_empty() =>"),
+    ("no-second-question", "buttons", "['previous'], then Enter: Signed", "buttons/src/lib.rs",
+     "0 if self.sure(question, text, b\"Not yet\", now)? =>", "0 if question != text.as_bytes() || now.is_empty() =>"),
+    ("second-question-marked", "buttons", "['previous', 'enter']", "buttons/src/lib.rs",
+     "self.pick(&page, 0, false)? == 1", "self.pick(&page, 1, false)? == 1"),
+    ("address-one-letter-off", "accounts", "The code has", "buttons/src/lib.rs",
+     "let (title, rows) = (page.title(), page.rows());",
+     "let (title, mut rows) = (page.title(), page.rows());\n        rows[3] = Line::of(&[b\"khqa t49s 06pv dx\"]).unwrap_or_default();"),
+    ("page-stays-below", "typing", "Not all is text", "buttons/src/page.rs",
+     "        frame.fill(0, TOP, SIDE, SIDE - TOP, Color::Black);\n", ""),
+    ("half-hour", "accounts", "locked has changed", "buttons/src/lib.rs", "self.ticks >= LONGEST {",
+     "self.ticks >= 6 * LONGEST {"),
+]
+BOARD = [
+    ("secret-left-behind", "leave-wallet-forget", "wallet, after forget: ", "screen/src/app.rs",
+     "        app.wipe_wallet();\n        wipe_stack(stack);\n", "        app.wipe_wallet();\n", "screen/src/app.rs",
+     "        match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n        }\n",
+     "        let end = match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n"
+     "        };\n        core::mem::forget(wallet);\n        end\n"),
+    ("start-keeps-memory", "leave-typed-reset", "reset leaves the memory", "cube/src/start.s",
+     "li t1, 0x80800000", "li t1, 0x80200000"),
+    ("end-keeps-memory", "leave-wallet-silent", "silent leaves the memory", "cube/src/end.s",
+     "li t1, 0x80600000", "li t1, 0x80200000"),
+    ("second-core-awake", "leave-typed-reset", "The second core is awake", "cube/src/start.s",
+     "    bnez t0, .Lpark\n", "    bnez t0, .Lbusy\n", "cube/src/start.s",
+     ".balign 4\ntrap:", ".Lbusy:\n    addi t1, t1, 1\n    j .Lbusy\n.balign 4\ntrap:"),
+    ("watchdog-never-bites", "leave-typed-hang", "", "cube/src/lib.rs", "write(WDT, 0, 1);", "write(WDT, 0, 0);"),
+    ("watchdog-not-fed", "times-time-64-2-0", "", "maix/src/main.rs",
+     "Telling(|| food.earned(OPERATION))", "Telling(|| food.earned(0 * OPERATION + u32::MAX))"),
+    ("power-stays-on", "leave-wallet-off", "Not off: ", "cube/src/signer.rs", "0x200 | 0x80 |", "0x200 |"),
+    ("card-error-hidden", "pulled", "(1, 1, 0): ", "maix/src/device.rs",
+     "        oxivault_signer_card::save(&mut card, &volume, name, bytes)",
+     "        let _ = oxivault_signer_card::save(&mut card, &volume, name, bytes);\n        Ok(())"),
+    ("enter-repeats", "presses", "This is not 'Address type'", "maix/src/device.rs",
+     "held & (NEXT | PREVIOUS) != 0", "held != 0"),
+    ("press-during-work", "presses", "A press during the work counts", "maix/src/device.rs",
+     "            self.buttons.ignore_held();\n            self.again = now.wrapping_add(HELD);\n", ""),
+    ("row-of-dots-missing", "new-words", "", "maix/src/device.rs", "if from < to {", "if from < to && y != 100 {"),
+]
+
+
+def run(command, name, **options):
+    done = subprocess.run(command, capture_output=True, text=True, **options)
+    if done.returncode:
+        sys.exit(f"{name}: {done.stdout[-500:]}{done.stderr[-2000:]}")
+
+
+def build(folder, copy, fault):
+    """The simulator or the image with this fault. All of them share what does not change."""
+    name, _, _, *edits = fault
+    (folder / name).mkdir()
+    with planted(copy, name, edits):
+        # Cargo does not know that the program depends on these.
+        for file in ("maix/src/main.rs", "cube/src/lib.rs"):
+            os.utime(copy / file)
+        if fault in SIMULATOR:
+            target = folder / "simulator"
+            run(["cargo", "build", "--release", "--locked", "--bins", "--target-dir", target], name, cwd=copy / "simulator")
+            where = folder / name / "simulator"
+            (target / "release/oxivault-signer-simulator").rename(where)
+        else:
+            run(["sh", copy / "scripts/cube-image.sh", folder / name, "signer"], name,
+                env=dict(os.environ, CUBE_TARGET=str(folder / "target")))
+            where = folder / name / "signer.bin"
+    for file in edits[::3]:
+        os.utime(copy / file)
+    return where
+
+
+def check(folder, tools, fault, where):
+    name, journey, says, *_ = fault
+    done = subprocess.run([sys.executable, HERE / "signing.py", where, tools, folder / name, journey],
+                          capture_output=True, text=True)
+    return verdict(name, journey, says, done)
+
+
+def main():
+    folder, tools = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    chosen = [fault for fault in SIMULATOR + BOARD if not sys.argv[3:] or fault[0] in sys.argv[3:]]
+    copy = copied(folder / "signer", PARTS)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as pool:
+        results = [pool.submit(check, folder, tools, fault, build(folder, copy, fault)) for fault in chosen]
+        caught = sum(result.result() for result in results)
+    print(f"{caught} of {len(chosen)} faults caught")
+    sys.exit(caught != len(chosen))
+
+
+main()

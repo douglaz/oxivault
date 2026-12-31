@@ -3,15 +3,17 @@ using System.Collections.Generic;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.Video;
 
 namespace Antmicro.Renode.Peripherals.I2C
 {
     public sealed class CubeI2c : IDoubleWordPeripheral, IKnownSize
     {
-        public CubeI2c(CubePins pins, CubeCamera sensor = null)
+        public CubeI2c(CubePins pins, CubeSysctl sysctl, CubeCamera sensor = null)
         {
             this.pins = pins;
+            this.sysctl = sysctl;
             this.sensor = sensor;
             Reset();
         }
@@ -116,6 +118,11 @@ namespace Antmicro.Renode.Peripherals.I2C
                 {
                     device[register++] &= (byte)~value;
                 }
+                else if(register == 0x32 && (value & 0x80) != 0)
+                {
+                    // EXTEN, one of the outputs that this ends, is the switch of the module's 5 V.
+                    sysctl.SwitchOff();
+                }
                 else if(register >= 0x10 && register <= 0x43 || register >= 0x80 && register <= 0x84)
                 {
                     device[register++] = (byte)value;
@@ -163,6 +170,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         }
 
         private readonly CubePins pins;
+        private readonly CubeSysctl sysctl;
         private readonly CubeCamera sensor;
         private readonly uint[] controller = new uint[0xa4 / 4];
         private readonly byte[] device = new byte[256];
