@@ -82,9 +82,10 @@ class Page:
         return cls([bytes(byte >> shift & 3 for byte in row for shift in (6, 4, 2, 0)) for row in rows])
 
     @classmethod
-    def of_panel(cls, path):
-        magic, shape, depth, dots = Path(path).read_bytes().split(b"\n", 3)
-        assert (magic, shape, depth) == (b"P6", b"240 240", b"255"), path
+    @lru_cache(256)
+    def of_panel(cls, picture):
+        magic, shape, depth, dots = picture.split(b"\n", 3)
+        assert (magic, shape, depth) == (b"P6", b"240 240", b"255"), picture[:20]
         colors = iter(dots)
         colors = [COLORS[color] for color in zip(colors, colors, colors)]
         return cls([bytes(colors[y * SIDE:(y + 1) * SIDE]) for y in range(SIDE)])

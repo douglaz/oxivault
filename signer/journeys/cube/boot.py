@@ -71,14 +71,12 @@ def trial_flash(payload):
     return plain_image(payload).ljust(FLASH_SIZE, b"\xff")
 
 
-def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
+def commands(flash, directory, judge=False):
+    """What makes a board with this flash, in a new folder."""
     directory.mkdir(parents=True, exist_ok=False)
-    temp = directory / "tmp"
-    temp.mkdir()
     (directory / "flash.bin").write_bytes(flash)
     (directory / "first-stage.bin").write_bytes(rom_load(flash))
-    script = directory / "boot.resc"
-    script.write_text("\n".join([
+    return [
         "emulation SetGlobalAdvanceImmediately true",
         f"include @{HERE / 'Sysctl.cs'}",
         f"include @{HERE / 'Watchdog.cs'}",
@@ -109,6 +107,16 @@ def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
         *(["cube_rom_console"] if judge else
           [f"cube_trial_reset @{directory / 'first-stage.bin'}"]),
         f"sysbus.uart CreateFileBackend @{directory / 'serial.log'}",
+    ]
+
+
+def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
+    prepare = commands(flash, directory, judge)
+    temp = directory / "tmp"
+    temp.mkdir()
+    script = directory / "boot.resc"
+    script.write_text("\n".join([
+        *prepare,
         *monitor,
         f'emulation RunFor "{seconds}"',
         *after,

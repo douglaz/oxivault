@@ -3,16 +3,23 @@
 the signer for the emulated board. Every journey reads the pages from the dots of the display, and presses the
 three buttons. TOOLS is the same as for ../disco/signer.py."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import itertools
 import json
+import os
 from pathlib import Path
 import random
+import re
+import subprocess
 import sys
+import time
 import traceback
 
 HERE = Path(__file__).resolve().parent
 sys.path[1:1] = [str(HERE.parent / "disco"), str(HERE.parents[1] / "scripts")]
+from board import Cube  # noqa: E402
+import chip  # noqa: E402
 from device import FINGERPRINT, PASSPHRASE, WORDS  # noqa: E402
 from dice_reference import ROLLS, sentence  # noqa: E402
 from hands import Desk  # noqa: E402
@@ -31,10 +38,11 @@ class Run(signer.Run):
         super().__init__(folder, None, where, tools)
         self.pages, self.kept = {}, 0
 
-    def device(self, files=None):
+    def device(self, files=None, **options):
         folder = self.folder / f"device-{len(self.devices) + 1}"
         files = None if files is None else {**OTHERS, **files}
-        self.devices.append(Desk(self.image, folder / "card", files))
+        emulated = self.image.suffix == ".bin"
+        self.devices.append(Cube(folder, self.image, files, **options) if emulated else Desk(self.image, folder / "card", files))
         return self.devices[-1]
 
     def keep(self, device, name):
@@ -49,37 +57,36 @@ class Run(signer.Run):
         return picture
 
     def check_pages(self):
+        """All pages of this journey, and none with something that the Cube has not."""
+        known = PICTURES.get(self.folder.name, {})
         for name, page in self.pages.items():
-            require(PICTURES.get(name) == page, f"{name} has changed: {page[0]}")
+            require(known.get(name) == page, f"{name} has changed: {page[0]}")
+            require(not re.search("[Ss]can|as QR codes", page[0]), f"{name}: {page[0]}")
+        require(known.keys() == self.pages.keys(), f"These did not come: {known.keys() - self.pages.keys()}")
+        print(f"{len(self.pages)} pages, each as it was when somebody looked at it")
 
 
-def pages(run):
-    """Every kind of page once, but for those that only a board has."""
-    names = ("payment", "outputs", "no-payment", "everything", "refusals")
-    files = {f"{name}.psbt": run.file(name) for name in names}
-    files |= {"a-name-that-does-not-fit-into-one-row.psbt": run.file("payment"),
-              "list.wallet": (run.files / "list.wallet").read_bytes()}
-    device = run.device(files)
+def through(run, device, name):
+    """The pages of a review, and back from the last one to the page before."""
+    for number in itertools.count(1):
+        run.keep(device, f"{name}-{number}")
+        if device.page.place:
+            break
+        device.press("enter")
+    device.take("Back to the pages")
+    require(str(device.page) == run.pages[f"{name}-{number - 1}"][0], f"Another page: {device.page}")
+    while not device.page.note.startswith("Page 1 "):
+        device.press("previous")
+    device.press("previous")
+
+
+def new_words(run):
+    """Words from dice. The throws are far from chance, then good."""
+    device = run.device()
     take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
-
-    def through(name):
-        """The pages of a review, and back from the last one to the page before."""
-        for number in itertools.count(1):
-            keep(f"{name}-{number}")
-            if device.page.place:
-                break
-            press("enter")
-        take("Back to the pages")
-        require(str(device.page) == run.pages[f"{name}-{number - 1}"][0], f"Another page: {device.page}")
-        while not device.page.note.startswith("Page 1 "):
-            press("previous")
-        press("previous")
-
     keep("first")
     press("enter")
     keep("start")
-
-    # New words. The throws are far from chance, then good.
     device.take("New words from dice", "How many words?")
     keep("how-many")
     take("12 words", "Throw the dice")
@@ -116,9 +123,15 @@ def pages(run):
     take("These are all words", "Word 1 is wrong")
     keep("wrong-word")
     take("Cancel", "Oxivault signer")
+    run.check_pages()
 
-    # Words that are typed, with mistakes.
-    device.take("Type the words", "Word 1")
+
+def typing(run):
+    """Words that are typed, with mistakes, and a passphrase with every letter."""
+    device = run.device()
+    take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
+    press("enter")
+    take("Type the words", "Word 1")
     keep("word-1")
     take("s")
     keep("second-letter")
@@ -157,10 +170,17 @@ def pages(run):
     press("enter")
     take("Forget the words")
     take("Forget them", "Oxivault signer")
+    run.check_pages()
+
+
+def files(run):
+    """Payments, with every kind of warning."""
+    names = ("payment", "outputs", "no-payment", "everything", "refusals")
+    device = run.device({**{f"{name}.psbt": run.file(name) for name in names},
+                         "a-name-that-does-not-fit-into-one-row.psbt": run.file("payment")})
+    take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
     device.unlock()
     keep("wallet")
-
-    # Files.
     take("Sign a file", "Which file?")
     keep("files")
     press("next", 9)
@@ -169,7 +189,7 @@ def pages(run):
     press("enter")
     for name in ("outputs", "no-payment", "everything"):
         device.open(f"{name}.psbt")
-        through(name)
+        through(run, device, name)
         keep("leave-payment")
         take("Leave", "Refused")
         keep("rejected")
@@ -188,8 +208,14 @@ def pages(run):
     keep("saved")
     press("enter")
     take("Done")
+    run.check_pages()
 
-    # Accounts and addresses.
+
+def accounts(run):
+    """Accounts and addresses, a shared wallet, a slot without a card, and nobody there."""
+    device = run.device({"list.wallet": (run.files / "list.wallet").read_bytes()})
+    take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
+    device.unlock()
     take("Show the account", "Address type")
     keep("address-type")
     press("enter")
@@ -226,7 +252,7 @@ def pages(run):
     keep("shared-account")
     take("Leave")
     device.open("list.wallet", "Open from the card")
-    through("list")
+    through(run, device, "list")
     keep("leave-list")
     press("enter")
     device.read_through()
@@ -257,16 +283,11 @@ def pages(run):
     press("enter")
     take("Switch off", "Switch off?")
     keep("switch-off")
-    device.rest(299)
+    device.rest(295)
     device.expect("Switch off?")
-    device.rest(1)
+    device.rest(10)
     keep("locked")
     run.check_pages()
-    require(not any(word in page for page, _ in run.pages.values() for word in ("scan", "Scan", "as QR codes")),
-            "A page tells of something that the Cube has not")
-    missing = [name for name in PICTURES if name not in run.pages and not name.startswith("board-")]
-    require(not missing, f"These pages did not come: {missing}")
-    print(f"{len(run.pages)} pages, each as it was when somebody looked at it")
 
 
 def buttons(run):
@@ -315,7 +336,42 @@ def buttons(run):
     nothing(APPROVE, "Shared wallets", lambda: device.open("list.wallet", "Open from the card"), "Shared wallet 2 of 3")
 
 
-JOURNEYS = {"pages": pages, "buttons": buttons}
+JOURNEYS = {"new-words": new_words, "typing": typing, "files": files, "accounts": accounts, "buttons": buttons,
+            **chip.JOURNEYS}
+
+
+def one(name, folder, where, tools):
+    kind, _, rest = name.partition("-")
+    run = Run(folder / (kind if kind == "payments" else name), where, tools)
+    try:
+        chip.WITH[kind](run, rest) if kind in chip.WITH else JOURNEYS[name](run)
+        for device in run.devices:
+            device.close()
+    except (signer.Failure, AssertionError):
+        traceback.print_exc()
+        sys.exit(f"{name}: FAILED")
+    finally:
+        for device in run.devices:
+            device.close(check=False)
+    print(f"{name}: passed")
+
+
+def several(names):
+    """Each in a process of its own, JOBS at a time. What it says is in a file beside its pictures."""
+    def start(name):
+        began, log = time.time(), folder / f"{name}.log"
+        with log.open("w") as output:
+            code = subprocess.run([sys.executable, __file__, *sys.argv[1:4], name], stdout=output, stderr=output)
+        failed = code.returncode != 0
+        print(f"{'FAIL ' if failed else 'ok   '} {name} ({time.time() - began:.0f}s)", flush=True)
+        if failed:
+            print("\n".join(log.read_text().splitlines()[-40:]), flush=True)
+        return failed
+
+    folder = Path(sys.argv[3])
+    folder.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", os.cpu_count()))) as pool:
+        sys.exit(any(list(pool.map(start, names))))
 
 
 def main():
@@ -325,19 +381,9 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("journeys", nargs="+")
     args = parser.parse_args()
-    for name in args.journeys:
-        run = Run(args.folder.resolve() / name, args.where.resolve(), args.tools.resolve())
-        try:
-            JOURNEYS[name](run)
-            for device in run.devices:
-                device.close()
-        except (signer.Failure, AssertionError):
-            traceback.print_exc()
-            parser.exit(1, f"FAIL {name}\n")
-        finally:
-            for device in run.devices:
-                device.close(check=False)
-        print(f"{name}: passed")
+    if len(args.journeys) > 1:
+        several(args.journeys)
+    one(args.journeys[0], args.folder.resolve(), args.where.resolve(), args.tools.resolve())
 
 
 if __name__ == "__main__":

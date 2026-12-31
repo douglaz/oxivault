@@ -167,7 +167,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
         }
 
-        private void Remove()
+        public void Remove()
         {
             card?.Dispose();
             card = null;

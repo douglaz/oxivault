@@ -1,5 +1,6 @@
 #!/bin/sh
-# cube.sh [FOLDER]: reproduce the Cube trial and replay the Cube journeys.
+# cube.sh [FOLDER]: everything about the Maix Cube: two equal builds of both images, and the journeys of the trial
+# and of the signer, with their faults. JOBS says how many emulated boards of the signer run side by side.
 set -eu
 SIGNER_SHELL=disco
 . "$(dirname "$0")/env.sh"
@@ -12,11 +13,27 @@ sh "$SIGNER/scripts/cube-release.sh" "$reference"
 printf 'Maix Cube evidence in %s\n' "$out"
 second="$LOGS/second/signer"
 mkdir -p "$second"
-tar -C "$SIGNER" --exclude target -c cube files scripts screen/font | tar -C "$second" -x
+tar -C "$SIGNER" --exclude target -c buttons card core cube curve files maix q screen scripts specter | tar -C "$second" -x
 CUBE_TARGET="$LOGS/a" sh "$SIGNER/scripts/cube-image.sh" "$out/images"
 CUBE_TARGET="$LOGS/b" sh "$second/scripts/cube-image.sh" "$out/rebuilt"
-cmp "$out/images/trial.bin" "$out/rebuilt/trial.bin"
-sha256sum "$out/images/trial.bin"
+for image in trial signer; do
+  cmp "$out/images/$image.bin" "$out/rebuilt/$image.bin"
+done
+sha256sum "$out/images/trial.bin" "$out/images/signer.bin"
+
+# What the journeys of the signer compare with: the command line, and the files that it signs.
+tools=$out/tools
+mkdir -p "$tools/files"
+(cd "$SIGNER/cli" && cargo build --quiet --release --locked --target-dir "$LOGS/cli")
+cp "$LOGS/cli/release/oxivault-signer" "$tools"
+(cd "$SIGNER/simulator" && cargo run --quiet --release --locked --target-dir "$LOGS/files" --example files -- "$tools/files")
+signing="$SIGNER/journeys/cube/signing.py"
+start signer python3 "$signing" "$out/images/signer.bin" "$tools" "$out/signer" new-words typing files accounts \
+  times-time-2-2-0 times-time-20-2-0 times-time-64-2-0 times-tap-64
+finish
+start payments python3 "$SIGNER/scripts/payments.py" "$tools/oxivault-signer" "$out/payments" \
+  python3 "$signing" "$out/images/signer.bin" "$tools" "$out/device"
+finish
 for journey in judge-card judge-camera trial-card no-card deny silent-power hung-panel hung-card clock resets; do
   case $journey in
     judge-*) source=$reference ;;

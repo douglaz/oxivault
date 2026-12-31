@@ -45,7 +45,8 @@ class Steps:
                 raise ValueError(f"{kind}: different pixels in {name}")
 
 
-def card_file(path):
+def empty_card(path):
+    """A card with one partition, and where mtools finds that."""
     mbr = bytearray(512)
     mbr[446:462] = struct.pack(
         "<B3sB3sII", 0, b"\xfe\xff\xff", 0x0c, b"\xfe\xff\xff", PARTITION,
@@ -57,7 +58,11 @@ def card_file(path):
         file.truncate(CARD_SIZE)
     subprocess.run(["mkfs.fat", "-F32", f"--offset={PARTITION}", "-i", "42424242", path],
                    check=True, stdout=subprocess.DEVNULL)
-    partition = f"{path}@@{PARTITION * 512}"
+    return f"{path}@@{PARTITION * 512}"
+
+
+def card_file(path):
+    partition = empty_card(path)
     subprocess.run(["mcopy", "-i", partition, "-", "::KEEP.TXT"], input=KEEP, check=True)
     return partition
 
