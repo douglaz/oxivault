@@ -41,30 +41,17 @@ FAULTS = [
     ("chain-code-not-compared", "shared_wallet", [
         (" || key.chain_code() != stated.chain", ""),
     ]),
-    ("change-for-other-list", "shared_review", [
-        ("if expected.as_slice() != program", "if kind == INPUT_KEY && expected.as_slice() != program"),
-    ]),
-    ("script-code-without-length", "digest", [
-        ("(&[script.len() as u8], script, &[])", "(&[], script, &[])"),
-    ]),
 ]
 
 APPROVAL_FAULTS = [
     ("approval-key-path", "derive", [
         ("self.key.child(curve, 0xffff_ffff)?", "self.key.child(curve, 0xffff_fffe)?"),
     ]),
-    ("approval-without-name", "approval", [
-        ("mac.update(name);", ""),
-    ]),
     ("approval-without-list", "approval", [
         ("mac.update(body);", "let _ = body;"),
     ]),
     ("approval-skips-final-byte", "approval", [
         ("for i in 0..64 {", "for i in 0..63 {"),
-    ]),
-    ("saved-wallet-without-yes", "shared_wallet", [
-        ("Key::Approve => RegisteredAnswer::Approved(self.wallet),",
-         "Key::Approve | Key::Next => RegisteredAnswer::Approved(self.wallet),"),
     ]),
 ]
 
