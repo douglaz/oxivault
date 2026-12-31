@@ -192,10 +192,11 @@ pub fn enter_passphrase<D: Panel>(
             }
         }
         let count = crate::line::decimal(typed.len() as u32);
-        let characters: &[u8] = if typed.len() == 1 {
-            b" character"
-        } else {
-            b" characters"
+        let characters: &[u8] = match typed.len() {
+            1 => b" character",
+            // Three digits need the room between this and the name of the key.
+            100.. => b" chars",
+            _ => b" characters",
         };
         ui.show(&Screen {
             title: if approval_name {

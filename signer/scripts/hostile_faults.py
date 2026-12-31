@@ -60,8 +60,11 @@ FAULTS = [
      " typed.0.as_bytes().split(|b| *b == b' ').next().unwrap_or(b\"\"))"),
     ("program", "dice-skips-a-word-page", "screen/src/dice.rs",
      "Key::Next => first += ROWS,", "Key::Next => first += if first == 0 { 2 * ROWS } else { ROWS },"),
-    ("program", "signs-without-asking", "core/src/session.rs",
-     "Key::Approve if self.position + 1 == self.count =>", "Key::Approve =>"),
+    ("program", "signs-with-enter", "screen/src/keys.rs",
+     "Press::Right | Press::Down | Press::Enter => Key::Next,",
+     "Press::Enter if last => Key::Approve,\n                Press::Right | Press::Down | Press::Enter => Key::Next,"),
+    ("program", "leaves-out-pages", "core/src/session.rs",
+     "position: self.position + 1,", "position: self.count - 1,"),
     ("program", "never-locks", "screen/src/quiet.rs", "if self.ticks >= LONGEST {", "if self.ticks > LONGEST {"),
     ("program", "saves-the-wrong-memory", "screen/src/app.rs",
      "self.joiner.lend()[..bytes.len()].copy_from_slice(bytes);", ""),
@@ -76,6 +79,23 @@ FAULTS = [
     ("program", "signatures-stay", "screen/src/app.rs", "        self.signatures.fill(Signature::EMPTY);\n", ""),
     ("program", "last-code-stays", "screen/src/app.rs", "        self.painter.wipe();\n", ""),
     ("program", "scanned-text-stays", "screen/src/app.rs", "        self.face.device().forget_scan();\n", ""),
+    # The Mk4 and the Maix Cube.
+    ("program", "mk4-long-page-number", "screen/src/mk4/mod.rs",
+     "if number > 1 && line.as_bytes().len() + 3 + right.len() <= oled::LEGEND_COLUMNS {",
+     "let _ = right;\n    if number > 1 {"),
+    ("program", "mk4-signs-with-ok", "screen/src/mk4/mod.rs",
+     "Press::Letter(b'3') if last => Key::Approve,", "Press::Enter | Press::Letter(b'3') if last => Key::Approve,"),
+    ("program", "mk4-picture-stays", "screen/src/mk4/mod.rs",
+     "*self.0.frame = Frame::new();\n        self.0.device.show(self.0.frame);", "*self.0.frame = Frame::new();"),
+    ("program", "cube-long-page-number", "buttons/src/lib.rs",
+     'Line::<30>::of(&[b"Page ", at', 'Line::<13>::of(&[b"Page ", at'),
+    ("program", "cube-signs-with-enter-alone", "buttons/src/lib.rs",
+     "self.pick(&page, 1, false)?", "self.pick(&page, 0, false)?"),
+    ("program", "cube-asks-only-once", "buttons/src/lib.rs",
+     '0 if self.sure(question, text, b"Not yet", now)? => Key::Approve,',
+     '0 if self.sure(question, text, b"Not yet", now)? || true => Key::Approve,'),
+    ("program", "cube-picture-stays", "buttons/src/lib.rs",
+     "*self.frame = Frame::new();\n        self.device.show(self.frame);", "*self.frame = Frame::new();"),
     ("updater", "asks-for-no-attempt", "updater/src/flow.rs",
      "self.ask(&pages::few(self.updater.left()))?;", ""),
     ("updater", "few-attempts-by-computer", "updater/src/usb.rs", "b'I' => self.install(machine),",
@@ -99,11 +119,9 @@ def replay(target):
     if build.returncode:
         sys.exit(f"does not compile\n{build.stderr}")
     program = Path(os.environ["CARGO_TARGET_DIR"]) / "release" / "examples" / "replay"
-    try:
-        run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
-                             text=True, capture_output=True, errors="replace", timeout=600)
-    except subprocess.TimeoutExpired:
-        return "no end"
+    # A run that takes this long says nothing about the rules, and ends the whole script.
+    run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
+                         text=True, capture_output=True, errors="replace", timeout=600)
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)

@@ -278,7 +278,11 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             match self.choose_available(title.as_bytes(), rows)? {
                 Choice::Row(0) => self.sign_file(master, None)?,
                 Choice::Row(1) => self.sign_codes(master, None)?,
-                Choice::Row(2) => self.show_account(master)?,
+                Choice::Row(2) => {
+                    self.show_account(master)?;
+                    self.wipe_wallet();
+                    wipe_stack(self.stack);
+                }
                 Choice::Row(3) => self.show_receiving(master)?,
                 Choice::Row(4) => return Ok(Next::Start),
                 Choice::Row(5) => return Ok(Next::Update),
@@ -448,7 +452,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         )
     }
 
-    /// The user chooses the number of an account, for a wallet that watches it.
+    /// The user chooses the number of an account, for a wallet that watches it. The caller wipes its text.
+    #[inline(never)]
     fn show_account(&mut self, master: &Master) -> Result<(), Off> {
         let Some(taproot) = self.address_type()? else {
             return Ok(());

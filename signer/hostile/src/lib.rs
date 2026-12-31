@@ -13,14 +13,18 @@ pub mod codes;
 pub mod curve;
 pub mod disk;
 pub mod input;
+mod look;
 pub mod payment;
 pub mod program;
 pub mod shared;
 pub mod updater;
 pub mod wallet;
 
+#[path = "../../simulator/src/oled.rs"]
+mod oled;
 #[path = "../../simulator/src/reader.rs"]
 mod reader;
+use reader::Seen;
 
 /// The colour of each pixel of a frame, as the reader wants it.
 fn pixels(frame: &[u8]) -> Vec<u8> {
@@ -29,8 +33,8 @@ fn pixels(frame: &[u8]) -> Vec<u8> {
 }
 
 /// What a frame of the Q says. Most frames come again and again, and reading one takes long.
-fn seen(frame: &[u8]) -> Rc<reader::Seen> {
-    thread_local!(static KNOWN: RefCell<HashMap<Vec<u8>, Rc<reader::Seen>>> = RefCell::default());
+fn seen(frame: &[u8]) -> Rc<Seen> {
+    thread_local!(static KNOWN: RefCell<HashMap<Vec<u8>, Rc<Seen>>> = RefCell::default());
     KNOWN.with_borrow_mut(|known| {
         if let Some(seen) = known.get(frame) {
             return seen.clone();

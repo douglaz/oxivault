@@ -5,9 +5,13 @@ shown, or gave away a secret. The targets know the rules on locks, the fee, far 
 were made beside them. They found nothing wrong with those, and missed F10, because they had the same wrong rule. Two
 facts that the pages leave out stay open. All of this ran on a computer and on emulated boards. Nothing has run on a device.
 
+**Since then** the faces of the Coldcard Mk4 and the Maix Cube are in it as well. 40 minutes on 4 processors found nothing
+wrong with them, and still reached new code at the end. The [search can find](#can-it-find-a-real-defect) the one crash
+that a reader had found on the Mk4.
+
 ## How
 
-Six targets give the signer what a card, a camera, a computer or a hand could give it.
+Seven targets give the signer what a card, a camera, a computer or a hand could give it.
 [libFuzzer](https://llvm.org/docs/LibFuzzer.html) changes the input and keeps what reaches new code. Each target builds
 its input with a structure (a payment, a card, a series of codes, a script of keys) and then damages it, so that most
 inputs get past the first check. The answer is compared with a second program that was written from the
@@ -19,51 +23,70 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 | `curve` | Keys, digests, signatures, scalars at the borders, single changed bits | HACL\* and `schnorr.c` accept what both `libsecp256k1` and `k256` accept, with a low S |
 | `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height, longest delay in blocks and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
 | `codes` | BBQr series in any order, repeated, damaged, from two files, with wrong counts | A model over sets of parts takes the same parts and gives the same file. What the signer shows as codes comes back whole |
-| `program` | The whole program on both boards: words, passphrase, keys, touches, cards, codes, waiting, power cuts | A file that leaves was judged good, was shown page by page and was approved at the end, by a whole touch of *Sign* on the touch board. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts |
+| `program` | The whole program on its four faces, the Q, the Specter board, the Coldcard Mk4 and the Maix Cube: words, passphrase, keys, touches, cards, codes, waiting, power cuts, and payments with up to about 2,100 pages | A file that leaves was judged good, was shown page by page and was approved at the end: by a whole touch of *Sign* on the touch board, by `3` on the last page of the Mk4, and on the Cube by going to *Sign now* there and Enter. No line is cut or leaves the page. The pages of the Q, the Mk4 and the Cube are read from the dots. On the Cube nothing that signs or forgets is marked when its page opens. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts |
 | `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted, with a warning if it forbids older ones. With seven attempts at the PIN left or fewer, each needs a question on the device, and the cable gets none, also from a computer with a program of its own |
+| `shared` | Damaged descriptors of a shared wallet, and payments from one | No panic, and a signed file with as many inputs. No second reading is compared here: the theorems and `compare/tests/shared.rs` do that |
 
-`curve` and `payment` run C code, with the sanitizers for addresses and undefined behaviour. The others are safe Rust
+`curve`, `payment` and `shared` run C code, with the sanitizers for addresses and undefined behaviour. The others are safe Rust
 and run without them, about nine times as fast. The size of the stack is not measured here but by `builds.sh` and the
 journeys.
 
-**The rules can fail.** `hostile.sh faults` puts 39 deliberate faults into a copy of the signer, at least three for
-each target. Every one breaks a rule on a stored input.
+**The rules can fail.** `hostile.sh faults` puts 52 deliberate faults into a copy of the signer, at least three for
+each target but `shared`, which has none. Every one breaks a rule on a stored input.
 
 ## What ran
 
 | Target | Time of all jobs together | Kept | Code reached (edges) in the last run |
 | --- | --- | --- | --- |
-| `card` | 13 h | 181 | 2231 to 2232 in an hour |
+| `card` | 13 h | 182 | 2231 to 2232 in an hour |
 | `curve` | 9 h 45 min | 74 | 1615 to 1616 in an hour |
-| `payment` | 39 h, of these 28 h with sanitizers | 340 | 6164 to 6177 in the last hour, then almost nothing in 20 minutes |
+| `payment` | 39 h, of these 28 h with sanitizers | 341 | 6164 to 6177 in the last hour, then almost nothing in 20 minutes |
 | `codes` | 4 h | 73 | 1401 to 1403 in an hour |
-| `program` | 38 h | 438 | 6857 to 7030 in the last hour, then almost nothing in 20 minutes |
+| `program`, two faces | 38 h | 438 | 6857 to 7030 in the last hour, then almost nothing in 20 minutes |
+| `program`, four faces | 2 h 40 min | 871 | 9551 to 9852 in 40 minutes |
 | `updater` | 12 h | 249 | 2857 to 2880 in half an hour |
+| `shared` | 40 min | 212 | 2514 to 3178 in 10 minutes, from a single input |
 
-The last runs of `payment`, `program` and `updater` were with the joined rules of this version. The figures of the other
-three targets are from before, and 20 more minutes of each with the joined rules broke none. No run of this version found a
-defect of the signer. `updater` still reached new code in its last half hour.
+Only the rows `program`, four faces, and `shared` are from the last round. It ran in a copy that clears its picture faster and
+is otherwise the same, and every input that it kept passes on the signer itself. The other rows are from the round before.
+There the last runs of `payment`, `program` and `updater` were with the joined rules, and 20 more minutes of the other three
+broke none. Neither of these runs found a defect of the signer. `updater` still reached new code in its last half hour.
 
-Every journey of the Q ran once, before the rules were joined: 83, all as they should be. This took 3 hours on 6 processors.
+Every journey of the Q ran once in the round before, before the rules were joined: 83, all as they should be. This took 3 hours
+on 6 processors.
+
+## Can it find a real defect?
+
+A payment with more than 1,000 pages crashed the signer on the Mk4, because the number of the page ran into the names of the
+keys. A reader found this, not the fuzzer, which did not know this display and made no payment that long. With the repair
+taken out in a copy, the target now finds the crash by itself, after 66 seconds and once more after 2 minutes on 4 processors,
+from 888 inputs without a single long payment. The signer passes both inputs.
+
+It took six tries. The first five searches, 48 minutes together, found nothing, because an input with a long payment on this
+display was far too rare. Now one byte chooses the display and the length of the payment, and one change of eight goes to it.
 
 ## Coverage
 
-Lines of the signer that some input reaches (`hostile.sh coverage`):
+Lines of the signer that some stored input reaches (`hostile.sh coverage`), in this version:
 
 | | Lines | Reached |
 | --- | ---: | ---: |
-| The proven core, `core/` | 2,616 | 97.6 % |
+| The proven core, `core/` | 3,960 | 91.3 % |
 | The card's file system, `files/` | 659 | 99.4 % |
-| Files on the card, for both boards, `card/` | 67 | 100.0 % |
-| The program, and the pages of the Q, `screen/` | 1,206 | 94.2 % |
-| The pages for a finger, `touch/` | 647 | 96.3 % |
-| The updater, `updater/` | 589 | 94.7 % |
-| The image tool and the sender over USB, `image/` | 280 | 57.9 % |
-| Our side of the curve library, and the verifier for BIP-340, `curve/` | 119 | 73.9 % |
+| Files on the card, for all boards, `card/` | 67 | 100.0 % |
+| The program, and the pages of the Q and the Mk4, `screen/` | 2,680 | 84.2 % |
+| The pages for a finger, `touch/` | 810 | 95.8 % |
+| The pages for three buttons, `buttons/` | 689 | 93.9 % |
+| The updater, `updater/` | 628 | 94.3 % |
+| The image tool and the sender over USB, `image/` | 295 | 56.3 % |
+| Our side of the curve library, and the verifier for BIP-340, `curve/` | 128 | 72.7 % |
 | HACL\*, unchanged, `curve/hacl/` | 2,680 | 69.7 % |
 
 **What no target reaches:**
 
+- *A shared wallet in the whole program.* `shared` checks the core alone. `program` finds the menu, and never gets a list that
+  it could approve. So two thirds of `screen/src/shared.rs`, the saved approvals (`core/src/approval.rs`) and the pages for the
+  approval on each face are left to the theorems, the simulator and the journeys. This is the largest gap.
 - *What only others call*: single numbers of a review, for the command line and the comparisons, and `image/src/wrong.rs`,
   which makes bad images for the journeys.
 - *Three texts about the card*: a file above 160 KB, no FAT format, no place. The target `card` reaches the errors behind
@@ -76,7 +99,7 @@ Lines of the signer that some input reaches (`hostile.sh coverage`):
 - *What is left in two places.* The names of the card's files and the state of the unpacker are wiped as well, but no
   target can look at them.
 - *What is not there on a computer.* The pauses of the outer memory (`updater/src/outer.rs`), the display's own part of
-  `frame.rs`, the blinding of the curve with noise, and all of `firmware/` and `specter/`. The journeys run these
+  `frame.rs`, the blinding of the curve with noise, and all of `firmware/`, `specter/` and `cube/`. The journeys run these
   on the emulated boards, and there only with honest input and with faults of the card, the scanner and the power.
 - *The HACL\* code for signing.* The signer only verifies with it.
 - *The vendor's boot program and the scanner's own firmware.*
@@ -128,5 +151,5 @@ before the question. It refuses a lock and a delay by time.
 
 ## In the gate
 
-`full.sh` runs the attacks, every stored input and 20 seconds of fuzzing for each target. A campaign is
+`full.sh` runs the attacks, every stored input, 20 seconds of fuzzing for each target and the deliberate faults. A campaign is
 `hostile.sh long TARGET SECONDS`, then `hostile.sh keep TARGET`.

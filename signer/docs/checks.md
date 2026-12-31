@@ -18,7 +18,7 @@ The proofs use Lean 4 v4.37.1 and Mathlib v4.37.1.
 | `journeys.sh` | Uses an emulated Q: there and back, payments that Bitcoin Core mines, every page beside the simulator, secrets in the memory, crashes, power cuts, and faults that must be seen. `full.sh` runs one of each kind. `journeys.sh all` runs every journey and can take several hours. The journey `shared` takes the files that `regtest.sh` leaves in `SHARED_JOURNEY_FILES`, and is left out without them |
 | `disco.sh` | The same for the Specter DIY board, on both of its panels, with `shared` as above |
 | `cube.sh` | The same for the Sipeed Maix Cube, with its trial and its release of Krux. The pages are read from the dots of the panel. They are the same as in the simulator, where `quick.sh glass` reads them too |
-| `hostile.sh` | Fuzzes six targets with damaged and hostile input: `short` for the full gate, which also replays every stored input, `long TARGET SECONDS` for a campaign, `keep` to store what reaches more, `coverage` by file, `faults` to see that their rules notice deliberate faults. See the [report](hostile-input-report.md) |
+| `hostile.sh` | Fuzzes seven targets with damaged and hostile input: `short` for the full gate, which also replays every stored input and runs `faults`, `long TARGET SECONDS` for a campaign, `keep` to store what reaches more, `coverage` by file, `faults` to see that their rules notice deliberate faults. See the [report](hostile-input-report.md) |
 | `full.sh` | All of it from a clean build, plus the comparison with other crates and a second check of every proof by Lean's own checker |
 
 `Q_JOURNEYS=all` makes the full gate run every Q journey, with the longer repetitions.

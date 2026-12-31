@@ -150,7 +150,9 @@ fn show_words<F: Face>(face: &mut F, words: &Words, count: usize) -> Result<bool
             .take(ROWS);
         for (i, (row, word)) in rows.0.iter_mut().zip(page).enumerate() {
             let number = decimal((first + i + 1) as u32);
-            *row = Line::of(&[number.as_bytes(), b"  ", word]).unwrap_or_default();
+            // The words stand below each other, also where the numbers get a second digit.
+            let gap = &b"   "[..2 + to.as_bytes().len() - number.as_bytes().len()];
+            *row = Line::of(&[number.as_bytes(), gap, word]).unwrap_or_default();
         }
         let text = rows.0.each_ref().map(Line::as_bytes);
         match face.dice_page(title.as_bytes(), &text, first != 0, last, false)? {

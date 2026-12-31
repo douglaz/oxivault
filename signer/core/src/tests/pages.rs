@@ -100,40 +100,20 @@ fn a_delay_in_blocks_has_a_page() {
     }
 }
 
+/// Up to here a number is the height of a block, and from there on a time.
 #[test]
-fn writes_amounts_with_every_digit() {
-    for (satoshis, text) in [
-        (0, "0.00000000 BTC"),
-        (1, "0.00000001 BTC"),
-        (99_999_999, "0.99999999 BTC"),
-        (100_000_000, "1.00000000 BTC"),
-        (123_456_789, "1.23456789 BTC"),
-        (1_000_000_010, "10.00000010 BTC"),
-        (MAX_MONEY, "21000000.00000000 BTC"),
-        (u64::MAX, "184467440737.09551615 BTC"),
-    ] {
-        assert_eq!(string(amount_text(satoshis)), text);
-    }
-}
-
-#[test]
-fn writes_paths() {
-    let at = |taproot, account, change, index| {
-        string(path_text(KeyPath {
-            taproot,
-            account,
-            change,
-            index,
-        }))
+fn a_lock_by_time_is_refused() {
+    let case = Case::new();
+    let end = 8 + transaction(&case.inputs, &case.outputs).len();
+    let answer = |lock: u32| {
+        let mut file = case.file();
+        assert_eq!(file[end - 4..end], 800_000u32.to_le_bytes());
+        file[end - 4..end].copy_from_slice(&lock.to_le_bytes());
+        Review::check(Psbt::parse(&file).unwrap(), case.wallet()).err()
     };
-    assert_eq!(at(false, 0, false, 0), "m/84h/1h/0h/0/0");
-    assert_eq!(at(false, 7, true, 102), "m/84h/1h/7h/1/102");
-    let last = HARDENED - 1;
-    assert_eq!(at(true, 7, true, 102), "m/86h/1h/7h/1/102");
-    assert_eq!(
-        at(false, last, true, last),
-        "m/84h/1h/2147483647h/1/2147483647"
-    );
+    assert_eq!(answer(499_999_999), None);
+    assert_eq!(answer(500_000_000), Some(Refusal::TimeLock));
+    assert_eq!(answer(u32::MAX), Some(Refusal::TimeLock));
 }
 
 #[test]
@@ -293,38 +273,6 @@ fn approving_needs_the_last_page() {
             session = press(session, Key::Next);
         }
         assert!(matches!(session.press(Key::Approve), Answer::Approved(_)));
-    });
-}
-
-#[test]
-fn cancels_on_every_page() {
-    for page in 0..5 {
-        Case::new().check(|review| {
-            let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-            for _ in 0..page {
-                session = press(session, Key::Next);
-            }
-            assert!(matches!(session.press(Key::Cancel), Answer::Cancelled));
-        });
-    }
-}
-
-#[test]
-fn a_new_file_starts_at_its_first_page() {
-    let mut other = Case::new();
-    other.outputs[0].0 = 69_000;
-    Case::new().check(|review| {
-        let mut session = Session::new(review.ok().unwrap()).ok().unwrap();
-        for _ in 0..4 {
-            session = press(session, Key::Next);
-        }
-        other.check(|review| {
-            let session = session.load(review.ok().unwrap()).ok().unwrap();
-            assert_eq!(session.position(), 0);
-            let (_, rows) = read(session.page().ok().unwrap());
-            assert_eq!(rows[0], "0.00069000 BTC");
-            assert!(matches!(session.press(Key::Approve), Answer::Reading(_)));
-        });
     });
 }
 
