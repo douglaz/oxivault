@@ -1,9 +1,10 @@
 use oxivault_signer_files::{Block, Blocks, CardError, Store};
 
-use crate::{SPI1, feed, gpio, output, pin, read, retry, spi_clock, spi_init, write};
+use crate::{Deadline, SPI1, feed, gpio, output, pin, read, retry, spi_clock, spi_init, write};
 
 const CS: u32 = 13;
-const TIMEOUT: usize = 65_536;
+const READ_MS: u32 = 100;
+const WRITE_MS: u32 = 500;
 
 pub struct Card {
     block_address: bool,
@@ -40,17 +41,15 @@ impl Card {
             5 => Ok(false),
             _ => Err(CardError::Strange),
         })?;
-        let mut ready = false;
-        for _ in 0..512 {
+        let deadline = Deadline::after(1_000);
+        loop {
             Self::transaction(55, 0, |status| Self::idle_status(status).map(|_| ()))?;
-            ready = Self::transaction(41, if v2 { 1 << 30 } else { 0 }, Self::idle_status)?;
-            if ready {
+            if Self::transaction(41, if v2 { 1 << 30 } else { 0 }, Self::idle_status)? {
                 break;
             }
-            feed();
-        }
-        if !ready {
-            return Err(CardError::Strange);
+            if !deadline.pending() {
+                return Err(CardError::Strange);
+            }
         }
         let block_address = Self::transaction(58, 0, |status| {
             Self::good(status)?;
@@ -143,8 +142,9 @@ impl Card {
         }
     }
 
-    fn response() -> Result<u8, CardError> {
-        for _ in 0..TIMEOUT {
+    fn response(milliseconds: u32) -> Result<u8, CardError> {
+        let deadline = Deadline::after(milliseconds);
+        while deadline.pending() {
             let response = Self::byte(0xff)?;
             if response != 0xff {
                 return Ok(response);
@@ -158,7 +158,7 @@ impl Blocks for Card {
     fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError> {
         Self::transaction(17, self.address(number)?, |status| {
             Self::good(status)?;
-            if Self::response()? != 0xfe {
+            if Self::response(READ_MS)? != 0xfe {
                 return Err(CardError::Broken);
             }
             for byte in bytes {
@@ -181,10 +181,11 @@ impl Store for Card {
             }
             Self::byte(0xff)?;
             Self::byte(0xff)?;
-            if Self::response()? & 0x1f != 5 {
+            if Self::response(WRITE_MS)? & 0x1f != 5 {
                 return Err(CardError::Broken);
             }
-            for _ in 0..TIMEOUT {
+            let deadline = Deadline::after(WRITE_MS);
+            while deadline.pending() {
                 if Self::byte(0xff)? == 0xff {
                     return Ok(());
                 }

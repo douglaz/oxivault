@@ -128,7 +128,7 @@ def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
     contents = log.read_text(errors="replace")
     if (result.returncode or "BOOT PROBE COMPLETE" not in contents
             or re.search(r"\[ERROR\]|There was an error executing command|Could not compile assembly|No such command or device", contents)):
-        raise SystemExit(f"Krux boot probe failed. See {log}")
+        raise SystemExit(f"Cube boot probe failed. See {log}")
     if not judge and ("non existing peripheral" in contents or (directory / "serial.log").stat().st_size):
         raise SystemExit(f"Trial touched an unmapped register or wrote to the serial console. See {log}")
     print(f"Boot probe completed. See {log}")

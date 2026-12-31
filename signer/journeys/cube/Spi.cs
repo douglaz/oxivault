@@ -27,12 +27,18 @@ namespace Antmicro.Renode.Peripherals.SPI
         public bool CanRead => (regs[0x4c / 4] & 1) != 0 && Received != 0;
         public bool CanWrite => (regs[0x4c / 4] & 2) != 0 && regs[2] == 1 && tx.Count < 32;
 
+        public void Stall()
+        {
+            stalled = true;
+        }
+
         public void Reset()
         {
             Array.Clear(regs, 0, regs.Length);
             tx.Clear();
             rx.Clear();
             remaining = 0;
+            stalled = false;
         }
 
         public uint ReadDoubleWord(long offset)
@@ -41,6 +47,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 case 0x20: return (uint)tx.Count;
                 case 0x24: return (uint)Received;
+                case 0x28 when stalled: return 1;
                 case 0x28: return (tx.Count == 0 ? 4u : 0u) | (tx.Count < 32 ? 2u : 0u)
                     | (Received != 0 ? 8u : 0u) | (Received == 32 ? 16u : 0u);
                 case 0x30: case 0x34: return (Received > regs[0x1c / 4] ? 16u : 0u) | (tx.Count == 0 ? 1u : 0u);
@@ -158,5 +165,6 @@ namespace Antmicro.Renode.Peripherals.SPI
         private readonly Queue<uint> tx = new Queue<uint>();
         private readonly Queue<uint> rx = new Queue<uint>();
         private int remaining;
+        private bool stalled;
     }
 }

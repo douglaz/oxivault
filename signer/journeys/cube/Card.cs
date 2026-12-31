@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Miscellaneous;
@@ -17,24 +18,25 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         public void Insert(string path, long capacity)
         {
-            Pull();
+            Remove();
+            this.path = path;
+            this.capacity = capacity;
             card = new SDCard(path, capacity, persistent: true, spiMode: true);
+            blockAddressed = SDHelpers.TypeFromCapacity((ulong)capacity) != CardType.StandardCapacity_SC;
+            writeNumber = 0;
         }
 
-        public void Pull()
+        public void InterruptWrite(int block, int wireByte, int tornPrefix, bool power)
         {
-            card?.Dispose();
-            card = null;
-            selected = false;
-        }
-
-        public void InterruptWrite(int dataBytes, bool power)
-        {
-            if(dataBytes <= 0 || dataBytes > 512)
+            if(block <= 0 || wireByte <= 0 || wireByte > WriteResponse + 3
+                || tornPrefix < 0 || tornPrefix >= SectorSize || (tornPrefix != 0 && wireByte != WriteResponse + 1))
             {
-                throw new ArgumentOutOfRangeException(nameof(dataBytes));
+                throw new ArgumentException("Invalid SD write interruption");
             }
-            interruptAt = dataBytes;
+            writeNumber = 0;
+            interruptBlock = block;
+            interruptByte = wireByte;
+            this.tornPrefix = tornPrefix;
             cutPower = power;
         }
 
@@ -42,19 +44,21 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             card?.Reset();
             selected = false;
+            writePosition = 0;
         }
 
         public uint Exchange(int select, int bits, int format, uint word, ulong clock)
         {
+            uint floating = uint.MaxValue >> (32 - bits);
             if(card == null)
             {
-                return uint.MaxValue >> (32 - bits);
+                return floating;
             }
             if(format != 0 || bits % 8 != 0 || pins.Function(26) != 71
                 || pins.Function(27) != 83 || pins.Function(28) != 70)
             {
                 this.Log(LogLevel.Error, "SD card transfer with invalid pin or frame configuration");
-                return uint.MaxValue >> (32 - bits);
+                return floating;
             }
             if(!gpio.Drives(29, false))
             {
@@ -63,57 +67,118 @@ namespace Antmicro.Renode.Peripherals.SPI
                     card.FinishTransmission();
                 }
                 selected = false;
-                inWrite = false;
-                writeData = 0;
-                return uint.MaxValue >> (32 - bits);
+                writePosition = 0;
+                return floating;
             }
+
             uint result = 0;
             for(int shift = bits - 8; shift >= 0; shift -= 8)
             {
                 byte data = (byte)(word >> shift);
-                if(!selected)
+                if(!selected && card != null)
                 {
+                    selected = true;
                     if(data == 0x40 && clock > 400_000)
                     {
                         this.Log(LogLevel.Error, "SD initialization clock exceeds 400 kHz: {0}", clock);
-                        return uint.MaxValue >> (32 - bits);
+                        return floating;
                     }
-                    inWrite = data == 0x58; // CMD24, single block write.
-                    selected = true;
-                    writeData = 0;
-                    headerBytes = 6;
-                }
-                result = (result << 8) | (card?.Transmit(data) ?? 0xffu);
-                if(headerBytes != 0)
-                {
-                    headerBytes--;
-                }
-                else if(inWrite && interruptAt != 0)
-                {
-                    if(writeData != 0 || data == 0xfe)
+                    if(data == 0x58) // CMD24, single block write.
                     {
-                        if(writeData++ == interruptAt)
-                        {
-                            this.Log(LogLevel.Info, "SD interrupted after {0} data bytes", interruptAt);
-                            interruptAt = 0;
-                            Pull();
-                            if(cutPower)
-                            {
-                                sysctl.Restart(2);
-                            }
-                        }
+                        writeNumber++;
+                        writePosition = 1;
+                        address = 0;
                     }
                 }
+                byte reply = card == null ? (byte)0xff : writePosition == 0 ? card.Transmit(data) : WriteByte(data);
+                result = (result << 8) | reply;
             }
             return result;
         }
 
+        private byte WriteByte(byte data)
+        {
+            int position = writePosition++;
+            if(position >= 2 && position <= 5)
+            {
+                address = (address << 8) | data;
+            }
+            if(position == 6)
+            {
+                this.Log(LogLevel.Info, "SD write {0}, sector {1}", writeNumber, Sector);
+            }
+            if(position > WriteToken && position <= WriteToken + SectorSize)
+            {
+                payload[position - WriteToken - 1] = data;
+            }
+
+            byte result;
+            switch(position)
+            {
+                // Renode SDCard persists on its data response. Hand that byte
+                // to it during programming so the host can observe busy first.
+                case WriteResponse: result = 5; break;
+                case WriteResponse + 1: result = 0; break;
+                case WriteResponse + 2:
+                    if(card.Transmit(data) != 5)
+                    {
+                        this.Log(LogLevel.Error, "SD write did not reach its data response");
+                    }
+                    result = 0;
+                    break;
+                default: result = card.Transmit(data); break;
+            }
+
+            if(writeNumber == interruptBlock && position == interruptByte)
+            {
+                Interrupt();
+            }
+            return result;
+        }
+
+        private void Interrupt()
+        {
+            this.Log(LogLevel.Info, "SD {0} at write {1}, byte {2}, sector {3}, prefix {4}",
+                cutPower ? "power cut" : "removal", writeNumber, interruptByte, Sector, tornPrefix);
+            interruptBlock = 0;
+            Remove();
+            if(tornPrefix != 0)
+            {
+                using(var image = File.OpenWrite(path))
+                {
+                    image.Position = (long)Sector * SectorSize;
+                    image.Write(payload, 0, tornPrefix);
+                }
+            }
+            if(cutPower)
+            {
+                Insert(path, capacity);
+                sysctl.Restart(2);
+            }
+        }
+
+        private void Remove()
+        {
+            card?.Dispose();
+            card = null;
+            selected = false;
+            writePosition = 0;
+        }
+
+        private uint Sector => blockAddressed ? address : address / SectorSize;
+
+        private const int SectorSize = 512;
+        private const int WriteToken = 9; // Six command bytes, one idle byte and R1.
+        private const int WriteResponse = WriteToken + SectorSize + 3; // Data, two CRC bytes, response.
         private readonly CubePins pins;
         private readonly CubeGpioHs gpio;
         private readonly CubeSysctl sysctl;
-        private int interruptAt, writeData, headerBytes;
-        private bool cutPower, inWrite;
+        private readonly byte[] payload = new byte[SectorSize];
+        private string path;
+        private long capacity;
+        private uint address;
+        private int writeNumber, writePosition, interruptBlock, interruptByte, tornPrefix;
+        private bool blockAddressed, cutPower, selected;
         private SDCard card;
-        private bool selected;
     }
 }

@@ -114,10 +114,27 @@ fn ticks() -> u64 {
     unsafe { core::ptr::read_volatile(0x0200_bff8 as *const u64) }
 }
 
+struct Deadline {
+    start: u64,
+    limit: u64,
+}
+
+impl Deadline {
+    fn after(milliseconds: u32) -> Self {
+        Self {
+            start: ticks(),
+            limit: ticks_for(milliseconds),
+        }
+    }
+
+    fn pending(&self) -> bool {
+        ticks().wrapping_sub(self.start) < self.limit
+    }
+}
+
 pub fn wait(milliseconds: u32) {
-    let start = ticks();
-    let limit = ticks_for(milliseconds);
-    while ticks().wrapping_sub(start) < limit {
+    let deadline = Deadline::after(milliseconds);
+    while deadline.pending() {
         let cycles: u64;
         // Step the busy wait in short CPU intervals so the CLINT bus stays free.
         unsafe { asm!("rdcycle {0}", out(reg) cycles, options(nomem, nostack)) };
@@ -197,7 +214,8 @@ fn power_register(register: u32) -> Option<u8> {
     read(I2C, 0x54);
     write(I2C, 0x10, register);
     write(I2C, 0x10, 0x700);
-    for _ in 0..20_000 {
+    let deadline = Deadline::after(50);
+    while deadline.pending() {
         if read(I2C, 0x80) != 0 {
             return None;
         }
@@ -231,7 +249,16 @@ fn spi_init(base: usize, divider: u32, frame: u32, format: u32) {
 }
 
 fn retry(mut ready: impl FnMut() -> bool) -> bool {
-    (0..20_000).any(|_| ready())
+    if ready() {
+        return true;
+    }
+    let deadline = Deadline::after(20);
+    while deadline.pending() {
+        if ready() {
+            return true;
+        }
+    }
+    false
 }
 
 fn change(base: usize, offset: usize, clear: u32, set: u32) {

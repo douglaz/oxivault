@@ -54,6 +54,10 @@ def mc_cube_insert_card(path, size):
     monitor.Machine["sysbus.spi1"].Target.Insert(path, size)
 
 
+def mc_cube_interrupt_write(block, byte, prefix, power):
+    monitor.Machine["sysbus.spi1"].Target.InterruptWrite(block, byte, prefix, power)
+
+
 def mc_cube_trial_reset(path):
     payload = File.ReadAllBytes(path)
     bus = monitor.Machine.SystemBus
@@ -72,7 +76,3 @@ def mc_cube_trial_reset(path):
 
     hart0.AddHook(0x1000, boot)
     hart1.AddHook(0x1000, sleep)
-
-
-def mc_cube_interrupt_write(count, power):
-    monitor.Machine["sysbus.spi1"].Target.InterruptWrite(count, power)

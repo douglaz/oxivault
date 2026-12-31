@@ -1,0 +1,30 @@
+{
+  "judge": {
+    "acknowledge": "797e452e01e8f65909a4b1f69fee0f8d866a72bca56c840bf8141fc9158a09cc",
+    "card-files": "3a885e5a46d440f1eb78f6dd23baf5091a1ccb728fd06f801e60f2e385d59142",
+    "card-status": "b07cd375f12944d5bc45cbdc746c25e78702661414e61b7b8ede510940c2b173",
+    "disclaimer": "adb1831c39924d40e3b8bd25713c036e4bdebbebd5b9ea9cf601c64c6384298d",
+    "load-mnemonic": "97738450b486834ac643c676876c2dacf4824d3047ba3f00bec69bc326f8ac27",
+    "login": "cf5488dd674301d558079b31dbaa64c4d7728544f2cafac0bb38fe3a95620e1e",
+    "scan-result": "898a0e4eb3a82d35bb6d3065a506c5372a41f9c803ce995ae51512ebada0fef1"
+  },
+  "trial": {
+    "buttons": "6b6b0b66ff06e5db6f3af649f72a8cdec3b063253af3c475ac248bf957dc2eb0",
+    "buttons-finished": "67fd8b663950038c3efcd9771164d1d378add02c3e45f780bb30754e81983077",
+    "card": "da8b7146443fe9aedf55b236e4fac8706d6422c60ed126a187cebd1cfaf29b6f",
+    "colors": "0b0f79cd5725f51acb9922e87ddc13e2c88304c3c09922c43fd433d97a8d99c1",
+    "confirm": "e7647907d0bec8077b29148cfa44bfb0162243738fa70c22cba04c492cdf429c",
+    "crash": "f2b387486821a3597917e5822bc99148514883c2606c309e2e1f2abc92103f28",
+    "no-card": "7edff9aaf208aa8c9d7c30b4a0f467c06bdd0215e74fa8ea6c6cf3f036d8bffa",
+    "power": "0bce94208dfdd70964eb7688d70695ea07180ca991f58c9299fdabb401005fde",
+    "removed": "fd00fd24f1e7ffdd306f0e29818fd868bd8e759b360b3a24ff2f6dfe8264b47a",
+    "restarted-crash": "22b1c5096824e27efc391ddad4491fcd04e10e0f9d780e819e407d6a210caf4c",
+    "restarted-watchdog": "cff8476682cf3c4a84e6978bc631276afe1db097f97695bd59f45dea80671dfa",
+    "save-no-answer": "65513e6678a531d2a7e29e0b0043b962d427e36c360eab4ffd0f1782fa4e41a7",
+    "saved": "4164eb436ce7d89ec684a5c1c0f91bdc72d58c8285cfef760840dda0dd923313",
+    "silent-card": "dcda053969cbbe8622b451ad68d6ee6eaf1da2b9c179dd8d8dd26c7849e13bbe",
+    "silent-power": "4af6356bbfcebacaf7d5780b53f4b5ebf52475895c4abbccfa87ccfe74e6deb3",
+    "start": "3b71c7f89e5a6e3f55a6616b9e8549ea912489e9c36ff6a6b5f227b62e7cb56f",
+    "watchdog": "0c49904fd451819b9bbc7ba61f0aa18a73cc320440a8ea697c5ac058e4853b0f"
+  }
+}

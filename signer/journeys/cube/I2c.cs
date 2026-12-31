@@ -18,9 +18,9 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public long Size => 0xa4;
 
-        public void SetPresent(bool present)
+        public void Stall()
         {
-            this.present = present;
+            stalled = true;
         }
 
         public void Reset()
@@ -40,6 +40,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 device[1] = 0x20; // Battery present.
                 device[0x78] = 0xd7; // 3440 ADC counts at 1.1 mV/count.
             }
+            stalled = false;
             ResetTransaction();
         }
 
@@ -84,7 +85,11 @@ namespace Antmicro.Renode.Peripherals.I2C
                 bool connected = sensor != null
                     ? sensor.Powered && controller[1] == 0x21 && pins.Function(41) == 130 && pins.Function(40) == 131
                     : controller[1] == 0x34 && pins.Function(30) == 126 && pins.Function(31) == 127;
-                if(!present || !connected)
+                if(stalled)
+                {
+                    return;
+                }
+                if(!connected)
                 {
                     abort = 1; // No ACK on the address.
                     return;
@@ -165,6 +170,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private byte register;
         private uint abort;
         private bool writing;
-        private bool present = true;
+        private bool stalled;
     }
 }
