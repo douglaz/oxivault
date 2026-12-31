@@ -175,7 +175,7 @@
         default = pkgs.mkShell {
           packages = common ++ [
             rust aeneas lean pkgs.cargo-nextest
-            pkgs.valgrind pkgs.gcc-arm-embedded pkgs.bitcoind
+            pkgs.valgrind pkgs.gcc-arm-embedded pkgs.bitcoind pkgs.zbar
           ];
           AENEAS_LEAN = "${aeneasLean}";
           IN_SIGNER_SHELL = "default";

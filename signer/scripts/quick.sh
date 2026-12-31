@@ -93,17 +93,26 @@ cube() {
   CUBE_TARGET="$LOGS/cube-target" sh "$S/cube-image.sh" "$LOGS/cube"
 }
 
-# The shared screens and the pages for a touch screen.
+# The shared screens, and the pages for a touch screen and for three buttons.
 glass() {
   python3 "$S/font.py" --check-oled
   python3 "$S/oled-text.py"
   (cd "$SIGNER/simulator" && cargo test --quiet --locked --test mk4)
+  # The pages of the Maix Cube, and its three buttons, on the simulator.
+  (cd "$SIGNER/simulator" && cargo build --quiet --release --locked --bins --example files --target-dir "$SIGNER/.work/simulator")
+  mkdir -p "$LOGS/tools/files"
+  "$SIGNER/.work/simulator/release/examples/files" "$LOGS/tools/files"
+  python3 "$SIGNER/journeys/cube/signing.py" "$SIGNER/.work/simulator/release/oxivault-signer-simulator" \
+    "$LOGS/tools" "$LOGS/cube-journeys" pages buttons
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"
   cargo fmt --check
   cargo clippy --quiet --all-targets --locked -- -D warnings
   cargo test --quiet --locked --lib
+  cd "$SIGNER/buttons"
+  cargo fmt --check
+  cargo clippy --quiet --all-targets --locked -- -D warnings
 }
 
 for part in "$@"; do
