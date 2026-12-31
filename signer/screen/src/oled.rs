@@ -6,8 +6,12 @@ use oxivault_signer_core::{COLUMNS, ROWS, TITLE_COLUMNS};
 pub const WIDTH: usize = 128;
 pub const HEIGHT: usize = 64;
 pub const LEGEND_COLUMNS: usize = 25;
+pub(crate) const VISIBLE_SPACE: u8 = 0x7f;
+/// The open box used for a space on a review page, in OLED bank columns.
+pub const SPACE_BOX: [u8; 6] = [0, 0x60, 0x40, 0x40, 0x60, 0];
 const _: () = assert!(TITLE_COLUMNS * OLED_TITLE.step <= WIDTH);
 const _: () = assert!(COLUMNS * OLED_BODY.step < WIDTH);
+const _: () = assert!(SPACE_BOX.len() == OLED_BODY.step);
 const _: () = assert!(2 + LEGEND_COLUMNS * SMALL.step < WIDTH);
 const _: () = assert!((ROWS + 2) * 8 == HEIGHT);
 
@@ -78,6 +82,13 @@ fn write(columns: &mut [u8; WIDTH], left: usize, text: &[u8], font: &Font) {
     let step = font.step;
     assert!(left + step * text.len() <= WIDTH);
     for (i, &letter) in text.iter().enumerate() {
+        let at = left + i * step;
+        if letter == VISIBLE_SPACE && step == SPACE_BOX.len() {
+            for (column, ink) in columns[at..at + step].iter_mut().zip(SPACE_BOX) {
+                *column ^= ink;
+            }
+            continue;
+        }
         let letter = if matches!(letter, b' '..=b'~') {
             letter
         } else {
@@ -86,7 +97,7 @@ fn write(columns: &mut [u8; WIDTH], left: usize, text: &[u8], font: &Font) {
         for x in 0..step {
             for y in 0..font.height {
                 if font.ink(letter, x, y) {
-                    columns[left + i * step + x] ^= 1 << y;
+                    columns[at + x] ^= 1 << y;
                 }
             }
         }

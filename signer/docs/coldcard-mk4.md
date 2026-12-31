@@ -61,6 +61,8 @@ timing and the limits of the physical PSRAM remain open.
 The [Mk4 walkthrough](first-mk4.md) covers the signer and the return to the official firmware.
 The signer and the desktop simulator share the OLED face. OK advances through a review and 3
 confirms the final page when signing, approving a signer list or opening a saved approval.
+The passphrase review shows an open box for each space, including at the ends. A fresh press restarts the
+five-minute idle timer. A held key counts once.
 
 ## Replay
 
