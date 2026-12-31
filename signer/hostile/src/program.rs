@@ -4,7 +4,7 @@
 //!
 //! [`Log`] holds the rules. Whatever leaves the device as signed must be the file that was read last, with
 //! signatures, and the user must have seen every page that a second reading of this file asks for, and have
-//! approved at the last one.
+//! approved at the last one. The same is true of the list of a shared wallet, before the wallet opens.
 
 use crate::card::{everything, names};
 use crate::codes::Parts;
@@ -13,6 +13,7 @@ use crate::input::Input;
 use crate::look::{on_cube, on_mk4, on_q, Look};
 use crate::payment::{build_long, check_signed, join, judge, pages, split, Map, Page};
 use crate::reader::QR_CODE;
+use crate::shared::{a_list, List, MAGIC};
 use crate::wallet::{PASSPHRASE, WALLET, WORDS};
 use bitcoin::hashes::{sha256, Hash};
 use miniz_oxide::deflate::compress_to_vec;
@@ -30,8 +31,9 @@ use oxivault_signer_screen::{
 };
 use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::io::Write;
+use std::rc::Rc;
 
 /// The firmware feeds the watchdog only so often until the program looks at the user again.
 const PORTIONS: u32 = 400_000;
@@ -85,6 +87,9 @@ impl Curve for Working<'_> {
 
 // ---- What the user does ----
 
+/// An input whose first byte is this or more is about a shared wallet.
+const SHARED: u8 = 0xe0;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Board {
     Q,
@@ -98,6 +103,7 @@ impl Board {
         match byte {
             0xc0..=0xcf => Board::Mk4,
             0xd0..=0xdf => Board::Cube,
+            SHARED.. => [Board::Q, Board::Specter, Board::Mk4, Board::Cube][usize::from(byte & 3)],
             _ if byte & 1 == 1 => Board::Specter,
             _ => Board::Q,
         }
@@ -109,6 +115,8 @@ impl Board {
         let i = match byte {
             0xa0..=0xaf => byte >> 1,
             0xc8..=0xcf | 0xd8..=0xdf => byte,
+            // For one in eight.
+            0xf8..=0xfb => 1,
             _ => return 0,
         };
         [2, 95, 110, 400, 994, 997, 1010, 2100][usize::from(i & 7)]
@@ -169,6 +177,8 @@ struct Script<'a> {
     touch: bool,
     /// The codes of each payment file.
     series: Vec<Vec<Vec<u8>>>,
+    /// The lists and saved approvals on the card, in the order of their names. None without a shared wallet.
+    wallets: Vec<Vec<u8>>,
 }
 
 /// More than the review of any file here has.
@@ -210,11 +220,88 @@ impl Script<'_> {
         keys
     }
 
-    /// A row of the menu of an open wallet. Two of the boards have no scanner, and no row for it.
+    /// A row of a menu that has one for the scanner and maybe one for the update. Not every board has these.
+    fn entry(&self, i: usize, scanner: usize, update: usize) -> Vec<Step> {
+        let no_scanner = matches!(self.board, Board::Mk4 | Board::Cube) && i > scanner;
+        let no_update = matches!(self.board, Board::Specter | Board::Cube) && i > update;
+        self.row(i - usize::from(no_scanner) - usize::from(no_update))
+    }
+
+    /// A row of the menu of an open wallet.
     fn home(&self, i: usize) -> Vec<Step> {
-        self.row(match self.board {
-            Board::Mk4 | Board::Cube if i > 1 => i - 1,
-            _ => i,
+        self.entry(i, 1, 5)
+    }
+
+    /// Opens a list or a saved approval from the menu of the shared wallets. What the signer has saved comes behind
+    /// the files that were there.
+    fn open(&mut self) -> Vec<Step> {
+        let i = [0, 1, 2, 3, 3, 0, 1, 1][self.input.below(8)];
+        let file = self.wallets.get(i);
+        let saved = file.is_none_or(|file| List::saved(file).is_some());
+        let before = match file {
+            // The full list, although the code is wrong.
+            Some(file) if !saved && file.starts_with(MAGIC) => self.row(0),
+            // This page has no room for the choice.
+            _ if saved && self.board == Board::Cube => vec![Step::Key(Press::Enter)],
+            _ => vec![],
+        };
+        let by_code = !matches!(self.board, Board::Mk4 | Board::Cube) && self.input.below(4) == 1;
+        let from = match file {
+            Some(file) if by_code => [self.row(1), vec![Step::Scan(file.clone())]],
+            _ => [self.row(0), self.file(i)],
+        };
+        [from.concat(), before, self.sign()].concat()
+    }
+
+    /// What there is to do with an open shared wallet, or nothing if this choice is for something else.
+    fn choose_shared(&mut self, choice: usize) -> Option<Vec<Step>> {
+        if self.wallets.is_empty() {
+            return None;
+        }
+        let row = |script: &Self, i| script.entry(i, 3, 6);
+        Some(match choice {
+            // Sign, save, and back to the wallet.
+            9..=11 => {
+                let by_code = choice == 11 && matches!(self.board, Board::Q | Board::Specter);
+                let from = if by_code {
+                    let series = self.series[self.input.below(self.series.len())].clone();
+                    [row(self, 3), series.into_iter().map(Step::Scan).collect()]
+                } else {
+                    let file = self.input.below(3);
+                    [row(self, 2), self.file(file)]
+                };
+                let save = [self.sign(), self.row(0), self.go_on(), self.entry(2, 1, 9)];
+                [from.concat(), save.concat()].concat()
+            }
+            12 => {
+                let name = &PASSPHRASE[..1 + self.input.below(6)];
+                [row(self, 0), self.enter_passphrase(name), self.go_on()].concat()
+            }
+            13 => {
+                let next = match self.touch {
+                    true => beside(2, 3, LAST - HIGH - GAP, HIGH),
+                    false => Step::Key(Press::Down),
+                };
+                let mut steps = [row(self, 1), vec![next; self.input.below(3)]].concat();
+                steps.extend(match self.board {
+                    Board::Cube => vec![Step::Key(Press::Enter), take("Back to the wallet")],
+                    Board::Specter => vec![beside(0, 2, LAST, HIGH)],
+                    _ => vec![Step::Key(Press::Cancel)],
+                });
+                steps
+            }
+            // Another one, or the same.
+            22 => [row(self, 4), self.open()].concat(),
+            // The words again, and then the list or its saved approval.
+            0 => {
+                let sure = match self.board {
+                    Board::Cube => vec![Step::Key(Press::Down), Step::Key(Press::Enter)],
+                    _ => vec![],
+                };
+                let forget = [row(self, 5), sure, self.unlock(), self.home(7)].concat();
+                [forget, self.open()].concat()
+            }
+            _ => return None,
         })
     }
 
@@ -389,6 +476,9 @@ impl Script<'_> {
         }
         self.left -= 1;
         let choice = self.input.below(24);
+        if let Some(steps) = self.choose_shared(choice) {
+            return Some(steps);
+        }
         let small = |input: &mut Input| input.below(6);
         Some(match choice {
             0 => self.unlock(),
@@ -610,10 +700,16 @@ impl Script<'_> {
 struct Log {
     /// What the program was given last, from the card or from codes.
     source: Option<Vec<Map>>,
+    /// The same, if it was a list or a saved approval.
+    wallet_file: Option<Vec<u8>>,
+    /// The list of the shared wallet that is open.
+    open: Option<Rc<List>>,
+    /// The memory for payment files has had one since the last wallet was closed.
+    used: bool,
     /// What the glass has felt since the last page of a review came.
     felt: Vec<Fingers>,
     /// The pages of the review of this file that were shown.
-    seen: BTreeMap<usize, Page>,
+    seen: BTreeSet<(usize, Page)>,
     /// Where the review is, and how many pages it has.
     at: (usize, usize),
     approved: bool,
@@ -634,8 +730,9 @@ struct Log {
 }
 
 impl Log {
-    fn new_source(&mut self, file: &[u8]) {
+    fn new_source(&mut self, file: &[u8], wallet: bool) {
         self.source = split(file);
+        self.wallet_file = wallet.then(|| file.to_vec());
         self.seen.clear();
         self.approved = false;
     }
@@ -643,8 +740,53 @@ impl Log {
     fn page(&mut self, title: &str) {
         self.title = title.to_string();
         self.at = (0, 0);
-        if let Some(wallet) = title.strip_prefix("Wallet ") {
+        // Another page says "Wallet file too large".
+        let wallet = title.strip_prefix("Wallet ");
+        if let Some(wallet) = wallet.filter(|wallet| wallet.len() == 8) {
             self.wallet = wallet.to_string();
+        }
+        match title.strip_prefix("Shared wallet ") {
+            Some(threshold) if threshold.contains(" of ") => self.opened(threshold),
+            _ => {}
+        }
+        if ["Shared wallets", "Oxivault signer", "Locked"].contains(&title) {
+            let closed = self.open.take().is_some();
+            self.used &= title == "Shared wallets" && !closed;
+        }
+    }
+
+    /// The menu of an open shared wallet is there. The user has approved this list, or wants to open the wallet of
+    /// an approval that this wallet made.
+    fn opened(&mut self, threshold: &str) {
+        if self.open.is_none() {
+            assert!(self.is_ours(), "opened for another wallet");
+            assert!(self.approved, "nobody approved the list");
+            let file = self.wallet_file.take().expect("opened without a file");
+            let saved = List::saved(&file);
+            let saved = saved.map(|(list, name)| (list.saved_page(&name), list));
+            // The list is a line of the file, or behind the code of an approval.
+            let code = file.get(7).map_or(0, |name| 72 + usize::from(*name));
+            let all = file.split(|byte| *byte == b'\n').chain(file.get(code..));
+            let lists = all.filter_map(|text| List::read(text.trim_ascii()));
+            let lists = lists.map(|list| (list.pages(), list));
+            let known = saved
+                .into_iter()
+                .chain(lists)
+                .find(|(pages, _)| *pages == self.seen);
+            let (_, list) = known.expect("not all of the list was shown, or it was changed");
+            self.open = Some(list);
+        }
+        let (required, count) = self.open.as_ref().unwrap().threshold;
+        assert_eq!(threshold, format!("{required} of {count}"));
+    }
+
+    /// The word on the button for what the user has read.
+    fn question(&self) -> &'static str {
+        let saved = |(_, (title, _)): &(usize, Page)| title == "Saved approval";
+        match self.wallet_file {
+            None => "Sign",
+            Some(_) if self.seen.iter().any(saved) => "Open",
+            Some(_) => "Approve",
         }
     }
 
@@ -672,7 +814,9 @@ impl Log {
                 self.review_page(look.title.clone(), rows, at);
             }
             // The second question belongs to the last page.
-            None if look.title == "Sign the payment?" => self.title = look.title.clone(),
+            None if self.at.0 != 0 && look.title.starts_with(self.question()) => {
+                self.title = look.title.clone();
+            }
             None if look.title.starts_with("Words ") => {
                 self.dice_page(&look.title, rows.iter().map(String::as_str));
             }
@@ -719,8 +863,10 @@ impl Log {
             .split(['/', 'h'])
             .filter_map(|number| number.parse().ok())
             .collect();
-        let &[purpose @ (84 | 86), 1, account, 0, last] = &numbers[..] else {
-            panic!("another path: {path}");
+        let (purpose, account, last) = match (&numbers[..], &self.open) {
+            (&[48, 1, account, 2, 0, last], Some(_)) => (48, account, last),
+            (&[purpose @ (84 | 86), 1, account, 0, last], None) => (purpose, account, last),
+            _ => panic!("another path: {path}"),
         };
         assert_eq!(last, index, "another number");
         if self.is_ours() {
@@ -730,9 +876,14 @@ impl Log {
                 change: false,
                 index,
             };
-            let script = &WALLET.key(path).script;
-            let right = bitcoin::Address::from_script(script, bitcoin::Network::Testnet).unwrap();
+            let key = match &self.open {
+                Some(list) => list.key(path),
+                None => WALLET.key(path),
+            };
+            let right =
+                bitcoin::Address::from_script(&key.script, bitcoin::Network::Testnet).unwrap();
             assert_eq!(address, right.to_string(), "another address");
+            assert!(key.path == path, "another account");
         }
     }
 
@@ -744,7 +895,10 @@ impl Log {
             Board::Q if matches!(press, Press::Letter(b'y' | b'Y')) => self.approve(),
             Board::Mk4 if press == Press::Letter(b'3') => self.approve(),
             // It takes all three buttons in this order, and the last press is on this row of the second question.
-            Board::Cube if press == Press::Enter && self.mark.as_deref() == Some("Sign now") => {
+            Board::Cube
+                if press == Press::Enter
+                    && self.mark == Some(format!("{} now", self.question())) =>
+            {
                 let mut pressed = self.pressed.iter();
                 let mut all = [Press::Up, Press::Enter, Press::Down, Press::Enter].iter();
                 if all.all(|wanted| pressed.any(|press| press == wanted)) {
@@ -756,13 +910,19 @@ impl Log {
     }
 
     fn review_page(&mut self, title: String, mut rows: Vec<String>, at: (usize, usize)) {
+        for row in &mut rows {
+            row.truncate(row.trim_end().len());
+        }
         rows.retain(|row| !row.is_empty());
         if self.at != at {
             self.pressed.clear();
         }
         self.title = title.clone();
         self.at = at;
-        self.seen.insert(at.0, (title, rows));
+        // On the Cube the choice can have a page of its own.
+        if !rows.is_empty() {
+            self.seen.insert((at.0, (title, rows)));
+        }
         self.felt.clear();
     }
 
@@ -813,11 +973,21 @@ impl Log {
             "signed for keys that the wallet does not have"
         );
         let source = self.source.as_ref().expect("signed without a file");
-        let expected = judge(&join(source)).expect("signed what must be refused");
+        let expected = judge(&join(source), self.open.as_deref());
+        let expected = expected.expect("signed what must be refused");
         check_signed(file, &expected);
-        let seen: Vec<_> = self.seen.values().cloned().collect();
-        assert_eq!(seen, pages(&expected), "not everything was shown");
+        let pages: BTreeSet<_> = (1..).zip(pages(&expected)).collect();
+        assert_eq!(self.seen, pages, "not everything was shown");
         assert!(self.approved, "nobody approved");
+    }
+
+    /// An approval goes to the card.
+    fn approval(&self, name: &str, file: &[u8]) {
+        let open = self.open.as_ref().expect("no list was approved");
+        let (list, inside) = List::saved(file).expect("a wrong code");
+        assert!(list.same_as(open), "the approval of another list");
+        let bad = |letter| "\"*/:<>?\\|".contains(letter);
+        assert!(name.starts_with(&format!("wallet-{}", inside.replace(bad, "_"))));
     }
 
     /// The text for a wallet that watches the account.
@@ -861,6 +1031,8 @@ struct World<'a> {
     food: &'a Food,
     log: Log,
     scanning: bool,
+    /// What is scanned is the list of a shared wallet.
+    for_wallet: bool,
     parts: Parts,
     text: Vec<u8>,
     /// What the Q shows, and whether that was read.
@@ -967,7 +1139,11 @@ impl World<'_> {
     }
 
     fn scan_one(&mut self, code: Vec<u8>) {
-        let _ = self.parts.add(&code);
+        if self.for_wallet {
+            self.log.new_source(&code, true);
+        } else {
+            let _ = self.parts.add(&code);
+        }
         self.text = code;
     }
 }
@@ -1003,6 +1179,7 @@ impl Device for World<'_> {
             return false;
         }
         self.scanning = self.script.input.below(16) != 1;
+        self.for_wallet = self.log.title == "Shared wallets";
         self.parts = Parts::default();
         self.scanning
     }
@@ -1014,7 +1191,8 @@ impl Device for World<'_> {
                 true => decompress_to_vec_with_limit(&file, LARGEST).unwrap_or_default(),
                 false => file,
             };
-            self.log.new_source(&file);
+            self.log.new_source(&file, false);
+            self.log.used = true;
         }
     }
 
@@ -1032,9 +1210,16 @@ impl Device for World<'_> {
     }
 
     fn read(&mut self, file: &File, memory: &mut [u8]) -> Result<usize, FileError> {
+        // A wallet that was closed has left nothing. The memory for a list has no other use.
+        let wallet = memory.len() == WALLET_FILE;
+        assert!(
+            !wallet && self.log.used || memory.iter().all(|byte| *byte == 0),
+            "the file of a closed wallet stays"
+        );
+        self.log.used |= !wallet;
         let volume = self.open()?;
         let length = read(&mut Fed(&mut self.disk, self.food), &volume, file, memory)?;
-        self.log.new_source(&memory[..length]);
+        self.log.new_source(&memory[..length], wallet);
         Ok(length)
     }
 
@@ -1042,6 +1227,8 @@ impl Device for World<'_> {
         let text = String::from_utf8(name.as_bytes().to_vec()).unwrap();
         if text.ends_with(".txt") {
             self.log.account(bytes);
+        } else if text.ends_with(".approval") {
+            self.log.approval(&text, bytes);
         } else {
             assert!(text.contains("-signed"), "{text}");
             self.log.signed(bytes);
@@ -1247,15 +1434,9 @@ impl<'b> Face for Spy<'_, 'b> {
     }
     fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off> {
         self.title(page.title().as_bytes());
-        if self.log().is_ours() {
-            let expected = bitcoin::Address::from_script(
-                &WALLET.key(page.path).script,
-                bitcoin::Network::Testnet,
-            )
-            .unwrap();
-            assert!(!page.path.change);
-            assert_eq!(page.address.as_bytes(), expected.to_string().as_bytes());
-        }
+        let rows = page.rows().map(|row| row.as_bytes().to_vec()).concat();
+        let text = String::from_utf8(rows).unwrap().replace(' ', "");
+        self.log().address_page(page.path.index, &text);
         self.0.receiving(page)
     }
     fn receiving_code(
@@ -1270,24 +1451,6 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Scan");
         self.0.listen(progress)
     }
-    fn review(
-        &mut self,
-        page: &core::Page,
-        number: usize,
-        count: usize,
-        action: ReviewAction,
-    ) -> Result<Key, Off> {
-        let text = |text: &core::Text| String::from_utf8(text.as_bytes().to_vec()).unwrap();
-        let rows = page.rows.iter().map(text).collect();
-        self.log()
-            .review_page(text(&page.title), rows, (number, count));
-        let key = self.0.review(page, number, count, action)?;
-        if matches!((key, action), (Key::Approve, ReviewAction::Sign)) {
-            assert!(self.log().touched_sign(), "nobody touched Sign");
-            self.log().approve();
-        }
-        Ok(key)
-    }
     fn review_rows(
         &mut self,
         title: &[u8],
@@ -1296,7 +1459,21 @@ impl<'b> Face for Spy<'_, 'b> {
         count: usize,
         action: ReviewAction,
     ) -> Result<Key, Off> {
-        self.0.review_rows(title, rows, number, count, action)
+        let text = |text: &[u8]| String::from_utf8(text.to_vec()).unwrap();
+        self.log()
+            .review_page(text(title), rows.map(text).to_vec(), (number, count));
+        let key = self.0.review_rows(title, rows, number, count, action)?;
+        if matches!(key, Key::Approve) {
+            let button = match action {
+                ReviewAction::Sign => "Sign",
+                ReviewAction::ApproveList => "Approve",
+                ReviewAction::OpenWallet => "Open",
+            };
+            assert_eq!(self.log().question(), button);
+            assert!(self.log().touched_sign(), "nobody touched {button}");
+            self.log().approve();
+        }
+        Ok(key)
     }
     fn show_series(
         &mut self,
@@ -1395,19 +1572,83 @@ fn series(file: &[u8], packed: bool) -> Vec<Vec<u8>> {
     (0..splitter.total()).map(part).collect()
 }
 
+/// A list, a saved approval of it and another list, each as it should be or not. Payments are from the first one, if
+/// it can be opened.
+fn wallet_files(input: &mut Input) -> (Rc<List>, Vec<Vec<u8>>) {
+    let first = a_list(input).0;
+    let usual = || List::read(&a_list(&mut Input::new(&[])).0).unwrap();
+    let list = List::read(&first).unwrap_or_else(usual);
+    let other = a_list(input).0;
+    let mut saved = list.approval(b"Savings");
+    let code = MAGIC.len() + 1 + 7 + 64;
+    match input.below(8) {
+        1 => saved[input.below(code)] ^= 1 << input.below(8),
+        2 => {
+            let at = input.half() as usize % saved.len();
+            saved[at] ^= 1 << input.below(8);
+        }
+        3 => drop(saved.splice(code.., other.clone())),
+        4 => saved[MAGIC.len() + 1] ^= 1,
+        5 => saved.truncate(input.half() as usize % saved.len()),
+        _ => {}
+    }
+    let one_branch = |n: &str| list.text().replace("<0;1>", n).into_bytes();
+    let first = match input.below(8) {
+        // As Sparrow writes it.
+        3 => {
+            let (receive, change) = (one_branch("0"), one_branch("1"));
+            [
+                b"# Both\n",
+                &first[..],
+                b"\n\n# Receive\r\n",
+                &receive,
+                b"\n# Change\n",
+                &change,
+            ]
+            .concat()
+        }
+        4 => [b"\r\n ", &first[..], b" \r\n"].concat(),
+        5 => [&first[..], b"\n", &other].concat(),
+        6 => [&first[..], &[b'\n'; WALLET_FILE]].concat(),
+        _ => first,
+    };
+    (list, vec![first, saved, other])
+}
+
 fn live(mut input: Input, room: &mut Room) {
     let first = input.byte();
     let board = Board::of(first);
     let mut disk = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
+    let shared = (first >= SHARED).then(|| wallet_files(&mut input));
+    let (list, wallets) = shared.map_or((None, vec![]), |(list, files)| (Some(list), files));
+    let wallet_names = ["1 list.txt", "2 saved.approval", "3 other.wallet"];
+    let mut files: Vec<_> = wallet_names
+        .into_iter()
+        .zip(wallets.iter().cloned())
+        .collect();
     let mut all = vec![];
     for (name, data) in [
         ("a payment.psbt", 0),
         ("Second.PSBT", Board::data_pages(first)),
     ] {
-        let (file, _) = build_long(&mut input, data);
-        if file.is_empty() {
-            continue;
+        let (file, _) = match &list {
+            // A payment of its own piece, so that the script stays where it is. The less there is, the simpler it gets.
+            Some(_) => {
+                let length = input.below(64);
+                let piece = &mut Input::new(input.bytes(length));
+                build_long(piece, data, list.as_deref())
+            }
+            None => build_long(&mut input, data, None),
+        };
+        if !file.is_empty() {
+            all.push(series(&file, input.flag()));
+            files.push((name, file));
         }
+    }
+    if all.is_empty() {
+        return;
+    }
+    for (name, file) in files {
         let library = disk.library();
         let made = library
             .root_dir()
@@ -1415,10 +1656,6 @@ fn live(mut input: Input, room: &mut Room) {
             .and_then(|mut new| new.write_all(&file));
         drop(made);
         drop(library);
-        all.push(series(&file, input.flag()));
-    }
-    if all.is_empty() {
-        return;
     }
     let trouble = input.below(8);
     // More files than the list has, or none.
@@ -1461,9 +1698,15 @@ fn live(mut input: Input, room: &mut Room) {
         board,
         touch: board == Board::Specter,
         series: all,
+        wallets,
     };
     if !locked_out {
         script.next = script.unlock().into();
+        if list.is_some() {
+            script.next.extend(script.home(7));
+            let open = script.open();
+            script.next.extend(open);
+        }
     }
     let food = Food(Cell::new(PORTIONS));
     let mut world = World {
@@ -1472,6 +1715,7 @@ fn live(mut input: Input, room: &mut Room) {
         food: &food,
         log: Log::default(),
         scanning: false,
+        for_wallet: false,
         parts: Parts::default(),
         text: vec![],
         frame: vec![],
@@ -1541,6 +1785,7 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
         board,
         touch,
         series: vec![],
+        wallets: vec![],
     };
     let rolls = include_str!("../../compare/data/dice.txt")
         .trim_end()
@@ -1636,6 +1881,7 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
         food: &food,
         log: Log::default(),
         scanning: false,
+        for_wallet: false,
         parts: Parts::default(),
         text: vec![],
         frame: vec![],

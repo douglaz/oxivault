@@ -13,13 +13,14 @@ use std::sync::{LazyLock, Mutex};
 pub const WORDS: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
 pub const PASSPHRASE: &str = "TREZOR";
-const HARDENED: u32 = 1 << 31;
+pub const HARDENED: u32 = 1 << 31;
 
 /// The signer's library, which remembers what it has said. Every file is signed twice, and all files are about
 /// a few keys. The library itself is the business of [`curve`](crate::curve).
 #[derive(Default)]
 pub struct Remembers {
     public_keys: Known<[u8; 32], [u8; 33]>,
+    children: Known<([u8; 33], [u8; 32]), [u8; 33]>,
     signatures: Known<(bool, [u8; 32], [u8; 32]), [u8; 64]>,
     verified: Known<Vec<u8>, ()>,
 }
@@ -45,7 +46,9 @@ impl Curve for Remembers {
         })
     }
     fn tweak_public(&self, key: &[u8; 33], tweak: &[u8; 32]) -> Option<[u8; 33]> {
-        curve::Secp256k1.tweak_public(key, tweak)
+        remember(&self.children, (*key, *tweak), || {
+            curve::Secp256k1.tweak_public(key, tweak)
+        })
     }
     fn negate(&self, secret: &[u8; 32]) -> Option<[u8; 32]> {
         curve::Secp256k1.negate(secret)
@@ -92,6 +95,8 @@ pub struct Key {
     pub secret: SecretKey,
     pub public: [u8; 33],
     pub script: ScriptBuf,
+    /// The script with the keys of all signers, if the wallet is shared.
+    pub witness: Option<ScriptBuf>,
 }
 
 impl Key {
@@ -166,11 +171,7 @@ impl Wallet {
         ];
         let new = || {
             let steps = numbers(path).map(ChildNumber::from);
-            let secret = self
-                .root
-                .derive_priv(&self.library, &steps)
-                .unwrap()
-                .private_key;
+            let secret = self.child(&steps).private_key;
             let public = secret.public_key(&self.library).serialize();
             let internal = XOnlyPublicKey::from_slice(&public[1..]).unwrap();
             let script = match path.taproot {
@@ -184,9 +185,14 @@ impl Wallet {
                 secret,
                 public,
                 script,
+                witness: None,
             }
         };
         known.entry(short).or_insert_with(new).clone()
+    }
+
+    pub fn child(&self, steps: &[ChildNumber]) -> Xpriv {
+        self.root.derive_priv(&self.library, &steps).unwrap()
     }
 
     /// The private key that all others come from.
@@ -202,8 +208,7 @@ impl Wallet {
             steps.push(HARDENED + 2);
         }
         let steps: Vec<_> = steps.into_iter().map(ChildNumber::from).collect();
-        let key = self.root.derive_priv(&self.library, &steps).unwrap();
-        Xpub::from_priv(&self.library, &key).to_string()
+        Xpub::from_priv(&self.library, &self.child(&steps)).to_string()
     }
 
     /// The fields that say that an input or output belongs to this key. `input` says which of both it is.

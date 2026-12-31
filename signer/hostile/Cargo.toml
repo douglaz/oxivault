@@ -19,6 +19,7 @@ bitcoin = { version = "=0.32.7", default-features = false, features = ["std"] }
 fatfs = { version = "=0.3.6", default-features = false, features = ["alloc", "std"] }
 k256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "schnorr"] }
 libfuzzer-sys = { version = "=0.4.13", optional = true }
+miniscript = { version = "=13.2.0", default-features = false, features = ["std"] }
 miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 oxivault-signer-buttons = { path = "../buttons" }
 oxivault-signer-card = { path = "../card" }
