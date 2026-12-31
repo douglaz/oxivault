@@ -1,3 +1,4 @@
+use oxivault_signer_buttons::SIDE;
 use oxivault_signer_screen::{oled, Color, HEIGHT, WIDTH};
 
 /// The colours of a frame, one number for each pixel.
@@ -13,15 +14,24 @@ pub fn png(frame: &[u8]) -> Vec<u8> {
 
 /// Crops the emulated OLED's pixels out of a frame.
 pub fn oled_png(frame: &[u8]) -> Vec<u8> {
+    corner(oled::WIDTH, oled::HEIGHT, frame)
+}
+
+pub fn cube_png(frame: &[u8]) -> Vec<u8> {
+    corner(SIDE, SIDE, frame)
+}
+
+/// The upper left part of a frame, for a display with fewer dots.
+fn corner(width: usize, height: usize, frame: &[u8]) -> Vec<u8> {
     let packed: Vec<_> = frame
         .as_chunks::<{ WIDTH / 4 }>()
         .0
         .iter()
-        .take(oled::HEIGHT)
-        .flat_map(|row| &row[..oled::WIDTH / 4])
+        .take(height)
+        .flat_map(|row| &row[..width / 4])
         .copied()
         .collect();
-    encode(oled::WIDTH, oled::HEIGHT, &packed)
+    encode(width, height, &packed)
 }
 
 /// Many frames in one picture, from left to right and from top to bottom, with a gap between them.

@@ -1,17 +1,22 @@
-//! files FOLDER: writes the files of the journeys on the STM32F469I-DISCO, all for the test words.
+//! files FOLDER: writes the files of the journeys on the STM32F469I-DISCO and on the Maix Cube, all for the
+//! test words.
 
 #[path = "../tests/common/mod.rs"]
 mod common;
 
 use common::scenes::{scene, three_coins};
 use common::{at, payment, psbt, psbt_among, shop, taproot, To};
-use oxivault_signer_core::{MAX_INPUTS, MAX_OUTPUTS};
+use oxivault_signer_core::{descriptor_checksum, MAX_INPUTS, MAX_OUTPUTS};
 
 fn main() {
     let folder = std::env::args().nth(1).expect("a folder");
     let folder = std::path::Path::new(&folder);
     let write = |name: &str, bytes: &[u8]| std::fs::write(folder.join(name), bytes).expect(name);
 
+    let shared = include_str!("../../compare/data/shared-approval.txt");
+    let list = shared.lines().nth(1).expect("a list").as_bytes();
+    let sum = descriptor_checksum(list).expect("a list of keys");
+    write("list.wallet", &[list, b"#", &sum].concat());
     write("payment.psbt", &payment());
     for name in [
         "outputs",

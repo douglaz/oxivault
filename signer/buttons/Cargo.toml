@@ -1,0 +1,20 @@
+[package]
+name = "oxivault-signer-buttons"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The pages of the signer for 240x240 dots and three buttons. For test coins only"
+publish = false
+
+[dependencies]
+oxivault-signer-core = { path = "../core" }
+oxivault-signer-screen = { path = "../screen" }
+
+# As in the core.
+[profile.release]
+opt-level = "s"
+panic = "abort"
+overflow-checks = true
+
+# A workspace of its own: the core stays free of dependencies.
+[workspace]

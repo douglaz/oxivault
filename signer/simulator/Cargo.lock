@@ -397,6 +397,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxivault-signer-buttons"
+version = "0.0.0"
+dependencies = [
+ "oxivault-signer-core",
+ "oxivault-signer-screen",
+]
+
+[[package]]
 name = "oxivault-signer-core"
 version = "0.0.0"
 
@@ -425,6 +433,7 @@ version = "0.0.0"
 dependencies = [
  "bitcoin",
  "minifb",
+ "oxivault-signer-buttons",
  "oxivault-signer-core",
  "oxivault-signer-curve",
  "oxivault-signer-screen",

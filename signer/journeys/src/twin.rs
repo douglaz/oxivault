@@ -7,7 +7,9 @@ use crate::common::scenes::Scene;
 use crate::common::{Card, UNLOCK};
 use oxivault_signer_core::Model;
 use oxivault_signer_screen::{oled, Event, Press, WIDTH};
-use oxivault_signer_simulator::{events, oled_png, png, read, read_oled, Seen, Simulator, Step};
+use oxivault_signer_simulator::{
+    events, oled_png, png, read, read_oled, Board, Seen, Simulator, Step,
+};
 use rsemu_dev_stm32::watch;
 use std::time::Instant;
 
@@ -19,7 +21,11 @@ const PATIENCE: u64 = 60;
 pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
     let card = Card::of(scene);
     let (before, steps) = script(&card, scene, b.model);
-    let done = Simulator::script_for(b.model, &card.0, steps.clone());
+    let board = match b.model {
+        Model::Q => Board::Q,
+        Model::Mk4 => Board::Mk4,
+    };
+    let done = Simulator::script_for(board, &card.0, steps.clone());
     // The simulator asks once more behind the last step.
     assert_eq!(done.waited.len(), steps.len() + 1, "it ended early");
     let files: Vec<_> = scene.files.iter().map(|(n, f)| (&n[..], &f[..])).collect();
