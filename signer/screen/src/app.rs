@@ -636,6 +636,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 Err(error) if matches!(output, Output::Approval) => {
                     let text = match error {
                         FileError::OnlyReading => "To save the approval, use a FAT32 card.",
+                        FileError::TableTooLarge => card_write_error(error),
                         FileError::Locked => "To save the approval, use an unlocked card.",
                         FileError::Full => {
                             "The card has no room for this approval. Use another card."
@@ -664,6 +665,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let text = match error {
             FileError::Missing => F::NO_CARD,
             FileError::OnlyReading
+            | FileError::TableTooLarge
             | FileError::Locked
             | FileError::Full
             | FileError::NotWritten
@@ -680,6 +682,9 @@ impl<C: Curve, F: Face> App<'_, C, F> {
 fn card_write_error(error: FileError) -> &'static str {
     match error {
         FileError::OnlyReading => "The signer cannot write to this card. Use a FAT32 card.",
+        FileError::TableTooLarge => {
+            "This card is too large to write to. Take one of at most 256 GB."
+        }
         FileError::Locked => "Nobody may write to this card. Use an unlocked card.",
         FileError::Full => "The card has no room for the file. Use another card.",
         FileError::NotWritten => "The file could not be written. Try again with another card.",
@@ -697,7 +702,9 @@ pub(crate) fn file_error(error: FileError) -> &'static str {
         FileError::OnlyReading => {
             "The signer cannot write to this card. Take one in FAT32 format, or show QR codes."
         }
-        FileError::TableTooLarge => "The FAT32 table is too large to write.",
+        FileError::TableTooLarge => {
+            "This card is too large to write to. Take one of at most 256 GB, or show QR codes."
+        }
         FileError::Locked => "Nobody may write to this card. Take another one, or show QR codes.",
         FileError::Full => {
             "The card has no place for the file. Take another one, or show QR codes."
