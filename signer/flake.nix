@@ -205,7 +205,7 @@
         };
         disco = pkgs.mkShell {
           packages = common ++ [
-            rust pkgs.gcc-arm-embedded renode pkgs.imagemagick pkgs.dosfstools pkgs.mtools pkgs.zbar pkgs.bitcoind
+            rust pkgs.gcc-arm-embedded renode pkgs.imagemagick pkgs.dosfstools pkgs.mtools pkgs.zbar pkgs.bitcoind pkgs.openssl
           ];
           BBQR = "${bbqr}/python";
           IN_SIGNER_SHELL = "disco";

@@ -4,11 +4,15 @@
 # deliberate faults, the device builds, and the journeys of an emulated Coldcard Q and Mk4. STATES as in
 # journeys.sh, with the state of the Mk4 in its folder mk4.
 # full.sh device runs the device builds and journeys with their regtest setup.
+# full.sh cube runs only the Maix Cube checks.
 set -eu
-if [ "${1:-}" = disco ]; then
-  shift
-  exec sh "$(dirname "$0")/disco.sh" "$@"
-fi
+case ${1:-} in
+  disco | cube)
+    group=$1
+    shift
+    exec sh "$(dirname "$0")/$group.sh" "$@"
+    ;;
+esac
 . "$(dirname "$0")/env.sh"
 S=$SIGNER/scripts
 echo "commit $(git -C "$SIGNER" rev-parse HEAD)"
@@ -89,6 +93,7 @@ finish
 # These take the longest and need nothing from the others, so only the last "finish" waits for them.
 start device device
 start disco sh "$S/disco.sh"
+start cube sh "$S/cube.sh"
 PARTS=
 start quick-from-clean sh "$S/quick.sh"
 start compare compare
@@ -106,7 +111,7 @@ grep -ohE '(official|random) [a-z0-9 ,]+: \{.*' "$LOGS/compare.log" || result=1
 # Both read the proofs that were just built.
 start recheck recheck
 start faults env JOBS="${FAULT_JOBS:-${JOBS:-8}}" sh "$S/faults.sh"
-PARTS="$PARTS device disco"
+PARTS="$PARTS device disco cube"
 finish || result=1
-cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log" || result=1
+cat "$LOGS/recheck.log" "$LOGS/faults.log" "$LOGS/device.log" "$LOGS/disco.log" "$LOGS/cube.log" || result=1
 exit "$result"
