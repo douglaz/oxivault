@@ -40,8 +40,14 @@ namespace Antmicro.Renode.Peripherals.SPI
             cutPower = power;
         }
 
+        public void Stall()
+        {
+            stalled = true;
+        }
+
         public void Reset()
         {
+            stalled = false;
             card?.Reset();
             selected = false;
             writePosition = 0;
@@ -98,6 +104,10 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private byte WriteByte(byte data)
         {
+            if(stalled && writePosition == WriteResponse + 1)
+            {
+                return 0;
+            }
             int position = writePosition++;
             if(position >= 2 && position <= 5)
             {
@@ -178,7 +188,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         private long capacity;
         private uint address;
         private int writeNumber, writePosition, interruptBlock, interruptByte, tornPrefix;
-        private bool blockAddressed, cutPower, selected;
+        private bool blockAddressed, cutPower, selected, stalled;
         private SDCard card;
     }
 }

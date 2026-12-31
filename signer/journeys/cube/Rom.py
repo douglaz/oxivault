@@ -54,6 +54,10 @@ def mc_cube_insert_card(path, size):
     monitor.Machine["sysbus.spi1"].Target.Insert(path, size)
 
 
+def mc_cube_stall_card():
+    monitor.Machine["sysbus.spi1"].Target.Stall()
+
+
 def mc_cube_interrupt_write(block, byte, prefix, power):
     monitor.Machine["sysbus.spi1"].Target.InterruptWrite(block, byte, prefix, power)
 

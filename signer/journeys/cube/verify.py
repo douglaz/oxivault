@@ -137,17 +137,17 @@ def trial_steps(steps, kind):
     for pad in (10, 11, 16):
         steps.press(pad)
     steps.picture("buttons-finished")
-    if kind == "hung-card":
-        steps.commands.append("sysbus.spi1 Stall")
     steps.press(16, 0.7)
-    card_page = {"trial-card": "card", "deny": "card", "hung-card": "silent-card"}
-    steps.picture("card", card_page.get(kind, "no-card"))
-    if kind in ("trial-card", "deny"):
+    with_card = kind in ("trial-card", "deny", "hung-card")
+    steps.picture("card", "card" if with_card else "no-card")
+    if with_card:
         steps.press(10)
         steps.picture("confirm")
-        if kind == "trial-card":
+        if kind != "deny":
+            if kind == "hung-card":
+                steps.commands.append("cube_stall_card")
             steps.press(10, 1)
-            steps.picture("saved")
+            steps.picture("saved", "save-no-answer" if kind == "hung-card" else "saved")
     steps.press(16)
     steps.picture("power", "silent-power" if kind == "silent-power" else "power")
 
