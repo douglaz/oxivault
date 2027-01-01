@@ -425,27 +425,35 @@ pub(crate) fn check_locks(transaction: UnsignedTransaction<'_>) -> Result<(u32, 
 }
 
 /// Refuses if two inputs spend the same output.
+/// Keep the earlier inputs while checking for a double spend. Repeatedly
+/// finding them from the first map would take cubic time in version 2.
+#[inline(never)]
+#[allow(clippy::needless_range_loop)] // The translation needs an explicit index.
 pub(crate) fn refuse_duplicates(transaction: UnsignedTransaction<'_>) -> Result<(), Refusal> {
+    let mut seen = [Input {
+        txid: [0; 32],
+        vout: 0,
+        sequence: 0,
+    }; crate::MAX_INPUTS];
     for i in 0..transaction.input_count() {
-        if spent_before(transaction, i, transaction.input(i)?)? {
+        let input = transaction.input(i)?;
+        if spent_before(&seen, i, input) {
             return Err(Refusal::DuplicateInput);
         }
+        seen[i] = input;
     }
     Ok(())
 }
 
 /// Whether an input before position `i` spends the same output as `input`.
-fn spent_before(
-    transaction: UnsignedTransaction<'_>,
-    i: usize,
-    input: Input,
-) -> Result<bool, Refusal> {
+#[allow(clippy::needless_range_loop)] // The translation cannot iterate over borrowed arrays.
+fn spent_before(seen: &[Input; crate::MAX_INPUTS], i: usize, input: Input) -> bool {
     for j in 0..i {
-        if same_output(&transaction.input(j)?, &input) {
-            return Ok(true);
+        if same_output(&seen[j], &input) {
+            return true;
         }
     }
-    Ok(false)
+    false
 }
 
 fn same_output(one: &Input, other: &Input) -> bool {

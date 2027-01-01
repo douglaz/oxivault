@@ -215,7 +215,7 @@ def wire.Reader.u8
     ok (r1, self1)
 
 /-- [oxivault_signer_core::wire::{oxivault_signer_core::wire::Reader<'a>}::compact_size]:
-    Source: 'src/wire.rs', lines 64:4-76:5 -/
+    Source: 'src/wire.rs', lines 66:4-78:5 -/
 def wire.Reader.compact_size
   (self : wire.Reader) :
   Result ((core.result.Result Std.U64 refusal.Refusal) × wire.Reader)
@@ -286,7 +286,7 @@ def wire.Reader.compact_size
     ok (r1, self1)
 
 /-- [oxivault_signer_core::wire::{oxivault_signer_core::wire::Reader<'a>}::script]:
-    Source: 'src/wire.rs', lines 79:4-82:5 -/
+    Source: 'src/wire.rs', lines 82:4-85:5 -/
 def wire.Reader.script
   (self : wire.Reader) :
   Result ((core.result.Result (Slice Std.U8) refusal.Refusal) × wire.Reader)
@@ -311,7 +311,7 @@ structure psbt.Pair where
   value : Slice Std.U8
 
 /-- [oxivault_signer_core::psbt::read_pair]:
-    Source: 'src/psbt.rs', lines 192:0-207:1 -/
+    Source: 'src/psbt.rs', lines 194:0-209:1 -/
 def psbt.read_pair
   (reader : wire.Reader) :
   Result ((core.result.Result (Option psbt.Pair) refusal.Refusal) ×
@@ -359,7 +359,7 @@ def psbt.read_pair
 @[global_simps, irreducible] def psbt.MAX_FIELDS : Std.Usize := 40#usize
 
 /-- [oxivault_signer_core::psbt::skip_map]: loop 0:
-    Source: 'src/psbt.rs', lines 221:4-228:1 -/
+    Source: 'src/psbt.rs', lines 223:4-230:1 -/
 @[rust_loop]
 def psbt.skip_map_loop
   (reader : wire.Reader) (count : Std.Usize) :
@@ -384,7 +384,7 @@ def psbt.skip_map_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map]:
-    Source: 'src/psbt.rs', lines 219:0-228:1 -/
+    Source: 'src/psbt.rs', lines 221:0-230:1 -/
 @[reducible]
 def psbt.skip_map
   (reader : wire.Reader) :
@@ -393,7 +393,7 @@ def psbt.skip_map
   psbt.skip_map_loop reader 0#usize
 
 /-- [oxivault_signer_core::psbt::skip_map_list]: loop 0:
-    Source: 'src/psbt.rs', lines 288:4-292:1 -/
+    Source: 'src/psbt.rs', lines 290:4-294:1 -/
 @[rust_loop]
 def psbt.skip_map_list_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -417,7 +417,7 @@ def psbt.skip_map_list_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map_list]:
-    Source: 'src/psbt.rs', lines 287:0-292:1 -/
+    Source: 'src/psbt.rs', lines 289:0-294:1 -/
 @[reducible]
 def psbt.skip_map_list
   (reader : wire.Reader) (count : Std.Usize) :
@@ -426,7 +426,7 @@ def psbt.skip_map_list
   psbt.skip_map_list_loop { start := 0#usize, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::skip_maps]:
-    Source: 'src/psbt.rs', lines 281:0-285:1 -/
+    Source: 'src/psbt.rs', lines 283:0-287:1 -/
 def psbt.skip_maps
   (maps : Slice Std.U8) (count : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -465,7 +465,7 @@ def psbt.Psbt.input_map
   else psbt.skip_maps self.inputs i
 
 /-- [oxivault_signer_core::wire::{oxivault_signer_core::wire::Reader<'a>}::finish]:
-    Source: 'src/wire.rs', lines 94:4-99:5 -/
+    Source: 'src/wire.rs', lines 97:4-102:5 -/
 def wire.Reader.finish
   (self : wire.Reader) : Result (core.result.Result Unit refusal.Refusal) := do
   let b ← core.slice.Slice.is_empty self.rest
@@ -849,7 +849,7 @@ def transactions.skip_input_list
   transactions.skip_input_list_loop { start := 0#u64, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
-    Source: 'src/psbt.rs', lines 309:4-315:1 -/
+    Source: 'src/psbt.rs', lines 311:4-317:1 -/
 @[rust_loop]
 def psbt.refuse_key_data_loop
   (kind : Std.U64) (reader : wire.Reader) :
@@ -875,7 +875,7 @@ def psbt.refuse_key_data_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::refuse_key_data]:
-    Source: 'src/psbt.rs', lines 307:0-315:1 -/
+    Source: 'src/psbt.rs', lines 309:0-317:1 -/
 def psbt.refuse_key_data
   (map : Slice Std.U8) (kind : Std.U64) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -884,7 +884,7 @@ def psbt.refuse_key_data
   psbt.refuse_key_data_loop kind reader
 
 /-- [oxivault_signer_core::psbt::find]: loop 0:
-    Source: 'src/psbt.rs', lines 299:4-305:1 -/
+    Source: 'src/psbt.rs', lines 301:4-307:1 -/
 @[rust_loop]
 def psbt.find_loop
   (kind : Std.U64) (reader : wire.Reader) :
@@ -906,7 +906,7 @@ def psbt.find_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::find]:
-    Source: 'src/psbt.rs', lines 296:0-305:1 -/
+    Source: 'src/psbt.rs', lines 298:0-307:1 -/
 def psbt.find
   (map : Slice Std.U8) (kind : Std.U64) :
   Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
@@ -2545,7 +2545,7 @@ def unsigned.UnsignedTransaction.parse
       residual
 
 /-- [oxivault_signer_core::psbt::has_key]: loop 0:
-    Source: 'src/psbt.rs', lines 257:4-263:1 -/
+    Source: 'src/psbt.rs', lines 259:4-265:1 -/
 @[rust_loop]
 def psbt.has_key_loop
   (key : Slice Std.U8) (reader : wire.Reader) :
@@ -2568,7 +2568,7 @@ def psbt.has_key_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::has_key]:
-    Source: 'src/psbt.rs', lines 255:0-263:1 -/
+    Source: 'src/psbt.rs', lines 257:0-265:1 -/
 def psbt.has_key
   (map : Slice Std.U8) (key : Slice Std.U8) :
   Result (core.result.Result Bool refusal.Refusal)
@@ -2577,7 +2577,7 @@ def psbt.has_key
   psbt.has_key_loop key reader
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]: loop 0:
-    Source: 'src/psbt.rs', lines 246:4-252:1 -/
+    Source: 'src/psbt.rs', lines 248:4-254:1 -/
 @[rust_loop]
 def psbt.refuse_double_keys_loop
   (s : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
@@ -2605,14 +2605,14 @@ def psbt.refuse_double_keys_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]:
-    Source: 'src/psbt.rs', lines 244:0-252:1 -/
+    Source: 'src/psbt.rs', lines 246:0-254:1 -/
 def psbt.refuse_double_keys
   (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
   let reader ← wire.Reader.new map
   psbt.refuse_double_keys_loop reader.rest
 
 /-- [oxivault_signer_core::psbt::read_map]:
-    Source: 'src/psbt.rs', lines 210:0-214:1 -/
+    Source: 'src/psbt.rs', lines 212:0-216:1 -/
 def psbt.read_map
   (reader : wire.Reader) :
   Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
@@ -2631,7 +2631,7 @@ def psbt.read_map
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::read_maps]: loop 0:
-    Source: 'src/psbt.rs', lines 274:4-278:1 -/
+    Source: 'src/psbt.rs', lines 276:4-280:1 -/
 @[rust_loop]
 def psbt.read_maps_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -2655,7 +2655,7 @@ def psbt.read_maps_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::read_maps]:
-    Source: 'src/psbt.rs', lines 273:0-278:1 -/
+    Source: 'src/psbt.rs', lines 275:0-280:1 -/
 @[reducible]
 def psbt.read_maps
   (reader : wire.Reader) (count : Std.Usize) :
@@ -3100,7 +3100,7 @@ def psbt.Psbt.parse
       psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::check_signature_room]: loop 0:
-    Source: 'src/psbt.rs', lines 235:4-242:1 -/
+    Source: 'src/psbt.rs', lines 237:4-244:1 -/
 @[rust_loop]
 def psbt.check_signature_room_loop
   (reader : wire.Reader) (count : Std.Usize) :
@@ -3123,14 +3123,14 @@ def psbt.check_signature_room_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::check_signature_room]:
-    Source: 'src/psbt.rs', lines 232:0-242:1 -/
+    Source: 'src/psbt.rs', lines 234:0-244:1 -/
 def psbt.check_signature_room
   (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
   let reader ← wire.Reader.new map
   psbt.check_signature_room_loop reader 0#usize
 
 /-- [oxivault_signer_core::psbt::fields]:
-    Source: 'src/psbt.rs', lines 266:0-271:1 -/
+    Source: 'src/psbt.rs', lines 268:0-273:1 -/
 def psbt.fields
   (map : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -3153,7 +3153,7 @@ def psbt.fields
       (Slice Std.U8) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::wire::{oxivault_signer_core::wire::Reader<'a>}::witness_marker]:
-    Source: 'src/wire.rs', lines 85:4-91:5 -/
+    Source: 'src/wire.rs', lines 88:4-94:5 -/
 def wire.Reader.witness_marker
   (self : wire.Reader) : Result (Bool × wire.Reader) := do
   let i := Slice.len self.rest

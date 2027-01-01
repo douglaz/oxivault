@@ -189,6 +189,8 @@ pub(crate) struct Pair<'a> {
 }
 
 /// The next field, or nothing at the end of the map.
+// Callers stepping over known maps can discard the pair without copying it.
+#[inline(always)]
 pub(crate) fn read_pair<'a>(reader: &mut Reader<'a>) -> Result<Option<Pair<'a>>, Refusal> {
     let key = reader.script()?;
     if key.is_empty() {

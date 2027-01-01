@@ -396,7 +396,7 @@ def review.Destination.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::review::Totals]
-    Source: 'src/review.rs', lines 473:0-483:1 -/
+    Source: 'src/review.rs', lines 481:0-491:1 -/
 structure review.Totals where
   all : Std.U64
   to_others : Std.U64
@@ -406,7 +406,7 @@ structure review.Totals where
   has_own : Bool
 
 /-- [oxivault_signer_core::review::total_outputs]: loop 0:
-    Source: 'src/review.rs', lines 498:4-523:1 -/
+    Source: 'src/review.rs', lines 506:4-531:1 -/
 @[rust_loop]
 def review.total_outputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -475,7 +475,7 @@ def review.total_outputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_outputs]:
-    Source: 'src/review.rs', lines 487:0-523:1 -/
+    Source: 'src/review.rs', lines 495:0-531:1 -/
 def review.total_outputs
   (file : psbt.Psbt) (wallet : keys.Wallet) (limit : change.ChangeLimit) :
   Result (core.result.Result review.Totals refusal.Refusal)
@@ -700,7 +700,7 @@ def review.spent
       review.Spent (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::review::total_spent]: loop 0:
-    Source: 'src/review.rs', lines 463:4-470:1 -/
+    Source: 'src/review.rs', lines 471:4-478:1 -/
 @[rust_loop]
 def review.total_spent_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
@@ -758,7 +758,7 @@ def review.total_spent_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::total_spent]:
-    Source: 'src/review.rs', lines 456:0-470:1 -/
+    Source: 'src/review.rs', lines 464:0-478:1 -/
 def review.total_spent
   (file : psbt.Psbt) (wallet : keys.Wallet) :
   Result (core.result.Result (Std.U64 × change.ChangeLimit ×
@@ -776,7 +776,7 @@ def review.total_spent
     limit writer
 
 /-- [oxivault_signer_core::review::same_output]:
-    Source: 'src/review.rs', lines 451:0-453:1 -/
+    Source: 'src/review.rs', lines 459:0-461:1 -/
 def review.same_output
   (one : transactions.Input) (other : transactions.Input) : Result Bool := do
   let b ←
@@ -787,62 +787,42 @@ def review.same_output
   else ok false
 
 /-- [oxivault_signer_core::review::spent_before]: loop 0:
-    Source: 'src/review.rs', lines 443:4-449:1 -/
+    Source: 'src/review.rs', lines 451:4-457:1 -/
 @[rust_loop]
 def review.spent_before_loop
-  (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
-  (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (b : Bool) (input : transactions.Input) :
-  Result (core.result.Result Bool refusal.Refusal)
+  (iter : core.ops.range.Range Std.Usize)
+  (seen : Array transactions.Input 64#usize) (input : transactions.Input) :
+  Result Bool
   := do
   let (o, iter1) ←
     core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
   match o with
-  | none => ok (core.result.Result.Ok false)
+  | none => ok false
   | some j =>
-    let r ←
-      unsigned.UnsignedTransaction.input
-        {
-          version := i,
-          input_count := i1,
-          inputs := s,
-          output_count := i2,
-          outputs := s1,
-          lock_time := i3,
-          maps := b
-        } j
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let b1 ← review.same_output val input
-      if b1
-      then ok (core.result.Result.Ok true)
-      else review.spent_before_loop iter1 i i1 s i2 s1 i3 b input
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Bool (core.convert.FromSame refusal.Refusal) residual
+    let i ← Array.index_usize seen j
+    let b ← review.same_output i input
+    if b
+    then ok true
+    else review.spent_before_loop iter1 seen input
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::spent_before]:
-    Source: 'src/review.rs', lines 438:0-449:1 -/
+    Source: 'src/review.rs', lines 450:0-457:1 -/
 @[reducible]
 def review.spent_before
-  (transaction : unsigned.UnsignedTransaction) (i : Std.Usize)
+  (seen : Array transactions.Input 64#usize) (i : Std.Usize)
   (input : transactions.Input) :
-  Result (core.result.Result Bool refusal.Refusal)
+  Result Bool
   := do
-  review.spent_before_loop { start := 0#usize, «end» := i }
-    transaction.version transaction.input_count transaction.inputs
-    transaction.output_count transaction.outputs transaction.lock_time
-    transaction.maps input
+  review.spent_before_loop { start := 0#usize, «end» := i } seen input
 
 /-- [oxivault_signer_core::review::refuse_duplicates]: loop 0:
-    Source: 'src/review.rs', lines 429:4-435:1 -/
+    Source: 'src/review.rs', lines 438:4-446:1 -/
 @[rust_loop]
 def review.refuse_duplicates_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (b : Bool) :
+  (b : Bool) (seen : Array transactions.Input 64#usize) :
   Result (core.result.Result Unit refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -864,42 +844,31 @@ def review.refuse_duplicates_loop
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ←
-        review.spent_before
-          {
-            version := i,
-            input_count := i1,
-            inputs := s,
-            output_count := i2,
-            outputs := s1,
-            lock_time := i3,
-            maps := b
-          } i4 val
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        if val1
-        then ok (core.result.Result.Err refusal.Refusal.DuplicateInput)
-        else review.refuse_duplicates_loop iter1 i i1 s i2 s1 i3 b
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame refusal.Refusal) residual
+      let b1 ← review.spent_before seen i4 val
+      if b1
+      then ok (core.result.Result.Err refusal.Refusal.DuplicateInput)
+      else
+        let a ← Array.update seen i4 val
+        review.refuse_duplicates_loop iter1 i i1 s i2 s1 i3 b a
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame refusal.Refusal) residual
 partial_fixpoint
 
 /-- [oxivault_signer_core::review::refuse_duplicates]:
-    Source: 'src/review.rs', lines 428:0-435:1 -/
+    Source: 'src/review.rs', lines 432:0-446:1 -/
 def review.refuse_duplicates
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result Unit refusal.Refusal)
   := do
+  let a := Array.repeat 32#usize 0#u8
+  let seen :=
+    Array.repeat 64#usize { txid := a, vout := 0#u32, sequence := 0#u32 }
   let i ← unsigned.UnsignedTransaction.impl.input_count transaction
   review.refuse_duplicates_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
     transaction.output_count transaction.outputs transaction.lock_time
-    transaction.maps
+    transaction.maps seen
 
 /-- [oxivault_signer_core::review::delay]:
     Source: 'src/review.rs', lines 390:0-400:1 -/

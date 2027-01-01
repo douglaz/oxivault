@@ -35,31 +35,34 @@ theorem same_output_spec (one other : core_rs.transactions.Input) :
     simp only [WP.spec_ok, Bool.false_eq_true, false_iff]
     exact fun e => no (h.mpr e.1)
 
-theorem spent_before_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : Spec.Transaction)
-    (st : Stands tx t) (iter : core.ops.range.Range Usize) (input : core_rs.transactions.Input)
-    (le : iter.end.val ≤ t.inputs.length) :
-    core_rs.review.spent_before_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time tx.maps input ⦃ r => ∃ found, r = .Ok found ∧ (found = true ↔
-        ∃ n, iter.start.val ≤ n ∧ n < iter.end.val ∧
-          (t.inputs[n]?).map outpoint = some (outpoint (Meaning.input input))) ⦄ := by
+/-- Only the initialized prefix is read. Each entry is the input at that position. -/
+def Seen (seen : Array core_rs.transactions.Input 64#usize) (t : Spec.Transaction) (k : Nat) : Prop :=
+  ∀ n, n < k → t.inputs[n]? = (seen.val[n]?).map Meaning.input
+
+theorem spent_before_loop_spec (seen : Array core_rs.transactions.Input 64#usize)
+    (t : Spec.Transaction) (iter : core.ops.range.Range Usize) (input : core_rs.transactions.Input)
+    (le : iter.end.val ≤ 64) (saved : Seen seen t iter.end.val) :
+    core_rs.review.spent_before_loop iter seen input ⦃ found => found = true ↔
+      ∃ n, iter.start.val ≤ n ∧ n < iter.end.val ∧
+        (t.inputs[n]?).map outpoint = some (outpoint (Meaning.input input)) ⦄ := by
   unfold core_rs.review.spent_before_loop
-  step as ⟨ o, iter', h ⟩
-  rcases h with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  step as ⟨o, iter', h⟩
+  rcases h with ⟨hlt, rfl, hs, he⟩ | ⟨hge, rfl⟩
   · simp only
-    step with input_spec tx iter.start t st as ⟨ r, h1 ⟩
-    rcases r with other | e
-    swap
-    · exfalso; omega
-    question_mark
-    step as ⟨ same, h2 ⟩
+    have lt : iter.start.val < seen.val.length := by simp; omega
+    step as ⟨other, ho⟩
+    have h1 := saved iter.start.val hlt
+    rw [List.getElem?_eq_getElem lt, ← ho, Option.map_some] at h1
+    step as ⟨same, h2⟩
     split
     · rename_i yes
       simp only [WP.spec_ok]
-      exact ⟨ true, rfl, by simpa using ⟨ _, le_rfl, hlt, by simp [h1, h2.mp yes] ⟩ ⟩
+      exact ⟨fun _ => ⟨_, le_rfl, hlt, by simp [h1, h2.mp yes]⟩, fun _ => trivial⟩
     · rename_i no
-      apply WP.spec_mono (spent_before_loop_spec tx t st iter' input (by rw [he]; exact le))
-      rintro r ⟨ found, rfl, h3 ⟩
-      refine ⟨ found, rfl, h3.trans ?_ ⟩
+      apply WP.spec_mono (spent_before_loop_spec seen t iter' input (by rw [he]; exact le)
+        (by rw [he]; exact saved))
+      intro found h3
+      apply h3.trans
       rw [hs, he]
       constructor
       · rintro ⟨ n, a, b, c ⟩; exact ⟨ n, by omega, b, c ⟩
@@ -70,7 +73,7 @@ theorem spent_before_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : 
         rw [h1] at c
         exact no (h2.mpr (Option.some.inj c))
   · simp only [WP.spec_ok]
-    exact ⟨ false, rfl, by simp; intro n a b; omega ⟩
+    simp; intro n a b; omega
 termination_by iter.end.val - iter.start.val
 decreasing_by rw [he, hs]; omega
 
@@ -95,9 +98,10 @@ theorem nodup_next {l : List Spec.Input} {n : Nat} {i : Spec.Input} (h : l[n]? =
 theorem refuse_duplicates_loop_spec (tx : core_rs.unsigned.UnsignedTransaction)
     (t : Spec.Transaction) (st : Stands tx t) (iter : core.ops.range.Range Usize)
     (h_end : iter.end.val = t.inputs.length) (h_start : iter.start.val ≤ iter.end.val)
-    (before : ((t.inputs.take iter.start.val).map outpoint).Nodup) :
+    (before : ((t.inputs.take iter.start.val).map outpoint).Nodup)
+    (seen : Array core_rs.transactions.Input 64#usize) (saved : Seen seen t iter.start.val) :
     core_rs.review.refuse_duplicates_loop iter tx.version tx.input_count tx.inputs
-      tx.output_count tx.outputs tx.lock_time tx.maps ⦃ r =>
+      tx.output_count tx.outputs tx.lock_time tx.maps seen ⦃ r =>
       match r with
       | .Ok _ => (t.inputs.map outpoint).Nodup
       | .Err _ => ¬ (t.inputs.map outpoint).Nodup ⦄ := by
@@ -111,10 +115,9 @@ theorem refuse_duplicates_loop_spec (tx : core_rs.unsigned.UnsignedTransaction)
     · exfalso; omega
     question_mark
     unfold core_rs.review.spent_before
-    step with spent_before_loop_spec tx t st { start := 0#usize, «end» := iter.start } input
-      (by simp only; omega) as ⟨ r, found, hr, h2 ⟩
-    subst hr
-    question_mark
+    have bound : t.inputs.length ≤ 64 := st.unsigned.2.1
+    step with spent_before_loop_spec seen t { start := 0#usize, «end» := iter.start } input
+      (by simp only; omega) saved as ⟨found, h2⟩
     have next := nodup_next h1
     replace h2 : found = true ↔ ∃ k, 0 ≤ k ∧ k < iter.start.val ∧
         (t.inputs[k]?).map outpoint = some (outpoint (Meaning.input input)) := h2
@@ -126,9 +129,18 @@ theorem refuse_duplicates_loop_spec (tx : core_rs.unsigned.UnsignedTransaction)
         n.sublist ((List.take_sublist _ _).map _)
       exact (next.mp this).2 (h2.mp yes)
     · rename_i no
-      refine refuse_duplicates_loop_spec tx t st iter' (by rw [he, h_end]) (by rw [he, hs]; omega) ?_
-      rw [hs]
-      exact next.mpr ⟨ before, fun e => no (h2.mpr e) ⟩
+      step as ⟨updated, hu⟩
+      refine refuse_duplicates_loop_spec tx t st iter' (by rw [he, h_end]) (by rw [he, hs]; omega)
+        ?_ updated ?_
+      · rw [hs]
+        exact next.mpr ⟨before, fun e => no (h2.mpr e)⟩
+      · intro n lt
+        rw [hs] at lt
+        rw [hu, Array.set_val_eq, List.getElem?_set]
+        by_cases eq : iter.start.val = n
+        · subst n
+          simpa [show iter.start.val < 64 by omega] using h1
+        · simpa [eq, Ne.symm eq] using saved n (by omega)
   · simp only [WP.spec_ok]
     rwa [List.take_of_length_le (by omega)] at before
 termination_by iter.end.val - iter.start.val
@@ -144,7 +156,7 @@ theorem refuse_duplicates_spec (tx : core_rs.unsigned.UnsignedTransaction)
   unfold core_rs.review.refuse_duplicates
   simp only [core_rs.unsigned.UnsignedTransaction.impl.input_count, Std.bind_ok]
   exact refuse_duplicates_loop_spec tx t st { start := 0#usize, «end» := tx.input_count }
-    st.input_count (by simp) (by simp)
+    st.input_count (by simp) (by simp) _ (by simp [Seen])
 
 /-! ## Lock times -/
 
