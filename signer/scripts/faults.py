@@ -1,7 +1,7 @@
 """Puts deliberate faults into copies of the Rust and checks that each one is caught.
 
 For each fault: copy the project, change the Rust, make sure that it still compiles, translate it
-again and build the proofs. The fault is caught if a proof or theorem fails. Four faults are
+again and build the proofs. The fault is caught if a proof or theorem fails. Some faults are
 about Rust's privacy rules, which the proofs take for granted; the privacy checks must catch them. An
 unchanged copy must pass everything.
 
@@ -26,6 +26,19 @@ from tempfile import TemporaryDirectory
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("BIP-322", "message-field", "message_review", "self.head[5..], 9", "self.head[5..], 8"),
+    ("BIP-322", "message-empty", "message_review", "text.is_empty()", "false"),
+    ("BIP-322", "message-too-long", "message_review", "MAX_MESSAGE: usize = 240", "MAX_MESSAGE: usize = 241"),
+    ("BIP-322", "message-control", "message_review", "0x20..=0x7e", "0x1f..=0x7e"),
+    ("BIP-322", "message-page", "message_review", "(self.position - 2)", "(self.position - 1)"),
+    ("BIP-322", "message-address", "message_review", "address(&key.tap_script)", "address(&[0; 34])"),
+    ("BIP-322", "message-early", "message_review", "Key::Approve if self.position + 1 ==",
+     "Key::Approve if self.position + 1 <="),
+    ("BIP-322", "message-cancel", "message_review", "Key::Cancel => MessageAnswer::Cancelled",
+     "Key::Cancel => MessageAnswer::Approved(self.request)"),
+    ("BIP-322", "message-public", "message_review", "    position: usize,", "    pub position: usize,"),
+    ("BIP-322", "message-unchecked", "message_review", "if !curve.verify", "if false && !curve.verify"),
+    ("BIP-322", "message-other-text", "message_review", "message_digest(self.text", "message_digest(&[]"),
     ("BIP-322", "message-tag", "message", 'b"BIP0322-signed-message"', 'b"BIP0322-signed-messagE"'),
     ("BIP-322", "message-null-index", "message", "0xff, 34, 0, 32", "0xfe, 34, 0, 32"),
     ("BIP-322", "message-output", "message", "1, 0x6a", "1, 0x51"),
@@ -582,7 +595,7 @@ FAULTS = [
 ]
 CONTROL = ("none", "control", None, None, None)
 assert len({fault[1] for fault in FAULTS}) == len(FAULTS), "two faults have one name"
-PRIVACY = {"request-has-public-field", "review-can-be-copied", "session-has-public-fields",
+PRIVACY = {"message-public", "request-has-public-field", "review-can-be-copied", "session-has-public-fields",
            "approval-without-a-session"}
 
 SIGNER = Path(sys.argv[1])

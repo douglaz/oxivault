@@ -32,6 +32,14 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.g1_tweak
 #print axioms Theorems.g1_script
 #print axioms Theorems.message_digest
+#print axioms Proofs.Message.generic_field
+#print axioms Proofs.Message.start
+#print axioms Proofs.Message.page
+#print axioms Proofs.Message.recover
+#print axioms Proofs.Message.different
+#print axioms Proofs.Message.history
+#print axioms Proofs.Message.sign
+#print axioms Proofs.Message.reviewed_signature
 
 #print axioms Theorems.h1_sha256
 #print axioms Theorems.h1_ripemd160

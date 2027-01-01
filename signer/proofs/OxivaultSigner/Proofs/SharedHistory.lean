@@ -10,7 +10,7 @@ open Meaning.Shared Spec.Shared
 
 namespace Proofs.Shared
 
-private theorem visits {S : Type} {step : S → session.Key → S → Prop}
+theorem visits {S : Type} {step : S → session.Key → S → Prop}
     {start finish : S} {seen : List S} (walk : Walk step start finish seen)
     (position : S → Nat) (valid : S → Prop) (zero : position start = 0) (first : valid start)
     (move : ∀ s k t, valid s → step s k t → valid t ∧ position t ≤ position s + 1) :

@@ -29,6 +29,7 @@ mod image;
 mod joining;
 mod keys;
 mod message;
+mod message_review;
 mod money;
 #[cfg(doctest)]
 mod only_way;
@@ -72,6 +73,7 @@ pub use image::{Image, Model, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTES
 pub use joining::{Joiner, MAX_JOINED};
 pub use keys::WalletKey;
 pub use message::message_digest;
+pub use message_review::{MessageAnswer, MessagePage, MessageRequest, MessageSession, MAX_MESSAGE};
 pub use money::MAX_MONEY;
 pub use pages::{Page, COLUMNS, ROWS, TITLE_COLUMNS};
 pub use problem::Problem;

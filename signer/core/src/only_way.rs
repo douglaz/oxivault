@@ -233,3 +233,34 @@
 //!     session.position = 9;
 //! }
 //! ```
+//!
+//! A message approval cannot be made, repurposed, skipped to or reused.
+//!
+//! ```compile_fail,E0451
+//! # use oxivault_signer_core::*;
+//! fn forge<'a>(master: &'a Master, key: WalletKey, text: &'a [u8]) -> MessageRequest<'a> {
+//!     MessageRequest { master, key, text }
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! # use oxivault_signer_core::*;
+//! fn change<'a>(request: &mut MessageRequest<'a>, other: &'a [u8]) {
+//!     request.text = other;
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! # use oxivault_signer_core::*;
+//! fn skip(session: &mut MessageSession) {
+//!     session.position = 3;
+//! }
+//! ```
+//!
+//! ```compile_fail,E0382
+//! # use oxivault_signer_core::*;
+//! fn again<C: Curve>(request: MessageRequest, curve: &C) {
+//!     let _ = request.sign(curve);
+//!     let _ = request.sign(curve);
+//! }
+//! ```

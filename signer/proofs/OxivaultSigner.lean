@@ -9,6 +9,7 @@ import OxivaultSigner.Generated.Dice
 import OxivaultSigner.Generated.File
 import OxivaultSigner.Generated.Hash
 import OxivaultSigner.Generated.Message
+import OxivaultSigner.Generated.MessageReview
 import OxivaultSigner.Generated.Pages
 import OxivaultSigner.Generated.Review
 import OxivaultSigner.Generated.SharedReview
@@ -63,6 +64,7 @@ import OxivaultSigner.Proofs.Letters
 import OxivaultSigner.Proofs.Loops
 import OxivaultSigner.Proofs.Maps
 import OxivaultSigner.Proofs.Message
+import OxivaultSigner.Proofs.MessageReview
 import OxivaultSigner.Proofs.Money
 import OxivaultSigner.Proofs.Pages
 import OxivaultSigner.Proofs.Previous

@@ -1,4 +1,4 @@
-import OxivaultSigner.Proofs.Message
+import OxivaultSigner.Proofs.MessageReview
 import OxivaultSigner.Proofs.DescriptorReader
 import OxivaultSigner.Proofs.SharedPages
 import OxivaultSigner.Proofs.SharedAcceptance

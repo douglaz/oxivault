@@ -14,6 +14,19 @@ give a double SHA-256 collision. We assume nobody can produce such a collision o
 second transaction with the same signing digest, or forge a signature. The proof
 makes no assumption of injectivity for a hash.
 
+[The message session](../proofs/OxivaultSigner/Proofs/MessageReview.lean) has a separate
+approval type. `reviewed_signature` starts with the master key, path and message and follows
+every key press to a checked signature. The address is the address of the derived key.
+The first page is a notice, the second holds that address and path, then come up to four
+pages of text, then the question. `history` covers every position. `recover` and
+`different` show that the byte slices concatenate to the message and distinguish every
+pair of messages. `press` and `cancel` account for early approval and cancellation.
+The same curve laws as for payments apply.
+
+`generic_field` relates the field lookup to the parsed global map. The strict Sparrow
+encoding checks, conversion from message slices to visible characters, and insertion
+of the verified signature into the outgoing PSBT are outside these proofs.
+
 ## What is proven
 
 The payment theorems apply to PSBT versions 0 and 2. In [the file specification](../proofs/OxivaultSigner/Spec/File.lean),

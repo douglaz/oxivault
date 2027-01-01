@@ -28,6 +28,16 @@ set_option maxRecDepth 2048
 
 namespace core_rs
 
+/-- [oxivault_signer_core::session::Key]
+    Source: 'src/session.rs', lines 13:0-18:1
+    Visibility: public -/
+@[discriminant isize]
+inductive session.Key where
+| Next : session.Key
+| Back : session.Key
+| Approve : session.Key
+| Cancel : session.Key
+
 /-- [oxivault_signer_core::pages::ROWS]
     Source: 'src/pages.rs', lines 15:0-15:26
     Visibility: public -/
@@ -822,16 +832,6 @@ def pages.Review.page
   := do
   let f ← review.Review.facts self
   pages.page f n
-
-/-- [oxivault_signer_core::session::Key]
-    Source: 'src/session.rs', lines 13:0-18:1
-    Visibility: public -/
-@[discriminant isize]
-inductive session.Key where
-| Next : session.Key
-| Back : session.Key
-| Approve : session.Key
-| Cancel : session.Key
 
 /-- [oxivault_signer_core::session::{impl core::clone::Clone for oxivault_signer_core::session::Key}::clone]:
     Source: 'src/session.rs', lines 12:9-12:14

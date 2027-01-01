@@ -27,7 +27,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::claims::derive_one]:
-    Source: 'src/claims.rs', lines 86:0-102:1 -/
+    Source: 'src/claims.rs', lines 86:0-106:1 -/
 def claims.derive_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (path : derive.KeyPath) :

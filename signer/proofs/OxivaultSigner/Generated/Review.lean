@@ -151,6 +151,106 @@ def change.ChangeLimit.allows
     else ok false
   | change.Accounts.Several => ok false
 
+/-- [oxivault_signer_core::signing::needless]: loop 0:
+    Source: 'src/signing.rs', lines 102:4-104:5 -/
+@[rust_loop]
+def signing.needless_loop
+  (number : Array Std.U8 33#usize) (i : Std.Usize) : Result Std.Usize := do
+  if i < 32#usize
+  then
+    let i1 ← Array.index_usize number i
+    if i1 = 0#u8
+    then
+      let i2 ← i + 1#usize
+      let i3 ← Array.index_usize number i2
+      if i3 < 128#u8
+      then signing.needless_loop number i2
+      else ok i
+    else ok i
+  else ok i
+partial_fixpoint
+
+/-- [oxivault_signer_core::signing::needless]:
+    Source: 'src/signing.rs', lines 100:0-106:1 -/
+@[reducible]
+def signing.needless (number : Array Std.U8 33#usize) : Result Std.Usize := do
+  signing.needless_loop number 0#usize
+
+/-- [oxivault_signer_core::signing::put_integer]:
+    Source: 'src/signing.rs', lines 90:0-97:1 -/
+def signing.put_integer
+  (der : Array Std.U8 72#usize) («at» : Std.Usize)
+  (number : Array Std.U8 33#usize) :
+  Result (Std.Usize × (Array Std.U8 72#usize))
+  := do
+  let start ← signing.needless number
+  let i ← «at» + 2#usize
+  let i1 ← 33#usize - start
+  let «end» ← i + i1
+  let der1 ← Array.update der «at» 2#u8
+  let i2 ← «at» + 1#usize
+  let i3 ← lift (UScalar.cast .U8 i1)
+  let der2 ← Array.update der1 i2 i3
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) der2
+      { start := i, «end» }
+  let s1 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) number 
+      { start }
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let der3 := index_mut_back s2
+  ok («end», der3)
+
+/-- [oxivault_signer_core::signed::Signature]
+    Source: 'src/signed.rs', lines 23:0-27:1
+    Visibility: public -/
+structure signed.Signature where
+  encoded : Array Std.U8 72#usize
+  length : Std.Usize
+
+/-- [oxivault_signer_core::signing::encode]:
+    Source: 'src/signing.rs', lines 75:0-86:1 -/
+def signing.encode
+  (signature : Array Std.U8 64#usize) : Result signed.Signature := do
+  let (r, s) ← derive.halves signature
+  let der := Array.repeat 72#usize 0#u8
+  let a ← derive.zero_first r
+  let (middle, der1) ← signing.put_integer der 2#usize a
+  let a1 ← derive.zero_first s
+  let («end», der2) ← signing.put_integer der1 middle a1
+  let der3 ← Array.update der2 0#usize 48#u8
+  let i ← «end» - 2#usize
+  let i1 ← lift (UScalar.cast .U8 i)
+  let der4 ← Array.update der3 1#usize i1
+  ok { encoded := der4, length := «end» }
+
+/-- [oxivault_signer_core::signing::checked_schnorr]:
+    Source: 'src/signing.rs', lines 56:0-72:1 -/
+def signing.checked_schnorr
+  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
+  (secret : Array Std.U8 32#usize) (script : Array Std.U8 34#usize)
+  (digest : Array Std.U8 32#usize) :
+  Result (core.result.Result (Array Std.U8 64#usize) refusal.Refusal)
+  := do
+  let o ← taproot.tweak_secret curveCurveInst curve secret
+  match o with
+  | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+  | some tweaked =>
+    let o1 ← curveCurveInst.sign_schnorr curve tweaked digest
+    match o1 with
+    | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
+    | some raw =>
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script
+          { start := 2#usize }
+      let b ← curveCurveInst.verify_schnorr curve s digest raw
+      if b
+      then ok (core.result.Result.Ok raw)
+      else ok (core.result.Result.Err refusal.Refusal.BadSignature)
+
 /-- [oxivault_signer_core::money::MAX_MONEY]
     Source: 'src/money.rs', lines 6:0-6:49
     Visibility: public -/
@@ -1269,106 +1369,6 @@ def review.SigningRequest.to_sign
   Result (core.result.Result review.ToSign refusal.Refusal)
   := do
   review.to_sign self.file self.wallet self.hashes i
-
-/-- [oxivault_signer_core::signing::needless]: loop 0:
-    Source: 'src/signing.rs', lines 102:4-104:5 -/
-@[rust_loop]
-def signing.needless_loop
-  (number : Array Std.U8 33#usize) (i : Std.Usize) : Result Std.Usize := do
-  if i < 32#usize
-  then
-    let i1 ← Array.index_usize number i
-    if i1 = 0#u8
-    then
-      let i2 ← i + 1#usize
-      let i3 ← Array.index_usize number i2
-      if i3 < 128#u8
-      then signing.needless_loop number i2
-      else ok i
-    else ok i
-  else ok i
-partial_fixpoint
-
-/-- [oxivault_signer_core::signing::needless]:
-    Source: 'src/signing.rs', lines 100:0-106:1 -/
-@[reducible]
-def signing.needless (number : Array Std.U8 33#usize) : Result Std.Usize := do
-  signing.needless_loop number 0#usize
-
-/-- [oxivault_signer_core::signing::put_integer]:
-    Source: 'src/signing.rs', lines 90:0-97:1 -/
-def signing.put_integer
-  (der : Array Std.U8 72#usize) («at» : Std.Usize)
-  (number : Array Std.U8 33#usize) :
-  Result (Std.Usize × (Array Std.U8 72#usize))
-  := do
-  let start ← signing.needless number
-  let i ← «at» + 2#usize
-  let i1 ← 33#usize - start
-  let «end» ← i + i1
-  let der1 ← Array.update der «at» 2#u8
-  let i2 ← «at» + 1#usize
-  let i3 ← lift (UScalar.cast .U8 i1)
-  let der2 ← Array.update der1 i2 i3
-  let (s, index_mut_back) ←
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice
-      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) der2
-      { start := i, «end» }
-  let s1 ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) number 
-      { start }
-  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let der3 := index_mut_back s2
-  ok («end», der3)
-
-/-- [oxivault_signer_core::signed::Signature]
-    Source: 'src/signed.rs', lines 23:0-27:1
-    Visibility: public -/
-structure signed.Signature where
-  encoded : Array Std.U8 72#usize
-  length : Std.Usize
-
-/-- [oxivault_signer_core::signing::encode]:
-    Source: 'src/signing.rs', lines 75:0-86:1 -/
-def signing.encode
-  (signature : Array Std.U8 64#usize) : Result signed.Signature := do
-  let (r, s) ← derive.halves signature
-  let der := Array.repeat 72#usize 0#u8
-  let a ← derive.zero_first r
-  let (middle, der1) ← signing.put_integer der 2#usize a
-  let a1 ← derive.zero_first s
-  let («end», der2) ← signing.put_integer der1 middle a1
-  let der3 ← Array.update der2 0#usize 48#u8
-  let i ← «end» - 2#usize
-  let i1 ← lift (UScalar.cast .U8 i)
-  let der4 ← Array.update der3 1#usize i1
-  ok { encoded := der4, length := «end» }
-
-/-- [oxivault_signer_core::signing::checked_schnorr]:
-    Source: 'src/signing.rs', lines 56:0-72:1 -/
-def signing.checked_schnorr
-  {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
-  (secret : Array Std.U8 32#usize) (script : Array Std.U8 34#usize)
-  (digest : Array Std.U8 32#usize) :
-  Result (core.result.Result (Array Std.U8 64#usize) refusal.Refusal)
-  := do
-  let o ← taproot.tweak_secret curveCurveInst curve secret
-  match o with
-  | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
-  | some tweaked =>
-    let o1 ← curveCurveInst.sign_schnorr curve tweaked digest
-    match o1 with
-    | none => ok (core.result.Result.Err refusal.Refusal.InvalidKey)
-    | some raw =>
-      let s ←
-        core.array.Array.index (core.ops.index.IndexSlice
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) script
-          { start := 2#usize }
-      let b ← curveCurveInst.verify_schnorr curve s digest raw
-      if b
-      then ok (core.result.Result.Ok raw)
-      else ok (core.result.Result.Err refusal.Refusal.BadSignature)
 
 /-- [oxivault_signer_core::signed::{oxivault_signer_core::signed::Signature}::EMPTY]
     Source: 'src/signed.rs', lines 32:4-35:6

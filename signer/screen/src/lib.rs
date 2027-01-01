@@ -17,6 +17,7 @@ mod face;
 mod frame;
 mod keys;
 mod line;
+pub mod message;
 mod mk4;
 pub mod oled;
 mod quiet;
