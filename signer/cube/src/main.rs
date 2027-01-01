@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use oxivault_signer_cube::{self as board, Buttons, Display, Reset, card::Card};
-use oxivault_signer_files::{CardError, Volume, WriteError};
+use oxivault_signer_files::{CardError, Fed, Volume, WriteError};
 
 const WHITE: u16 = 0xffff;
 const BLACK: u16 = 0;
@@ -197,7 +197,7 @@ fn say(lcd: &mut Display, y: u16, text: &[u8]) -> Option<()> {
 
 fn list_card(lcd: &mut Display) -> Option<()> {
     let result = (|| {
-        let mut card = Card::open()?;
+        let mut card = Fed(Card::open()?, board::feed);
         let volume = Volume::open(&mut card)?;
         let mut count = 0;
         let mut displayed = Some(());
@@ -223,7 +223,7 @@ fn list_card(lcd: &mut Display) -> Option<()> {
 
 fn write_card() -> &'static [u8] {
     let result = (|| {
-        let mut card = Card::open()?;
+        let mut card = Fed(Card::open()?, board::feed);
         let volume = Volume::open(&mut card)?;
         volume.create(&mut card, NAME, CONTENT)
     })();

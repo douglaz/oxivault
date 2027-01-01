@@ -4,7 +4,7 @@ use crate::board::{self, Buttons, Display, card::Card, millis};
 use crate::food::Food;
 use oxivault_signer_buttons::SIDE;
 use oxivault_signer_card::file_error;
-use oxivault_signer_files::Volume;
+use oxivault_signer_files::{Fed, Volume};
 use oxivault_signer_screen::{
     Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press, elapsed_ticks,
 };
@@ -50,8 +50,10 @@ impl<'a> Hardware<'a> {
         }
     }
 
-    fn open() -> Result<(Card, Volume), FileError> {
-        let mut card = Card::open().map_err(file_error)?;
+    fn open(&self) -> Result<(Fed<Card, impl Fn() + use<'a>>, Volume), FileError> {
+        let food = self.food;
+        let card = Card::open().map_err(file_error)?;
+        let mut card = Fed(card, move || food.earned(1));
         let volume = Volume::open(&mut card).map_err(file_error)?;
         Ok((card, volume))
     }
@@ -148,17 +150,17 @@ impl Device for Hardware<'_> {
     fn forget_scan(&mut self) {}
 
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
-        let (mut card, volume) = Self::open()?;
+        let (mut card, volume) = self.open()?;
         oxivault_signer_card::list(&mut card, &volume, files)
     }
 
     fn read(&mut self, file: &File, memory: &mut [u8]) -> Result<usize, FileError> {
-        let (mut card, volume) = Self::open()?;
+        let (mut card, volume) = self.open()?;
         oxivault_signer_card::read(&mut card, &volume, file, memory)
     }
 
     fn save(&mut self, name: &Name, bytes: &[u8]) -> Result<(), FileError> {
-        let (mut card, volume) = Self::open()?;
+        let (mut card, volume) = self.open()?;
         oxivault_signer_card::save(&mut card, &volume, name, bytes)
     }
 }

@@ -55,7 +55,7 @@ if [ $# = 0 ]; then
   for point in $(seq 0 $(($("$go" cuts) - 1))); do set -- "$@" "cut-$point"; done
   for part in $(seq 0 5); do set -- "$@" "wrong-$part"; done
   set -- "$@" payments shared pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits
-  set -- "$@" quiet hands-on many-max times-64 many-60 way-reviewing-panic
+  set -- "$@" quiet slow hands-on many-max times-64 many-60 way-reviewing-panic
   set -- "$@" fault-ok fault-words fault-oled fault-pin-digit
   set -- "$@" scenes-words+wrong-words+passphrase+start scenes-account+taproot-account+files+no-file
   set -- "$@" scenes-journey+outputs+no-payment+refusals+cancelled+no-previous+other-wallet+too-large
@@ -70,7 +70,7 @@ if [ "$(cat "$STATES/signer-made-from" 2>/dev/null)" != "$made" ]; then
 fi
 for name; do
   case $name in
-    signer | payments | pin-* | secrets | quiet | pulled | dark | shared | receiving | dice-* | times | times-* | words-exits | way-* | scenes-* | many-*)
+    signer | payments | pin-* | secrets | quiet | slow | pulled | dark | shared | receiving | dice-* | times | times-* | words-exits | way-* | scenes-* | many-*)
       if [ ! -f "$STATES/signer-made-from" ]; then
         one signer
         echo "$made" >"$STATES/signer-made-from"

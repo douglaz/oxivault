@@ -117,7 +117,10 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let scanned = loop {
             match self.face.listen(&progress) {
                 Ok(Heard::Unreadable) => progress.unreadable = true,
-                Ok(Heard::Missing) => return self.scanner_missing().map(|()| None),
+                Ok(Heard::Missing) => {
+                    self.face.device().stop_scanning();
+                    return self.scanner_missing().map(|()| None);
+                }
                 Ok(Heard::Code) => {
                     let text = self.face.device().scanned();
                     let length = storage.get_mut(..text.len()).map(|out| {

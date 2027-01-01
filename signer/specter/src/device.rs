@@ -2,11 +2,11 @@
 
 use crate::food::Food;
 use oxivault_signer_card::file_error;
-use oxivault_signer_disco::card::{Card, Fed};
+use oxivault_signer_disco::card::Card;
 use oxivault_signer_disco::display::Display;
 use oxivault_signer_disco::scanner::{ScanError, Scanner};
 use oxivault_signer_disco::{idle, millis, touch};
-use oxivault_signer_files::Volume;
+use oxivault_signer_files::{Fed, Volume};
 use oxivault_signer_screen::{Device, File, FileError, Files, Name, Off, elapsed_ticks};
 use oxivault_signer_touch::{Area, Color, Event, Fingers, Glass, WIDTH};
 
@@ -48,7 +48,7 @@ impl<'a> Hardware<'a> {
     }
 
     /// Wakes the card up, and finds its files.
-    fn open(&self) -> Result<(Fed<impl Fn() + use<'a>>, Volume), FileError> {
+    fn open(&self) -> Result<(Fed<Card, impl Fn() + use<'a>>, Volume), FileError> {
         let food = self.food;
         let card = Card::start().map_err(file_error)?;
         let mut card = Fed(card, move || food.earned(1));

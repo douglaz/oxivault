@@ -1562,6 +1562,58 @@ pub fn scanner_quiet(b: &mut Bench, files: &Files) {
     panic!("The Q did not lock after five minutes of scanner noise");
 }
 
+/// A card that takes its time for many of its blocks, though less than the 250 ms that it has, so that one
+/// piece of work is longer than a turn of the cycle counter. The lock must still come five minutes after
+/// the key that started it.
+pub fn slow_card(b: &mut Bench, files: &Files) {
+    const LATE: u64 = 240;
+    b.load(&files.state("wallet"));
+    // A folder of 4000 blocks in which every file was removed.
+    let mut card = wltemu::fat::format(32 << 20, "CARD").expect("a card");
+    let half = |at: usize| u16::from_le_bytes([card[at], card[at + 1]]) as usize;
+    let volume = half(446 + 8) * 512;
+    let tables = card[volume + 16] as usize * half(volume + 22);
+    let folder = volume + (half(volume + 14) + tables) * 512;
+    card[volume + 17..][..2].copy_from_slice(&(4000u16 * 16).to_le_bytes());
+    card[folder..][..4000 * 512].fill(0xe5);
+    b.d.wallet_mut().insert_card(0, &card).expect("a card");
+
+    let regs = |b: &Bench| b.d.wallet().core().expect("a core").regs();
+    let set_regs = |b: &Bench, regs| b.d.wallet().core().expect("a core").set_regs(regs);
+    let cycles = |b: &Bench| b.d.wallet().core().expect("a core").cycles();
+    // The emulated card is always fast. To the program it is the same if the processor stands still, here
+    // in an endless loop, while the card's controller waits for a block.
+    let here = regs(b);
+    b.goto(FOREVER);
+    let mut still = regs(b);
+    still.xpsr = 1 << 24;
+    set_regs(b, here);
+    let began = cycles(b);
+    let since = |b: &Bench| (cycles(b) - began) / 120_000;
+    b.d.hold(b.key_name("enter")).expect("a key");
+    let (mut blocks, mut last) = (0, vec![]);
+    while since(b) < 45_000 {
+        // SDMMC_ARG, which is the block, and bit 12 of SDMMC_STA: the data path is active.
+        let block = roads::flash(b, 0x5006_2408, 4);
+        if block != last && roads::flash(b, 0x5006_2434, 4)[1] >> 4 & 1 == 1 {
+            let goes_on = regs(b);
+            set_regs(b, still);
+            b.run(LATE);
+            set_regs(b, goes_on);
+            (blocks, last) = (blocks + 1, block);
+        }
+        b.d.run(MS / 20).expect("the emulator");
+    }
+    b.d.release(b.key_name("enter")).expect("a key");
+    assert!(b.says("Looking at the card"), "the work ended too early");
+    b.wait_gone("Looking at the card", 5);
+    println!("{blocks} late blocks in {} ms", since(b));
+    b.run(299_000 - since(b));
+    assert!(!b.says("Locked"), "locked before five minutes");
+    b.wait("Locked", 4);
+    println!("locked {} ms after the key", since(b));
+}
+
 /// The harness on trial again: an image with a fault in what the signer does with the hardware, from
 /// `../../scripts/spoiled.py`, on a unit that was never without it.
 pub fn spoiled(files: &Files, out: &Path, what: &str) {
@@ -1577,6 +1629,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
         "order" => "the new file: ",
         "garbled" => "does not come",
         "scanner-quiet" => "did not lock after five minutes",
+        "slow" => "for \"Locked\"",
         "speed" => "for \"Hold the scanner to\"",
         "silent" => "does not come",
         "noise" => "for \"For test coins only\"",
@@ -1613,6 +1666,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
             "outer" => scenes(&mut b, &mine, "cancelled"),
             "garbled" | "silent" => scenes(&mut b, &mine, "bad-scanner"),
             "scanner-quiet" => scanner_quiet(&mut b, &mine),
+            "slow" => slow_card(&mut b, &mine),
             "speed" => scanner(&mut b, &mine),
             "dark" | "power" | "stack" => secrets(&mut b, &mine),
             "unread" => card_cuts(&mut b, &mine, false),

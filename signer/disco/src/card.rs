@@ -15,25 +15,6 @@ pub struct Card {
     read_only: bool,
 }
 
-/// A card, and what happens after each of its blocks.
-pub struct Fed<F>(pub Card, pub F);
-
-impl<F: Fn()> Blocks for Fed<F> {
-    fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError> {
-        self.0.block(number, bytes)?;
-        self.1();
-        Ok(())
-    }
-}
-
-impl<F: Fn()> Store for Fed<F> {
-    fn write(&mut self, number: u32, bytes: &Block) -> Result<(), CardError> {
-        self.0.write(number, bytes)?;
-        self.1();
-        Ok(())
-    }
-}
-
 impl Card {
     pub fn inserted() -> bool {
         read(GPIO + 6 * 0x400 + 0x10) & 4 == 0

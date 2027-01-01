@@ -4,12 +4,12 @@
 
 use oxivault_signer_disco::{
     self as board,
-    card::{Card, Fed},
+    card::Card,
     display::{Display, Panel},
     scanner::{ScanError, Scanner},
     touch::{Fingers, Touch},
 };
-use oxivault_signer_files::{CardError, Volume, WriteError};
+use oxivault_signer_files::{CardError, Fed, Volume, WriteError};
 
 const WHITE: u16 = 0xFFFF;
 const BLACK: u16 = 0x0843;
