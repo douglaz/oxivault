@@ -85,7 +85,7 @@ fn find(cell: &[u8], font: &Font) -> Option<char> {
     let paper = at(0, 0);
     let places =
         || (0..font.height).flat_map(|down| (0..font.step).map(move |right| (right, down)));
-    let mut fits = (b' '..=b'~').filter(|&letter| {
+    let mut fits = (b' '..=0x7f).filter(|&letter| {
         // The first pixel may be ink.
         let paper = if font.ink(letter, 0, 0) {
             places().map(|(r, d)| at(r, d)).find(|c| *c != paper)
@@ -104,5 +104,9 @@ fn find(cell: &[u8], font: &Font) -> Option<char> {
     });
     let letter = fits.next()?;
     assert!(fits.next().is_none(), "two characters look the same");
-    Some(letter as char)
+    Some(if letter == 0x7f {
+        '␣'
+    } else {
+        letter as char
+    })
 }

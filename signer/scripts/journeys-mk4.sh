@@ -58,7 +58,7 @@ if [ $# = 0 ]; then
   set -- "$@" quiet slow hands-on many-max times-64 many-60 way-reviewing-panic
   set -- "$@" fault-ok fault-words fault-oled fault-pin-digit
   set -- "$@" scenes-words+wrong-words+passphrase+start scenes-account+taproot-account+files+no-file
-  set -- "$@" scenes-journey+outputs+no-payment+refusals+cancelled+no-previous+other-wallet+too-large
+  set -- "$@" scenes-message+journey+outputs+no-payment+refusals+cancelled+no-previous+other-wallet+too-large
   for place in typing reviewing signing writing; do
     for stop in cancel crash hang; do set -- "$@" "way-$place-$stop"; done
   done

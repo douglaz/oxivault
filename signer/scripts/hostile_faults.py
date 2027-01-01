@@ -16,6 +16,14 @@ from pathlib import Path
 
 # target, name, file, old text (which must occur exactly once), new text, and more such pairs
 FAULTS = [
+    ("program", "message-space-hidden", "screen/src/message.rs",
+     "row.push(crate::oled::VISIBLE_SPACE)", "row.push(b' ')"),
+    ("program", "message-outpoint-ignored", "screen/src/message.rs",
+     "|| tx[5..37] != id", "|| (false && tx[5..37] != id)"),
+    ("program", "message-payment-title", "screen/src/message.rs",
+     'b"Message text"', 'b"Output 1: payment"'),
+    ("program", "message-default-schnorr", "screen/src/message.rs",
+     "put(&[1, 0, 0])?", "put(&[0, 0, 0])?"),
     ("card", "writes-over-used-clusters", "files/src/write.rs",
      "Some(last) => from = last + 1,", "Some(_) => return Ok(first),"),
     ("card", "table-in-the-boot-block", "files/src/read.rs", "|| half(block, 14) == 0", ""),

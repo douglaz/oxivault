@@ -102,7 +102,9 @@ def show(device, name, moves=True):
 
     device.tap("Show as QR codes", "Done")
     count = int(still().split()[-1])
-    if moves and count > 1:
+    if count == 1:
+        take()
+    elif moves:
         # As a phone would see them: they come by themselves, and everyone is there for half a second.
         for _ in range(count * 4):
             take()
@@ -112,7 +114,7 @@ def show(device, name, moves=True):
         device.run_for(3)
         device.look()
         require(take() == part, "The code did not stay")
-    elif count > 1:
+    else:
         device.tap("Hold")
     for _ in range(count if count > 1 else 0):
         before = take()
@@ -129,6 +131,42 @@ def scan(device, texts, milliseconds=250):
     path.write_text("\n".join(texts) + "\n")
     device.tap("Sign from QR codes", "Scan the QR codes")
     device.command(f"sysbus.usart6 Show @{path} {milliseconds}")
+
+
+def message_vector():
+    lines = (Path(__file__).resolve().parents[2] / "compare/data/message.txt").read_text().splitlines()
+    return bytes.fromhex(lines[0]), bytes.fromhex(lines[1])
+
+
+MESSAGE = [
+    ["Sign a message", "No payment.", "This proves control", "of one address.",
+     "Box = space", r"\n = line end", r"\\ = one backslash"],
+    ["Message address", "tb1q gasx frw8 u5cj", "3gk7 dm4s fk06 c25x", "c2k9 plgv jy", "m/84h/1h/0h/1/4"],
+    ["Message text", "Hello␣Worl", "d"], ["Sign this message?", "No payment."]]
+
+
+def message(run):
+    proof, expected = message_vector()
+    device = run.device({"proof.psbt": proof})
+    device.unlock()
+    for n in range(len(MESSAGE)):
+        device.open("proof.psbt")
+        for _ in range(n):
+            device.tap("Next")
+        device.tap("Cancel", "Refused")
+        device.tap("Go on", "Sign a file")
+    device.open("proof.psbt")
+    same_pages(sign(device), MESSAGE)
+    name = save(device)
+    device.close()
+    require(device.files() == {**OTHERS, "proof.psbt": proof, name: expected}, "Wrong message files")
+    device = run.device()
+    device.unlock()
+    scan(device, split(proof, "2", 200))
+    device.until("Page 1 of 4")
+    device.command("sysbus.usart6 Hide")
+    same_pages(sign(device), MESSAGE)
+    require(show(device, "message") == expected, "Wrong proof QR")
 
 
 def card(run):
@@ -1645,7 +1683,7 @@ def shared_wallets(run):
     other.close()
 
 
-JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
+JOURNEYS = {"message": message, "card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
             "receiving": receiving,
             "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
             "dice-12": lambda run: dice_setup(run, 12),

@@ -290,7 +290,12 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         length: usize,
     ) -> Result<Result<usize, Refusal>, Off> {
         let session = Psbt::parse(&self.file[..length])
-            .and_then(|psbt| SharedReview::new(self.curve, wallet, psbt, self.keys))
+            .and_then(|psbt| {
+                if psbt.generic_message()?.is_some() {
+                    return Err(Refusal::UnexpectedPath);
+                }
+                SharedReview::new(self.curve, wallet, psbt, self.keys)
+            })
             .and_then(SharedPaymentSession::new);
         wipe_stack(self.stack);
         let approved = match session {

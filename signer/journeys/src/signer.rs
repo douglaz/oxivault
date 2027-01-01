@@ -42,7 +42,33 @@ pub fn scenes(b: &mut Bench, files: &Files, names: &str) {
             crate::mk4::check_word_list(b);
             b.load(&files.state("signer"));
         }
-        twin::play(b, name, &scene);
+        let (card, shown) = twin::play(b, name, &scene);
+        if matches!(name, "message" | "message-qr") {
+            assert_eq!(card.read("message-signed.psbt"), scenes::message(true));
+            assert_eq!(
+                b.names().len(),
+                2,
+                "only one new file after all cancellations"
+            );
+            let pages: Vec<_> = shown
+                .frames
+                .iter()
+                .filter_map(|frame| twin::seen_page(b.model, frame))
+                .filter(|page| page.title.starts_with("Message") || page.title.starts_with("Sign "))
+                .collect();
+            let first = pages
+                .iter()
+                .rposition(|p| p.title == "Sign a message")
+                .unwrap();
+            let review = &pages[first..first + 4];
+            assert_eq!(review[0].rows[0], "No payment.");
+            assert_eq!(
+                review[1].rows.concat().replace(' ', ""),
+                "tb1qgasxfrw8u5cj3gk7dm4sfk06c25xc2k9plgvjym/84h/1h/0h/1/4"
+            );
+            assert_eq!(review[2].rows.concat(), "Hello␣World");
+            assert_eq!(review[3].title, "Sign this message?");
+        }
     }
 }
 

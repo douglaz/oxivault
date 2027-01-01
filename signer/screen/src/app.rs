@@ -405,9 +405,59 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         length: usize,
         name: &[u8],
     ) -> Result<(), Off> {
-        let signed = match wallet {
-            Some(wallet) => self.sign_shared(wallet, length)?,
-            None => self.sign_single(master, length)?,
+        let signed = if let Some(wallet) = wallet {
+            self.sign_shared(wallet, length)?
+        } else {
+            let file = &self.file[..length];
+            let psbt = match Psbt::parse(file) {
+                Ok(psbt) => psbt,
+                Err(e) => return self.refuse(e),
+            };
+            match psbt.generic_message() {
+                Err(e) => return self.refuse(e),
+                Ok(Some(text)) => {
+                    let result = crate::message::sign_message(
+                        self.curve,
+                        master,
+                        file,
+                        text,
+                        self.joiner.lend(),
+                        self.stack,
+                        |page, number, count| {
+                            self.face.review_rows(
+                                page.title,
+                                &page.rows.each_ref().map(|r| r.as_bytes()),
+                                number,
+                                count,
+                                ReviewAction::Sign,
+                            )
+                        },
+                    )?;
+                    return match result {
+                        Ok(n) => self.hand_over(
+                            b"Message signed",
+                            n,
+                            &[b"message-signed"],
+                            Output::Signed,
+                        ),
+                        Err(why) => self.face.tell(b"Refused", true, why),
+                    };
+                }
+                Ok(None) => {}
+            }
+            let session = Review::new(self.curve, master, psbt, self.keys).and_then(Session::new);
+            // Making the wallet's keys leaves parts of secret ones behind.
+            wipe_stack(self.stack);
+            let approved = match session {
+                Ok(session) => read_through(self.face, session)?,
+                Err(refusal) => Err(refusal),
+            };
+            approved.and_then(|request| {
+                self.face.wait_for("Signing.");
+                let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
+                wipe_stack(self.stack);
+                signed
+            })
         };
         match signed {
             Ok(length) => {
@@ -424,28 +474,6 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
             Err(refusal) => self.refuse(refusal),
         }
-    }
-
-    fn sign_single(
-        &mut self,
-        master: &Master,
-        length: usize,
-    ) -> Result<Result<usize, Refusal>, Off> {
-        let session = Psbt::parse(&self.file[..length])
-            .and_then(|psbt| Review::new(self.curve, master, psbt, self.keys))
-            .and_then(Session::new);
-        // Making the wallet's keys leaves parts of secret ones behind.
-        wipe_stack(self.stack);
-        let approved = match session {
-            Ok(session) => read_through(self.face, session)?,
-            Err(refusal) => Err(refusal),
-        };
-        Ok(approved.and_then(|request| {
-            self.face.wait_for("Signing.");
-            let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
-            wipe_stack(self.stack);
-            signed
-        }))
     }
 
     // ---- The account ----

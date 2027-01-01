@@ -43,7 +43,7 @@ impl Letters {
     fn write(&self, frame: &mut Frame, x: usize, y: usize, text: &[u8], color: Color) {
         assert!(LEFT + text.len() * self.step <= SIDE, "a line is too long");
         for (i, &letter) in text.iter().enumerate() {
-            let letter = if matches!(letter, b' '..=b'~') {
+            let letter = if matches!(letter, b' '..=0x7f) {
                 letter
             } else {
                 b'?'

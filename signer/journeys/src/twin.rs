@@ -198,7 +198,7 @@ fn same_frame(model: Model, actual: &[u8], expected: &[u8]) -> bool {
     }
 }
 
-fn seen_page(model: Model, frame: &[u8]) -> Option<Seen> {
+pub fn seen_page(model: Model, frame: &[u8]) -> Option<Seen> {
     match model {
         Model::Q => read(frame),
         Model::Mk4 => read_oled(|x, y| {

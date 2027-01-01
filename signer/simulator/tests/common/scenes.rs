@@ -89,9 +89,33 @@ pub fn three_coins() -> Vec<u8> {
     psbt(&coins, &[(119_990_000, shop())])
 }
 
+/// Request and response for the public BIP-39 test words, checked by Core in regtest.py.
+pub fn message(response: bool) -> Vec<u8> {
+    let line = include_str!("../../../compare/data/message.txt")
+        .lines()
+        .nth(response as usize)
+        .unwrap();
+    (0..line.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+        .collect()
+}
+
 pub fn scene(name: &str) -> Scene {
     let coins = [(at(false, 0), 100_000_000)];
     match name {
+        "message" => {
+            let mut script = String::new();
+            for page in 0..4 {
+                script += &format!("enter {}\ncancel\nenter\n", 2 + page);
+            }
+            script += "enter 5\ntype y\nenter 2\n";
+            unlocked(&[("proof.psbt", &message(false))], &script)
+        }
+        "message-qr" => unlocked(
+            &[("codes", &codes(&message(false)).join(&b'\n'))],
+            "down\nenter\nscan codes\nenter 3\ntype y\nenter 2\ndown\nenter\ntick 5\n",
+        ),
         // Next to the last page, back again, and an approval that comes too early.
         "journey" => unlocked(
             &[

@@ -118,6 +118,13 @@ impl<'a, D: Panel> Cube<'a, D> {
     ) -> Result<Key, Off> {
         let (approve, leave, question, text, now): (&[u8], &[u8], &[u8], &str, &[u8]) = match action
         {
+            ReviewAction::Sign if title == b"Sign this message?" => (
+                b"Sign the message",
+                b"Leave, do not sign",
+                b"Sign the message?",
+                "Prove control of the address. No payment.",
+                b"Sign now",
+            ),
             ReviewAction::Sign => (
                 b"Sign the payment",
                 b"Leave, do not sign",

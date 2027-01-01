@@ -89,7 +89,7 @@ impl Letters {
     pub fn write<G: Glass>(&self, glass: &mut G, x: usize, y: usize, text: &[u8], color: Color) {
         let width = self.font.step;
         for (i, &letter) in text.iter().enumerate() {
-            let letter = if matches!(letter, b' '..=b'~') {
+            let letter = if matches!(letter, b' '..=0x7f) {
                 letter
             } else {
                 b'?'

@@ -22,6 +22,12 @@ class Font:
             self.glyphs[chr(32 + i)] = [sum((row >> 15 - x & 1) << y for y, row in enumerate(rows))
                                         for x in range(0, width, every)]
 
+        edge = 15 if width == 16 else width
+        self.glyphs["␣"] = [
+            sum(1 << (y // every) for y in range(height // 2, height - 2, every)
+                if 1 <= x < edge - 1 and (x <= 2 or x >= edge - 3 or y >= height - 4))
+            for x in range(0, width, every)]
+
     def columns(self, text):
         line = [0] * SIDE
         for i, letter in enumerate(text):

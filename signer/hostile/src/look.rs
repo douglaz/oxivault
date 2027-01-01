@@ -118,7 +118,7 @@ impl Letters {
         Letters {
             height,
             step,
-            columns: (b' '..=b'~').map(glyph).collect(),
+            columns: (b' '..=0x7f).map(glyph).collect(),
             known: RefCell::default(),
         }
     }
@@ -160,7 +160,7 @@ impl Letters {
                     let glyph = self.glyph(*letter);
                     glyph[0] | shared.unwrap_or(&0) == cell[0] && glyph[1..self.step] == cell[1..]
                 };
-                for letter in (b' '..=b'~').filter(fits) {
+                for letter in (b' '..=0x7f).filter(fits) {
                     longer.push([&text[..], &[letter]].concat());
                 }
             }

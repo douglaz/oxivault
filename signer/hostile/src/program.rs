@@ -837,7 +837,8 @@ impl Log {
 
     /// What signs, forgets or throws away must not be marked when its page comes.
     fn first_mark(&self, title: &str) {
-        const ACTS: [&str; 9] = [
+        const ACTS: [&str; 10] = [
+            "Sign the message",
             "Sign the payment",
             "Sign now",
             "Approve the list",
@@ -910,6 +911,24 @@ impl Log {
     }
 
     fn review_page(&mut self, title: String, mut rows: Vec<String>, at: (usize, usize)) {
+        if self.wallet_file.is_none() {
+            let marked = self
+                .source
+                .as_ref()
+                .and_then(|s| s.first())
+                .is_some_and(|global| global.iter().any(|(key, _)| key.first() == Some(&9)));
+            let message = matches!(
+                title.as_str(),
+                "Sign a message" | "Message address" | "Message text" | "Sign this message?"
+            );
+            assert_eq!(message, marked, "payment and message reviews crossed");
+            if message {
+                assert!(self.open.is_none());
+                for row in &mut rows {
+                    *row = row.replace('\x7f', "␣");
+                }
+            }
+        }
         for row in &mut rows {
             row.truncate(row.trim_end().len());
         }
@@ -973,6 +992,47 @@ impl Log {
             "signed for keys that the wallet does not have"
         );
         let source = self.source.as_ref().expect("signed without a file");
+        if source[0].iter().any(|(k, _)| k == &[9]) {
+            use crate::payment::words;
+            let tap = join(source) == message_vector(2);
+            assert_eq!(join(source), message_vector(2 * usize::from(tap)));
+            assert_eq!(file, message_vector(2 * usize::from(tap) + 1));
+            assert!(self.approved && self.open.is_none());
+            let address = if tap {
+                words(&[
+                    "tb1p ypyj 2hhz 2v8j",
+                    "0vf0 cxvm xeaw h6sa",
+                    "yrjf 28zp a9ya z4yq",
+                    "c7ny 245q ymm5 gq",
+                    "m/86h/1h/0h/1/4",
+                ])
+            } else {
+                words(&[
+                    "tb1q gasx frw8 u5cj",
+                    "3gk7 dm4s fk06 c25x",
+                    "c2k9 plgv jy",
+                    "m/84h/1h/0h/1/4",
+                ])
+            };
+            let review = [
+                (
+                    "Sign a message".into(),
+                    words(&[
+                        "No payment.",
+                        "This proves control",
+                        "of one address.",
+                        "Box = space",
+                        r"\n = line end",
+                        r"\\ = one backslash",
+                    ]),
+                ),
+                ("Message address".into(), address),
+                ("Message text".into(), words(&["Hello␣Worl", "d"])),
+                ("Sign this message?".into(), words(&["No payment."])),
+            ];
+            assert_eq!(self.seen, (1..).zip(review).collect());
+            return;
+        }
         let expected = judge(&join(source), self.open.as_deref());
         let expected = expected.expect("signed what must be refused");
         check_signed(file, &expected);
@@ -1547,7 +1607,8 @@ pub fn run(bytes: &[u8]) {
         if let Some(dice) = bytes.strip_prefix(b"dice") {
             dice_setup(Input::new(dice), room);
         } else {
-            live(Input::new(bytes), room);
+            let rest = bytes.strip_prefix(b"MSG");
+            live(Input::new(rest.unwrap_or(bytes)), room, rest.is_some());
         }
     });
 }
@@ -1615,7 +1676,18 @@ fn wallet_files(input: &mut Input) -> (Rc<List>, Vec<Vec<u8>>) {
     (list, vec![first, saved, other])
 }
 
-fn live(mut input: Input, room: &mut Room) {
+fn message_vector(line: usize) -> Vec<u8> {
+    let hex = include_str!("../../compare/data/message.txt")
+        .lines()
+        .nth(line)
+        .unwrap();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn live(mut input: Input, room: &mut Room, messages: bool) {
     let first = input.byte();
     let board = Board::of(first);
     let mut disk = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
@@ -1631,6 +1703,31 @@ fn live(mut input: Input, room: &mut Room) {
         ("a payment.psbt", 0),
         ("Second.PSBT", Board::data_pages(first)),
     ] {
+        if messages {
+            let mut file = message_vector(2 * usize::from(input.flag()));
+            match input.below(4) {
+                1 => {
+                    let i = input.below(file.len());
+                    file[i] ^= input.byte();
+                }
+                2 => file.truncate(input.below(file.len())),
+                3 => {
+                    // A payment with a message field is neither request.
+                    if let Some(mut maps) = split(&build_long(&mut input, 0, list.as_deref()).0)
+                        .filter(|v| !v.is_empty())
+                    {
+                        maps[0].push((vec![9], b"Proof".to_vec()));
+                        file = join(&maps);
+                    }
+                }
+                _ => {}
+            }
+            if !file.is_empty() {
+                all.push(series(&file, input.flag()));
+                files.push((name, file));
+            }
+            continue;
+        }
         let (file, _) = match &list {
             // A payment of its own piece, so that the script stays where it is. The less there is, the simpler it gets.
             Some(_) => {

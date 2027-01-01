@@ -78,6 +78,7 @@ pub fn scene(name: &str) -> Scene {
     let typed = || String::from("enter 2\n");
     let unlocked = "type 0\nenter\n";
     scene.script = match name {
+        "message" => scene.script.replace("type y", "type 3"),
         "journey" => scene
             .script
             .replace("type y", "type 3")

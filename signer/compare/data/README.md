@@ -33,3 +33,9 @@ Smaller examples are written into the source, in `core/src/tests/` and in
 | Extended keys | BIP 32, "Test Vectors" | BSD-2-Clause (see `COPYING.bips`) |
 | Addresses | BIP 173 and BIP 350, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |
 | Descriptor checksum | BIP 380, "Test vectors" | BSD-2-Clause (see `COPYING.bips`) |
+
+`message.txt` has two pairs of hex PSBTs, each request followed by its signed response.
+Both use the simulator’s public BIP-39 example with the test passphrase and the message
+`Hello World`. The paths are `m/84h/1h/0h/1/4` and `m/86h/1h/0h/1/4`. Constructed from
+the BIP-322 transactions and the field order in Sparrow 2.5.7. The command line signs
+them and the [regtest check](../../scripts/regtest.py) verifies both with Bitcoin Core.

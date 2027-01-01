@@ -180,6 +180,29 @@ def typing(run):
     run.check_pages()
 
 
+def message(run):
+    proof, expected = signer.message_vector()
+    device = run.device({"proof.psbt": proof})
+    device.unlock()
+    for n in range(len(signer.MESSAGE)):
+        device.open("proof.psbt")
+        for _ in range(n):
+            device.press("enter")
+        if device.page.place:
+            device.take("Leave, do not sign", "Refused")
+        else:
+            device.press("previous", n + 1)
+            device.take("Leave", "Refused")
+        device.press("enter")
+    device.open("proof.psbt")
+    actual = [[title, *filter(None, rows)] for title, rows in device.read_through()]
+    require(actual == signer.MESSAGE, f"Message pages: {actual}")
+    device.approve("Message signed")
+    device.take("Save to the card", "Saved")
+    require(device.files() == {**OTHERS, "proof.psbt": proof, "message-signed.psbt": expected},
+            "Wrong message files")
+
+
 def files(run):
     """Payments, with every kind of warning."""
     names = ("payment", "outputs", "no-payment", "everything", "refusals")
@@ -346,7 +369,7 @@ def buttons(run):
     nothing(APPROVE, "Shared wallets", lambda: device.open("list.wallet", "Open from the card"), "Shared wallet 2 of 3")
 
 
-JOURNEYS = {"new-words": new_words, "typing": typing, "files": files, "accounts": accounts, "buttons": buttons,
+JOURNEYS = {"message": message, "new-words": new_words, "typing": typing, "files": files, "accounts": accounts, "buttons": buttons,
             **chip.JOURNEYS}
 
 

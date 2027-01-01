@@ -77,6 +77,14 @@ pub const OLED_BODY: Font = Font {
 impl Font {
     /// Whether the glyph of a printable ASCII character has ink at this place.
     pub fn ink(&self, letter: u8, x: usize, y: usize) -> bool {
+        if letter == crate::oled::VISIBLE_SPACE {
+            // The open box on the Mk4. Keep both strokes when sampling every second pixel.
+            return y >= self.height / 2
+                && y + 2 < self.height
+                && x >= 1
+                && x + 1 < self.step
+                && (x <= 2 || x + 3 >= self.step || y + 4 >= self.height);
+        }
         let glyph = (letter - b' ') as usize * self.height;
         let byte = self.glyphs[2 * (glyph + y) + x / 8];
         byte >> (7 - x % 8) & 1 == 1
@@ -143,7 +151,7 @@ impl Frame {
     /// behind the edge would be a mistake of the caller: the first show as `?`, and the second panic.
     pub fn write(&mut self, x: usize, y: usize, font: &Font, text: &[u8], color: Color) {
         for (i, &letter) in text.iter().enumerate() {
-            let letter = if matches!(letter, b' '..=b'~') {
+            let letter = if matches!(letter, b' '..=0x7f) {
                 letter
             } else {
                 b'?'

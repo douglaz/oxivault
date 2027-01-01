@@ -37,6 +37,40 @@ def pages(said):
     return count, [(title, [row.strip() for row in rows]) for title, *rows in shown]
 
 
+def messages(node, folder):
+    """The devices compare their files with these two signed test vectors.
+    Core must check the signatures, including the explicit Taproot ALL byte."""
+    vectors = pathlib.Path(__file__).resolve().parents[1] / "compare/data/message.txt"
+    q, signed_q, p, signed_p = map(bytes.fromhex, vectors.read_text().splitlines())
+    source = folder / "message.psbt"
+    for purpose, request, signed in [(84, q, signed_q), (86, p, signed_p)]:
+        source.write_bytes(request)
+        target = folder / f"signed-{purpose}.psbt"
+        command = ["sign-message", source, target]
+        assert signer(["sign", source, target], "yes").returncode and not target.exists()
+        done = signer(command, "", "", "", "yes")
+        assert done.returncode == 0 and target.read_bytes() == signed, done.stderr
+        count, review = pages(done.stdout)
+        assert count == 4 and f"m/{purpose}h/1h/0h/1/4" in review[1][1]
+        assert "".join(review[2][1]) == "Hello␣World"
+        fields = maps(signed)
+        coin = fields[1][b"\x01"]
+        tag = sha256(b"BIP0322-signed-message").digest()
+        commitment = sha256(tag + tag + b"Hello World").digest()
+        funding = (bytes(4) + b"\1" + bytes(32) + b"\xff" * 4 + b"\x22\0\x20" + commitment
+                   + bytes(4) + b"\1" + coin + bytes(4))
+        assert fields[0][b"\0"][5:37] == sha256(sha256(funding).digest()).digest()
+        field = next(reversed(fields[1]))
+        value = fields[1][field]
+        assert value[-1] == 1
+        for changed in (False, True):
+            if changed:
+                fields[1][field] = value[:15] + bytes([value[15] ^ 1]) + value[16:]
+            result = node("finalizepsbt", base64.b64encode(encode(fields)).decode())
+            assert result["complete"] != changed
+        print(f"verified BIP-322 for purpose {purpose} and rejected a changed signature")
+
+
 def main(folder):
     node = Node(folder)
     try:
@@ -58,6 +92,7 @@ def run(node, folder):
         run_shared(node, folder, signer, pages, SIGNER, journey=sys.argv[3:])
         return
 
+    messages(node, pathlib.Path(folder))
     exported = signer(["descriptor"]).stdout.strip()
     assert node("getdescriptorinfo", exported)["issolvable"]
     # Without private keys, and empty.

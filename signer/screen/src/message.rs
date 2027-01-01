@@ -9,7 +9,6 @@ use oxivault_signer_core::{
 
 const BAD: &str = "Export a new BIP-322 simple request for one SegWit or Taproot key.";
 const TEXT: &str = "Use 1 to 240 printable ASCII bytes. Use LF for line ends.";
-pub const SHARED_MESSAGE: &str = "Close the shared wallet. A message needs a single key.";
 
 /// The input and output have no other fields. In particular, there are no signatures.
 #[inline(never)]

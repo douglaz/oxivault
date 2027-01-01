@@ -274,6 +274,59 @@ def shared_cosigners(folder, node, key):
     return public
 
 
+def prove_address(folder, sparrow, address):
+    """Both transports start in Sparrow's dialog. Read the result QR from pixels."""
+    def menu(item):
+        x, y, _ = sparrow.see("Sign by QR")
+        sparrow.display.tool("mousemove", x + 53, y, "click", 1)
+        sparrow.click(item)
+
+    def decode(parts):
+        return base64.b64decode(sparrow.ask("decode " + " ".join(parts)))
+
+    for source in ("card", "codes"):
+        sparrow.key("ctrl+m")
+        sparrow.see("BIP322 (Simple)")
+        sparrow.type(address)
+        sparrow.key("Tab")
+        sparrow.type("Hello World")
+        sparrow.click("BIP322 (Simple)")
+        if source == "card":
+            menu("Sign by File...")
+            request = folder / "message.psbt"
+            sparrow.file("Save PSBT File", request)
+            steps = ["enter 2"]
+        else:
+            sparrow.click("Sign by QR")
+            parts = sparrow.codes(folder)
+            assert decode(parts) == (folder / "message.psbt").read_bytes()
+            request = folder / "message-qr"
+            request.write_text("\n".join(parts))
+            steps = ["down", "enter", "scan message-qr"]
+        card, frames, said = simulator(folder, "message-" + source, [
+            *steps, "enter 3", "type y", "enter 2", "down", "enter", "tick 10"], request)
+        review = shown(said, "Sign a message")[:4]
+        assert program("".join(review[1][1][:4]).replace(" ", "")) == program(address), review
+        assert "".join(review[2][1]) == "Hello␣World", review
+        assert review[3][0] == "Sign this message?", review
+        [signed] = card.glob("*-signed.psbt")
+        if source == "codes":
+            pictures = [frames / f"{line[:4]}.png" for line in said.splitlines() if "(QR code)" in line]
+            result = decode(sorted({text for picture in pictures for text in codes(picture)}))
+            # Sparrow serializes the partial signature before the origin on the way back.
+            assert result and maps(result) == maps(signed.read_bytes()), (result.hex(), said)
+            signed = folder / "message-back.psbt"
+            signed.write_bytes(result)
+        menu("Load Signed File...")
+        sparrow.file("Open Signed File", signed)
+        sparrow.click("Verify")
+        sparrow.see("Verification Succeeded")
+        sparrow.shot("verified-" + source)
+        sparrow.click("OK")
+        sparrow.click("Done")
+        print(f"verified   BIP-322 simple for {address[:6]} by {source}")
+
+
 def run(folder, node, sparrow, taproot, shared=False):
     # ---- Import ----
     choice = ["down"] if taproot else []
@@ -338,6 +391,9 @@ def run(folder, node, sparrow, taproot, shared=False):
     decoded = sparrow.ask(f"picture {picture}")
     assert decoded == device_address, (decoded, device_address)
     print("received   the same address on the device and in Sparrow, with the QR read from its pixels")
+
+    if not shared:
+        prove_address(folder, sparrow, address)
 
     for amount in "1.5", "0.7", "0.4":
         node("sendtoaddress", address, amount, wallet="miner")
