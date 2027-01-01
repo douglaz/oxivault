@@ -176,7 +176,7 @@ def scanning(run, device):
     device.settle()
     require(device.page.note == "Read: 1 of 5" and device.camera()[0], f"{device.page}")
     require(pictures(device) == (True, True), "The search does not find the picture")
-    # The person sees what the camera sees, and not its mirror image.
+    # The person sees what the camera sees. ZBar also reads a mirror image, but `hands-on` knows each dot.
     live = device.directory / "live.pgm"
     rows = [bytes(dot for dot in row for _ in range(3)) for row in device.page.view for _ in range(3)]
     live.write_bytes(b"P5\n480 480\n255\n" + b"".join(rows))

@@ -98,6 +98,12 @@ struct Finder {
     seen: i32,
 }
 
+const NOWHERE: Finder = Finder {
+    middle: Place { x: 0, y: 0 },
+    width: 0,
+    seen: 0,
+};
+
 /// Three finders that may belong to one code: top left, top right and bottom left.
 #[derive(Clone, Copy)]
 struct Corners {
@@ -136,11 +142,6 @@ pub struct Sight {
 impl Sight {
     #[allow(clippy::new_without_default)]
     pub const fn new() -> Self {
-        const NOWHERE: Finder = Finder {
-            middle: Place { x: 0, y: 0 },
-            width: 0,
-            seen: 0,
-        };
         Sight {
             dots: Dots([0; SIDE * SIDE]),
             sums: [[0; BLOCKS + 1]; BLOCKS + 1],
@@ -166,6 +167,7 @@ impl Sight {
         self.dots.0.fill(0);
         self.sums = [[0; BLOCKS + 1]; BLOCKS + 1];
         self.limits = [0; BLOCKS];
+        self.finders = [NOWHERE; FINDERS];
         self.found = 0;
         self.tries = 0;
         self.next = 0;
