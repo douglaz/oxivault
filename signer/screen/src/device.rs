@@ -27,6 +27,8 @@ pub enum Event {
     Scanned,
     /// The scanner has sent something that is not a whole text. Nothing of it is kept.
     Unreadable,
+    /// The scanner no longer answers.
+    ScannerMissing,
     /// A quarter-second tick. A picture that moves takes its next step.
     Tick,
 }

@@ -223,7 +223,7 @@ impl Panel for Simulator {
                     None => return Err(Off),
                     Some(display) => match display.wait()? {
                         window::Input::Event(event) => return Ok(self.felt(event)),
-                        window::Input::Scan if matches!(self.board, Board::Q) => self.scan(),
+                        window::Input::Scan if self.board != Board::Mk4 => self.scan(),
                         window::Input::Scan => {}
                     },
                 },

@@ -2,13 +2,14 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 
 from board import MEMORY
 from device import FINGERPRINT, PASSPHRASE, WORDS
 from dice_reference import ROLLS, sentence
 from signer import MASTER, OPEN, OTHERS, REFUSALS, require
-from wallet import Secrets, SharedList, keys, read_code
+from wallet import Secrets, SharedList, join, keys, read_code, split
 
 
 def same_pages(seen, expected):
@@ -18,30 +19,44 @@ def same_pages(seen, expected):
     require(seen == expected, f"Other pages: {[pair for pair in zip(seen, expected) if pair[0] != pair[1]][:2]}")
 
 
+def save(device):
+    """The name of the new file."""
+    device.take("Save to the card", "Saved")
+    name = "".join(device.page.rows)
+    device.press("enter")
+    return name
+
+
 def sign(device):
     """From the first page of a review to the signed file on the card. Gives the pages, and its name."""
     pages = device.read_through()
     device.approve("Signed")
-    device.take("Save to the card", "Saved")
-    name = "".join(device.page.rows)
-    device.press("enter")
+    name = save(device)
     device.take("Done")
     return pages, name
 
 
 def payments(run, folder):
-    """Files from somewhere else, for ../../scripts/payments.py."""
+    """Files from somewhere else, for ../../scripts/payments.py. The name says the way there and back."""
     device = run.device({})
     device.unlock()
     for path in sorted(Path(folder).glob("*.psbt")):
         content = path.read_bytes()
-        device.insert_card({path.name: content}, path.stem)
-        device.open(path.name)
-        pages, saved = sign(device)
-        same_pages(pages, run.expected(content)[0])
         out = run.folder.parent / path.stem
         out.mkdir()
-        (out / saved).write_bytes(device.files()[saved])
+        if path.stem.startswith("codes"):
+            device.scan(split(content, "Z", 2000))
+        else:
+            device.insert_card({path.name: content}, path.stem)
+            device.open(path.name)
+        same_pages(device.read_through(), run.expected(content)[0])
+        device.approve("Signed")
+        if path.stem.endswith("codes"):
+            device.codes(lambda page: run.keep(device, page).rename(out / f"{page}-code.ppm"))
+        else:
+            saved = save(device)
+            (out / saved).write_bytes(device.files()[saved])
+        device.take("Done")
     for path in sorted((Path(folder) / "bad").glob("*.psbt")):
         content = path.read_bytes()
         device.insert_card({"bad.psbt": content}, f"bad-{path.stem}")
@@ -115,6 +130,59 @@ def nothing_shown(device, words, when):
     require(not [word for word in words if word in text] and PASSPHRASE not in text, f"{when}: {text}")
 
 
+def pictures(device):
+    """What the memory has of the camera's pictures: the last one, and the dark dots that the reader made of it."""
+    at = device.symbol("__picture") - 0x80000000
+    past = device.dump("past")
+    # From the middle of a finder on: dark, light and dark.
+    dots = re.search(rb"\x01{12,}\x00{4,}\x01{4,}", device.dump("sram") + past)
+    return any(past[at:at + 640 * 480 * 2]), dots is not None
+
+
+def scanning(run, device):
+    """Leaves the page for scanning in two ways, and then stays there in the middle of a file."""
+    def look(text):
+        device.show(text)
+        device.take("Sign from QR codes", "Scan the QR codes")
+        device.run_for(1)
+
+    def over(title):
+        device.settle(1)
+        device.expect(title)
+        require(not device.camera()[0], f"{title}: the camera is on")
+        require(pictures(device) == (False, False), f"{title}: a picture stays in the memory")
+
+    require(pictures(device) == (False, False), "There is a picture before the first one")
+    look(split(run.file("twelve"), "Z", 2000)[0])
+    before = device.camera()[1]
+    device.run_for(3)
+    speed = (device.camera()[1] - before) / 3
+    print(f"{speed:.1f} pictures of a large code in a second at 100 million instructions")
+    # As many instructions as the chip has with 3.9 cycles for each.
+    require(speed >= 3, "Too slow for a person")
+    device.hold("enter")
+    device.run_for(0.045)
+    device.hold("enter", False)
+    over(f"Wallet {FINGERPRINT}")
+    first, second, *_ = split(run.file("payment"), "2", 200)
+    look(first)
+    device.command("sysbus.watchdog0 Hungry 0")
+    device.command("sysbus.dvp SetSilent true")
+    over("The camera does not answer")
+    require(device.value("sysbus.watchdog0 Hungry") < 900, "The watchdog was hungry")
+    device.command("sysbus.dvp SetSilent false")
+    device.press("enter")
+    look(second)
+    device.settle()
+    require(device.page.note == "Read: 1 of 5" and device.camera()[0], f"{device.page}")
+    require(pictures(device) == (True, True), "The search does not find the picture")
+    # The person sees what the camera sees, and not its mirror image.
+    live = device.directory / "live.pgm"
+    rows = [bytes(dot for dot in row for _ in range(3)) for row in device.page.view for _ in range(3)]
+    live.write_bytes(b"P5\n480 480\n255\n" + b"".join(rows))
+    require(read_code(live) == second, "The live picture has another code")
+
+
 def leave(run, what):
     """PLACE-END: nothing of a secret is left, wherever the user was, and however it ends."""
     place, end = what.split("-")
@@ -158,6 +226,8 @@ def leave(run, what):
         device.press("enter")
         device.take("Back to the wallet")
         require(search(device, secret, "with a wallet after two payments", OPEN), "The search does not find the keys")
+        if place == "scan":
+            scanning(run, device)
         if place == "shared":
             device.take("Shared wallets")
             device.open("list.wallet", "Open from the card")
@@ -237,6 +307,7 @@ def leave(run, what):
     require(device.log.count("Watchdog 0 reset") - restarts == (end == "hang"), "Another kind of start")
     nothing_shown(device, words, f"after {end}")
     search(device, secret, f"{place}, after {end}")
+    require(pictures(device) == (False, False), f"{end}: a picture stays in the memory")
     require(file not in device.memory(), "The payment is still there")
     run.check_pages("leave")
 
@@ -446,9 +517,17 @@ def shared(run):
         require(address == read("address.txt").decode(), f"Another address: {address}")
         device.press("enter")
         device.take("Back to the wallet")
-        device.open("payment.psbt")
-        _, saved = sign(device)
-        require(device.files()[saved] == read(f"{payment}.signed"), f"{payment}: another file")
+        if payment == "first":
+            device.scan(split(read("first.psbt"), "Z", 2000))
+            device.read_through()
+            device.approve("Signed")
+            signed = join(device.codes(lambda page: run.keep(device, f"shared-{page}")))
+            device.take("Done")
+        else:
+            device.open("payment.psbt")
+            name = sign(device)[1]
+            signed = device.files()[name]
+        require(signed == read(f"{payment}.signed"), f"{payment}: another file")
         device.take("Close shared wallet")
         require(not listed.find(device.memory()), "The list stays in the memory")
         search(device, secret, f"after the {payment} payment", MASTER)
@@ -531,7 +610,7 @@ DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 
 def hands_on(run):
-    """Steps 5 to 9 of ../../docs/first-maix-cube.md with its files. The pictures there must be the ones that come
+    """Steps 5 to 10 of ../../docs/first-maix-cube.md with its files. The pictures there must be the ones that come
     here. ../cube/back.py has the installation and the way back."""
     device = run.device({"payment.psbt": (DOCS / "first-device/payment.psbt").read_bytes()})
     print(f"signer.bin has the digest {hashlib.sha256(run.image.read_bytes()).hexdigest()}")
@@ -541,8 +620,11 @@ def hands_on(run):
         there = DOCS / "first-maix-cube" / png.name
         dots = lambda path: subprocess.run(["magick", path, "-depth", "8", "rgb:-"], capture_output=True).stdout
         subprocess.run(["magick", device.directory / "now.ppm", png], check=True)
-        require(there.exists() and dots(there) == dots(png), f"The guide has another picture than {png}")
+        if not there.exists() or dots(there) != dots(png):
+            others.append(str(png))
+        return png
 
+    others = []
     picture("first")
     device.press("enter")
     device.take("Type the words", "Word 1")
@@ -583,11 +665,24 @@ def hands_on(run):
     require(device.files()["payment-signed.psbt"] == signed, "Another signed file than in the guide")
     device.press("enter")
     device.take("Done")
+    device.remove_card()
+    first, *rest = split((DOCS / "first-device/payment.psbt").read_bytes(), "Z", 300)
+    device.show(first)
+    device.take("Sign from QR codes", "Scan the QR codes")
+    device.settle(1)
+    picture("scan")
+    device.see(rest)
+    device.read_through()
+    device.approve("Signed")
+    texts = device.codes(lambda name: picture("codes") if name == "code-part-1-of-2" else run.keep(device, name))
+    require(join(texts) == signed, "Another signed file by QR codes")
+    device.take("Done")
     device.take("Switch off")
     device.take("Switch off", "Switched off")
     picture("off")
     device.rest(2)
     require(device.OFF in device.log and device.page is None, "It does not switch off")
+    require(not others, f"The guide has other pictures than {', '.join(others)}")
 
 
 JOURNEYS = {"hands-on": hands_on, "refusals": refusals, "pulled": pulled, "receiving": receiving, "shared": shared,

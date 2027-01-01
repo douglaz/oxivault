@@ -41,6 +41,7 @@ start signer python3 "$signing" "$out/images/signer.bin" "$tools" "$out/signer" 
   leave-wallet-forget leave-wallet-quiet leave-wallet-off leave-wallet-silent leave-wallet-crash leave-wallet-hang \
   leave-typed-quiet leave-typed-crash leave-typed-hang leave-typed-reset leave-dice-quiet leave-dice-reset \
   leave-dice-crash leave-shared-forget leave-shared-quiet leave-shared-silent \
+  codes leave-scan-quiet leave-scan-crash leave-scan-reset \
   power-0 power-3 power-4 power-6 power-8 \
   times-tap-1 times-time-2-2-0 times-time-20-2-0 times-time-64-2-0 times-tap-64 times-time-64-64-0
 finish

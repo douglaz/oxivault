@@ -6,6 +6,8 @@ from pathlib import Path
 FONTS = Path(__file__).resolve().parents[2] / "screen/font"
 SIDE, TOP, ROW, ROWS, COLUMNS = 240, 26, 26, 6, 21
 BLACK, WHITE, AMBER, GRAY = range(4)
+# Where the camera's picture goes.
+VIEW = 40, TOP, 160
 # What the panel makes of the four colours in RGB565.
 COLORS = {(0, 0, 0): BLACK, (255, 255, 255): WHITE, (255, 178, 0): AMBER, (180, 178, 180): GRAY}
 
@@ -58,8 +60,13 @@ class Page:
         self.dots, self.mark, self.place = dots, None, None
         self.dark = not any(map(any, dots))
         self.code = not self.dark and set(dots[TOP]) == {WHITE} and set(dots[TOP + 1]) == {WHITE}
+        self.view = None
         self.title, self.rows, self.note, self.enter, self.warns = "", [""] * ROWS, "", "", False
         if self.dark:
+            return
+        if set(dots[0]) == {WHITE}:
+            # A code that takes the whole display, but for a line below it.
+            self.code, self.note = True, (self._line(SMALL, 222, BLACK) or "").strip()
             return
         # Every line of a page begins with a row of dots that has only its ground.
         self.warns = dots[0][0] == AMBER
@@ -67,6 +74,11 @@ class Page:
         self.title = self._line(SMALL, 5, BLACK) if self.title is None else self.title
         assert self.title is not None, "No title"
         self.enter = self._line(LARGE, 214, AMBER)
+        if self.title == "Scan the QR codes":
+            x, y, side = VIEW
+            self.view = [row[x:x + side] for row in dots[y:y + side]]
+            dots = [row[:x] + bytes(side) + row[x + side:] if y <= i < y + side else row for i, row in enumerate(dots)]
+            self.dots = dots
         if not self.code:
             self.note = self._line(SMALL, 188, GRAY)
             for i in range(ROWS):
@@ -87,7 +99,8 @@ class Page:
         magic, shape, depth, dots = picture.split(b"\n", 3)
         assert (magic, shape, depth) == (b"P6", b"240 240", b"255"), picture[:20]
         colors = iter(dots)
-        colors = [COLORS[color] for color in zip(colors, colors, colors)]
+        # Only the camera's picture has other colours. Those are grey.
+        colors = [COLORS.get(color, color[0]) for color in zip(colors, colors, colors)]
         return cls([bytes(colors[y * SIDE:(y + 1) * SIDE]) for y in range(SIDE)])
 
     def _line(self, font, y, color):

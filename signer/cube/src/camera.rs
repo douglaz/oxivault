@@ -110,14 +110,26 @@ impl Camera {
         whole
     }
 
-    /// The brightness of the dots from `left` on in this row.
+    /// How bright this dot is.
+    #[inline]
+    pub fn dot(&self, x: usize, y: usize) -> u8 {
+        assert!(x < WIDTH && y < HEIGHT);
+        // The first of two dots is the upper half of their word, and green says how bright a dot is.
+        let at = past((y * WIDTH + (x ^ 1)) * 2).cast::<u16>();
+        // SAFETY: the assertion keeps the address in the memory of the picture, and it is a multiple of 2.
+        (unsafe { at.read_volatile() } >> 3) as u8 & 0xfc
+    }
+
+    /// How bright the dots from `left` on in this row are, four at once.
     pub fn row(&self, y: usize, left: usize, dots: &mut [u8]) {
-        assert!(y < HEIGHT && left + dots.len() <= WIDTH);
-        for (x, dot) in (left..).zip(dots) {
-            // The first of two dots is the upper half of their word, and green says how bright a dot is.
-            let at = past((y * WIDTH + (x ^ 1)) * 2).cast::<u16>();
-            // SAFETY: the assertion keeps the address in the memory of the picture, and it is a multiple of 2.
-            *dot = (unsafe { at.read_volatile() } >> 3) as u8 & 0xfc;
+        let (fours, rest) = dots.as_chunks_mut::<4>();
+        assert!(y < HEIGHT && left + 4 * fours.len() <= WIDTH);
+        assert!(left.is_multiple_of(4) && rest.is_empty());
+        for (i, four) in fours.iter_mut().enumerate() {
+            // SAFETY: the assertion keeps the address in the memory of the picture, and it is a multiple of 8.
+            let word = unsafe { past((y * WIDTH + left + 4 * i) * 2).read_volatile() };
+            let bytes = (word >> 3 & 0x00fc_00fc_00fc_00fc).to_le_bytes();
+            *four = [bytes[2], bytes[0], bytes[6], bytes[4]];
         }
     }
 }
@@ -147,6 +159,7 @@ fn clocks(on: bool) {
     change(SYSCTL, 0x2c, both, if on { both } else { 0 });
 }
 
+#[inline]
 fn past(offset: usize) -> *mut u64 {
     ((&raw const __picture) as usize - 0x4000_0000 + offset) as *mut u64
 }

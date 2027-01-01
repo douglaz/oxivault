@@ -105,8 +105,8 @@
  },
  "files": {
   "wallet": [
-   "Wallet 1ddb040f | [Sign a file] | Show the account | Show an address | Forget the words | Switch off | Shared wallets | Previous, Next: move | Enter: choose",
-   "1c5aa1bebfc81a98b090c964056621b8fc915e1633fd3055911eda7e2009c688"
+   "Wallet 1ddb040f | [Sign a file] | Sign from QR codes | Show the account | Show an address | Forget the words | Switch off | Row 1 of 7 | Enter: choose",
+   "a9cfff3ec2d75db898a7399382a3f303e295922a13ac0b86aaee29a457d8c9f1"
   ],
   "files": [
    "Which file? | Go back | [a-name-th..e-row.psbt] | everything.psbt | no-payment.psbt | outputs.psbt | payment.psbt | 1 of 6 | Enter: choose",
@@ -201,8 +201,8 @@
    "5774e02413f3a9fd673d1fb14e92e8a1852cc0557b15be00f5326b9bdce0060b"
   ],
   "signed": [
-   "Signed | [Save to the card] | Done |  |  |  |  | Previous, Next: move | Enter: choose",
-   "8c06d13bc3ddfcdae334d281c7521088470f9ff2f2d37bfe6115388cf274579b"
+   "Signed | [Save to the card] | Show as QR codes | Done |  |  |  | Previous, Next: move | Enter: choose",
+   "f3f70879dbe841cf504f0b9c95fc022e2b2c1c5f4cc9990c6d944bb8cb20311a"
   ],
   "saved": [
    "Saved | payment-signed.psbt |  |  |  |  |  |  | Enter: go on",
@@ -219,8 +219,8 @@
    "8924a856b312a77eec885a0f5ef8388c2dffb01cf9d58961ceec07e024628d90"
   ],
   "account": [
-   "Account | [Save to the card] | Done |  |  |  |  | Previous, Next: move | Enter: choose",
-   "b0cf718e7d0a0563269d57dbfd5a49622a78b2821371f86b7955647eae8ee336"
+   "Account | [Save to the card] | Show as QR codes | Done |  |  |  | Previous, Next: move | Enter: choose",
+   "3da3cdf444a479cd9c916a6397ac660dc9e504182e15af953c062800bd64b15e"
   ],
   "receiving-account": [
    "Receiving account | Number: 0 |  |  |  | 0 1 2 3 4 5 6 7 8 9 | [Delete  Leave  Go on] | Previous, Next: move | Enter: choose",
@@ -243,8 +243,8 @@
    "dd4466d8e4f25c2fb60f646affea7fdba3ea67e99c1cc01073a2420dd7b2b2e1"
   ],
   "shared-wallets": [
-   "Shared wallets | [Open from the card] | Export this key | Back |  |  |  | Previous, Next: move | Enter: choose",
-   "7b0b933c336d62538efa1e0acad98ba06ed85273b0192798d0d520bf3c328aaf"
+   "Shared wallets | [Open from the card] | Open from a QR code | Export this key | Back |  |  | Previous, Next: move | Enter: choose",
+   "5d82dc409a49d0cfe8c87c936a093fca77c294b5faf9e4f3e0c29b6a5d3de23c"
   ],
   "shared-account": [
    "Shared wallet account | Number: 0 |  |  |  | 0 1 2 3 4 5 6 7 8 9 | [Delete  Leave  Go on] | Previous, Next: move | Enter: choose",
@@ -303,8 +303,8 @@
    "48bcce9c19332373839b68022975a1f8566e0e8e91d6362ac8bb0da9fdd374fc"
   ],
   "shared-wallet": [
-   "Shared wallet 2 of 3 | [Save the approval] | Show an address | Sign a file | Close shared wallet | Forget the words | Switch off | Previous, Next: move | Enter: choose",
-   "355f7f108f1ab04f7ac06f577f261c2eecbbd49e1c0885b8cc3384eb0311806f"
+   "Shared wallet 2 of 3 | [Save the approval] | Show an address | Sign a file | Sign from QR codes | Close shared wallet | Forget the words | Row 1 of 7 | Enter: choose",
+   "26b897a7ccd4e44493fa3a147aaf2674211e2df2173a277ed7af219103cd36cb"
   ],
   "approval-name": [
    "Approval name: 0 |  | [Small letters] | Capital letters | Digits and signs | Delete one  Leave | Go on | Previous, Next: move | Enter: choose",
@@ -385,6 +385,18 @@
   "wrong-list": [
    "Approval code is wrong | [Review the full list] | Cancel |  |  |  |  | Previous, Next: move | Enter: choose",
    "ec56a32e4461f705a1ce1cbb2aaae2c214a0a7e8e00216c15738039935c1f2bf"
+  ],
+  "shared-code-part-2-of-3": [
+   "? |  |  |  |  |  |  | Part 2 of 3 | ?",
+   "b11a77b7502a5f412789c1589e93a134f2ae63d5ef2870bc7382f0429dfd64cb"
+  ],
+  "shared-code-part-3-of-3": [
+   "? |  |  |  |  |  |  | Part 3 of 3 | ?",
+   "783389ded9851b937c7650623b9aa801f8fb393b87199380ce6f504fb2a8b75c"
+  ],
+  "shared-code-part-1-of-3": [
+   "? |  |  |  |  |  |  | Part 1 of 3 | ?",
+   "565ac16d926026653c381529952aa136110fa90c27833ec7746315b45c6cf550"
   ]
  },
  "receiving": {
@@ -421,6 +433,100 @@
   "started-again": [
    "Started again | The signer stopped by | a mistake. It has | forgotten the words. |  |  |  |  | Enter: go on",
    "82ef6b932704db2cebb2d9277807f344317bb4fc8dada2336adb2679e4a604a1"
+  ]
+ },
+ "codes": {
+  "payment-first": [
+   "Scan the QR codes |  |  |  |  |  |  | Read: 1 of 5 | Enter: stop",
+   "96a0a3c48d676a25e3c344673e75dfd4d9bdfe6bdff033823864ccf4cbb16e6a"
+  ],
+  "payment-code-part-2-of-2": [
+   "? |  |  |  |  |  |  | Part 2 of 2 | ?",
+   "ebfcf18e12a6d38dbcb775c02754b3f1d69154b4ba8f1e4f4911b221a95db66f"
+  ],
+  "payment-code-part-1-of-2": [
+   "? |  |  |  |  |  |  | Part 1 of 2 | ?",
+   "9bb714c34e8bdd6c519003e9252e6eead467ca3057293ca82714a073e8246acf"
+  ],
+  "series": [
+   "The QR codes | The codes change by | themselves. Previous | and Next stay at one. | Enter ends. |  |  |  | Enter: go on",
+   "fcf28edd12a48c7271153ec299431ecc32e07418267706563f490c412800835a"
+  ],
+  "twelve-first": [
+   "Scan the QR codes |  |  |  |  |  |  | Read: 1 of 2 | Enter: stop",
+   "070cbe7c522d158efbdfd0a39d4c0e5d2f16ebc650cc9f7973a61e4c8635b0b9"
+  ],
+  "twelve-code-part-2-of-10": [
+   "? |  |  |  |  |  |  | Part 2 of 10 | ?",
+   "b6379edf7bb332137d0b3037752f058e6eb321685dbcf0f9dc9f97e00c978d90"
+  ],
+  "twelve-code-part-3-of-10": [
+   "? |  |  |  |  |  |  | Part 3 of 10 | ?",
+   "05b121d0940193d4fa82d03af1c566f0a40bdd44aa14d5327070da42a141ea8c"
+  ],
+  "twelve-code-part-4-of-10": [
+   "? |  |  |  |  |  |  | Part 4 of 10 | ?",
+   "3f0f8b2a5f77f7dc0668e5117dcaa17b45d81150d4908d46b86dc6899dfaba4a"
+  ],
+  "twelve-code-part-5-of-10": [
+   "? |  |  |  |  |  |  | Part 5 of 10 | ?",
+   "e98fb9f7bad6ee2ab1ed3c470f092619f28bb4f3fe1db7f6970bfb2593d578a3"
+  ],
+  "twelve-code-part-6-of-10": [
+   "? |  |  |  |  |  |  | Part 6 of 10 | ?",
+   "303da3a004b467c7e1721e860fbe3c04d08e3a3c556bfbd1550fcbe4663f06ab"
+  ],
+  "twelve-code-part-7-of-10": [
+   "? |  |  |  |  |  |  | Part 7 of 10 | ?",
+   "d8bb3270e776268e5101037968b290caadc00bb54f7cacd7f9993e590d643c4d"
+  ],
+  "twelve-code-part-8-of-10": [
+   "? |  |  |  |  |  |  | Part 8 of 10 | ?",
+   "e40b0dd9772a796980ede3b0e5421fddebfce051dec9a6f5cc4624c035ff0d2a"
+  ],
+  "twelve-code-part-9-of-10": [
+   "? |  |  |  |  |  |  | Part 9 of 10 | ?",
+   "6ab2c82bb815424f79f18d382dbb8a896976ee4986225d25f7c25277dac8252a"
+  ],
+  "twelve-code-part-10-of-10": [
+   "? |  |  |  |  |  |  | Part 10 of 10 | ?",
+   "c11a81c313f8356215bc1e75f49a65e52aab5410d790b3ab2fd6095f6a7bcba9"
+  ],
+  "twelve-code-part-1-of-10": [
+   "? |  |  |  |  |  |  | Part 1 of 10 | ?",
+   "73a9d94513aac0a96cda3d2563ba58ae88b9cf63fedc17cdd4747e47c26253b9"
+  ],
+  "refused-belongs": [
+   "Refused | This QR code belongs | to another file. | Start again with the | first. |  |  |  | Enter: go on",
+   "de45a3efe9aea7ea7ff25638f9b8d1df9ada80b6f6b64a8982f78c46142feefa"
+  ],
+  "refused-is": [
+   "Refused | This QR code is not a | part of a file. The | signer reads BBQr. |  |  |  |  | Enter: go on",
+   "9c7edd20ac3172bf2d4b974ff07fb437cc69d2f1fae5762cb915d05b6d7aff38"
+  ],
+  "scan": [
+   "Scan the QR codes |  |  |  |  |  |  | Show a code to the camera. | Enter: stop",
+   "75abbe05eb01d0d15f5eab997887824889e820ab8b5bfb66b4ab7605df4122c9"
+  ],
+  "unreadable": [
+   "Scan the QR codes |  |  |  |  |  |  | Unreadable. Hold it again. | Enter: stop",
+   "32234d6411f6d281f753049848d2552dd5f8a974ded43d025a992c6e8649dd03"
+  ],
+  "readable": [
+   "Scan the QR codes |  |  |  |  |  |  | Read: 1 of 6 | Enter: stop",
+   "522aeecc7667652550e9f26c9a0185d8a34ccdc196181f7b95ffc9fdf7d7512b"
+  ],
+  "no-camera": [
+   "The camera does not answer | Switch the device off | and on, or use a | card. |  |  |  |  | Enter: go on",
+   "a783ee5c555ffce12f4c9e4a3945a9f1be5370e0acd78ef5dfc96deffb27c2ba"
+  ],
+  "account": [
+   "? |  |  |  |  |  |  | Enter: go back | ?",
+   "56ee8abc102cfc1ff65b91a73c9772dd2921e065c7170eb785db94279962897a"
+  ],
+  "key": [
+   "? |  |  |  |  |  |  | Enter: go back | ?",
+   "d3629466e70c94762bf1c595384c168ea9c478c1fbc2d2a906ee9a9487e1f843"
   ]
  }
 }

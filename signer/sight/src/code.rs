@@ -124,6 +124,12 @@ impl Memory {
         // The last blocks have one byte of data more than the first.
         let (short, longer) = (count / blocks - correcting, count % blocks);
         let data = count - blocks * correcting;
+        // Bytes of the smallest codes that are only there to notice that too many are wrong.
+        let spare = match (version, level) {
+            (1, 0) => 3,
+            (1, 1) | (2, 0) => 2,
+            _ => 0,
+        };
         let mut length = 0;
         for block in 0..blocks {
             let own = short + usize::from(block >= blocks - longer);
@@ -138,7 +144,7 @@ impl Memory {
                     short * blocks + block - (blocks - longer)
                 }];
             }
-            if !mend(bytes, correcting) {
+            if !mend(bytes, correcting, spare) {
                 return None;
             }
             self.data[length..][..own].copy_from_slice(&bytes[..own]);
@@ -222,7 +228,7 @@ fn masked(mask: u32, x: usize, y: usize) -> bool {
 }
 
 /// Corrects a block of a Reed-Solomon code whose last bytes are for that. False if too many are wrong.
-fn mend(bytes: &mut [u8], correcting: usize) -> bool {
+fn mend(bytes: &mut [u8], correcting: usize, spare: usize) -> bool {
     /// More than all correcting bytes of a block.
     const MOST: usize = 31;
     let sums = |bytes: &[u8]| -> [u8; MOST] {
@@ -262,7 +268,7 @@ fn mend(bytes: &mut [u8], correcting: usize) -> bool {
             gap += 1;
         }
     }
-    if 2 * wrong > correcting {
+    if 2 * wrong + spare > correcting {
         return false;
     }
     // Forney: how wrong each of them is.

@@ -1,7 +1,7 @@
 //! From the seed words to the signed file.
 
 use crate::account::descriptor_for;
-use crate::codes::{joined, Painter, Unpacker, SIZES};
+use crate::codes::{joined, Painter, Unpacker};
 use crate::device::{stem, File, Files};
 use crate::dice;
 use crate::face::{Choice, Face, Heard, Progress, ReviewAction};
@@ -327,7 +327,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         master: &Master,
         wallet: Option<&SharedWallet<'_>>,
     ) -> Result<(), Off> {
-        self.face.wait_for("Waking the scanner.");
+        self.face.wait_for(F::SCANNER[0]);
         if !self.face.device().scan() {
             return self.scanner_missing();
         }
@@ -377,11 +377,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     fn scanner_missing(&mut self) -> Result<(), Off> {
-        self.face.tell(
-            b"The scanner",
-            true,
-            "It does not answer. Switch the device off and on, or use a card.",
-        )
+        let [_, title, text] = F::SCANNER;
+        self.face.tell(title.as_bytes(), true, text)
     }
 
     fn choose_file(&mut self) -> Result<Option<File>, Off> {
@@ -582,7 +579,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     /// One QR code after the other, again and again, until the user has enough.
     fn show_codes(&mut self, length: usize) -> Result<(), Off> {
         let file = &self.joiner.lend()[..length];
-        let split = |size: usize| Splitter::new(file, SIZES[size].letters);
+        let split = |size: usize| Splitter::new(file, F::SIZES[size].letters);
         // Large squares are easier to read, but nobody wants to wait for too many codes.
         let few = matches!(split(0), Ok(codes) if codes.total() <= MANY);
         let size = if few { 0 } else { 1 };
@@ -590,7 +587,10 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             Ok(codes) => codes,
             Err(refusal) => return self.refuse(refusal),
         };
-        match self.face.show_series(self.painter, &codes, SIZES[size])? {
+        match self
+            .face
+            .show_series(self.painter, &codes, F::SIZES[size])?
+        {
             Ok(()) => Ok(()),
             Err(refusal) => self.refuse(refusal),
         }

@@ -12,6 +12,7 @@ mod code;
 mod grid;
 
 use code::Memory;
+use core::cell::Cell;
 use grid::Grid;
 
 /// A picture has so many rows, and so many dots in each of them.
@@ -114,6 +115,8 @@ pub struct Sight {
     dots: Dots,
     /// The brightness of all blocks above and to the left.
     sums: [[u32; BLOCKS + 1]; BLOCKS + 1],
+    /// Below which brightness a dot is dark, for the blocks of a row.
+    limits: [i32; BLOCKS],
     finders: [Finder; FINDERS],
     found: usize,
     corners: [Corners; TRIES],
@@ -141,6 +144,7 @@ impl Sight {
         Sight {
             dots: Dots([0; SIDE * SIDE]),
             sums: [[0; BLOCKS + 1]; BLOCKS + 1],
+            limits: [0; BLOCKS],
             finders: [NOWHERE; FINDERS],
             found: 0,
             corners: [Corners {
@@ -161,6 +165,7 @@ impl Sight {
     pub fn wipe(&mut self) {
         self.dots.0.fill(0);
         self.sums = [[0; BLOCKS + 1]; BLOCKS + 1];
+        self.limits = [0; BLOCKS];
         self.found = 0;
         self.tries = 0;
         self.next = 0;
@@ -223,7 +228,12 @@ impl Sight {
 
     /// Looks for the next code in the picture. Its text is in [`Sight::text`].
     pub fn next(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<Result<(), Strange>> {
-        while self.next < self.tries {
+        let over = Cell::new(false);
+        let go_on = &mut || {
+            over.set(over.get() || !go_on());
+            !over.get()
+        };
+        while self.next < self.tries && !over.get() {
             let corners = self.corners[self.next].finders;
             self.next += 1;
             let finders = corners.map(|i| self.finders[i]);
@@ -261,13 +271,16 @@ impl Sight {
         let (now, below) = self.dots.0[from..].split_at_mut(SIDE);
         let below = below.get(SIDE..2 * SIDE).unwrap_or(here);
         for (x, dots) in now.as_chunks_mut::<BLOCK>().0.iter_mut().enumerate() {
-            let (left, right) = around(x);
-            let sum = self.sums[bottom][right] + self.sums[top][left]
-                - self.sums[top][right]
-                - self.sums[bottom][left];
-            let mean = (sum / ((bottom - top) * (right - left) * BLOCK * BLOCK) as u32) as i32;
-            // So that even paper is light.
-            let limit = mean - (mean / 16).max(3);
+            if y.is_multiple_of(BLOCK) {
+                let (left, right) = around(x);
+                let sum = self.sums[bottom][right] + self.sums[top][left]
+                    - self.sums[top][right]
+                    - self.sums[bottom][left];
+                let mean = (sum / ((bottom - top) * (right - left) * BLOCK * BLOCK) as u32) as i32;
+                // So that even paper is light.
+                self.limits[x] = mean - (mean / 16).max(3);
+            }
+            let limit = self.limits[x];
             for (i, dot) in (x * BLOCK..).zip(dots) {
                 let mut light = i32::from(*dot);
                 if self.sharp {

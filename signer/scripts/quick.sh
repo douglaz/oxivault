@@ -110,8 +110,10 @@ glass() {
   (cd "$SIGNER/simulator" && cargo build --quiet --release --locked --bins --example files --target-dir "$SIGNER/.work/simulator")
   mkdir -p "$LOGS/tools/files"
   "$SIGNER/.work/simulator/release/examples/files" "$LOGS/tools/files"
+  (cd "$SIGNER/cli" && cargo build --quiet --release --locked --target-dir "$SIGNER/.work/cli")
+  cp "$SIGNER/.work/cli/release/oxivault-signer" "$LOGS/tools"
   python3 "$SIGNER/journeys/cube/signing.py" "$SIGNER/.work/simulator/release/oxivault-signer-simulator" \
-    "$LOGS/tools" "$LOGS/cube-journeys" new-words typing files accounts buttons
+    "$LOGS/tools" "$LOGS/cube-journeys" new-words typing files accounts codes buttons
   cd "$SIGNER/screen"
   cargo test --quiet --locked
   cd "$SIGNER/touch"

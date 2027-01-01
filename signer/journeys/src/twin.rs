@@ -176,7 +176,9 @@ fn take(b: &mut Bench, step: &Step, moves: bool, tick_at: &mut u64) {
         Step::Do(Event::Repeat(_)) => {} // The Coldcard keyboards report only new presses.
         // Bytes that are no letters, as when the line is disturbed.
         Step::Do(Event::Unreadable) => b.scanner().say(b"B$ZP\xff\x00\x80\r\n"),
-        Step::Do(Event::Scanned) => unreachable!("a script has the text"),
+        Step::Do(Event::Scanned | Event::ScannerMissing) => {
+            unreachable!("a script has the text, or mutes the scanner")
+        }
         Step::Scan(text) => b.scanner().show(text),
         Step::Mute(mute) => b.scanner().mute(*mute),
         Step::Shot(_) => {}

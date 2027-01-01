@@ -1,6 +1,6 @@
 //! What the program asks of the person before the device, whatever the display and the keys are like.
 
-use crate::codes::{Painter, Size};
+use crate::codes::{Painter, Size, SIZES};
 use crate::words::{Passphrase, Words};
 use crate::{AddressKey, AddressPage, Device, File, Files, Name, NumberFor, Off, Secret, Throws};
 use oxivault_signer_core::{Key, Page, Refusal, Splitter, ROWS};
@@ -44,6 +44,14 @@ pub trait Face {
     const UPDATES: bool;
     /// Whether files may come and go as QR codes.
     const QR_FILES: bool = true;
+    /// What reads the codes: what is said while it wakes, and the title and the text if it does not answer.
+    const SCANNER: [&'static str; 3] = [
+        "Waking the scanner.",
+        "The scanner",
+        "It does not answer. Switch the device off and on, or use a card.",
+    ];
+    /// The codes of a series that is shown: of the first size if they are not too many, else of the second.
+    const SIZES: [Size; 2] = SIZES;
     /// What is said if there is no card.
     const NO_CARD: &'static str;
     /// What is said after five minutes without anybody.

@@ -11,7 +11,8 @@ HERE = Path(__file__).resolve().parent
 sys.path[1:1] = [str(HERE.parent / "disco")]
 from planted import copied, named, planted, verdict  # noqa: E402
 
-PARTS = ("buttons", "card", "core", "cube", "curve", "files", "maix", "q", "screen", "scripts", "simulator", "specter")
+PARTS = ("buttons", "card", "core", "cube", "curve", "files", "maix", "q", "screen", "scripts", "sight", "simulator",
+         "specter")
 # Name, journey, what it says, and the file, what is there and what the fault makes of it, once or more.
 # The pages are the same in the simulator, where this is much faster.
 SIMULATOR = [
@@ -27,6 +28,12 @@ SIMULATOR = [
      "let (title, mut rows) = (page.title(), page.rows());\n        rows[3] = Line::of(&[b\"khqa t49s 06pv dx\"]).unwrap_or_default();"),
     ("page-stays-below", "typing", "Not all is text", "buttons/src/page.rs",
      "        frame.fill(0, TOP, SIDE, SIDE - TOP, Color::Black);\n", ""),
+    ("part-counted-twice", "codes", "Twice the same part", "screen/src/app.rs",
+     "        let mut unreadable = false;\n", "        let (mut unreadable, mut codes) = (false, 0);\n", "screen/src/app.rs",
+     "here: total - self.joiner.missing(),", "here: codes,", "screen/src/app.rs",
+     "            if !unreadable {\n", "            if !unreadable {\n                codes += 1;\n"),
+    ("series-stands-still", "codes", "do not change by themselves", "buttons/src/lib.rs",
+     "Event::Tick if moves =>", "Event::Tick if !moves =>"),
     ("half-hour", "accounts", "locked has changed", "buttons/src/lib.rs", "self.ticks >= LONGEST {",
      "self.ticks >= 6 * LONGEST {"),
 ]
@@ -70,7 +77,20 @@ BOARD = [
     ("repeat-keeps-wallet-open", "leave-wallet-quiet", "Five quiet minutes", "maix/src/device.rs",
      "            Some(Event::Repeat(press))", "            self.idle = now;\n            Some(Event::Key(press))"),
     ("press-during-work", "presses", "A press during the work counts", "maix/src/device.rs",
-     "            self.buttons.ignore_held();\n            self.again = now.wrapping_add(HELD);\n", ""),
+     "            fingers.buttons.ignore_held();\n            fingers.again = now.wrapping_add(HELD);\n", ""),
+    ("camera-stays-on", "leave-scan-reset", "the camera is on", "cube/src/camera.rs",
+     "        camera_off();\n        for at", "        for at"),
+    ("picture-not-wiped", "leave-scan-reset", "a picture stays in the memory", "cube/src/camera.rs",
+     "unsafe { past(at).write_volatile(0) }", "let _ = at;"),
+    ("reader-not-wiped", "leave-scan-reset", "a picture stays in the memory", "maix/src/device.rs",
+     "            view(&mut self.display, |_, _| 0);\n        }\n        self.sight.wipe();",
+     "            view(&mut self.display, |_, _| 0);\n        }"),
+    ("camera-waited-for-ever", "leave-scan-reset", "", "cube/src/camera.rs",
+     "while deadline.pending() {\n                if read(DVP", "while deadline.pending() || true {\n                if read(DVP"),
+    ("live-picture-mirrored", "leave-scan-reset", "live.pgm", "maix/src/device.rs",
+     "(side - 1 - y) * EVERY", "y * EVERY"),
+    ("scanned-code-keeps-wallet-open", "leave-scan-quiet", "Five quiet minutes", "buttons/src/lib.rs",
+     "            Event::Key(_) => self.ticks = 0,", "            Event::Key(_) | Event::Scanned => self.ticks = 0,"),
     ("row-of-dots-missing", "new-words", "", "maix/src/device.rs", "if from < to {", "if from < to && y != 100 {"),
 ]
 
