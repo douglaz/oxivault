@@ -26,7 +26,7 @@ FAULTS = [
     ("sdram-refresh", "otm8009a", "boot", "SDRAM refresh",
      [("display.rs", "1292 << 1", "1200 << 1")]),
     ("endless-scanner-wait", "otm8009a", "absent", "expected 'No scanner'",
-     [("scanner.rs", "if millis().wrapping_sub(since) >= 100 {", "if false {")]),
+     [("scanner.rs", "if millis().wrapping_sub(since) >= ANSWER {", "if false {")]),
     ("option-write", "otm8009a", "crash-only", "Forbidden trial flash register write",
      [OPTION, ("lib.rs", "    protect_flash();", "")]),
     ("write-without-yes", "otm8009a", "deny", "exists without a successful confirmation",
