@@ -2,8 +2,11 @@
 //!
 //! [`build`] makes a file from the bytes of the fuzzer, first an honest one and then changes to it. [`judge`]
 //! reads the file with the `bitcoin` crate and says what the signer must show and sign, or that it must refuse.
+//!
+//! All of this is for a payment from a shared wallet as well, if there is a [`List`].
 
 use crate::input::Input;
+use crate::shared::List;
 use crate::wallet::{path, Key, Wallet, PASSPHRASE, WALLET, WORDS};
 use bitcoin::consensus::{deserialize, serialize};
 use bitcoin::hashes::Hash;
@@ -14,7 +17,10 @@ use bitcoin::{
 };
 use bitcoin::{ScriptBuf, Sequence, Transaction, TxIn, TxOut, VarInt, Witness, XOnlyPublicKey};
 use oxivault_signer_core as core;
-use oxivault_signer_core::{Answer, KeyPath, Refusal, WalletKey};
+use oxivault_signer_core::{
+    Answer, KeyPath, Refusal, SharedPaymentAnswer, SharedPaymentSession, SharedReview,
+    SharedWallet, WalletKey,
+};
 use std::collections::BTreeSet;
 
 /// Keys and values, in order.
@@ -170,8 +176,12 @@ fn a_transaction(input: &mut Input, coins: Vec<OutPoint>, output: Vec<TxOut>) ->
 
 /// The maps of a file that an honest computer could make, and whether the signer has to take it. The last output has
 /// data for so many pages, if any.
-fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
-    let wallet = &*WALLET;
+fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map>, bool) {
+    let key_at = |path| list.map_or_else(|| WALLET.key(path), |list| list.key(path));
+    let claim = |input, key: &Key| match list {
+        Some(list) if key.witness.is_some() => list.claim(input, key),
+        _ => WALLET.claim(input, key),
+    };
     let shape = input.byte();
     let many = |choice: u8, rare: usize| match choice {
         15 => rare,
@@ -191,10 +201,10 @@ fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
         if !same && i < 8 {
             last = a_path(input);
         }
-        let key = wallet.key(KeyPath {
+        let path = KeyPath {
             index: last.index.wrapping_add(i as u32) >> 1,
             ..last
-        });
+        };
         let how = input.byte();
         if how == 0xfe && i > 0 {
             // The same coin twice.
@@ -203,6 +213,19 @@ fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
             good = false;
             continue;
         }
+        let foreign = list.filter(|_| how & 0x38 == 0x38);
+        let key = match foreign {
+            // It says that it is ours, and belongs to another list or to our words alone.
+            Some(_) if how & 1 != 0 => WALLET.key(path),
+            Some(list) if how & 2 != 0 => list.with_a_stranger().key(path),
+            // With the script of our list beside it.
+            Some(list) => Key {
+                script: list.with_a_stranger().key(path).script,
+                ..list.key(path)
+            },
+            None => key_at(path),
+        };
+        good &= foreign.is_none();
         let amount = if i < 8 { an_amount(input) } else { 1000 };
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
@@ -225,7 +248,7 @@ fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
             txid: previous.compute_txid(),
             vout: vout as u32,
         });
-        let (whole, short) = (how >> 3 & 3 != 3, how >> 3 & 3 != 0);
+        let (whole, short) = (how >> 3 & 3 != 3 || foreign.is_some(), how >> 3 & 3 != 0);
         let mut map: Map = vec![];
         if whole {
             map.push((vec![0], serialize(&previous)));
@@ -237,7 +260,12 @@ fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
             let all = [if key.path.taproot { 0 } else { 1 }, 0, 0, 0];
             map.push((vec![3], all.to_vec()));
         }
-        map.extend(wallet.claim(true, &key));
+        map.extend(claim(true, &key));
+        if list.is_some() && how & 0x40 != 0 {
+            // Another signer was there before. Nobody checks what that one has signed.
+            let (name, _) = &map[map.len() - 2];
+            map.push(([&[2], &name[1..]].concat(), vec![how; 71]));
+        }
         ins_maps.push(map);
         all_whole &= whole;
         all_taproot &= key.path.taproot;
@@ -254,9 +282,18 @@ fn honest(input: &mut Input, data_pages: usize) -> (Vec<Map>, bool) {
                 change: true,
                 ..last
             };
-            let key = wallet.key(if how & 4 != 0 { a_path(input) } else { near });
-            if how & 0x18 != 0 {
-                map = wallet.claim(false, &key);
+            let path = if how & 4 != 0 { a_path(input) } else { near };
+            let mut key = key_at(path);
+            match (list, how & 0x18) {
+                (_, 0) => {}
+                (Some(list), 0x18) => {
+                    // It says that it is ours, and a signer of another list can spend it.
+                    key = list.with_a_stranger().key(path);
+                    map = claim(false, &key);
+                    map.pop();
+                    good = false;
+                }
+                _ => map = claim(false, &key),
             }
             key.script
         } else if i < 8 {
@@ -384,12 +421,12 @@ fn change_bytes(input: &mut Input, file: &mut Vec<u8>) {
 }
 
 /// A file, and whether nothing in it has been changed that the signer would have to take.
-pub fn build(input: &mut Input) -> (Vec<u8>, bool) {
-    build_long(input, 0)
+pub fn build(input: &mut Input, list: Option<&List>) -> (Vec<u8>, bool) {
+    build_long(input, 0, list)
 }
 
-pub fn build_long(input: &mut Input, data_pages: usize) -> (Vec<u8>, bool) {
-    let (mut maps, good) = honest(input, data_pages);
+pub fn build_long(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<u8>, bool) {
+    let (mut maps, good) = honest(input, data_pages, list);
     let changes = [0, 1, 1, 2, 3, 0, 0, 1][input.below(8)];
     for _ in 0..changes {
         change(input, &mut maps);
@@ -423,10 +460,12 @@ pub struct Expected {
     pub height: u32,
     /// A coin needs so many confirmations first. 0 is no delay.
     pub delay: u16,
+    /// Of the shared wallet: so many signatures of so many signers.
+    pub threshold: Option<(usize, usize)>,
 }
 
 /// The value of a type without key data. The outer `None` means that the file must be refused.
-fn plain(map: &Map, kind: u8) -> Option<Option<&Vec<u8>>> {
+pub fn plain(map: &[(Vec<u8>, Vec<u8>)], kind: u8) -> Option<Option<&Vec<u8>>> {
     let mut found = map.iter().filter(|(key, _)| key[0] == kind);
     match found.next() {
         None => Some(None),
@@ -508,7 +547,11 @@ fn locks(tx: &Transaction) -> Option<(u32, u16)> {
 }
 
 /// Nothing if the signer must refuse the file.
-pub fn judge(file: &[u8]) -> Option<Expected> {
+pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
+    let owner = |map: &Map, input, script: &ScriptBuf| match list {
+        Some(list) => list.owner(map, input, script),
+        None => owner(&WALLET, map, input, script),
+    };
     let maps = split(file)?;
     for map in &maps {
         let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
@@ -542,13 +585,17 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
             .iter()
             .all(|map| plain(map, kind).is_some_and(|v| v.is_some()))
     };
-    if !all(0) && !all(0x17) {
+    if !all(0) && (list.is_some() || !all(0x17)) {
+        return None;
+    }
+    // A shared wallet keeps a place for its signature.
+    if list.is_some() && inputs.iter().any(|map| map.len() == 40) {
         return None;
     }
     let mut spent = vec![];
     for (input, map) in tx.input.iter().zip(inputs) {
         let coin = coin(map, input.previous_output)?;
-        let key = owner(&WALLET, map, true, &coin.script_pubkey)??;
+        let key = owner(map, true, &coin.script_pubkey)??;
         let all = [!key.path.taproot as u8, 0, 0, 0];
         if plain(map, 3)?.is_some_and(|kind| kind[..] != all) {
             return None;
@@ -575,7 +622,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
                     .to_string(),
             )
         };
-        to.push(match owner(&WALLET, map, false, script)? {
+        to.push(match owner(map, false, script)? {
             Some(key) if near(key.path) => To::Change(key.path),
             Some(key) => To::Own(key.path, address()?),
             None if script.is_op_return() => To::Data(script.as_bytes()[1..].to_vec()),
@@ -594,6 +641,7 @@ pub fn judge(file: &[u8]) -> Option<Expected> {
         to,
         height,
         delay,
+        threshold: list.map(|list| list.threshold),
     })
 }
 
@@ -606,7 +654,7 @@ fn bitcoins(satoshis: u64) -> String {
     )
 }
 
-fn cut(text: &str, size: usize) -> Vec<String> {
+pub fn cut(text: &str, size: usize) -> Vec<String> {
     text.as_bytes()
         .chunks(size)
         .map(|row| String::from_utf8(row.to_vec()).unwrap())
@@ -619,6 +667,10 @@ fn groups(text: &str) -> Vec<String> {
         .iter()
         .map(|row| cut(row, 4).join(" "))
         .collect()
+}
+
+pub fn words(rows: &[&str]) -> Vec<String> {
+    rows.iter().map(|row| row.to_string()).collect()
 }
 
 /// Everything that the user must see, in this order.
@@ -637,12 +689,27 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
             change,
             index,
         } = *path;
-        let purpose = if taproot { 86 } else { 84 };
+        let (purpose, script) = match (expected.threshold, taproot) {
+            (Some(_), _) => (48, "2h/"),
+            (_, true) => (86, ""),
+            _ => (84, ""),
+        };
+        let change = change as u8;
         cut(
-            &format!("m/{purpose}h/1h/{account}h/{}/{index}", change as u8),
+            &format!("m/{purpose}h/1h/{account}h/{script}{change}/{index}"),
             20,
         )
     };
+    if let Some((required, count)) = expected.threshold {
+        let rows = [
+            &format!("{required} of {count}"),
+            "This device adds",
+            "one signature.",
+            "Other signatures",
+            "are not checked.",
+        ];
+        topic("Shared wallet", words(&rows));
+    }
     let (mut change, mut own, mut others, mut data) = (0, 0, 0, 0);
     for (i, (output, to)) in expected.tx.output.iter().zip(&expected.to).enumerate() {
         let amount = output.value.to_sat();
@@ -676,7 +743,6 @@ pub fn pages(expected: &Expected) -> Vec<Page> {
     // What goes to others, and only without any such address what goes to our own.
     let pays_others = expected.to.iter().any(|to| matches!(to, To::Address(_)));
     let paid = if pays_others { others } else { own };
-    let words = |rows: &[&str]| rows.iter().map(|row| row.to_string()).collect::<Vec<_>>();
     let [fee_text, paid_text] = [fee, paid].map(bitcoins);
     let [others, own] = [others + data, own].map(bitcoins);
     topic(
@@ -763,8 +829,15 @@ pub fn verifies(value: &[u8], file: &Expected, i: usize) -> bool {
         return false;
     };
     let all = EcdsaSighashType::All;
-    let digest = cache.p2wpkh_signature_hash(i, &coin.script_pubkey, coin.value, all);
-    let message = Message::from_digest(digest.unwrap().to_byte_array());
+    let digest = match &key.witness {
+        Some(script) => cache
+            .p2wsh_signature_hash(i, script, coin.value, all)
+            .unwrap(),
+        None => cache
+            .p2wpkh_signature_hash(i, &coin.script_pubkey, coin.value, all)
+            .unwrap(),
+    };
+    let message = Message::from_digest(digest.to_byte_array());
     let public = PublicKey::from_slice(&key.public).unwrap();
     // The library refuses a large s.
     ecdsa::Signature::from_der(der)
@@ -791,7 +864,7 @@ pub fn check_signed(signed: &[u8], expected: &Expected) {
 
 /// The outputs, from nothing but what the pages say. If they are those of the transaction, no two different
 /// ones look the same.
-fn outputs(pages: &[Page]) -> Vec<TxOut> {
+fn outputs(pages: &[Page], list: Option<&List>) -> Vec<TxOut> {
     let mut texts: Vec<(&str, Vec<&str>)> = vec![];
     for (title, rows) in pages
         .iter()
@@ -812,18 +885,21 @@ fn outputs(pages: &[Page]) -> Vec<TxOut> {
             .split(['/', 'h'])
             .filter_map(|n| n.parse().ok())
             .collect();
-        let &[purpose, 1, account, change, index] = &numbers[..] else {
-            panic!("{text} is no path")
+        let (purpose, account, change, index) = match numbers[..] {
+            [purpose, 1, account, change, index] => (purpose, account, change, index),
+            [48, 1, account, 2, change, index] => (48, account, change, index),
+            _ => panic!("{text} is no path"),
         };
-        let (taproot, change) = (purpose == 86, change == 1);
-        WALLET
-            .key(KeyPath {
-                taproot,
-                account,
-                change,
-                index,
-            })
-            .script
+        assert_eq!(purpose == 48, list.is_some());
+        let path = KeyPath {
+            taproot: purpose == 86,
+            account,
+            change: change == 1,
+            index,
+        };
+        let key = list.map_or_else(|| WALLET.key(path), |list| list.key(path));
+        assert!(key.path == path, "another account");
+        key.script
     };
     let one = |(title, rows): &(&str, Vec<&str>)| {
         let amount = rows[0].strip_suffix(" BTC").unwrap();
@@ -875,35 +951,55 @@ pub struct Outcome {
 
 const FILL: u8 = 0xe7;
 
+/// Goes through all pages, approves on the last one and signs.
+macro_rules! read_and_sign {
+    ($file:expr, $session:expr, $answer:ident) => {{
+        let mut session = $session?;
+        let text = |t: core::Text| String::from_utf8(t.as_bytes().to_vec()).unwrap();
+        let mut pages = vec![];
+        let request = loop {
+            let page = session.page()?;
+            let mut rows = page.rows.map(text).to_vec();
+            rows.retain(|row| !row.is_empty());
+            pages.push((text(page.title), rows));
+            let last = pages.len() == session.page_count();
+            let key = if last {
+                core::Key::Approve
+            } else {
+                core::Key::Next
+            };
+            session = match session.press(key) {
+                $answer::Reading(session) => session,
+                $answer::Approved(request) if last => break request,
+                _ => panic!("the session has ended early"),
+            };
+        };
+        let count = request.input_count();
+        let mut out = vec![FILL; $file.len() + 109 * count];
+        let mut signatures = vec![core::Signature::EMPTY; count];
+        let result = request.sign(&WALLET.curve, &mut signatures, &mut out);
+        (pages, result, out)
+    }};
+}
+
 /// Gives a file to the core as the program does. `space` may hold anything.
-pub fn sign(file: &[u8], space: &mut [WalletKey]) -> Result<Outcome, Refusal> {
-    let wallet = &*WALLET;
+pub fn sign(
+    file: &[u8],
+    shared: Option<&SharedWallet>,
+    space: &mut [WalletKey],
+) -> Result<Outcome, Refusal> {
     let psbt = core::Psbt::parse(file)?;
-    let review = core::Review::new(&wallet.curve, &wallet.core, psbt, space)?;
-    let mut session = core::Session::new(review)?;
-    let text = |t: core::Text| String::from_utf8(t.as_bytes().to_vec()).unwrap();
-    let mut pages = vec![];
-    let request = loop {
-        let page = session.page()?;
-        let mut rows = page.rows.map(text).to_vec();
-        rows.retain(|row| !row.is_empty());
-        pages.push((text(page.title), rows));
-        let last = pages.len() == session.page_count();
-        let key = if last {
-            core::Key::Approve
-        } else {
-            core::Key::Next
-        };
-        session = match session.press(key) {
-            Answer::Reading(session) => session,
-            Answer::Approved(request) if last => break request,
-            _ => panic!("the session has ended early"),
-        };
+    let curve = &WALLET.curve;
+    let (pages, result, mut out) = match shared {
+        Some(wallet) => {
+            let review = SharedReview::new(curve, wallet, psbt, space)?;
+            read_and_sign!(file, SharedPaymentSession::new(review), SharedPaymentAnswer)
+        }
+        None => {
+            let review = core::Review::new(curve, &WALLET.core, psbt, space)?;
+            read_and_sign!(file, core::Session::new(review), Answer)
+        }
     };
-    let count = request.input_count();
-    let mut out = vec![FILL; file.len() + 109 * count];
-    let mut signatures = vec![core::Signature::EMPTY; count];
-    let result = request.sign(&wallet.curve, &mut signatures, &mut out);
     let used = *result.as_ref().unwrap_or(&out.len());
     assert!(
         out[used..].iter().all(|b| *b == FILL),
@@ -936,18 +1032,19 @@ fn no_secret(file: &[u8], out: &[u8], pages: &[Page]) {
 
 pub fn run(bytes: &[u8]) {
     let mut input = Input::new(bytes);
-    let (file, good) = build(&mut input);
-    check(&file, good);
+    let (file, good) = build(&mut input, None);
+    check(&file, good, None);
 }
 
 /// What holds for every file. `good` says that the signer has to take it.
-pub fn check(file: &[u8], good: bool) {
+pub fn check(file: &[u8], good: bool, shared: Option<(&List, &SharedWallet)>) {
+    let (list, wallet) = shared.unzip();
     let mut space = vec![WalletKey::EMPTY; 128];
-    let ours = sign(file, &mut space);
+    let ours = sign(file, wallet, &mut space);
     // Once more, with what the first time has left in the memory.
     space.rotate_left(1);
-    let again = sign(file, &mut space);
-    let (ours, expected) = match (ours, judge(file)) {
+    let again = sign(file, wallet, &mut space);
+    let (ours, expected) = match (ours, judge(file, list)) {
         (Err(first), None) => {
             assert!(!good, "a good file is refused");
             return assert!(again.err() == Some(first));
@@ -964,7 +1061,7 @@ pub fn check(file: &[u8], good: bool) {
         "two answers for one file"
     );
     assert_eq!(ours.pages, pages(&expected));
-    assert_eq!(outputs(&ours.pages), expected.tx.output);
+    assert_eq!(outputs(&ours.pages, list), expected.tx.output);
     match ours.signed {
         Ok(signed) => check_signed(&signed, &expected),
         Err(refusal) => {
