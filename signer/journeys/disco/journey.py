@@ -132,10 +132,11 @@ class Board:
         script = self.directory / "run.resc"
         script.write_text("\n".join(self.commands + ['echo "JOURNEY COMPLETE"', "quit", ""]))
         log = self.directory / "renode.log"
-        # Renode's portable runtime and C# compiler keep all temporary files with this journey.
+        # Renode's portable runtime and C# compiler keep all temporary files with this journey. So does Renode its
+        # history of commands, which runs side by side would otherwise write into one file.
         temp = self.directory / "tmp"
         temp.mkdir(exist_ok=True)
-        env = dict(os.environ, TMPDIR=str(temp), DOTNET_EnableDiagnostics="0")
+        env = dict(os.environ, TMPDIR=str(temp), XDG_CONFIG_HOME=str(temp), DOTNET_EnableDiagnostics="0")
         with log.open("wb") as sink:
             result = subprocess.run(
                 ["renode", "--disable-gui", "--console", "--plain", "-P", "-1",

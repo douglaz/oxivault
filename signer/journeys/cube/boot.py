@@ -131,7 +131,7 @@ def run_image(flash, directory, seconds, monitor=(), after=(), judge=False):
         result = subprocess.run(
             ["renode", "--disable-gui", "--console", "--plain", "-P", "-1",
              "--config", directory / "renode.config", script],
-            cwd=temp, env=dict(os.environ, TMPDIR=str(temp), DOTNET_EnableDiagnostics="0"),
+            cwd=temp, env=dict(os.environ, TMPDIR=str(temp), XDG_CONFIG_HOME=str(temp), DOTNET_EnableDiagnostics="0"),
             stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
         )
     contents = log.read_text(errors="replace")
