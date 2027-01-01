@@ -507,6 +507,8 @@ def shared(run):
         device.expect("Approval code is wrong")
         run.keep(device, f"wrong-{what}")
         device.take("Leave") if "Leave" in device.cells()[0] else device.take("Cancel")
+    # The payments are others in each run of regtest.sh, and so are their codes.
+    run.check_pages()
     for payment in ("first", "last"):
         device.insert_card({"saved.approval": approval, "payment.psbt": read(f"{payment}.psbt")}, payment)
         device.open("saved.approval", menu)
@@ -517,8 +519,9 @@ def shared(run):
         require(address == read("address.txt").decode(), f"Another address: {address}")
         device.press("enter")
         device.take("Back to the wallet")
-        if payment == "first":
-            device.scan(split(read("first.psbt"), "Z", 2000))
+        # regtest.sh has Bitcoin Core mine the last one.
+        if payment == "last":
+            device.scan(split(read("last.psbt"), "Z", 2000))
             device.read_through()
             device.approve("Signed")
             signed = join(device.codes(lambda page: run.keep(device, f"shared-{page}")))
@@ -531,7 +534,6 @@ def shared(run):
         device.take("Close shared wallet")
         require(not listed.find(device.memory()), "The list stays in the memory")
         search(device, secret, f"after the {payment} payment", MASTER)
-    run.check_pages()
 
 
 def presses(run):
