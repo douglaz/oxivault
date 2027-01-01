@@ -112,7 +112,7 @@ memory erasure and timing.
 | Pictures | 13 stories told by key presses, each frame compared with a stored picture. The letters are read back from the pixels and equal the core's pages: 64 outputs, the longest addresses, 21,000,000 BTC |
 | BBQr | 2,000 random files each way against the reference implementation, in `H`, `2` and `Z`, with parts shuffled and repeated. More than 2,500 mixed series are refused. ZBar reads both sizes of code from saved frames |
 | Sparrow 2.5.7, private regtest chain, hidden display | Imports the account, shows the address that Bitcoin Core derives, receives, pays, takes the signed file back and broadcasts it. It saves PSBT version 0. The signer also reads version 2 |
-| Bitcoin Core 32.1, private regtest chain | Mined three payments that the command line signed after a session. Two dishonest amounts, a file of version 2, a missing yes and other words give no signed file |
+| Bitcoin Core 32.1, private regtest chain | Mined payments signed by the command line, including files of version 2. Two dishonest amounts, a file of version 1, a missing yes and other words give no signed file |
 | Other crates | Same answers as `bitcoin`, `bip39`, `miniscript` and `k256` on 120,000 random reviews with all their pages, about 6,000 signed files, 120,000 files, 2,000 key paths, and the official data of BIP 32, 39, 143, 174 and 380 |
 | The curve laws | Hold for `libsecp256k1` and HACL\* on random and extreme numbers. 2,699 wrong signatures were refused |
 | Second check | Lean's separate checker replays every module |

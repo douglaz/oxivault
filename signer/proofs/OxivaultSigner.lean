@@ -8,6 +8,7 @@ import OxivaultSigner.Generated.Descriptor
 import OxivaultSigner.Generated.Dice
 import OxivaultSigner.Generated.File
 import OxivaultSigner.Generated.Hash
+import OxivaultSigner.Generated.Message
 import OxivaultSigner.Generated.Pages
 import OxivaultSigner.Generated.Review
 import OxivaultSigner.Generated.SharedReview
@@ -61,6 +62,7 @@ import OxivaultSigner.Proofs.Laws
 import OxivaultSigner.Proofs.Letters
 import OxivaultSigner.Proofs.Loops
 import OxivaultSigner.Proofs.Maps
+import OxivaultSigner.Proofs.Message
 import OxivaultSigner.Proofs.Money
 import OxivaultSigner.Proofs.Pages
 import OxivaultSigner.Proofs.Previous
@@ -119,6 +121,7 @@ import OxivaultSigner.Spec.Digest
 import OxivaultSigner.Spec.File
 import OxivaultSigner.Spec.Firmware
 import OxivaultSigner.Spec.Hmac
+import OxivaultSigner.Spec.Message
 import OxivaultSigner.Spec.Pages
 import OxivaultSigner.Spec.Psbt
 import OxivaultSigner.Spec.Review

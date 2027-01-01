@@ -28,6 +28,7 @@ mod hmac;
 mod image;
 mod joining;
 mod keys;
+mod message;
 mod money;
 #[cfg(doctest)]
 mod only_way;
@@ -70,6 +71,7 @@ pub use hmac::{hmac_sha512, pbkdf2_hmac_sha512};
 pub use image::{Image, Model, Verifier, HEADER_AT, HEADER_SIZE, LONGEST, SHORTEST};
 pub use joining::{Joiner, MAX_JOINED};
 pub use keys::WalletKey;
+pub use message::message_digest;
 pub use money::MAX_MONEY;
 pub use pages::{Page, COLUMNS, ROWS, TITLE_COLUMNS};
 pub use problem::Problem;

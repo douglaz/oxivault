@@ -1,5 +1,19 @@
 # Proofs of the signing core
 
+## BIP-322 simple
+
+[The message specification](../proofs/OxivaultSigner/Spec/Message.lean) constructs both
+virtual transactions. [The digest theorem](../proofs/OxivaultSigner/Proofs/Message.lean)
+covers every byte string and both kinds of single key. It proves the transaction ID and
+the signature digest with explicit ALL, including for Taproot.
+
+The input spends output zero of a version-zero transaction with one null outpoint.
+Its scriptSig commits to the message. Its only output pays zero to the address.
+`Spec.Message.funding` shows that different funding bytes for the same outpoint would
+give a double SHA-256 collision. We assume nobody can produce such a collision or a
+second transaction with the same signing digest, or forge a signature. The proof
+makes no assumption of injectivity for a hash.
+
 ## What is proven
 
 The payment theorems apply to PSBT versions 0 and 2. In [the file specification](../proofs/OxivaultSigner/Spec/File.lean),

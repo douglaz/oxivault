@@ -21,6 +21,7 @@ TOPICS = [
     ("Address", ["address"], ["Common", "Hash"]),
     ("File", ["digest", "fields_v2", "keys", "psbt", "transactions", "unsigned", "wire"],
      ["Common", "Hash", "Derive"]),
+    ("Message", ["message"], ["File", "Taproot"]),
     ("Descriptor", ["descriptor"], ["Common", "Hash", "Derive", "File"]),
     ("Claims", ["claims"], ["Common", "Hash", "Derive", "Address", "File", "Taproot"]),
     ("Review", ["change", "money", "review", "signed", "signing"],

@@ -51,3 +51,32 @@ fn official_schnorr() {
     assert_eq!(count, 19);
     std::println!("official schnorr: {{checked: {count}}}");
 }
+
+/// BIP-322 basic-test-vectors.json, "Hello World". The public key and
+/// compact r || s come from the first simple P2WPKH witness.
+#[test]
+fn official_message() {
+    use oxivault_signer_core::{message_digest, WalletKey};
+    let key = WalletKey {
+        public_key: bytes("02c7f12003196442943d8588e01aee840423cc54fc1521526a3b85c2b0cbd58872")
+            .try_into()
+            .unwrap(),
+        ..WalletKey::EMPTY
+    };
+    let signature = bytes(
+        "6517c8637a7bfc3a154edcba6196d64bbd5b73955cb7da7d1626bcdde466c364\
+         22bf10d19fc0bb69b4596e306b362acaa835293cf693bb176f7324b531f5afec",
+    );
+    let (mut id, digest) = message_digest(b"Hello World", &key);
+    id.reverse();
+    assert_eq!(
+        id.as_slice(),
+        bytes("b79d196740ad5217771c1098fc4a4b51e0535c32236c71f1ea4d61a2d603352b")
+    );
+    assert!(Curve::verify(
+        &Secp256k1,
+        &key.public_key,
+        &digest,
+        &signature.try_into().unwrap()
+    ));
+}

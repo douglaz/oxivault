@@ -26,6 +26,11 @@ from tempfile import TemporaryDirectory
 
 # rule, name, file, old text (which must occur exactly once), new text
 FAULTS = [
+    ("BIP-322", "message-tag", "message", 'b"BIP0322-signed-message"', 'b"BIP0322-signed-messagE"'),
+    ("BIP-322", "message-null-index", "message", "0xff, 34, 0, 32", "0xfe, 34, 0, 32"),
+    ("BIP-322", "message-output", "message", "1, 0x6a", "1, 0x51"),
+    ("BIP-322", "message-segwit-type", "message", "&[1, 0, 0, 0]", "&[2, 0, 0, 0]"),
+    ("BIP-322", "message-tap-type", "message", "&[0, 1]", "&[0, 0]"),
     ("S1", "shared-checksum-bit", "descriptor", "Some(checksum_text(sum ^ 1))",
      "Some(checksum_text(sum ^ 2))"),
     ("S2", "shared-own-chain", "shared_wallet", " || key.chain_code() != stated.chain", ""),
