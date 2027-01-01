@@ -12,7 +12,11 @@
 'Theorems.dice_d1_words' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.dice_d2_seed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.dice_d3_quality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q1_read' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q1_one_meaning' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q2_drawn' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.k3_same' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_keys' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.curve_laws_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.p1_returns' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -125,7 +129,7 @@
 'Theorems.Shared.s7_shared_money' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s8_order_of_rows' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s8_order_of_signers' depends on axioms: [propext, Classical.choice, Quot.sound]
-The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and the shared wallet API.
+The public functions below belong to T1, G1, R1, U1, K3, Dice D1, Q1, Q2, S1–S6, M7 and the shared wallet API.
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
@@ -146,6 +150,7 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::from_words]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::same]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_public_key]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::chain_code]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::child]:
@@ -160,7 +165,6 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::read]:
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::signer]:
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::threshold]:
-[oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceLength}::clone]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceRefusal}::clone]:
@@ -290,4 +294,7 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::take]:
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::typed]:
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::use_one]:
+[oxivault_signer_core::word_code::code_from_words]:
+[oxivault_signer_core::word_code::code_from_words]:
+[oxivault_signer_core::word_code::words_from_code]:
 [oxivault_signer_core::words::seed_from_words]:

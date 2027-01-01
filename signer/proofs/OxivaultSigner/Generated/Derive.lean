@@ -59,7 +59,7 @@ structure curve.Curve (Self : Type _) where
     Std.U8 64#usize → Result Bool
 
 /-- [oxivault_signer_core::derive::zero_first]:
-    Source: 'src/derive.rs', lines 192:0-196:1 -/
+    Source: 'src/derive.rs', lines 197:0-201:1 -/
 def derive.zero_first
   (secret : Array Std.U8 32#usize) : Result (Array Std.U8 33#usize) := do
   let bytes := Array.repeat 33#usize 0#u8
@@ -72,7 +72,7 @@ def derive.zero_first
   ok (index_mut_back s2)
 
 /-- [oxivault_signer_core::derive::public_key]:
-    Source: 'src/derive.rs', lines 184:0-189:1 -/
+    Source: 'src/derive.rs', lines 189:0-194:1 -/
 def derive.public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (secret : Array Std.U8 32#usize) :
@@ -84,7 +84,7 @@ def derive.public_key
   | some key => ok (core.result.Result.Ok key)
 
 /-- [oxivault_signer_core::derive::halves]:
-    Source: 'src/derive.rs', lines 198:0-203:1 -/
+    Source: 'src/derive.rs', lines 203:0-208:1 -/
 def derive.halves
   (bytes : Array Std.U8 64#usize) :
   Result ((Array Std.U8 32#usize) × (Array Std.U8 32#usize))
@@ -155,7 +155,7 @@ def derive.PrivateKey.child
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::approval_key]:
-    Source: 'src/derive.rs', lines 179:4-181:5 -/
+    Source: 'src/derive.rs', lines 184:4-186:5 -/
 def derive.Master.approval_key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
   (curve : C) :
@@ -181,7 +181,7 @@ structure derive.KeyPath where
   taproot : Bool
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::coin]:
-    Source: 'src/derive.rs', lines 108:4-113:5
+    Source: 'src/derive.rs', lines 113:4-118:5
     Visibility: public -/
 def derive.Master.coin
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -203,7 +203,7 @@ def derive.Master.coin
       derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::account]:
-    Source: 'src/derive.rs', lines 116:4-126:5
+    Source: 'src/derive.rs', lines 121:4-131:5
     Visibility: public -/
 def derive.Master.account
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -224,7 +224,7 @@ def derive.Master.account
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
-    Source: 'src/derive.rs', lines 169:4-176:5
+    Source: 'src/derive.rs', lines 174:4-181:5
     Visibility: public -/
 def derive.Master.impl.key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
@@ -480,8 +480,22 @@ def derive.Master.from_words
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       derive.Master (core.convert.FromSame refusal.Refusal) residual
 
+/-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::same]:
+    Source: 'src/derive.rs', lines 108:4-110:5
+    Visibility: public -/
+def derive.Master.same
+  (self : derive.Master) (other : derive.Master) : Result Bool := do
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.key.secret
+      other.key.secret
+  if b
+  then
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
+      self.key.chain_code other.key.chain_code
+  else ok false
+
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_account]:
-    Source: 'src/derive.rs', lines 129:4-142:5 -/
+    Source: 'src/derive.rs', lines 134:4-147:5 -/
 def derive.Master.shared_account
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)
   (curve : C) (account : Std.U32) :
@@ -518,7 +532,7 @@ def derive.Master.shared_account
         derive.PrivateKey (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_public_key]:
-    Source: 'src/derive.rs', lines 145:4-166:5
+    Source: 'src/derive.rs', lines 150:4-171:5
     Visibility: public -/
 def derive.Master.shared_public_key
   {C : Type _} (curveCurveInst : curve.Curve C) (self : derive.Master)

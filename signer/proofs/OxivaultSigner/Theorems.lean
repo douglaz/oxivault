@@ -59,7 +59,7 @@ theorem g1_script {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
       s.map (fun a => Meaning.bytes a.val) = Spec.Taproot.script (Meaning.number secret) :=
   Proofs.comes_back (Proofs.Taproot.script_spec laws secret)
 
-/-! H1, H2, P1, A1, R1, K1 and Dice D1–D3 are in `Proofs/Foundations.lean`. -/
+/-! H1, H2, P1, A1, R1, K1, Dice D1–D3, Q1 and Q2 are in `Proofs/Foundations.lean`. -/
 
 variable (file : Slice U8)
 section
@@ -96,6 +96,18 @@ theorem k2_master (laws : Meaning.CurveLaws inst curve) (words passphrase : Slic
   · obtain ⟨ h1, h2, m, h3, -, -, K, h4, h5 ⟩ := h
     exact ⟨ h1, h2, m, K, h3, h4, _, rfl, h5 ⟩
   · exact h
+
+/-- K3. Two wallets are called the same exactly if their words and passphrases lead to one master key, with
+its chain code. Then every key of them is the same. -/
+theorem k3_same (laws : Meaning.CurveLaws inst curve) (words passphrase words' passphrase' : Slice U8)
+    (a b : Master) (made : Master.from_words inst curve words passphrase = ok (Ok a))
+    (made' : Master.from_words inst curve words' passphrase' = ok (Ok b)) :
+    ∃ same, Master.same a b = ok same ∧
+      (same = true ↔ masterOf words passphrase = masterOf words' passphrase') := by
+  obtain ⟨ -, -, m, h, is ⟩ := of_ok (Proofs.Derive.from_words_spec laws words passphrase) made
+  obtain ⟨ -, -, m', h', is' ⟩ := of_ok (Proofs.Derive.from_words_spec laws words' passphrase') made'
+  obtain ⟨ same, e, iff ⟩ := Proofs.comes_back (Proofs.Derive.same_spec a b m m' is is')
+  exact ⟨ same, e, by rw [iff, masterOf, masterOf, h, h', Option.some.injEq] ⟩
 
 /-- Each key that comes from these words is the one of BIP-32 at its path, and so is its public key.
 A refusal means that the path is outside BIP-84 and BIP-86, or that there is no valid key at it. -/

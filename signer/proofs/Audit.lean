@@ -43,7 +43,11 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.dice_d1_words
 #print axioms Theorems.dice_d2_seed
 #print axioms Theorems.dice_d3_quality
+#print axioms Theorems.q1_read
+#print axioms Theorems.q1_one_meaning
+#print axioms Theorems.q2_drawn
 #print axioms Theorems.k2_master
+#print axioms Theorems.k3_same
 #print axioms Theorems.k2_keys
 #print axioms Theorems.curve_laws_can_hold
 #print axioms Theorems.p1_returns

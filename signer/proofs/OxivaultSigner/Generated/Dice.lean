@@ -363,13 +363,12 @@ def dice.packed_word (number : Std.Usize) : Result Std.U64 := do
   dice.packed_word_loop { start := 0#usize, «end» := 2048#usize } number
     0#u64
 
-/-- [oxivault_signer_core::dice::words_from_dice]: loop 0:
-    Source: 'src/dice.rs', lines 144:4-146:5
-    Visibility: public -/
+/-- [oxivault_signer_core::dice::words_of]: loop 0:
+    Source: 'src/dice.rs', lines 133:4-135:5 -/
 @[rust_loop]
-def dice.words_from_dice_loop
-  (iter : core.ops.range.Range Std.Usize) (words : Array Std.U64 24#usize)
-  (entropy : Slice Std.U8) (checksum : Array Std.U8 32#usize) :
+def dice.words_of_loop
+  (iter : core.ops.range.Range Std.Usize) (entropy : Slice Std.U8)
+  (words : Array Std.U64 24#usize) (checksum : Array Std.U8 32#usize) :
   Result (Array Std.U64 24#usize)
   := do
   let (o, iter1) ←
@@ -382,11 +381,26 @@ def dice.words_from_dice_loop
     let i3 ← dice.word_number entropy i1 i2
     let i4 ← dice.packed_word i3
     let a ← Array.update words i i4
-    dice.words_from_dice_loop iter1 a entropy checksum
+    dice.words_of_loop iter1 entropy a checksum
 partial_fixpoint
 
+/-- [oxivault_signer_core::dice::words_of]:
+    Source: 'src/dice.rs', lines 130:0-137:1 -/
+def dice.words_of
+  (entropy : Slice Std.U8) (words : Array Std.U64 24#usize) :
+  Result (Std.Usize × (Array Std.U64 24#usize))
+  := do
+  let i := Slice.len entropy
+  let i1 ← i / 4#usize
+  let count ← i1 * 3#usize
+  let checksum ← hash.sha256 entropy
+  let words1 ←
+    dice.words_of_loop { start := 0#usize, «end» := count } entropy words
+      checksum
+  ok (count, words1)
+
 /-- [oxivault_signer_core::dice::words_from_dice]:
-    Source: 'src/dice.rs', lines 131:0-152:1
+    Source: 'src/dice.rs', lines 141:0-158:1
     Visibility: public -/
 def dice.words_from_dice
   (rolls : Slice Std.U8) (length : dice.DiceLength)
@@ -409,11 +423,7 @@ def dice.words_from_dice
       | dice.DiceLength.TwentyFour =>
         core.array.Array.index (core.ops.index.IndexSlice
           (core.slice.index.SliceIndexRangeFullSlice Std.U8)) digest ()
-    let checksum ← hash.sha256 entropy
-    let i ← dice.DiceLength.word_count length
-    let words2 ←
-      dice.words_from_dice_loop { start := 0#usize, «end» := i } words1
-        entropy checksum
+    let (_, words2) ← dice.words_of entropy words1
     ok (core.result.Result.Ok (), words2)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←

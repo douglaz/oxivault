@@ -1,3 +1,4 @@
+import OxivaultSigner.Proofs.Equal
 import OxivaultSigner.Meaning.Curve
 import OxivaultSigner.Proofs.Seed
 
@@ -283,6 +284,31 @@ theorem from_words_spec (laws : CurveLaws inst c) (words passphrase : Slice U8) 
     intro m hm
     rw [h_master] at hm
     rw [← Option.some.inj hm]; exact h
+
+/-- Two wallets are the same exactly if their master keys are, which have a chain code too. -/
+@[step]
+theorem same_spec (a b : derive.Master) (m m' : Bip32.PrivateKey) (ha : IsMaster a m)
+    (hb : IsMaster b m') : derive.Master.same a b ⦃ r => r = true ↔ m = m' ⦄ := by
+  obtain ⟨ -, rfl, - ⟩ := ha
+  obtain ⟨ -, rfl, - ⟩ := hb
+  have numbers : Meaning.number a.key.secret = Meaning.number b.key.secret ↔
+      Meaning.bytes a.key.secret.val = Meaning.bytes b.key.secret.val := by
+    constructor
+    · intro h
+      have := congrArg (Spec.bigEndian 32) h
+      rwa [Meaning.number, Meaning.number, bigEndian_of _ _ (by simp [Meaning.bytes]),
+        bigEndian_of _ _ (by simp [Meaning.bytes])] at this
+    · intro h; rw [Meaning.number, Meaning.number, h]
+  unfold derive.Master.same
+  step as ⟨ r, h ⟩
+  split
+  · rename_i equal
+    step as ⟨ r1, h1 ⟩
+    simp only [Meaning.privateKey, Bip32.PrivateKey.mk.injEq, numbers]
+    rw [h1, ← h]; simp [equal]
+  · rename_i differ
+    simp only [WP.spec_ok, Meaning.privateKey, Bip32.PrivateKey.mk.injEq, numbers, ← h]
+    simp [differ]
 
 /-- The path to all accounts. -/
 def coinPath (taproot : Bool) : List Nat := [hardened (if taproot then 86 else 84), hardened 1]

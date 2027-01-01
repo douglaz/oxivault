@@ -26,7 +26,9 @@ The following results hold for every input that Rust allows on 32-bit and 64-bit
 | H1, H2 | SHA-256, RIPEMD-160, SHA-512, HMAC and PBKDF2 equal their standards. |
 | G1 | Tagged hashes agree with BIP-340. For any 32 bytes, the private tweak and script agree with BIP-341 and BIP-86 under the curve laws. |
 | Dice D1 to D3 | Valid throws give the BIP-39 sentence of the specified SHA-256 bytes. The reading of words gives its BIP-39 seed. The dice checks can only refuse the list. |
+| Q1, Q2 | The data of a QR code is accepted as words exactly if the SeedQR specification writes it for 12 or 24 words, and then gives exactly those words in their order. The code that is drawn for new words is their Standard SeedQR, and reading it gives the same words again. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
+| K3 | The check of a backup says "the same" exactly if both lead to one master key with its chain code. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | Shared S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
 | Shared S7, S8 | A shared payment has one reading. Every spent amount comes from its previous transaction, the sums add up without a remainder, and change pays the script of the approved list and of no other. Neither the order of the signers nor the order of the inputs and outputs changes what is reviewed. |

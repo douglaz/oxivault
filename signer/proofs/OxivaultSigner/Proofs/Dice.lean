@@ -31,12 +31,6 @@ theorem minimum_spec (length : DiceLength) :
     length.minimum ⦃ n => n.val = (size length).minimum ⦄ := by
   cases length <;> simp [DiceLength.minimum, WP.spec_ok, size, Spec.Dice.Length.minimum]
 
-@[step]
-theorem count_spec (length : DiceLength) :
-    length.word_count ⦃ n => 11 * n.val = 8 * (size length).entropyBytes +
-      (size length).entropyBytes / 4 ∧ n.val ≤ 24 ⦄ := by
-  cases length <;> simp [DiceLength.word_count, WP.spec_ok, size, Spec.Dice.Length.entropyBytes]
-
 private theorem byte_eq (a b : U8) : Meaning.byte a = Meaning.byte b ↔ a = b := by
   simp [Meaning.byte, UScalar.eq_equiv_bv_eq]
 
@@ -507,22 +501,22 @@ private theorem word_at (entropy : List UInt8) (checksumBytes : List UInt8) (c :
   simp [← all, List.drop_take, List.take_take, Nat.min_eq_left (show 11 ≤ 8 * entropy.length +
     entropy.length / 4 - 11 * i from by omega)]
 
-private theorem list_words (entropy : List UInt8) (h : entropy.length = 16 ∨ entropy.length = 32) :
+theorem list_words (entropy : List UInt8) (h : entropy.length = 16 ∨ entropy.length = 32) :
     (numbers entropy).length = (8 * entropy.length + entropy.length / 4) / 11 := by
   simp [numbers, Spec.pieces, output_length _ h]
 
-theorem words_loop_spec (iter : core.ops.range.Range Usize) (words : Array U64 24#usize)
-    (entropy : Slice U8) (digest : Array U8 32#usize)
+theorem words_loop_spec (iter : core.ops.range.Range Usize) (entropy : Slice U8)
+    (words : Array U64 24#usize) (digest : Array U8 32#usize)
     (hlen : entropy.val.length = 16 ∨ entropy.val.length = 32)
     (hd : Meaning.bytes digest.val = Spec.sha256 (Meaning.bytes entropy.val))
     (h_end : 11 * iter.end.val = 8 * entropy.val.length + entropy.val.length / 4)
     (room : iter.end.val ≤ 24) (progress : iter.start.val ≤ iter.end.val)
     (done : ∀ i (h : i < words.val.length), words.val[i].val =
       if i < iter.start.val then pack wordList[(numbers (Meaning.bytes entropy.val))[i]!]! else 0) :
-    words_from_dice_loop iter words entropy digest ⦃ result =>
+    words_of_loop iter entropy words digest ⦃ result =>
       ∀ i (h : i < result.val.length), result.val[i].val =
         if i < iter.end.val then pack wordList[(numbers (Meaning.bytes entropy.val))[i]!]! else 0 ⦄ := by
-  unfold words_from_dice_loop
+  unfold words_of_loop
   step as ⟨ o, iter', hi ⟩
   rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
   · simp only
@@ -541,7 +535,7 @@ theorem words_loop_spec (iter : core.ops.range.Range Usize) (words : Array U64 2
         iter.start.val (by simpa [Meaning.bytes] using (show 11 * (iter.start.val + 1) ≤
           8 * entropy.val.length + entropy.val.length / 4 from by omega))
     have he' := congrArg (fun n : Usize => n.val) he
-    refine WP.spec_mono (words_loop_spec iter' out entropy digest hlen hd (by omega) (by omega)
+    refine WP.spec_mono (words_loop_spec iter' entropy out digest hlen hd (by omega) (by omega)
       (by omega) ?_) ?_
     · intro i hi
       have in_words : i < words.val.length := by simpa using hi
@@ -562,30 +556,54 @@ termination_by iter.end.val - iter.start.val
 decreasing_by rw [he, hs]; omega
 
 
-private theorem unpack_words (words : Array U64 24#usize) (entropy : List UInt8) (count : Nat)
-    (room : count ≤ 24) (len : (numbers entropy).length = count)
-    (packed : ∀ i (hi : i < words.val.length), words.val[i].val =
-      if i < count then pack wordList[(numbers entropy)[i]!]! else 0) :
-    Meaning.diceSentence count words.val = sentence entropy := by
+/-- The array holds the words of this entropy, one for each entry, and then zeros. -/
+def Spells (words : Array U64 24#usize) (entropy : List UInt8) : Prop :=
+  ∀ i (h : i < words.val.length), words.val[i].val =
+    if i < (numbers entropy).length then pack wordList[(numbers entropy)[i]!]! else 0
+
+theorem number_small {entropy : List UInt8} {n : Nat} (h : n ∈ numbers entropy) : n < 2048 := by
+  obtain ⟨ group, present, rfl ⟩ := List.mem_map.mp h
+  have short : group.length ≤ 11 := by
+    obtain ⟨ j, _, rfl ⟩ := List.mem_map.mp present
+    simp [Nat.min_le_left]
+  exact (bits_ofBits group).2.trans_le (Nat.pow_le_pow_right (by decide) short)
+
+theorem unpack_words {words : Array U64 24#usize} {entropy : List UInt8}
+    (room : (numbers entropy).length ≤ 24) (packed : Spells words entropy) :
+    Meaning.diceSentence (numbers entropy).length words.val = sentence entropy := by
   unfold Meaning.diceSentence sentence
   congr 1
   apply List.ext_get
-  · simp [len, Nat.min_eq_left room]
+  · simp [Nat.min_eq_left room]
   · intro i hi _
-    have before : i < count := by simpa [Nat.min_eq_left room] using hi
-    have index : i < (numbers entropy).length := by omega
-    have small : (numbers entropy)[i] < 2048 := by
-      obtain ⟨ group, present, same ⟩ := List.mem_map.mp (List.getElem_mem (l := numbers entropy) index)
-      rw [← same]
-      have short : group.length ≤ 11 := by
-        obtain ⟨ j, _, rfl ⟩ := List.mem_map.mp present
-        simp [Nat.min_le_left]
-      have h := (bits_ofBits group).2
-      exact Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) short)
-    have ⟨ nozero, _, fits, _ ⟩ := word_shape _ (word_mem small)
+    have before : i < (numbers entropy).length := by simpa [Nat.min_eq_left room] using hi
+    have ⟨ nozero, _, fits, _ ⟩ := word_shape _ (word_mem (number_small (List.getElem_mem before)))
     simp only [List.get_eq_getElem, List.getElem_map, List.getElem_take]
     apply unpack _ _ ⟨ nozero, fits ⟩
-    rw [packed i (by simp; omega), if_pos before, getElem!_pos (numbers entropy) i index]
+    rw [packed i (by simp; omega), if_pos before, getElem!_pos (numbers entropy) i before]
+
+/-- Entropy of 16 or 32 bytes gives its words. -/
+@[step]
+theorem words_of_spec (entropy : Slice U8) (words : Array U64 24#usize)
+    (sizes : entropy.val.length = 16 ∨ entropy.val.length = 32)
+    (empty : words = Array.repeat 24#usize 0#u64) :
+    words_of entropy words ⦃ count out =>
+      count.val = (numbers (Meaning.bytes entropy.val)).length ∧ count.val ≤ 24 ∧
+        Spells out (Meaning.bytes entropy.val) ⦄ := by
+  unfold words_of
+  step as ⟨ quarter, h_quarter ⟩
+  step as ⟨ count, h_count ⟩
+  step as ⟨ digest, h_digest ⟩
+  have len : (numbers (Meaning.bytes entropy.val)).length = count.val := by
+    rw [list_words _ (by simpa [Meaning.bytes] using sizes)]
+    simp only [Meaning.bytes, List.length_map]
+    rcases sizes with h | h <;> simp [h, h_count, h_quarter]
+  have room : count.val ≤ 24 := by rcases sizes with h | h <;> simp [h, h_count, h_quarter]
+  step with words_loop_spec { start := 0#usize, «end» := count } entropy words
+    digest sizes h_digest (by rcases sizes with h | h <;> simp [h, h_count, h_quarter]) room (by simp)
+    (by subst empty; intro i hi; simp only [Array.repeat_val, List.getElem_replicate,
+      UScalar.ofNatCore_val_eq, Nat.not_lt_zero, ite_false]) as ⟨ output, h ⟩
+  exact ⟨ len.symm, room, by rw [Spells, len]; exact h ⟩
 
 private theorem take_entropy (length : DiceLength) (d : Array U8 32#usize) :
     (match length with
@@ -616,7 +634,11 @@ def answer (length : DiceLength) (result : core.result.Result Unit DiceRefusal �
 @[step]
 theorem words_spec (rolls : Slice U8) (length : DiceLength) (words : Array U64 24#usize) :
     words_from_dice rolls length words ⦃ result =>
-      answer length result = Spec.Dice.fromThrows (size length) (Meaning.bytes rolls.val) ⦄ := by
+      answer length result = Spec.Dice.fromThrows (size length) (Meaning.bytes rolls.val) ∧
+      (result.1 = Ok () →
+        Spells result.2 (Spec.Dice.entropy (size length) (Meaning.bytes rolls.val)) ∧
+        (numbers (Spec.Dice.entropy (size length) (Meaning.bytes rolls.val))).length =
+          wordCount length) ⦄ := by
   unfold words_from_dice
   step as ⟨ checked, exact_check ⟩
   cases checked with
@@ -633,23 +655,16 @@ theorem words_spec (rolls : Slice U8) (length : DiceLength) (words : Array U64 2
       entropy.val.length = (size length).entropyBytes) ?_ ?_
     · cases length <;> exact take_entropy _ _
     intro entropy ⟨ hentropy, hlen ⟩
-    step as ⟨ digest, hchecksum ⟩
-    step as ⟨ count, hcount, room ⟩
     have sizes : entropy.val.length = 16 ∨ entropy.val.length = 32 := by
       cases length <;> simp [hlen, size, Spec.Dice.Length.entropyBytes]
-    have count_eq : count.val = wordCount length := by
-      cases length <;> simp [wordCount, size, Spec.Dice.Length.entropyBytes] at hcount ⊢ <;> omega
-    step with words_loop_spec { start := 0#usize, «end» := count } (Array.repeat 24#usize 0#u64)
-      entropy digest sizes hchecksum
-      (by simpa [hlen] using hcount) room (by simp)
-      (by intro i hi; simp only [Array.repeat_val, List.getElem_replicate, UScalar.ofNatCore_val_eq,
-        Nat.not_lt_zero, ite_false]) as ⟨ output, h ⟩
-    have len : (numbers (Meaning.bytes entropy.val)).length = count.val := by
+    step with words_of_spec entropy _ sizes rfl as ⟨ count, output, h_count, room, h ⟩
+    have len : (numbers (Meaning.bytes entropy.val)).length = wordCount length := by
       rw [list_words _ (by simpa [Meaning.bytes] using sizes)]
-      simp [Meaning.bytes, hlen]
-      omega
-    have said := unpack_words output (Meaning.bytes entropy.val) count.val room len h
-    simpa [answer, count_eq, Spec.Dice.fromThrows, ← exact_check, ← hd, ← hentropy,
-      Spec.Dice.entropy] using said
+      cases length <;> simp [Meaning.bytes, hlen, wordCount, size, Spec.Dice.Length.entropyBytes]
+    have said := unpack_words (by omega) h
+    rw [len] at said
+    rw [hentropy, hd] at said h len
+    exact ⟨ by simpa [answer, Spec.Dice.fromThrows, ← exact_check, Spec.Dice.entropy] using said,
+      fun _ => ⟨ h, len ⟩ ⟩
 
 end Proofs.Dice

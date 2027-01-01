@@ -30,7 +30,7 @@ pub fn name(refusal: Refusal) -> String {
         KeyMismatch ScriptMismatch NotAPsbt TooManyFields DuplicateKey UnexpectedKeyData
         NoUnsignedTransaction MixedVersions MissingField FieldLength InvalidLock Modifiable UnknownPsbtVersion NoAddress OutOfRange Rejected
         KeySpaceTooSmall SignatureCount SignatureLength AlreadySigned OutputTooSmall
-        UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
+        UnknownWord WordCount WordChecksum NoWordCode PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
         CodesTooLarge RelativeLock TimeLock
         DescriptorChecksum DescriptorForm DescriptorThreshold DescriptorOrigin

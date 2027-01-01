@@ -16,6 +16,7 @@ TOPICS = [
     ("WordList", ["word_list"], []),
     ("Words", ["words"], ["Common", "Hash", "WordList"]),
     ("Dice", ["dice"], ["Hash", "WordList"]),
+    ("WordCode", ["word_code"], ["Common", "Hash", "WordList", "Words", "Dice"]),
     ("Derive", ["curve", "derive"], ["Common", "Hash", "Words"]),
     ("Taproot", ["taproot"], ["Hash", "Derive"]),
     ("Address", ["address"], ["Common", "Hash"]),

@@ -18,22 +18,22 @@ use crate::word_list::WORDS;
 /// Each word stands for a number of this many bits.
 const BITS: u32 = 11;
 
-/// A sentence of words that has been read so far.
-struct Reading {
+/// The words that have been read so far, from a sentence or from a code.
+pub(crate) struct Reading {
     /// The letters of the word that is being read, as in [`WORDS`].
     word: u64,
     /// How many words were read before it.
     words: usize,
     /// The bits of these words, but for the last 1 to 8.
-    entropy: [u8; 32],
-    filled: usize,
+    pub(crate) entropy: [u8; 32],
+    pub(crate) filled: usize,
     /// Those last bits, and how many there are.
     waiting: u32,
     bits: u32,
 }
 
 impl Reading {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Reading {
             word: 0,
             words: 0,
@@ -54,7 +54,7 @@ impl Reading {
         };
     }
 
-    /// Ends the word, and adds the bits of its number to those of the words before.
+    /// Ends the word, and adds it to the words before.
     fn end_word(&mut self) -> Result<(), Refusal> {
         let number = match find(self.word) {
             Some(number) => number,
@@ -64,6 +64,12 @@ impl Reading {
             return Err(Refusal::WordCount);
         }
         self.word = 0;
+        self.add(number);
+        Ok(())
+    }
+
+    /// Adds the bits of the next word's number to those of the words before. There is room for 24.
+    pub(crate) fn add(&mut self, number: usize) {
         self.words += 1;
         self.waiting = self.waiting << BITS | number as u32;
         self.bits += BITS;
@@ -73,7 +79,6 @@ impl Reading {
             self.filled += 1;
             self.waiting %= 1 << self.bits;
         }
-        Ok(())
     }
 
     fn read(&mut self, sentence: &[u8]) -> Result<(), Refusal> {
@@ -89,7 +94,7 @@ impl Reading {
 }
 
 /// The number of a word in the list.
-fn find(word: u64) -> Option<usize> {
+pub(crate) fn find(word: u64) -> Option<usize> {
     let mut found = None;
     for i in 0..2048 {
         if WORDS[i / 32][i % 32] == word {
@@ -99,12 +104,9 @@ fn find(word: u64) -> Option<usize> {
     found
 }
 
-/// Checks that there are 12, 15, 18, 21 or 24 words of the list with one space between them, and that
-/// the last bits are the checksum of the others.
-fn check(sentence: &[u8]) -> Result<(), Refusal> {
-    let mut reading = Reading::new();
-    reading.read(sentence)?;
-    reading.end_word()?;
+/// Checks that there are 12, 15, 18, 21 or 24 words, and that the last bits are the checksum of the
+/// others.
+pub(crate) fn check_end(reading: &Reading) -> Result<(), Refusal> {
     if reading.words < 12 || reading.words % 3 != 0 {
         return Err(Refusal::WordCount);
     }
@@ -113,6 +115,14 @@ fn check(sentence: &[u8]) -> Result<(), Refusal> {
         return Err(Refusal::WordChecksum);
     }
     Ok(())
+}
+
+/// Checks words of the list with one space between them.
+fn check(sentence: &[u8]) -> Result<(), Refusal> {
+    let mut reading = Reading::new();
+    reading.read(sentence)?;
+    reading.end_word()?;
+    check_end(&reading)
 }
 
 /// Printable ASCII. BIP-39 allows every character, but others can be written in more than one way.
