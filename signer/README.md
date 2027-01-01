@@ -90,7 +90,8 @@ for the PIN. In the emulator, the boot program was still writing flash 1.7 secon
 A power cut then required [the same file on the card](docs/updater-report.md).
 
 The signer cannot install firmware or overwrite a file. *Forget the words*, five minutes idle,
-*Update* and *Switch off* wipe its memory.
+*Update* and *Switch off* wipe its memory. A card that answers very slowly can keep the device at its
+work for more than five minutes, no key counts meanwhile, and the device locks when the work ends.
 
 `trial.dfu` is for a first try on a device, and has no signer. It tests the hardware, and has a second way
 back over USB. Run `oxivault-signer-image send /dev/hidrawN FILE` and type the PIN at the computer with
@@ -137,8 +138,9 @@ It also explains when a payment needs every previous transaction and when the fe
 - **A second file is a second payment** even if the computer says the first failed and asks you
   to sign again, because both can go through and the signer keeps no record of what it signed.
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
-  has at most 160 KB, and has to be on the card itself, not in a folder.
+  Sparrow writes version 0. The global part, each input and each output has at most 40 fields, and an
+  input at most 39 before this signer adds its signature. A file has at most 160 KB, and has to be on the
+  card itself, not in a folder.
 - The signer writes to FAT32 volumes of at most 8,447,998 data clusters. That is about 258 GiB at
   32 KiB per cluster. Use a FAT32 card of at most 256 GB or show the signed file as QR codes on a
   device that supports them.
