@@ -15,11 +15,11 @@ The Cube was not tested on hardware.
 | WDT0 uses the crystal divided by twice one plus the SYSCTL threshold. The trial sets the threshold to zero and selects TOP 9 at 26 MHz. Its reset window is 2²⁵ ticks at 13 MHz, about 2.581 s. | Canaan datasheet §3.13, Canaan SDK clock driver, [Linux DW watchdog driver](https://github.com/torvalds/linux/blob/v6.12/drivers/watchdog/dw_wdt.c) | Canaan SDK and Linux | A stalled driver hangs or the trial restarts during work |
 | The nominal K210 core rail is 0.9 V. The trial retains the board voltage and the 390 MHz handoff speed, within the K210's listed 400 MHz operating frequency. | Canaan datasheet §§2.3, 3.1 and 4 | The Cube supplies the core rail before the program runs | Unreliable boot or resets |
 | SPI0 and SPI1 derive their clocks from PLL0 and their SYSCTL and SSI dividers. The trial targets at most 15 MHz for the panel, 350 kHz during card initialization and 12 MHz for card data. | Canaan SDK clock and SPI drivers | The SDK and MaixPy set these clocks from the same tree | Dark display, card initialization failure or corrupt transfers |
-| ST7789V, 240 by 240, 8-bit MCU bus. SPI0 in octal mode drives the LCD data lines through the shared DVP bus. IO36 is CS, IO37 reset, IO38 D/C, IO39 WR. IO17 and IO32 are backlight signals. | [Sipeed 2757 schematic](https://dl.sipeed.com/fileList/MAIX/HDK/Sipeed-Maix-Cube/Maix-Cube-2757/Maix-Cube-2757%28Schematic%29.pdf), Cube datasheet, [Krux MaixPy Cube pinout](https://github.com/selfcustody/MaixPy/blob/f8e401ba757cf69a4c0c313b5afc2504b1a92380/components/boards/config/cube.config.json) | MaixPy and Krux | Dark, reversed or miscoloured picture |
+| ST7789V, 240 by 240, 8-bit MCU bus. SPI0 in octal mode drives the eight LCD data lines. IO36 is CS, IO37 reset, IO38 D/C, IO39 WR. IO17 and IO32 are backlight signals. | [Sipeed 2757 schematic](https://dl.sipeed.com/fileList/MAIX/HDK/Sipeed-Maix-Cube/Maix-Cube-2757/Maix-Cube-2757%28Schematic%29.pdf), Cube datasheet, [Krux MaixPy Cube pinout](https://github.com/selfcustody/MaixPy/blob/f8e401ba757cf69a4c0c313b5afc2504b1a92380/components/boards/config/cube.config.json) | MaixPy and Krux | Dark, reversed or miscoloured picture |
 | KEY1 and KEY2 use IO10 and IO11 with active-low contacts. IO16 is BOOT. The Cube has a separate PMU power switch. | 2757 schematic and MaixPy Cube pinout | MaixPy and Krux | A press has no effect or invokes the wrong action |
 | The card socket uses IO26 MISO, IO27 clock, IO28 MOSI and IO29 CS. SPI function numbers in the pin matrix are independent of the schematic's net labels. | 2757 schematic and MaixPy Cube pinout | MaixPy | No card or failed file read |
 | AXP173, address `0x34` on IO30 SCL and IO31 SDA. The PMU shares a physical I2C bus with the audio codec. | 2757 schematic and [Sipeed Cube guide](https://wiki.sipeed.com/hardware/en/maix/maixpy_develop_kit_board/maix_cube.html) | MaixPy | No battery reading or a dark screen |
-| The OV7740 camera uses the DVP and SCCB. IO40 is SDA, 41 SCL, 42 reset, 43 VSYNC, 44 PWDN, 45 HSYNC, 46 XCLK, 47 PCLK. DVP D0–D7 are separate nets shared with the LCD data bus. | 2757 schematic, Cube datasheet, MaixPy Cube pinout | MaixPy | Camera missing or no QR read |
+| The OV7740 camera uses the DVP and SCCB. IO40 is SDA, 41 SCL, 42 reset, 43 VSYNC, 44 PWDN, 45 HSYNC, 46 XCLK, 47 PCLK. The chip has own pins for DVP D0–D7 and for the LCD's data, and the nets are separate. One bit (`spi_dvp_data_enable`) lets both through. | 2757 schematic, Cube datasheet, MaixPy Cube pinout, [Canaan SDK, sysctl.h](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/include/sysctl.h) | MaixPy | Camera missing or no QR read |
 | USB-C connects to a CH552T serial/programming bridge in the 2757 schematic. | 2757 schematic | Sipeed factory board | No serial boot or programming interface |
 
 ## Reference release
@@ -67,7 +67,7 @@ might be installed over the cable.
 ## The signer
 
 `signer.bin` has the program of the other devices and the [pages for three buttons](../buttons/). It reads and writes
-the card, and shows addresses as QR codes. It stores nothing on the Cube.
+the card, or takes and shows it as QR codes. It stores nothing on the Cube.
 
 **Card transfers.** The driver checks the CRC16 on every 512-byte block it reads. A mismatch is a card error. On writes
 the driver sends the block's CRC16. Both directions use polynomial `0x1021` and an initial value of zero. The card stays
@@ -78,6 +78,58 @@ mark on *Not yet*. So it takes Previous, Enter, Next and Enter. Whoever presses 
 whatever order, approves nothing. Only Previous and Next repeat when they are held. Repeats move through choices or
 review pages. The five-minute idle timer starts again on a fresh press. During a long review, lift and press Next again
 before five minutes have passed to continue. A button already down when work ends does not count as a fresh press.
+
+**The camera.** [`camera.rs`](../cube/src/camera.rs) gives the OV7740 its power and clock when a page for scanning opens,
+and takes both away on every way out: the last code, *Enter*, a refusal, a camera that falls silent, five quiet
+minutes, a crash and a restart. The sensor sends 640 x 480 dots, of which the reader gets the 480 x 480 in the middle. One picture
+at a time goes to the memory:
+
+- *The panel and the camera take turns.* They have data lines of their own and one enable bit in common, so they could
+  work at once. They do not: the port gets one picture and stops, and the panel is painted after that. The emulator
+  counts what the panel gets during a picture. It is nothing in every journey.
+- *Every wait has an end.* A camera that does not say what it is, or sends no picture for 0.2 s, leads to *The camera
+  does not answer*. The card still works then.
+- *Pictures stay in the chip.* The last one lies in 614,400 bytes behind the program's variables (`__picture` in
+  [`link.x`](../cube/link.x)), where only the camera's port writes. The reader keeps its copy in black and white. Both
+  hold what was before the camera and nothing else, and both are zeros after every way out. None goes to the card or the
+  serial line.
+- *What a code says comes from a stranger.* The reader stands outside the proofs, as the scanners of the other devices
+  do. It gives a text to the same checks in the core as they do, and can neither sign nor approve.
+
+**The reader of QR codes.** No crate that we found fits: `rqrr`, `quircs` and `rxing` need a heap, and the one without
+uses floating point numbers and has little history. [`sight/`](../sight/) is our own, after the published steps of
+[quirc](https://github.com/dlbeer/quirc). It is safe Rust with whole numbers, fixed memory, and a limit for every loop.
+It reads versions 1 to 40 with digits, letters and bytes, turned any way. Sparrow's largest codes have [version
+27](https://github.com/sparrowwallet/sparrow/blob/master/src/main/java/com/sparrowwallet/sparrow/control/QRDensity.java).
+[`sight.sh`](../scripts/sight.sh) draws pictures from a fixed seed and gives the same ones to ZBar. Of 80 each up to
+version 27, these were right:
+
+| Picture | Our reader | ZBar |
+| --- | ---: | ---: |
+| Held well | 79 | 79 |
+| Turned to any side | 80 | 79 |
+| Tilted | 75 | 50 |
+| Blurred | 80 | 78 |
+| Dim | 80 | 80 |
+| Noisy | 77 | 36 |
+| Shaded | 80 | 80 |
+| Small | 80 | 79 |
+| Aside | 80 | 79 |
+| Two codes | 74 | 69 |
+| Cut | 80 | 80 |
+| No code | 80 | 80 |
+| **All 960** | **945** | **869** |
+
+*Cut* and *no code* are right if nothing is read. A tilted code is seen from 10 to 30 degrees aside. Larger codes do
+worse if they are tilted, blurred or small. **No picture is from a real camera.**
+
+**Pictures in a second.** The same kind of estimate as for the time below. At 3.9 cycles for each instruction, the reader
+takes 6.7 pictures of white paper in a second, and 3.7 with a code of version 27. That includes the live picture, and
+the waiting for a sensor with 30 pictures in a second.
+
+**Codes on the display** have at most version 13, with three dots for each square. So a signed payment with one input
+takes two codes, which change twice in a second until Previous or Next stays at one. ZBar reads them from the panel's
+dots.
 
 **Presses.** The twelve test words take 178, or 15 a word, and none more than 20. The average over the whole list
 is 17 and the longest way 31. The passphrase `TREZOR` takes 67. From the first page to the wallet it is 246.
@@ -97,17 +149,18 @@ One signature is about 5 million instructions. The longest time without food for
 at most 0.3 s at 4 cycles. The watchdog bites after 2.58 s. The stack of the largest payments is 13,424 bytes, and
 the program wipes 64 KB. The data bus of the panel adds up to 0.06 s for a page, which the emulator does not count.
 
-**Secrets.** They are in the general memory only. The second core sleeps, and the clocks of the camera, the DMA, the
-neural network's processor, the serial ports and the OTP are off. *Forget the words* and five quiet minutes wipe the
-variables and the stack. The switching off, a crash and every start, also after the watchdog, wipe all general memory
+**Secrets.** They are in the general memory only. The second core sleeps, and the clocks of the DMA, the neural
+network's processor, the serial ports and the OTP are off. So is that of the camera when nobody scans. *Forget the
+words* and five quiet minutes wipe the variables and the stack. The switching off, a crash and every start, also after the watchdog, wipe all general memory
 behind the program. The journeys search both memories, through the cache and past it, the flash, the card and the serial
-line for the words, the passphrase, the seed and the keys after 16 of these ends:
+line for the words, the passphrase, the seed and the keys after 19 of these ends:
 
 | On the display | Left by |
 |---|---|
 | An open wallet | *Forget*, five quiet minutes, *Switch off* with and without a power chip that obeys, crash, watchdog |
 | Typed words | Five quiet minutes, crash, watchdog, reset |
 | New words from dice | Five quiet minutes, crash, reset |
+| The page for scanning | Five quiet minutes, crash, reset. Nothing of the picture is left either |
 | An open shared wallet | *Forget*, five quiet minutes, *Switch off* without a power chip that obeys |
 
 The panel is checked by its dots. The model of the SPI keeps nothing but the last words from the card.
@@ -153,8 +206,8 @@ generator of random numbers means words from dice only and no blinding of the cu
   rejects the text as an invalid mnemonic.
 - The trial shows the board, colors and border, button events, card and power
   status, and the cause of watchdog and crash restarts. It adds `trial.txt`
-  after an explicit Enter on the confirmation page. The Krux camera journey shows that the model of the board is
-  right about the shared bus.
+  after an explicit Enter on the confirmation page. The Krux camera journey shows that the model of the
+  camera is right about what Krux needs of it.
 - In the clock journey, 195 MHz ACLK halves the `mtime` rate. A 15 ms press
   is ignored and a 40 ms press reaches *Colors and edges*. The planted
   faults select a PLL before lock or divide ACLK by 100 in the firmware.
