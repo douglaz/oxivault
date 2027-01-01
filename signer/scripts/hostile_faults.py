@@ -48,6 +48,7 @@ FAULTS = [
     ("payment", "change-at-100000", "core/src/change.rs", "path.index < 100_000", "path.index <= 100_000"),
     ("payment", "amount-of-other-coin", "core/src/review.rs",
      "output.amount != spent.amount || output.script", "output.script"),
+    ("payment", "takes-a-coin-of-zero", "core/src/review.rs", "if output.amount == 0 {", "if false {"),
     ("payment", "fee-not-warned", "core/src/pages.rs", "facts.fee * 20 > payments", "facts.fee * 19 > payments"),
     ("payment", "fee-beside-our-own-payment", "core/src/pages.rs",
      "                facts.payments\n", "                facts.payments + facts.to_ourselves\n"),

@@ -40,6 +40,11 @@ def audit : CommandElabM Unit := do
 #print axioms Proofs.Message.history
 #print axioms Proofs.Message.sign
 #print axioms Proofs.Message.reviewed_signature
+#print axioms Theorems.z1_worth
+#print axioms Theorems.z1_no_proof
+#print axioms Theorems.z1_other_coin
+#print axioms Theorems.Shared.z1_worth
+#print axioms Theorems.Shared.z1_no_proof
 
 #print axioms Theorems.h1_sha256
 #print axioms Theorems.h1_ripemd160

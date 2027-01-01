@@ -43,7 +43,11 @@ define two virtual transactions. The signer derives the address and constructs b
 itself. The first has a null input and pays zero to that address. The second spends
 only that zero-valued output and has a single zero-valued OP_RETURN output. The host
 cannot supply an alternative outpoint to the signing operation. The signer verifies the
-signature before handing it over. See [the proofs and hash assumptions](proofs.md).
+signature before handing it over.
+
+The same virtual transaction cannot pass as a payment either. The signer refuses every
+payment that spends a coin worth nothing and says: *A coin in this payment is worth
+nothing. To sign a message, export a BIP-322 request.* See [the proofs and hash assumptions](proofs.md).
 
 [BIP-137](https://github.com/bitcoin/bips/blob/master/bip-0137.mediawiki) defines compact
 signatures for several older address types and leaves Taproot unspecified. Bitcoin Core

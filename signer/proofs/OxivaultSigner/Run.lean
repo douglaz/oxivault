@@ -204,7 +204,7 @@ def reasons : refusal.Refusal → Unit
   | .TooManyInputs | .TooManyOutputs | .InputScriptNotEmpty | .NoOutputs | .DuplicateInput
   | .RelativeLock | .TimeLock
   | .NoPreviousTransaction | .PreviousTransactionMismatch | .PreviousOutputMissing
-  | .AmountTooLarge | .OutputsExceedInputs | .WitnessUtxoMismatch | .UnexpectedSighashType
+  | .AmountTooLarge | .OutputsExceedInputs | .WorthlessCoin | .WitnessUtxoMismatch | .UnexpectedSighashType
   | .InputNotOurs | .TwoClaims | .UnexpectedPath | .KeyMismatch | .ScriptMismatch | .NotAPsbt
   | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .MixedVersions | .MissingField | .FieldLength | .InvalidLock | .Modifiable
   | .UnknownPsbtVersion | .NoAddress | .OutOfRange | .Rejected

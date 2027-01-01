@@ -22,6 +22,9 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::PreviousOutputMissing => "An input spends an output that does not exist.",
         Refusal::AmountTooLarge => "An amount is larger than all bitcoins together.",
         Refusal::OutputsExceedInputs => "The transaction pays more than it spends.",
+        Refusal::WorthlessCoin => {
+            "A coin in this payment is worth nothing. To sign a message, export a BIP-322 request."
+        }
         Refusal::WitnessUtxoMismatch => {
             "The file is not honest: an amount or a script is not the one in the previous transaction."
         }

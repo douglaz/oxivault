@@ -294,9 +294,19 @@ fn require_all(file: Psbt<'_>, kind: u64) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The coin that an input spends, for single-key and shared wallets. The signature for a coin of zero
+/// could be a BIP-322 proof for a message that no page of a payment shows.
+pub(crate) fn funding(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
+    let output = spent_output(map, input)?;
+    if output.amount == 0 {
+        return Err(Refusal::WorthlessCoin);
+    }
+    Ok(output)
+}
+
 /// BIP-174 inputs. Always check a supplied transaction, even if the
 /// signature would make a false standalone output unusable.
-pub(crate) fn funding(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
+fn spent_output(map: &[u8], input: Input) -> Result<Output<'_>, Refusal> {
     match find(map, PREVIOUS_TRANSACTION)? {
         Some(previous) => {
             let (txid, output) = previous_output(previous, input.vout)?;

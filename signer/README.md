@@ -146,6 +146,7 @@ It also explains when a payment needs every previous transaction and when the fe
 - Every payment input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). In a shared wallet they are
   `m/48'/1'/account'/2'/change/index` (P2WSH, ALL). An explicit signature type must match.
+  A coin worth nothing is refused, because its signature could be a BIP-322 proof.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.

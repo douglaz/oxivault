@@ -60,6 +60,18 @@ def messages(node, folder):
         funding = (bytes(4) + b"\1" + bytes(32) + b"\xff" * 4 + b"\x22\0\x20" + commitment
                    + bytes(4) + b"\1" + coin + bytes(4))
         assert fields[0][b"\0"][5:37] == sha256(sha256(funding).digest()).digest()
+        # The same proof, asked for as a payment: without the message, and with what a payment needs.
+        payment = maps(request)
+        del payment[0][b"\x09"]
+        if purpose == 84:
+            payment[1][b"\0"] = funding
+        else:
+            del payment[1][b"\x03"]
+        source.write_bytes(encode(payment))
+        target.unlink()
+        refused = signer(["sign", source, target], "", "", "", "yes")
+        assert refused.returncode == 1 and not target.exists()
+        assert "is worth nothing" in refused.stderr and "Page" not in refused.stdout
         field = next(reversed(fields[1]))
         value = fields[1][field]
         assert value[-1] == 1

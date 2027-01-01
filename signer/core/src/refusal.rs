@@ -36,6 +36,8 @@ pub enum Refusal {
     AmountTooLarge,
     /// The outputs are worth more than the inputs.
     OutputsExceedInputs,
+    /// An input spends a coin of zero. No wallet pays with one, but a BIP-322 proof does.
+    WorthlessCoin,
     /// The output that the file gives for an input is not the one in the previous transaction.
     WitnessUtxoMismatch,
     /// The file asks for a signature that does not commit to the whole transaction.

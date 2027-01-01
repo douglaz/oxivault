@@ -133,10 +133,10 @@ theorem owns (m : Spec.Map) (type n : Nat) (mem : key n ∈ [key 1, key 2, key 1
   exact ⟨ mem, by simp [Spec.KeyPath.Valid, key, path]; omega, one, rfl, fields, internal ⟩
 
 theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
-    (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (mem : key n ∈ [key 1, key 2, key 14])
+    (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (worth : 0 < amount) (mem : key n ∈ [key 1, key 2, key 14])
     (small : n < 100) : Spec.SpendsOwn (Meaning.wallet wallet)
       [previous t, claim Spec.inBip32Derivation n] (coin t.id vout) ⟨ amount, own n ⟩ (key n) where
-  funding := .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩
+  funding := ⟨ .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩, worth ⟩
   sighashType := .inl rfl
   owner := owns _ _ n mem small rfl (by simp [Spec.Map.KeyOnly, Spec.Pair.KeyOnly,
     Spec.tapDerivation, previous, claim, Spec.inBip32Derivation, Spec.inNonWitnessUtxo]) rfl
@@ -164,8 +164,8 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
       rcases hm with rfl | rfl
       · exact ⟨first.bytes, rfl⟩
       · exact ⟨second.bytes, rfl⟩
-    spends := .cons (spends first 1 1 60000 (by lengths) rfl (by simp) (by decide))
-      (.cons (spends second 2 0 50000 (by lengths) rfl (by simp) (by decide)) .nil)
+    spends := .cons (spends first 1 1 60000 (by lengths) rfl (by decide) (by simp) (by decide))
+      (.cons (spends second 2 0 50000 (by lengths) rfl (by decide) (by simp) (by decide)) .nil)
     goesTo := .cons ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,
       rfl ⟩) ⟩ (.cons goes .nil)
     possible := by simp [Spec.total, Spec.maxMoney]
@@ -273,6 +273,11 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
   [[⟨ 0x00, [], first.bytesWithWitness [[]] ⟩], usual.inputs[1]!] }) .EmptyWitness
 #guard refuses (review (withInput ⟨ 0x01, [], (⟨ 59999, own 1 ⟩ : Spec.Output).bytes ⟩))
   .WitnessUtxoMismatch
+-- A proof of BIP-322 that asks to be signed as a payment.
+#guard
+  let virtual := Spec.Message.toSpend [0x68, 0x69] (own 1)
+  refuses (review (fileFor (Spec.Message.toSign virtual.id)
+    [[previous virtual, claim Spec.inBip32Derivation 1]])) .WorthlessCoin
 #guard refuses (review (withInput ⟨ 0x03, [], [0x81, 0, 0, 0] ⟩)) .UnexpectedSighashType
 #guard refuses (review { usual with inputs := [[previous first], usual.inputs[1]!] }) .InputNotOurs
 #guard refuses (review (withClaims [claim 2 14, claim 2 1])) .TwoClaims

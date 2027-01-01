@@ -23,6 +23,19 @@ pages of text, then the question. `history` covers every position. `recover` and
 pair of messages. `press` and `cancel` account for early approval and cancellation.
 The same curve laws as for payments apply.
 
+The other direction holds too: **a payment is never such a proof**. The virtual transaction can come as
+an ordinary payment, without the message in the file, and its signature would prove a text that no page
+showed. It spends a coin of zero, and the review refuses every payment that spends one, for single-key and
+shared wallets. `z1_worth` says so for every file that may be reviewed, `z1_no_proof` for the transaction
+that BIP-322 signs with its own coin. A file can still claim another coin for that transaction.
+`z1_other_coin` and its counterpart for shared wallets say what this takes. With a SegWit key it takes a
+second transaction with the same ID, so a collision of the double SHA-256. With Taproot the signature
+commits to the amount in the file. BIP-322 puts zero there, so its verifier sees another digest.
+
+This rule makes the specification refuse more files than before. That weakens no claim: each theorem about
+a payment that may be reviewed still holds for all of them, and the signer still accepts exactly the files
+that the specification allows.
+
 `generic_field` relates the field lookup to the parsed global map. The strict Sparrow
 encoding checks, conversion from message slices to visible characters, and insertion
 of the verified signature into the outgoing PSBT are outside these proofs.
@@ -58,6 +71,7 @@ The following results hold for every input that Rust allows on 32-bit and 64-bit
 | Shared S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
 | Shared S7, S8 | A shared payment has one reading. Every spent amount comes from its previous transaction, the sums add up without a remainder, and change pays the script of the approved list and of no other. Neither the order of the signers nor the order of the inputs and outputs changes what is reviewed. |
 | T1, T3 | Every single-key public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
+| Z1 | Every coin that a reviewed payment spends is worth something, so no payment is a BIP-322 proof. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |

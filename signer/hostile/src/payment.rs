@@ -229,6 +229,7 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
         };
         good &= foreign.is_none();
         let amount = if i < 8 { an_amount(input) } else { 1000 };
+        good &= amount > 0;
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
         let mut paid: Vec<TxOut> = (0..vout + (how as usize >> 2 & 1))
@@ -683,6 +684,10 @@ pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
     let mut spent = vec![];
     for (input, map) in tx.input.iter().zip(inputs) {
         let coin = coin(map, input.previous_output)?;
+        // The signature could be a proof of BIP-322.
+        if coin.value == Amount::ZERO {
+            return None;
+        }
         let key = owner(map, true, &coin.script_pubkey)??;
         let all = [!key.path.taproot as u8, 0, 0, 0];
         if plain(map, 3)?.is_some_and(|kind| kind[..] != all) {
