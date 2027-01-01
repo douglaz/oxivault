@@ -91,7 +91,9 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         "usb" | "refused" | "checkpoints" | "trial" => "trial",
         "pin" if rest == "usb" => "trial",
         "scenes" | "payments" | "secrets" | "quiet" | "way" | "pulled" | "dark" | "many"
-        | "noise" | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" => "signer",
+        | "noise" | "scanner" | "times" | "receiving" | "dice" | "words" | "shared" | "slow" => {
+            "signer"
+        }
         _ => "updater",
     };
     b.load(&files.state(from));
@@ -157,6 +159,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("scanner", "") => signer::scanner(&mut b, files),
         ("scanner", "memory") => signer::scanner_memory(&mut b, files),
         ("scanner", "quiet") => signer::scanner_quiet(&mut b, files),
+        ("slow", "") => signer::slow_card(&mut b, files),
         ("words", "exits") if matches!(b.model, Model::Mk4) => {
             crate::mk4::words_exit(&mut b, files)
         }

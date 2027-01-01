@@ -5,24 +5,29 @@ use crate::display::Shown;
 use crate::keyboard::{Keyboard, LOOK};
 use core::cell::Cell;
 use oxivault_signer_q as q;
-use oxivault_signer_screen::{elapsed_ticks, End, Event, Frame, Off, Panel};
+use oxivault_signer_screen::{End, Event, Frame, Off, Panel};
 
 pub struct Normal<'a> {
     pub machine: q::Guarded,
     pub keyboard: Keyboard,
     shown: Shown,
     pub food: &'a Food,
-    /// Cycle counter at the last tick or key press.
-    tick: u32,
-    /// Cycle counter through the last quarter counted toward the idle lock.
-    idle: u32,
+    /// [`Food::cycles`] at the last tick or key press.
+    tick: u64,
+    /// The same through the last quarter counted toward the idle lock.
+    idle: u64,
 }
 
 /// A key, a scanner event or a new frame refills the watchdog budget. This limits work
 /// between events, but a loop that keeps drawing frames can keep the watchdog fed.
+///
+/// It keeps the time too. The chip's counter starts again after 35 seconds, but all that feeds the watchdog
+/// also counts here, and the watchdog bites after 5 seconds at most.
 pub struct Food {
     watchdog: q::Watchdog,
     left: Cell<u32>,
+    time: q::Time,
+    now: Cell<u64>,
 }
 
 /// Between two looks at the scanner, in microseconds.
@@ -36,9 +41,11 @@ const TICK: u32 = 250_000;
 const PORTIONS: u32 = 400_000;
 
 impl Food {
-    pub fn new(watchdog: q::Watchdog) -> Self {
+    pub fn new(watchdog: q::Watchdog, time: q::Time) -> Self {
         Food {
             watchdog,
+            time,
+            now: Cell::new(0),
             // Nothing before the first screen.
             left: Cell::new(0),
         }
@@ -46,10 +53,19 @@ impl Food {
 
     /// Some work was done, which is worth so many portions.
     pub fn earned(&self, portions: u32) {
+        self.cycles();
         if let Some(left) = self.left.get().checked_sub(portions) {
             self.left.set(left);
             self.watchdog.feed();
         }
+    }
+
+    /// The clock cycles until now. Their lower 32 bits are those of the chip's counter.
+    fn cycles(&self) -> u64 {
+        let before = self.now.get();
+        let more = self.time.counter().wrapping_sub(before as u32);
+        self.now.set(before + more as u64);
+        self.now.get()
     }
 
     fn refill(&self) {
@@ -83,7 +99,7 @@ impl Panel for Normal<'_> {
     }
 
     fn wait(&mut self) -> Result<Event, Off> {
-        let quarter = self.machine.time.cycles() * TICK;
+        let quarter = self.quarter();
         loop {
             self.food.earned(0);
             #[cfg(feature = "trial")]
@@ -100,8 +116,8 @@ impl Panel for Normal<'_> {
             #[cfg(feature = "mk4")]
             machine.time.wait(LOOK);
             let event = self.keyboard.look(&mut machine.keys, &machine.power)?;
-            let now = machine.time.counter();
-            let tick_due = now.wrapping_sub(self.tick) >= quarter;
+            let now = self.food.cycles();
+            let tick_due = now - self.tick >= quarter;
             // Keys and elapsed time both take precedence over scanner traffic.
             #[cfg(not(feature = "mk4"))]
             let event = event.or_else(|| {
@@ -129,11 +145,21 @@ impl Panel for Normal<'_> {
     }
 
     fn idle_ticks(&mut self) -> u32 {
-        elapsed_ticks(&mut self.idle, self.tick, self.machine.time.cycles() * TICK)
+        let quarter = self.quarter();
+        let ticks = (self.tick - self.idle) / quarter;
+        self.idle += ticks * quarter;
+        ticks as u32
     }
 
     fn code_drawn(&mut self) {
-        self.tick = self.machine.time.counter();
+        self.tick = self.food.cycles();
+    }
+}
+
+impl Normal<'_> {
+    /// The clock cycles of a tick.
+    fn quarter(&self) -> u64 {
+        (self.machine.time.cycles() * TICK) as u64
     }
 }
 
@@ -144,8 +170,8 @@ pub fn update() -> ! {
 }
 
 pub fn run(machine: q::Guarded, frame: &mut Frame, shown: Shown) -> ! {
-    let food = Food::new(machine.watchdog);
-    let tick = machine.time.counter();
+    let food = Food::new(machine.watchdog, machine.time);
+    let tick = food.cycles();
     let mut normal = Normal {
         machine,
         keyboard: Keyboard::new(),
