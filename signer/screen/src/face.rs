@@ -1,6 +1,6 @@
 //! What the program asks of the person before the device, whatever the display and the keys are like.
 
-use crate::codes::{Painter, Size, SIZES};
+use crate::codes::{CodePart, Painter, Size, SIZES};
 use crate::words::{Passphrase, Words};
 use crate::{AddressKey, AddressPage, Device, File, Files, Name, NumberFor, Off, Secret, Throws};
 use oxivault_signer_core::{Key, Page, Refusal, Splitter, ROWS};
@@ -27,6 +27,29 @@ pub struct Progress {
     pub total: usize,
     /// The last thing that the scanner sent was not a whole text.
     pub unreadable: bool,
+    /// The signer waits for a code of seed words.
+    pub words: bool,
+}
+
+impl Progress {
+    /// What is said while a scanner that reads only text waits for a code of seed words.
+    pub fn words_advice(&self) -> &'static str {
+        if self.unreadable {
+            "That was not readable. Only a Standard SeedQR can be read here."
+        } else {
+            "Hold the code to the scanner. Nobody else and no camera may see it."
+        }
+    }
+}
+
+/// Where the way on leads from a page with secret words.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Then {
+    /// This page only warns. The words come next.
+    Words,
+    More,
+    Typing,
+    Wallet,
 }
 
 #[derive(Clone, Copy)]
@@ -44,6 +67,8 @@ pub trait Face {
     const UPDATES: bool;
     /// Whether files may come and go as QR codes.
     const QR_FILES: bool = true;
+    /// Whether the bytes of a code come as they are, so that a CompactSeedQR may be read.
+    const COMPACT_CODES: bool = false;
     /// What reads the codes: what is said while it wakes, and the title and the text if it does not answer.
     const SCANNER: [&'static str; 3] = [
         "Waking the scanner.",
@@ -84,14 +109,15 @@ pub trait Face {
     fn enter_passphrase(&mut self, passphrase: &mut Secret<Passphrase>) -> Result<bool, Off>;
     fn enter_approval_name(&mut self, name: &mut Secret<Passphrase>) -> Result<bool, Off>;
     fn enter_throws(&mut self, throws: &mut Secret<Throws>, minimum: usize) -> Result<bool, Off>;
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off>;
+    /// Large squares that the user draws on paper. [`Key::Next`] on the last part means that all is drawn.
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off>;
     /// An account or address number below 2^31.
     fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off>;
     fn receiving(&mut self, page: &AddressPage) -> Result<AddressKey, Off>;

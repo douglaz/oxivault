@@ -5,7 +5,7 @@ import subprocess
 
 from device import FINGERPRINT, PASSPHRASE, WORDS
 from page import COLUMNS, Page
-from wallet import read_code
+from wallet import paper, read_code
 
 GROUPS = {"Small letters": "abcdefghijklmnopqrstuvwxyz", "Capital letters": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
           "Digits and signs": "0123456789.,:;!?'\"-+*/=()@#$&%<>[]{}\\|^~`_ "}
@@ -144,6 +144,24 @@ class Hands:
         self.take(row, "Scan the QR codes")
         self.see(texts)
 
+    def draw(self, path):
+        """From the question after new words: every part of their code goes onto paper."""
+        parts = self.parts()
+        self.press("enter")
+        self.expect("Is the drawing right?")
+        return paper(parts, path)
+
+    def parts(self):
+        """All parts of the code, up to the last one."""
+        self.take("Draw it on paper", "Keep this private")
+        self.press("enter")
+        parts = []
+        while True:
+            parts.append((self.page.title, self.page.part))
+            if self.page.enter == "Enter: all is drawn":
+                return parts
+            self.press("next")
+
     def codes(self, keep):
         """The texts of all codes that it shows. `keep` saves a page, and gives its picture."""
         self.mark("Show as QR codes")
@@ -200,8 +218,11 @@ class Desk(Hands):
 
     def see(self, texts):
         codes = self.card.with_name("codes.txt")
-        codes.write_text("\n".join(texts))
+        codes.write_bytes(b"\n".join(text if isinstance(text, bytes) else text.encode() for text in texts))
         self.step(f"scan {codes}")
+
+    def see_paper(self, picture):
+        self.see([read_code(picture)])
 
     def see_strange(self):
         """A code whose text is of a kind that the reader does not know."""

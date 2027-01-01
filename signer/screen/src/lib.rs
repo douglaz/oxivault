@@ -30,12 +30,12 @@ mod words;
 
 pub use account::{descriptor, descriptor_for};
 pub use app::{run, wallet_text, End, Memory, LARGEST, WALLET_FILE};
-pub use codes::{joined, Code, Painter, Size, Unpacker, SIZES};
+pub use codes::{joined, Code, CodePart, Painter, Size, Unpacker, SIZES};
 pub use device::{
     card_name, psbt_name, Device, Event, File, FileError, Files, Name, Off, Panel, Press,
 };
 pub use dice::{copy_packed, dice_counts, dice_refusal, Throws};
-pub use face::{Choice, Face, Heard, Progress, ReviewAction};
+pub use face::{Choice, Face, Heard, Progress, ReviewAction, Then};
 pub use frame::{Color, Font, Frame, BODY, HEIGHT, OLED_BODY, OLED_TITLE, SMALL, TITLE, WIDTH};
 pub use keys::{run_with_keys, ADDRESS_QR_TEXT_AT};
 pub use line::{decimal, Line};

@@ -12,6 +12,8 @@ use std::sync::{LazyLock, Mutex};
 
 pub const WORDS: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
+/// The same words as a Standard SeedQR.
+pub const WORDS_CODE: &[u8] = b"101920151790203919831533203119191019201517902040";
 pub const PASSPHRASE: &str = "TREZOR";
 pub const HARDENED: u32 = 1 << 31;
 

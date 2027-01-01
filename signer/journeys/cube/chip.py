@@ -9,7 +9,7 @@ from board import MEMORY
 from device import FINGERPRINT, PASSPHRASE, WORDS
 from dice_reference import ROLLS, sentence
 from signer import MASTER, OPEN, OTHERS, REFUSALS, require
-from wallet import Secrets, SharedList, join, keys, read_code, split
+from wallet import STANDARD, Secrets, SharedList, code_secrets, join, keys, read_code, split
 
 
 def same_pages(seen, expected):
@@ -196,6 +196,53 @@ def leave(run, what):
             device.type_word(word)
         require(search(device, secret, "with all words typed", ("the words", "the letters")),
                 "The search does not find the words where they are")
+    elif place == "code":
+        code_secrets(secret, words)
+        device.press("enter")
+        device.take("Scan the words", "Scan the words")
+        device.see([STANDARD])
+        device.expect("Keep these private")
+        require(pictures(device) == (False, False), "A picture of the code stays in the memory")
+        device.press("enter")
+        device.expect("Words 1 to 6")
+        require(search(device, secret, "with the words of a code", ("the words", "the letters")),
+                "The search does not find the words where they are")
+    elif place == "backup":
+        code_secrets(secret, words)
+        device.unlock()
+        device.take("Check a backup")
+        device.take("Scan the words", "Scan the words")
+        device.see([STANDARD])
+        device.type_text(PASSPHRASE)
+        device.expect("The backup is right")
+        require(search(device, secret, "with the result", MASTER), "The search does not find the keys")
+        device.press("enter")
+        require(search(device, secret, "after the check of a backup", MASTER), "The search does not find the keys")
+    elif place == "part":
+        rolls = ROLLS[:50]
+        words = sentence(hashlib.sha256(rolls).digest()[:16])
+        secret = Secrets(words, PASSPHRASE)
+        device.press("enter")
+        device.take("New words from dice", "How many words?")
+        device.take("12 words", "Throw the dice")
+        for digit in rolls.decode():
+            device.take(digit)
+        device.take("Make", "Keep these private")
+        device.press("enter", 3)
+        for word in words:
+            device.type_word(word)
+        device.take("These are all words", "Draw them as a code?")
+        code_secrets(secret, words, device.parts())
+        # A row of dots through the squares of the part that is shown.
+        device.press("previous", 12)
+        device.expect("Hide this: C3, 13 of 25")
+        row = device.page.part_dots
+        secret.parts[bytes(sum(dot << 6 - 2 * i for i, dot in enumerate(row[x:x + 4])) for x in range(0, 240, 4))] = \
+            "the picture"
+        image = run.image.read_bytes()
+        secret.parts = {part: what for part, what in secret.parts.items() if part not in image}
+        shown = ("the words", "the letters", "the digits", "the squares", "the picture")
+        require(search(device, secret, "with a part of the code", shown), "The search does not find the code")
     elif place == "dice":
         rolls = ROLLS[:99]
         words = sentence(hashlib.sha256(rolls).digest())

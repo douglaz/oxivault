@@ -15,9 +15,9 @@ pub use page::{SIDE, VIEW};
 
 use oxivault_signer_core::{Key, Refusal, Splitter, COLUMNS, ROWS};
 use oxivault_signer_screen::{
-    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Code, Color, Device, Event, Face,
-    File, Files, Frame, Heard, Line, Name, NumberFor, Off, Painter, Panel, Passphrase, Press,
-    Progress, ReviewAction, Secret, Size, Throws, Words, LAST_INDEX, LONGEST, SIZES,
+    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Code, CodePart, Color, Device,
+    Event, Face, File, Files, Frame, Heard, Line, Name, NumberFor, Off, Painter, Panel, Passphrase,
+    Press, Progress, ReviewAction, Secret, Size, Then, Throws, Words, LAST_INDEX, LONGEST, SIZES,
 };
 use page::{below_code, Page, BOTTOM, TOP};
 
@@ -176,6 +176,7 @@ impl<'a, D: Panel> Cube<'a, D> {
 impl<D: Panel + Device> Face for Cube<'_, D> {
     type Device = D;
     const UPDATES: bool = false;
+    const COMPACT_CODES: bool = true;
     const SCANNER: [&'static str; 3] = [
         "Waking the camera.",
         "The camera does not answer",
@@ -352,19 +353,20 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
         }
     }
 
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off> {
-        let enter: &[u8] = match (last, warns) {
-            (_, true) => b"Enter: show the words",
-            (true, _) => b"Enter: type them",
-            _ => b"Enter: next page",
+        let enter: &[u8] = match then {
+            Then::Words => b"Enter: show the words",
+            Then::More => b"Enter: next page",
+            Then::Typing => b"Enter: type them",
+            Then::Wallet => b"Enter: go on",
         };
+        let last = matches!(then, Then::Typing | Then::Wallet);
         loop {
             let note: &[u8] = if back {
                 b"Previous: back"
@@ -372,13 +374,13 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
                 b"Previous: leave"
             };
             let mut page = Page::new(title, *rows, note, enter);
-            page.warns = warns;
+            page.warns = then == Then::Words;
             self.show(&page);
             let key = match self.key()? {
                 Press::Up if back => return Ok(Key::Back),
                 Press::Up => {
-                    let text = "These words and throws will be gone.";
-                    if !self.sure(b"Leave the new words?", text, b"Stay", b"Leave them")? {
+                    let text = "The signer will forget them.";
+                    if !self.sure(b"Leave these words?", text, b"Stay", b"Leave them")? {
                         continue;
                     }
                     Key::Cancel
@@ -391,6 +393,32 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
             };
             self.blank();
             return Ok(key);
+        }
+    }
+
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off> {
+        let enter: &[u8] = if part.is_last() {
+            b"Enter: all is drawn"
+        } else {
+            b"Enter: leave"
+        };
+        let title = part.title();
+        let mut page = Page::new(title.as_bytes(), [b""; ROWS], MOVE, enter);
+        page.warns = true;
+        page.draw(self.frame);
+        part.paint(32, |x, y, width, height, dark| {
+            let color = if dark { Color::Black } else { Color::White };
+            self.frame.fill(39 + x, TOP + y, width, height, color);
+        });
+        self.device.show(self.frame);
+        loop {
+            return Ok(match self.key()? {
+                Press::Up if !part.is_first() => Key::Back,
+                Press::Down if !part.is_last() => Key::Next,
+                Press::Enter if part.is_last() => Key::Next,
+                Press::Enter => Key::Cancel,
+                _ => continue,
+            });
         }
     }
 
@@ -539,10 +567,16 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
             Progress {
                 unreadable: true, ..
             } => b"Unreadable. Hold it again.",
+            Progress { words: true, .. } => b"Let no other camera see it.",
             Progress { total: 0, .. } => b"Show a code to the camera.",
             _ => parts.as_bytes(),
         };
-        let mut page = Page::new(b"Scan the QR codes", [b""; ROWS], note, b"Enter: stop");
+        let title: &[u8] = if progress.words {
+            b"Scan the words"
+        } else {
+            b"Scan the QR codes"
+        };
+        let mut page = Page::new(title, [b""; ROWS], note, b"Enter: stop");
         page.warns = progress.unreadable;
         self.show(&page);
         loop {

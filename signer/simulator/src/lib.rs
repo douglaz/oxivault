@@ -10,7 +10,7 @@ mod window;
 
 pub use oled::read_oled;
 pub use picture::{cube_png, oled_png, pixels, png, sheet};
-pub use reader::{read, Seen, QR_CODE};
+pub use reader::{read, Seen, CODE_PART, QR_CODE};
 pub use script::{events, Step};
 
 use oxivault_signer_buttons::Cube;

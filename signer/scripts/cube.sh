@@ -35,13 +35,15 @@ cp "$LOGS/cli/release/oxivault-signer" "$tools"
 cp "$SIGNER/.work/sight/release/examples/pictures" "$tools"
 signing="$SIGNER/journeys/cube/signing.py"
 # The longest come first, so that all end at about the same time. An end is that of the wallet, of typed words, of
-# new words from dice or of a shared wallet, each on the display.
+# new words from dice or of a shared wallet, of words from a code, of a part of their code, each on the display, or
+# after the check of a backup.
 start signer python3 "$signing" "$out/images/signer.bin" "$tools" "$out/signer" ${SHARED_JOURNEY_FILES:+shared} \
   pulled receiving presses buttons typing refusals new-words accounts files hands-on \
   leave-wallet-forget leave-wallet-quiet leave-wallet-off leave-wallet-silent leave-wallet-crash leave-wallet-hang \
   leave-typed-quiet leave-typed-crash leave-typed-hang leave-typed-reset leave-dice-quiet leave-dice-reset \
   leave-dice-crash leave-shared-forget leave-shared-quiet leave-shared-silent \
   codes leave-scan-quiet leave-scan-crash leave-scan-reset \
+  words-codes leave-code-quiet leave-code-crash leave-part-quiet leave-part-crash leave-backup-forget leave-backup-off \
   power-0 power-3 power-4 power-6 power-8 \
   times-tap-1 times-time-2-2-0 times-time-20-2-0 times-time-64-2-0 times-tap-64 times-time-64-64-0
 finish

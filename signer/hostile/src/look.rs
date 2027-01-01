@@ -224,6 +224,8 @@ fn read_page(frame: &[u8], large: &Letters, small: &Letters) -> Look {
     // A code has the whole page, or all below the title.
     let code = |y: usize| dots[y * SIDE..][..SIDE].iter().all(|dot| *dot == WHITE);
     let (whole, code) = (code(0), code(TOP));
+    // A part of a code is narrower, and nothing else is white in this line.
+    let part = !code && dots[TOP * SIDE..][..SIDE].contains(&WHITE);
     let a_code = Look {
         title: QR_CODE.into(),
         rows: vec![],
@@ -237,7 +239,7 @@ fn read_page(frame: &[u8], large: &Letters, small: &Letters) -> Look {
     let mut again = vec![BLACK; SIDE * SIDE];
     again[..TOP * SIDE].fill(bar);
     let mut place = None;
-    for row in (0..6).filter(|_| !code) {
+    for row in (0..6).filter(|_| !code && !part) {
         // The first dots of a row have only its ground.
         let y = TOP + 2 + row * ROW;
         let ground = dots[y * SIDE..][..SIDE].to_vec();
@@ -262,6 +264,10 @@ fn read_page(frame: &[u8], large: &Letters, small: &Letters) -> Look {
         return a_code;
     }
     let note = line(small, 188, GRAY);
+    if part {
+        assert!(title.starts_with(reader::CODE_PART), "{title}");
+        return Look { title, ..a_code };
+    }
     let rows: Vec<_> = (0..6)
         .map(|row| line(large, TOP + 3 + row * ROW, WHITE))
         .collect();

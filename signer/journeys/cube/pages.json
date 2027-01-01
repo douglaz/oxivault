@@ -5,8 +5,8 @@
    "744220ab144aaa23ca43bfb916b9cd494b055f4a3f65caa1d8643777d36ca037"
   ],
   "start": [
-   "Oxivault signer | [Type the words] | New words from dice | Switch off |  |  |  | Previous, Next: move | Enter: choose",
-   "d9f15b7d2743d65a71e109753553ad53586a659c5b30a3094e77f9a81a9a5f02"
+   "Oxivault signer | [Type the words] | Scan the words | New words from dice | Switch off |  |  | Previous, Next: move | Enter: choose",
+   "6dabc051131c980f3682fb532c707a3ed965d83240f8a82fce2b8605eeaa7af5"
   ],
   "how-many": [
    "How many words? | [12 words] | 24 words | Cancel |  |  |  | Previous, Next: move | Enter: choose",
@@ -41,12 +41,32 @@
    "1a8f3ffa2a046a066d8489fbfa1e5c30deded68b72e0de70d306d04ed61d093d"
   ],
   "leave-new-words": [
-   "Leave the new words? | These words and | throws will be gone. |  |  | [Stay] | Leave them | Previous, Next: move | Enter: choose",
-   "a029af998379f0c77094885c804b02eef0cf0815ada82aecbf339225ec95367f"
+   "Leave these words? | The signer will | forget them. |  |  | [Stay] | Leave them | Previous, Next: move | Enter: choose",
+   "08a47d3de9aadf712ee5680d7fc404a7b57dc4be4d9da8a15ad7a6082e81fbab"
   ],
   "wrong-word": [
    "Word 1 is wrong | [See the words again] | Type them again | Cancel |  |  |  | Previous, Next: move | Enter: choose",
    "bc377900d2ea92123535a9067114da642793b6eef6f55ed08d46ccfd0be2ab00"
+  ],
+  "draw": [
+   "Draw them as a code? | [Draw it on paper] | Go on |  |  |  |  | Previous, Next: move | Enter: choose",
+   "07e6f4cdbc44053457c5795005e5fe8ed6648437870000fff284ba9e90e273ca"
+  ],
+  "drawn": [
+   "Is the drawing right? | [Scan the drawing] | See the code again | Go on |  |  |  | Previous, Next: move | Enter: choose",
+   "7f5ff76a3a454387b55d2f06d9214faea51e0eea112f9f999a2bd7b53752490e"
+  ],
+  "wrong-drawing": [
+   "The drawing is wrong | It does not give | these words. Compare | it with every part of | the code again. |  |  |  | Enter: go on",
+   "8e379ae44dbe7332a93978e57bc35199e79e50b04590d580e25e30b14e93c013"
+  ],
+  "keep-private": [
+   "Keep this private | Nobody else and no | camera may see the | code. Draw 25 by 25 | empty squares on | paper first. |  |  | Enter: go on",
+   "50b898a9c3132f51e90733a8da209d4e776bab167b406ffce6127867c494d0fe"
+  ],
+  "right-drawing": [
+   "The drawing is right | It gives the words | that you have written | down. |  |  |  |  | Enter: go on",
+   "7ec930130b7dd286f4485df846316cf84a371c457b95f9eb5c70aec3a200bd41"
   ]
  },
  "typing": {
@@ -105,8 +125,8 @@
  },
  "files": {
   "wallet": [
-   "Wallet 1ddb040f | [Sign a file] | Sign from QR codes | Show the account | Show an address | Forget the words | Switch off | Row 1 of 7 | Enter: choose",
-   "a9cfff3ec2d75db898a7399382a3f303e295922a13ac0b86aaee29a457d8c9f1"
+   "Wallet 1ddb040f | [Sign a file] | Sign from QR codes | Show the account | Show an address | Forget the words | Switch off | Row 1 of 8 | Enter: choose",
+   "c7185f2deb84454eec538b62d6c4210cd8479a5ecaa1bddd263271f189c891bb"
   ],
   "files": [
    "Which file? | Go back | [a-name-th..e-row.psbt] | everything.psbt | no-payment.psbt | outputs.psbt | payment.psbt | 1 of 6 | Enter: choose",
@@ -515,6 +535,44 @@
   "key": [
    "? |  |  |  |  |  |  | Enter: go back | ?",
    "d3629466e70c94762bf1c595384c168ea9c478c1fbc2d2a906ee9a9487e1f843"
+  ]
+ },
+ "words-codes": {
+  "no-words": [
+   "Refused | This is no code of 12 | or 24 seed words. | Show a Standard | SeedQR. |  |  |  | Enter: go on",
+   "5af8a03c3e934587a3b0221dfab12d0dd8bf1ba7286f3a2448dda7fc3728698e"
+  ],
+  "private": [
+   "Keep these private | Hide the screen from | people and cameras. | Then compare the | words with yours. |  |  | Previous: leave | Enter: show the words",
+   "3b48f95ec5cd8413e31191e42fe05a8355cc23cba4505c2a0afd305944ec9748"
+  ],
+  "scan": [
+   "Scan the words |  |  |  |  |  |  | Let no other camera see it. | Enter: stop",
+   "bd57e042124f71e715c7f3b5cf99d596b360bb116a40cb145612713a3cbf89b4"
+  ],
+  "no-payment": [
+   "Refused | This QR code is not a | part of a file. The | signer reads BBQr. |  |  |  |  | Enter: go on",
+   "9c7edd20ac3172bf2d4b974ff07fb437cc69d2f1fae5762cb915d05b6d7aff38"
+  ],
+  "no-list": [
+   "Refused | The wallet descriptor | checksum is wrong. |  |  |  |  |  | Enter: go on",
+   "e1f103f4bac54d1beb9107f81032ac0e7166cd07bee8ccd7bf580de222c26a5d"
+  ],
+  "backup-right": [
+   "The backup is right | Open wallet 1ddb040f, | backup 1ddb040f. Both | have the same keys. |  |  |  |  | Enter: go on",
+   "accb1d7dbc00edf8610788e7cc59e2f57f92d03fa2921be89053f9b616a65418"
+  ],
+  "backup-typed": [
+   "The backup is right | Open wallet 1ddb040f, | backup 1ddb040f. Both | have the same keys. |  |  |  |  | Enter: go on",
+   "accb1d7dbc00edf8610788e7cc59e2f57f92d03fa2921be89053f9b616a65418"
+  ],
+  "backup-passphrase": [
+   "Not the same wallet | Open wallet 1ddb040f, | backup 7890c564. They | are not the same. | Check the words and | the passphrase. |  |  | Enter: go on",
+   "d8ea703b1eeea22fa800a1d97c83c258300ed61d8f7139592d595b70fca382dd"
+  ],
+  "backup-words": [
+   "Not the same wallet | Open wallet 1ddb040f, | backup b4e3f5ed. They | are not the same. | Check the words and | the passphrase. |  |  | Enter: go on",
+   "18faabc4af0675aee2d3aa041f1a3d1a1e427273f6b047fd6f20bbfbf809629a"
   ]
  }
 }

@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// From the test vectors of BIP-39. Everybody knows these words.
 pub const WORDS: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
+/// The same words as a Standard SeedQR: four digits for each, which count from 0.
+pub const WORDS_CODE: &[u8] = b"101920151790203919831533203119191019201517902040";
 /// The keys for these words, with the passphrase of the test vectors. Four letters are enough for every
 /// word.
 pub const UNLOCK: &str = "enter

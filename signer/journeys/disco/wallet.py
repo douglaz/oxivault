@@ -3,6 +3,7 @@ here comes from the signer."""
 import hashlib
 import hmac
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -156,6 +157,55 @@ def join(texts):
     kind, file = reference().join_qrs(texts)
     assert kind == "P", kind
     return file
+
+
+# What a person holds before the camera: a code of seed words on paper (the format SeedQR), here of the test words.
+INDICES = [1019, 2015, 1790, 2039, 1983, 1533, 2031, 1919, 1019, 2015, 1790, 2040]
+STANDARD = "".join(f"{i:04}" for i in INDICES)
+PART = re.compile(r"Hide this: ([A-F])([1-6]), (\d+) of (\d+)")
+
+
+def code_secrets(secret, words, parts=()):
+    """What a code of these words leaves beside the words themselves. `parts` are those of the code on the display."""
+    listed = (Path(__file__).resolve().parents[2] / "core/src/tests/english.txt").read_text().split()
+    numbers = [listed.index(word) for word in words]
+    secret.add("the digits", "".join(f"{number:04}" for number in numbers).encode(), False)
+    entropy = int("".join(f"{number:011b}" for number in numbers), 2) >> len(words) // 3
+    secret.add("the entropy", entropy.to_bytes(len(words) * 4 // 3, "big"))
+    if parts:
+        # The painter has a bit for each square, the first one in the lowest place.
+        squares = together(parts)
+        bits = "".join("01"[squares[place] == "#"] for place in sorted(squares))
+        dots = bytes(int(bits[i:i + 8][::-1], 2) for i in range(0, len(bits), 8))
+        # The corners of every code of this size are the same.
+        across = round(len(squares) ** 0.5)
+        secret.add("the squares", dots[across:-across], False)
+    return secret
+
+
+def together(parts):
+    """The squares of a code from its parts, as they were read from the display: each has its title, and its rows of
+    squares with `#` for a black one."""
+    squares = {}
+    for title, rows in parts:
+        letter, column, number, count = PART.fullmatch(title).groups()
+        across = round(int(count) ** 0.5)
+        down, right = ord(letter) - ord("A"), int(column) - 1
+        assert int(number) == down * across + right + 1, title
+        squares |= {(5 * down + y, 5 * right + x): square for y, row in enumerate(rows) for x, square in enumerate(row)}
+    side = max(squares)[0] + 1
+    assert side in (25, 29) and len(squares) == side * side, f"{len(squares)} squares in {side} rows"
+    return squares
+
+
+def paper(parts, path, pixels=8):
+    """The picture of the paper on which somebody has drawn these parts."""
+    squares = together(parts)
+    white = max(squares)[0] + 9
+    dots = b"".join(bytes(0 if squares.get((y - 4, x - 4)) == "#" else 255 for x in range(white) for _ in range(pixels))
+                    * pixels for y in range(white))
+    path.write_bytes(b"P5\n%d %d\n255\n" % (white * pixels, white * pixels) + dots)
+    return path
 
 
 def read_code(picture):

@@ -1,6 +1,7 @@
 //! Files that come and go as a series of QR codes (BBQr). The core reads and writes the letters. What
 //! is here unpacks compressed files and draws the codes, with a library for each.
 
+use crate::{decimal, Line};
 use core::mem::MaybeUninit;
 use miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
 use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
@@ -49,8 +50,8 @@ const ADDRESS_SIZE: Size = Size {
     version: 4,
     letters: 78,
 };
-/// For a display of 64 lines: one for the 42 letters of a key's address, and one for the 62 of a script's.
-const OLED_ADDRESS_SIZES: [Size; 2] = [
+/// For the address of a key and of a script on a display of 64 lines, and for 12 and 24 seed words.
+const SMALL_SIZES: [Size; 2] = [
     Size {
         version: 2,
         letters: 47,
@@ -61,6 +62,8 @@ const OLED_ADDRESS_SIZES: [Size; 2] = [
     },
 ];
 const BORDER: usize = 4;
+/// Somebody who draws a code by hand gets so many squares at a time, in each direction.
+const PART: usize = 5;
 const LETTERS: usize = SIZES[1].letters;
 const BUFFER: usize = Version::new(SIZES[1].version).buffer_len();
 
@@ -85,6 +88,68 @@ impl Code<'_> {
     /// Whether the square is black.
     pub fn dark(&self, x: usize, y: usize) -> bool {
         self.code.get_module(x as i32, y as i32)
+    }
+}
+
+/// A few squares of a code, which somebody draws on paper before the next ones come.
+pub struct CodePart<'a> {
+    code: &'a Code<'a>,
+    index: usize,
+}
+
+impl<'a> CodePart<'a> {
+    pub fn new(code: &'a Code<'a>, index: usize) -> Self {
+        CodePart { code, index }
+    }
+
+    fn across(&self) -> usize {
+        self.code.size.squares().div_ceil(PART)
+    }
+
+    pub fn is_first(&self) -> bool {
+        self.index == 0
+    }
+
+    pub fn is_last(&self) -> bool {
+        self.index + 1 == self.across() * self.across()
+    }
+
+    /// The letter goes down the code and the number across it, and then it says how many parts there are.
+    pub fn place(&self) -> [Line<10>; 2] {
+        let across = self.across();
+        let (row, column) = (self.index / across, self.index % across);
+        let [number, all] = [self.index + 1, across * across].map(|n| decimal(n as u32));
+        [
+            Line::of(&[&[b'A' + row as u8, b'1' + column as u8]]).unwrap_or_default(),
+            Line::of(&[number.as_bytes(), b" of ", all.as_bytes()]).unwrap_or_default(),
+        ]
+    }
+
+    pub fn title(&self) -> Line<26> {
+        let [place, number] = self.place();
+        Line::of(&[b"Hide this: ", place.as_bytes(), b", ", number.as_bytes()]).unwrap_or_default()
+    }
+
+    /// Paints the part as on paper: black squares, and a dot in the middle of those that stay white, so that all
+    /// can be counted. Each has so many pixels. `fill` gets the left and upper edge, the width, the height, and
+    /// whether it is black.
+    pub fn paint(&self, pixels: usize, mut fill: impl FnMut(usize, usize, usize, usize, bool)) {
+        let (squares, across) = (self.code.size.squares(), self.across());
+        let (left, top) = (self.index % across * PART, self.index / across * PART);
+        // The last parts may be smaller.
+        let (width, height) = (PART.min(squares - left), PART.min(squares - top));
+        fill(0, 0, width * pixels + 1, height * pixels + 1, false);
+        let dot = pixels / 12 + 1;
+        for y in 0..height {
+            for x in 0..width {
+                let (side, edge) = if self.code.dark(left + x, top + y) {
+                    (pixels - 1, 1)
+                } else {
+                    (dot, (pixels - dot) / 2 + 1)
+                };
+                fill(x * pixels + edge, y * pixels + edge, side, side, true);
+            }
+        }
     }
 }
 
@@ -143,6 +208,11 @@ impl Painter {
         self.plain(text, ADDRESS_SIZE)
     }
 
+    /// The 48 or 96 digits of seed words, as the smallest code that holds them.
+    pub(crate) fn seed(&mut self, digits: &[u8]) -> Result<Code<'_>, Refusal> {
+        self.plain(digits, SMALL_SIZES[usize::from(digits.len() > 48)])
+    }
+
     /// Bech32 addresses may be all uppercase. This lets QR use its compact alphanumeric mode.
     pub(crate) fn oled_address(&mut self, text: &[u8]) -> Result<Code<'_>, Refusal> {
         let place = self
@@ -151,7 +221,7 @@ impl Painter {
             .ok_or(Refusal::CodesTooLarge)?;
         place.copy_from_slice(text);
         place.make_ascii_uppercase();
-        let [short, long] = OLED_ADDRESS_SIZES;
+        let [short, long] = SMALL_SIZES;
         let size = if text.len() <= short.letters {
             short
         } else {
