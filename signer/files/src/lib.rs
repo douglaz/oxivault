@@ -42,6 +42,25 @@ pub trait Blocks {
     fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError>;
 }
 
+/// A card, and what happens after each of its blocks.
+pub struct Fed<C, F>(pub C, pub F);
+
+impl<C: Blocks, F: Fn()> Blocks for Fed<C, F> {
+    fn block(&mut self, number: u32, bytes: &mut Block) -> Result<(), CardError> {
+        self.0.block(number, bytes)?;
+        self.1();
+        Ok(())
+    }
+}
+
+impl<C: Store, F: Fn()> Store for Fed<C, F> {
+    fn write(&mut self, number: u32, bytes: &Block) -> Result<(), CardError> {
+        self.0.write(number, bytes)?;
+        self.1();
+        Ok(())
+    }
+}
+
 fn half(bytes: &[u8], at: usize) -> u32 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]]) as u32
 }

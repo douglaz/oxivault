@@ -1,6 +1,6 @@
 use oxivault_signer_files::{Block, Blocks, CardError, Store};
 
-use crate::{Deadline, SPI1, feed, gpio, output, pin, read, retry, spi_clock, spi_init, write};
+use crate::{Deadline, SPI1, gpio, output, pin, read, retry, spi_clock, spi_init, write};
 
 const CS: u32 = 13;
 const READ_MS: u32 = 100;
@@ -131,7 +131,6 @@ impl Card {
         })();
         gpio(CS, true);
         let trail = Self::byte(0xff);
-        feed();
         result.and_then(|value| trail.map(|_| value))
     }
 

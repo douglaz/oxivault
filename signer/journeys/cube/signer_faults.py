@@ -60,6 +60,11 @@ BOARD = [
     ("card-error-hidden", "pulled", "(1, 1, 0): ", "maix/src/device.rs",
      "        oxivault_signer_card::save(&mut card, &volume, name, bytes)",
      "        let _ = oxivault_signer_card::save(&mut card, &volume, name, bytes);\n        Ok(())"),
+    # With less food than usual, or this would take hours.
+    ("card-work-for-ever", "times-tap-1", "Started again", "maix/src/device.rs",
+     "        oxivault_signer_card::list(&mut card, &volume, files)",
+     "        while Volume::open(&mut card).is_ok() {}\n        oxivault_signer_card::list(&mut card, &volume, files)",
+     "specter/src/food.rs", "const PORTIONS: u32 = 400_000;", "const PORTIONS: u32 = 5_000;"),
     ("enter-repeats", "presses", "This is not 'Address type'", "maix/src/device.rs",
      "held & (NEXT | PREVIOUS) != 0", "held != 0"),
     ("repeat-keeps-wallet-open", "leave-wallet-quiet", "Five quiet minutes", "maix/src/device.rs",
