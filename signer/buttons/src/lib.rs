@@ -11,18 +11,20 @@
 mod page;
 mod typing;
 
-pub use page::SIDE;
+pub use page::{SIDE, VIEW};
 
 use oxivault_signer_core::{Key, Refusal, Splitter, COLUMNS, ROWS};
 use oxivault_signer_screen::{
-    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Color, Device, Event, Face, File,
-    Files, Frame, Heard, Line, Name, NumberFor, Off, Painter, Panel, Passphrase, Press, Progress,
-    ReviewAction, Secret, Size, Throws, Words, LAST_INDEX, LONGEST,
+    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Code, Color, Device, Event, Face,
+    File, Files, Frame, Heard, Line, Name, NumberFor, Off, Painter, Panel, Passphrase, Press,
+    Progress, ReviewAction, Secret, Size, Throws, Words, LAST_INDEX, LONGEST, SIZES,
 };
-use page::{Page, BOTTOM, TOP};
+use page::{below_code, Page, BOTTOM, TOP};
 
 const MOVE: &[u8] = b"Previous, Next: move";
 const CHOOSE: &[u8] = b"Enter: choose";
+/// Quarters of a second for each code of a series. Phones follow two codes a second well.
+const TICKS: u32 = 2;
 
 pub struct Cube<'a, D> {
     device: &'a mut D,
@@ -40,23 +42,27 @@ impl<'a, D: Panel> Cube<'a, D> {
         }
     }
 
-    /// The next press. After five minutes without one, it is as if the device were switched off, so that
+    /// What happens next. After five minutes without a press, it is as if the device were switched off, so that
     /// everything on the way back is wiped.
+    fn event(&mut self) -> Result<Event, Off> {
+        let event = self.device.wait().inspect_err(|Off| self.ticks = 0)?;
+        match event {
+            Event::Key(_) => self.ticks = 0,
+            Event::Tick => {
+                self.ticks += self.device.idle_ticks();
+                if self.ticks >= LONGEST {
+                    return Err(Off);
+                }
+            }
+            _ => {}
+        }
+        Ok(event)
+    }
+
     fn key(&mut self) -> Result<Press, Off> {
         loop {
-            match self.device.wait().inspect_err(|Off| self.ticks = 0)? {
-                Event::Key(press) => {
-                    self.ticks = 0;
-                    return Ok(press);
-                }
-                Event::Repeat(press) => return Ok(press),
-                Event::Tick => {
-                    self.ticks += self.device.idle_ticks();
-                    if self.ticks >= LONGEST {
-                        return Err(Off);
-                    }
-                }
-                _ => {}
+            if let Event::Key(press) | Event::Repeat(press) = self.event()? {
+                return Ok(press);
             }
         }
     }
@@ -99,6 +105,18 @@ impl<'a, D: Panel> Cube<'a, D> {
         page.cells.row(4, stay);
         page.cells.row(5, go);
         Ok(self.pick(&page, 0, false)? == 1)
+    }
+
+    /// A code on a white display, and a line below it, away from the corner that readers look for.
+    fn code(&mut self, code: &Code<'_>, note: &[u8]) {
+        /// Each square of the code has so many dots, and its border four squares.
+        const DOTS: usize = 3;
+        const END: usize = SIZES[0].width() * DOTS;
+        const _: () = assert!(END <= SIDE);
+        self.frame.fill(0, 0, SIDE, SIDE, Color::White);
+        draw(self.frame, code, DOTS, 0, END);
+        below_code(self.frame, note);
+        self.device.show(self.frame);
     }
 
     fn discard(&mut self) -> Result<bool, Off> {
@@ -158,7 +176,13 @@ impl<'a, D: Panel> Cube<'a, D> {
 impl<D: Panel + Device> Face for Cube<'_, D> {
     type Device = D;
     const UPDATES: bool = false;
-    const QR_FILES: bool = false;
+    const SCANNER: [&'static str; 3] = [
+        "Waking the camera.",
+        "The camera does not answer",
+        "Switch the device off and on, or use a card.",
+    ];
+    /// Of the next size a square would have two dots only.
+    const SIZES: [Size; 2] = [SIZES[0]; 2];
     const NO_CARD: &'static str = "Put a microSD card in the slot.";
     const LOCKED: &'static str =
         "No button was pressed for five minutes. The words have been forgotten.";
@@ -197,19 +221,39 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
     }
 
     fn choose(&mut self, title: &[u8], rows: &[&[u8]]) -> Result<Choice, Off> {
-        let mut page = Page::new(title, [b""; ROWS], MOVE, CHOOSE);
-        for (i, row) in rows.iter().enumerate() {
-            page.cells.row(i, row);
-        }
-        let mut marked = 0;
+        let all = decimal(rows.len() as u32);
+        let mut marked = 0usize;
         loop {
-            marked = self.pick(&page, marked, false)?;
-            let question = b"Forget the words?";
-            let text = "To go on with this wallet, type them again.";
-            if rows[marked] != b"Forget the words"
-                || self.sure(question, text, b"Keep them", b"Forget them")?
-            {
-                return Ok(Choice::Row(marked));
+            // The marked row is the last one if there are more above it than fit.
+            let top = (marked + 1).saturating_sub(ROWS);
+            let at = decimal(marked as u32 + 1);
+            let place = Line::<30>::of(&[b"Row ", at.as_bytes(), b" of ", all.as_bytes()]);
+            let place = place.unwrap_or_default();
+            let note = if rows.len() > ROWS {
+                place.as_bytes()
+            } else {
+                MOVE
+            };
+            let mut page = Page::new(title, [b""; ROWS], note, CHOOSE);
+            for (i, row) in rows[top..].iter().take(ROWS).enumerate() {
+                page.cells.row(i, row);
+            }
+            page.draw(self.frame);
+            page.cells.mark(marked - top, self.frame);
+            self.device.show(self.frame);
+            match self.key()? {
+                Press::Up => marked = marked.saturating_sub(1),
+                Press::Down if marked + 1 < rows.len() => marked += 1,
+                Press::Enter => {
+                    let question = b"Forget the words?";
+                    let text = "To go on with this wallet, type them again.";
+                    if rows[marked] != b"Forget the words"
+                        || self.sure(question, text, b"Keep them", b"Forget them")?
+                    {
+                        return Ok(Choice::Row(marked));
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -422,9 +466,6 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
         painter: &mut Painter,
         page: &AddressPage,
     ) -> Result<Result<(), Refusal>, Off> {
-        /// Dots for each square. Around the code there is room for more than the four empty squares that
-        /// belong to it.
-        const DOTS: usize = 4;
         // In capital letters a code is easier to read (BIP-173).
         let mut address = Line::<90>::new();
         for letter in page.address.as_bytes() {
@@ -437,20 +478,8 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
         let title = page.title();
         let frame = &mut *self.frame;
         Page::new(title.as_bytes(), [b""; ROWS], b"", b"Enter: go back").draw(frame);
-        let squares = code.size.squares();
-        let high = BOTTOM - TOP;
-        frame.fill(0, TOP, SIDE, high, Color::White);
-        let (left, top) = (
-            (SIDE - squares * DOTS) / 2,
-            TOP + (high - squares * DOTS) / 2,
-        );
-        for y in 0..squares {
-            for x in 0..squares {
-                if code.dark(x, y) {
-                    frame.fill(left + x * DOTS, top + y * DOTS, DOTS, DOTS, Color::Black);
-                }
-            }
-        }
+        // Around the code there is room for more than the four empty squares that belong to it.
+        draw(frame, &code, 4, TOP, BOTTOM);
         self.device.show(self.frame);
         while self.key()? != Press::Enter {}
         Ok(Ok(()))
@@ -501,21 +530,89 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
         }
     }
 
-    fn listen(&mut self, _: &Progress) -> Result<Heard, Off> {
-        Ok(Heard::Stop)
+    /// The device paints what the camera sees into [`VIEW`].
+    fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
+        let [here, total] = [progress.here, progress.total].map(|n| decimal(n as u32));
+        let parts = Line::<30>::of(&[b"Read: ", here.as_bytes(), b" of ", total.as_bytes()]);
+        let parts = parts.unwrap_or_default();
+        let note: &[u8] = match progress {
+            Progress {
+                unreadable: true, ..
+            } => b"Unreadable. Hold it again.",
+            Progress { total: 0, .. } => b"Show a code to the camera.",
+            _ => parts.as_bytes(),
+        };
+        let mut page = Page::new(b"Scan the QR codes", [b""; ROWS], note, b"Enter: stop");
+        page.warns = progress.unreadable;
+        self.show(&page);
+        loop {
+            return Ok(match self.event()? {
+                Event::Key(Press::Enter) => Heard::Stop,
+                Event::Scanned => Heard::Code,
+                Event::Unreadable => Heard::Unreadable,
+                Event::ScannerMissing => Heard::Missing,
+                _ => continue,
+            });
+        }
     }
 
     fn show_series(
         &mut self,
-        _: &mut Painter,
-        _: &Splitter<'_>,
-        _: Size,
+        painter: &mut Painter,
+        codes: &Splitter<'_>,
+        size: Size,
     ) -> Result<Result<(), Refusal>, Off> {
-        Ok(Err(Refusal::CodesTooLarge))
+        let total = codes.total();
+        let (mut index, mut moves) = (0, total > 1);
+        if moves {
+            let text = "The codes change by themselves. Previous and Next stay at one. Enter ends.";
+            self.tell(b"The QR codes", false, text)?;
+        }
+        loop {
+            let code = match painter.part(codes, index, size) {
+                Ok(code) => code,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
+            let (number, count) = (decimal(index as u32 + 1), decimal(total as u32));
+            let part: [&[u8]; 4] = [b"Part ", number.as_bytes(), b" of ", count.as_bytes()];
+            self.code(&code, Line::<30>::of(&part).unwrap_or_default().as_bytes());
+            self.device.code_drawn();
+            let mut ticks = 0;
+            index = loop {
+                match self.event()? {
+                    Event::Key(Press::Enter) => return Ok(Ok(())),
+                    // Whoever looks for one code wants to stay there.
+                    Event::Key(Press::Up) | Event::Repeat(Press::Up) => {
+                        moves = false;
+                        break (index + total - 1) % total;
+                    }
+                    Event::Key(Press::Down) | Event::Repeat(Press::Down) => {
+                        moves = false;
+                        break (index + 1) % total;
+                    }
+                    Event::Tick if moves => {
+                        ticks += 1;
+                        if ticks >= TICKS {
+                            break (index + 1) % total;
+                        }
+                    }
+                    _ => {}
+                }
+            };
+        }
     }
 
-    fn show_text(&mut self, _: &mut Painter, _: &[u8]) -> Result<Result<(), Refusal>, Off> {
-        Ok(Err(Refusal::CodesTooLarge))
+    fn show_text(
+        &mut self,
+        painter: &mut Painter,
+        text: &[u8],
+    ) -> Result<Result<(), Refusal>, Off> {
+        match painter.text(text) {
+            Ok(code) => self.code(&code, b"Enter: go back"),
+            Err(refusal) => return Ok(Err(refusal)),
+        }
+        while self.key()? != Press::Enter {}
+        Ok(Ok(()))
     }
 
     fn saved(&mut self, name: &Name) -> Result<(), Off> {
@@ -526,6 +623,21 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
         self.show(&Page::new(b"Saved", rows, b"", b"Enter: go on"));
         while self.key()? != Press::Enter {}
         Ok(())
+    }
+}
+
+/// A code in the middle of a white field from `top` to `bottom`, with so many dots for each square.
+fn draw(frame: &mut Frame, code: &Code<'_>, dots: usize, top: usize, bottom: usize) {
+    let squares = code.size.squares();
+    frame.fill(0, top, SIDE, bottom - top, Color::White);
+    let left = (SIDE - squares * dots) / 2;
+    let top = top + (bottom - top - squares * dots) / 2;
+    for y in 0..squares {
+        for x in 0..squares {
+            if code.dark(x, y) {
+                frame.fill(left + x * dots, top + y * dots, dots, dots, Color::Black);
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@ Everything else is this project's, under MIT or Apache 2.0.
 | `core/src/tests/digest.rs`, key path example | BIP-341 wallet spending vector, same source revision | [BSD-3-Clause](compare/data/COPYING.bip341) |
 | `q/` | Parts of the drivers follow CatCard's | MIT: [`LICENSE-catcard`](q/LICENSE-catcard) |
 | `disco/` | Set-up tables that follow ST's drivers | BSD-3-Clause: [`LICENSE-st`](disco/LICENSE-st) |
+| `sight/` | The reader of QR codes takes its steps from [quirc](https://github.com/dlbeer/quirc) | ISC: [`LICENSE-quirc`](sight/LICENSE-quirc) |
 | `screen/font/` | The letters | BSD-2-Clause: [`LICENSE`](screen/font/LICENSE) |
 | `journeys/emulator/wltemu.patch` | Changes to wltemu, with lines of it around them | MIT: [`LICENSE-wltemu`](journeys/emulator/LICENSE-wltemu) |
 | `journeys/emulator/rsemu-dev-stm32.patch` | The same for the crate `rsemu-dev-stm32` | MIT: [`LICENSE-rsemu`](journeys/emulator/LICENSE-rsemu) |

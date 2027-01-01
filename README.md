@@ -17,7 +17,7 @@ its own.
 | Coldcard Q | Firmware with its own updater. Rehearsed in an emulator, with the way back to the official firmware |
 | Coldcard Mk4 | The same, for its small display and twelve keys |
 | Specter DIY board (STM32F469I-DISCO) | Firmware used by touch. Rehearsed in an emulator |
-| Sipeed Maix Cube | Firmware used with three buttons and a card. Rehearsed in an emulator. The device has no PIN and no secure chip |
+| Sipeed Maix Cube | Firmware used with three buttons, a card, and QR codes by its own camera. Rehearsed in an emulator. The device has no PIN and no secure chip |
 | Desktop | A simulator of the screens, and a command line |
 | Payments | Single-key SegWit (`tb1q`, BIP-84) and Taproot (`tb1p`, BIP-86), including mixed payments. Bitcoin Core and Sparrow accept the signed files |
 | Shared wallets | 2 to 5 signers, of which at least two must sign ([guide](signer/docs/shared-wallets.md)) |

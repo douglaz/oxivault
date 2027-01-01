@@ -28,8 +28,10 @@ oxivault-signer-curve = { path = "../curve" }
 oxivault-signer-files = { path = "../files" }
 oxivault-signer-image = { path = "../image" }
 oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-sight = { path = "../sight" }
 oxivault-signer-touch = { path = "../touch" }
 oxivault-signer-updater = { path = "../updater", features = ["usb"] }
+qrcodegen-no-heap = "=1.8.1"
 
 [[bin]]
 name = "card"
@@ -55,6 +57,13 @@ doc = false
 [[bin]]
 name = "payment"
 path = "fuzz_targets/payment.rs"
+required-features = ["fuzz"]
+test = false
+doc = false
+
+[[bin]]
+name = "picture"
+path = "fuzz_targets/picture.rs"
 required-features = ["fuzz"]
 test = false
 doc = false

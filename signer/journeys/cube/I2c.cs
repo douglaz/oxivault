@@ -29,14 +29,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             Array.Clear(controller, 0, controller.Length);
             Array.Clear(device, 0, device.Length);
-            if(sensor != null)
-            {
-                device[0x0a] = 0x77;
-                device[0x0b] = 0x42;
-                device[0x1c] = 0x7f;
-                device[0x1d] = 0xa2;
-            }
-            else
+            if(sensor == null)
             {
                 device[0] = 0x30; // USB present and valid.
                 device[1] = 0x20; // Battery present.
@@ -85,7 +78,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 // The schematic's I2C1 nets are attached to controller 0 by MaixPy.
                 bool connected = sensor != null
-                    ? sensor.Powered && controller[1] == 0x21 && pins.Function(41) == 130 && pins.Function(40) == 131
+                    ? sensor.Answers && sysctl.CameraWires && controller[1] == 0x21 && pins.Function(41) == 130 && pins.Function(40) == 131
                     : controller[1] == 0x34 && pins.Function(30) == 126 && pins.Function(31) == 127;
                 if(stalled)
                 {
@@ -99,7 +92,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if((value & 0x100) != 0)
                 {
                     writing = false;
-                    incoming.Enqueue(device[register++]);
+                    incoming.Enqueue(sensor == null ? device[register] : sensor.ReadSensor(register));
+                    register++;
                 }
                 else if(!writing || (value & 0x400) != 0)
                 {
@@ -108,11 +102,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 else if(sensor != null)
                 {
-                    if(register != 0x0a && register != 0x0b && register != 0x1c && register != 0x1d)
-                    {
-                        device[register] = (byte)value;
-                    }
-                    register++;
+                    sensor.WriteSensor(register++, (byte)value);
                 }
                 else if(register >= 0x44 && register <= 0x47)
                 {
