@@ -1531,19 +1531,30 @@ pub fn scanner_memory(b: &mut Bench, files: &Files) {
 pub fn scanner_quiet(b: &mut Bench, files: &Files) {
     b.load(&files.state("wallet"));
     menu(b, "Sign from QR codes");
+    let cycles = |b: &Bench| b.d.wallet().core().expect("a core").cycles();
+    let began = cycles(b);
     b.wait("Hold the scanner to", 30);
     let noise = [0xff, b'\r'].repeat(8);
+    // Near the deadline, keep the line busy even during scanner shutdown.
+    let busy = [0xff, b'\r'].repeat(56);
     b.scanner().say(&noise);
     b.wait("That was not readable", 10);
-    // Feed short bursts throughout the wait, without a large backlog on the serial line.
+    // At 57,600 bits per second, 112 bytes fit in each 20 ms slice.
     for seconds in 1..=310 {
+        let traffic = if seconds < 295 { &noise } else { &busy };
         for _ in 0..50 {
-            b.scanner().say(&noise);
+            b.scanner().say(traffic);
             b.run(20);
         }
         if b.says("Locked") {
-            assert!(seconds >= 298, "locked before five minutes");
-            println!("Locked after {seconds} s of scanner noise");
+            let core_ms = (cycles(b) - began) / 120_000;
+            println!(
+                "Locked after {seconds} s of scanner noise, {core_ms} ms on the core clock after opening the scanner"
+            );
+            assert!(
+                (295_000..=304_000).contains(&core_ms),
+                "Locked outside the five-minute window"
+            );
             nothing_secret(b, "after scanner noise");
             return;
         }
