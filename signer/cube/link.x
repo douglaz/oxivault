@@ -20,6 +20,8 @@ SECTIONS {
         . = ALIGN(16);
         __variables_end = .;
     } > SRAM
+    /* One picture of the camera. What the program copies past the cache for each page ends before it. */
+    .picture (NOLOAD) : ALIGN(16) { __picture = .; . += 640 * 480 * 2; } > SRAM
     __global_pointer$ = ADDR(.data) + 0x800;
     __stack_end = ORIGIN(SRAM) + LENGTH(SRAM);
     ASSERT(. < __stack_end - 0x10000, "trial needs 64 KiB for the stack")

@@ -4,13 +4,15 @@ using System.Text;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Miscellaneous;
+using Antmicro.Renode.Peripherals.Video;
 
 namespace Antmicro.Renode.Peripherals.SPI
 {
     public sealed class CubePanel : ICubeSpiTarget
     {
-        public CubePanel(CubePins pins, CubeGpioHs gpio, CubeSysctl sysctl)
+        public CubePanel(CubePins pins, CubeGpioHs gpio, CubeSysctl sysctl, CubeCamera camera)
         {
+            this.camera = camera;
             this.pins = pins;
             this.gpio = gpio;
             this.sysctl = sysctl;
@@ -59,6 +61,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                 this.Log(LogLevel.Error, "LCD transfer with invalid pin, mode or reset state");
                 return 0;
             }
+            camera.PanelMoves();
             bool data = gpio.Drives(38, true);
             if(!data && (!gpio.Drives(38, false) || bits != 8))
             {
@@ -242,6 +245,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         private const int Rows = 320;
         private readonly ushort[] gram = new ushort[Width * Rows];
         private readonly byte[] args = new byte[4];
+        private readonly CubeCamera camera;
         private readonly CubePins pins;
         private readonly CubeGpioHs gpio;
         private readonly CubeSysctl sysctl;

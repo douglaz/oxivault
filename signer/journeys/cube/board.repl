@@ -54,6 +54,7 @@ panel: SPI.CubePanel @ none
     pins: pins
     gpio: gpiohs
     sysctl: sysctl
+    camera: dvp
 spi0: SPI.CubeSpi @ sysbus 0x52000000
     sysctl: sysctl
     index: 0
@@ -65,6 +66,7 @@ i2c2: I2C.CubeI2c @ sysbus 0x502a0000
 gpio: GPIOPort.CubeGpio @ sysbus 0x50200000
 dvp: Video.CubeCamera @ sysbus 0x50430000
     pins: pins
+    sysctl: sysctl
     IRQ -> plic@24
 watchdog0: Timers.CubeWatchdog @ sysbus 0x50400000
     index: 0

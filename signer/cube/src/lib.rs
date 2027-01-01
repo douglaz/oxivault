@@ -8,12 +8,15 @@ mod display;
 
 pub use display::Display;
 #[cfg(feature = "signer")]
+mod camera;
+#[cfg(feature = "signer")]
 #[path = "../../q/src/lend.rs"]
 mod lend;
 #[cfg(feature = "signer")]
 mod signer;
 #[cfg(feature = "signer")]
 pub use {
+    camera::{Camera, HEIGHT, WIDTH, camera_off},
     lend::Lend,
     signer::{
         forget_everything, millis, power_off, stop_the_rest, wipe_after_crash, write_back_all,
@@ -209,14 +212,7 @@ impl Buttons {
 pub fn power_status() -> Option<(u8, u16)> {
     pin(30, 126, 0x0099_1000);
     pin(31, 127, 0x0099_1000);
-    write(I2C, 0x6c, 0);
-    write(I2C, 0, 0x63);
-    write(I2C, 4, 0x34);
-    let threshold = (read(SYSCTL, 0x4c) >> 8) & 255;
-    let half_period = (pll0_hz() / (2 * (threshold + 1))).div_ceil(200_000).max(8);
-    write(I2C, 0x14, half_period);
-    write(I2C, 0x18, half_period);
-    write(I2C, 0x6c, 1);
+    i2c_open(I2C, 0x34, 8);
     let status = power_register(0)?;
     let high = u16::from(power_register(0x78)?);
     let low = u16::from(power_register(0x79)? & 15);
@@ -227,13 +223,34 @@ fn power_register(register: u32) -> Option<u8> {
     read(I2C, 0x54);
     write(I2C, 0x10, register);
     write(I2C, 0x10, 0x700);
+    i2c_reply(I2C)
+}
+
+/// `shift` is where the divider of this controller is in its register.
+fn i2c_open(base: usize, address: u32, shift: u32) {
+    write(base, 0x6c, 0);
+    write(base, 0, 0x63);
+    write(base, 4, address);
+    let threshold = (read(SYSCTL, 0x4c) >> shift) & 255;
+    let half_period = (pll0_hz() / (2 * (threshold + 1))).div_ceil(200_000).max(8);
+    write(base, 0x14, half_period);
+    write(base, 0x18, half_period);
+    write(base, 0x6c, 1);
+}
+
+fn i2c_reply(base: usize) -> Option<u8> {
+    i2c_ready(base, |state| state & 8 != 0)?;
+    Some(read(base, 0x10) as u8)
+}
+
+fn i2c_ready(base: usize, ready: impl Fn(u32) -> bool) -> Option<()> {
     let deadline = Deadline::after(50);
     while deadline.pending() {
-        if read(I2C, 0x80) != 0 {
+        if read(base, 0x80) != 0 {
             return None;
         }
-        if read(I2C, 0x70) & 8 != 0 {
-            return Some(read(I2C, 0x10) as u8);
+        if ready(read(base, 0x70)) {
+            return Some(());
         }
     }
     None
@@ -291,6 +308,10 @@ fn write(base: usize, offset: usize, value: u32) {
         FPIOA => 0xc0,
         WDT => 0x18,
         I2C => 0xa4,
+        #[cfg(feature = "signer")]
+        camera::WIRES => 0xa4,
+        #[cfg(feature = "signer")]
+        camera::DVP => 0x2c,
         SPI0 | SPI1 => 0x11c,
         _ => crash(),
     };
