@@ -14,7 +14,7 @@ sh "$SIGNER/scripts/cube-release.sh" "$reference"
 printf 'Maix Cube evidence in %s\n' "$out"
 second="$LOGS/second/signer"
 mkdir -p "$second"
-tar -C "$SIGNER" --exclude target -c buttons card core cube curve files maix q screen scripts specter | tar -C "$second" -x
+tar -C "$SIGNER" --exclude target -c buttons card core cube curve files maix q screen scripts sight specter | tar -C "$second" -x
 CUBE_TARGET="$LOGS/a" sh "$SIGNER/scripts/cube-image.sh" "$out/images"
 CUBE_TARGET="$LOGS/b" sh "$second/scripts/cube-image.sh" "$out/rebuilt"
 for image in trial signer; do
@@ -22,12 +22,17 @@ for image in trial signer; do
 done
 sha256sum "$out/images/trial.bin" "$out/images/signer.bin"
 
-# What the journeys of the signer compare with: the command line, and the files that it signs.
+sh "$SIGNER/scripts/sight.sh"
+
+# What the journeys of the signer compare with: the command line, and the files that it signs. And what draws the
+# codes before the camera.
 tools=$out/tools
 mkdir -p "$tools/files"
 (cd "$SIGNER/cli" && cargo build --quiet --release --locked --target-dir "$LOGS/cli")
 cp "$LOGS/cli/release/oxivault-signer" "$tools"
 (cd "$SIGNER/simulator" && cargo run --quiet --release --locked --target-dir "$LOGS/files" --example files -- "$tools/files")
+(cd "$SIGNER/sight" && cargo build --quiet --release --locked --example pictures --target-dir "$SIGNER/.work/sight")
+cp "$SIGNER/.work/sight/release/examples/pictures" "$tools"
 signing="$SIGNER/journeys/cube/signing.py"
 # The longest come first, so that all end at about the same time. An end is that of the wallet, of typed words, of
 # new words from dice or of a shared wallet, each on the display.

@@ -87,6 +87,10 @@ disco() {
 
 # The trial and the signer of the Maix Cube.
 cube() {
+  cd "$SIGNER/sight"
+  cargo fmt --check
+  cargo clippy --quiet --all-targets --locked --target-dir "$SIGNER/.work/sight" -- -D warnings
+  cargo run --quiet --release --locked --target-dir "$SIGNER/.work/sight" --example pictures
   for crate in cube maix; do
     cd "$SIGNER/$crate"
     cargo fmt --check

@@ -1,0 +1,20 @@
+[package]
+name = "oxivault-signer-sight"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Reads QR codes from a grey picture"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+qrcodegen-no-heap = "=1.8.1"
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+overflow-checks = true
+
+[workspace]
