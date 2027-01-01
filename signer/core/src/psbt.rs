@@ -47,6 +47,10 @@ impl<'a> Psbt<'a> {
         let outputs = reader.rest();
         read_maps(&mut reader, transaction.output_count())?;
         reader.finish()?;
+        // BIP-370 reserves these types for version 2, even with extra key data.
+        check_v0(global, 1, 0x02, 0x06)?;
+        check_v0(inputs, transaction.input_count(), 0x0e, 0x12)?;
+        check_v0(outputs, transaction.output_count(), 0x03, 0x04)?;
         Ok(Psbt {
             head,
             transaction,
@@ -75,6 +79,24 @@ impl<'a> Psbt<'a> {
         }
         skip_maps(self.outputs, i)
     }
+}
+
+/// No map in this part of the file may contain a type in the given range.
+fn check_v0(maps: &[u8], count: usize, first: u64, last: u64) -> Result<(), Refusal> {
+    let mut reader = Reader::new(maps);
+    for _ in 0..count {
+        check_v0_map(&mut reader, first, last)?;
+    }
+    Ok(())
+}
+
+fn check_v0_map(reader: &mut Reader<'_>, first: u64, last: u64) -> Result<(), Refusal> {
+    while let Some(pair) = read_pair(reader)? {
+        if first <= pair.kind && pair.kind <= last {
+            return Err(Refusal::PsbtVersion2);
+        }
+    }
+    Ok(())
 }
 
 fn read_magic(reader: &mut Reader<'_>) -> Result<(), Refusal> {

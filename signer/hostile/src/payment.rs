@@ -579,6 +579,16 @@ pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
     }
     let (height, delay) = locks(&tx)?;
     let (inputs, outputs) = maps[1..].split_at(tx.input.len());
+    // bitcoin 0.32 treats BIP-370 transaction fields as unknown in version 0.
+    let has = |map: &Map, kinds: std::ops::RangeInclusive<u8>| {
+        map.iter().any(|(key, _)| kinds.contains(&key[0]))
+    };
+    if has(&maps[0], 2..=6)
+        || inputs.iter().any(|m| has(m, 14..=18))
+        || outputs.iter().any(|m| has(m, 3..=4))
+    {
+        return None;
+    }
     // The amount of one input is no secret between Taproot inputs, but it is between others.
     let all = |kind| {
         inputs

@@ -514,7 +514,17 @@ theorem signed_valid {p : Psbt} {t : Spec.Transaction} (h : p.For t)
     (r : p.Signable owners ders) : (p.sign owners ders).For t := by
   have length : (p.sign owners ders).inputs.length = p.inputs.length := by
     simp [Psbt.sign, Psbt.addToInputs, keys, r.oneEach]
-  refine { h with inputs := ?_, inputMaps := length.trans h.inputMaps }
+  have types : ∀ m ∈ (p.sign owners ders).inputs, m.Excludes 0x0e 0x12 := by
+    intro m hm
+    obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem hm
+    simp only [Psbt.sign, Psbt.addToInputs, List.getElem_zipWith]
+    intro field hf
+    rcases List.mem_append.mp hf with old | new
+    · exact h.inputTypes _ (List.getElem_mem _) field old
+    obtain rfl := List.mem_singleton.mp new
+    unfold signatureField
+    split <;> norm_num [tapKeySig, partialSig, inPartialSig]
+  refine { h with inputs := ?_, inputMaps := length.trans h.inputMaps, inputTypes := types }
   intro m' hm'
   obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem hm'
   rw [length] at lt

@@ -81,6 +81,10 @@ def Transaction.Unsigned (t : Transaction) : Prop :=
   (∀ i ∈ t.inputs, i.script = []) ∧
   t.inputs.length ≤ maxInputs ∧ t.outputs.length ≤ maxOutputs
 
+/-- BIP-370 excludes the new transaction fields from version 0, regardless of key data. -/
+def Map.Excludes (m : Map) (first last : Nat) : Prop :=
+  ∀ field ∈ m, ¬ (first ≤ field.type ∧ field.type ≤ last)
+
 /-- `p` is a PSBT of version 0 for the unsigned transaction `t`. Fields that this specification does
 not name may be there, with any content. -/
 structure Psbt.For (p : Psbt) (t : Transaction) : Prop where
@@ -96,6 +100,9 @@ structure Psbt.For (p : Psbt) (t : Transaction) : Prop where
   /-- One map for each input and one for each output, in the same order. -/
   inputMaps : p.inputs.length = t.inputs.length
   outputMaps : p.outputs.length = t.outputs.length
+  globalTypes : p.global.Excludes 0x02 0x06
+  inputTypes : ∀ m ∈ p.inputs, m.Excludes 0x0e 0x12
+  outputTypes : ∀ m ∈ p.outputs, m.Excludes 0x03 0x04
 
 def maxFields : Nat := 40
 

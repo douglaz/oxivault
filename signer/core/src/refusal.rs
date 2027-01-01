@@ -60,7 +60,7 @@ pub enum Refusal {
     UnexpectedKeyData,
     /// The file has no unsigned transaction.
     NoUnsignedTransaction,
-    /// The file is a PSBT of version 2 (BIP-370).
+    /// The file uses a version 2 field (BIP-370).
     PsbtVersion2,
     /// The file is a PSBT of a version that is neither 0 nor 2.
     UnknownPsbtVersion,

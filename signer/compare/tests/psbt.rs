@@ -38,6 +38,7 @@ fn compare(file: &[u8], tally: &mut Tally) -> bool {
             && tx.output.len() <= 64
             && maps.len() == 1 + tx.input.len() + tx.output.len()
             && maps.iter().all(types_readable)
+            && v0_fields(&maps, tx.input.len())
         {
             assert!(theirs.is_some(), "{file:02x?}");
         }

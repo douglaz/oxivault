@@ -639,6 +639,75 @@ theorem check_version_spec (version : Option (Slice U8)) :
     simp only [WP.spec_ok]
     exact fun e => n (UScalar.eq_of_val_eq (known e).1)
 
+/-! ## Fields excluded from version 0 -/
+
+theorem check_v0_map_spec (reader : wire.Reader) (first last : U64) (m : Map)
+    (tail : List UInt8) (f : Fields m) (h : left reader = m.bytes ++ tail) :
+    core_rs.psbt.check_v0_map reader first last ⦃ r after =>
+      match r with
+      | .Ok _ => m.Excludes first.val last.val ∧ left after = tail
+      | .Err _ => ¬ m.Excludes first.val last.val ⦄ := by
+  unfold core_rs.psbt.check_v0_map core_rs.psbt.check_v0_map_loop
+  step with next_pair_spec reader m tail f h as ⟨ r, r1, h1 ⟩
+  rcases h1 with ⟨ rfl, rfl, done ⟩ | ⟨ p, m, rfl, rfl, _, f', h1 ⟩
+  · question_mark
+    exact ⟨by simp [Map.Excludes], done⟩
+  · question_mark
+    have incl : Map.Excludes (pair p :: m) first.val last.val ↔
+        ¬(first.val ≤ p.kind.val ∧ p.kind.val ≤ last.val) ∧ Map.Excludes m first.val last.val := by
+      simp [Map.Excludes, pair]
+    simp only [incl]
+    split_ifs
+    · simp only [WP.spec_ok, WP.uncurry'_pair]
+      exact fun bad => bad.1 (by scalar_tac)
+    all_goals
+      have out : ¬(first.val ≤ p.kind.val ∧ p.kind.val ≤ last.val) := by scalar_tac
+      simp only [out, not_false_eq_true, true_and]
+      exact check_v0_map_spec r1 first last m tail f' h1
+termination_by m.length
+
+theorem check_v0_loop_spec (iter : core.ops.range.Range Usize) (reader : wire.Reader)
+    (first last : U64) (maps : List Map) (tail : List UInt8)
+    (len : maps.length = iter.end.val - iter.start.val) (f : ∀ m ∈ maps, Fields m)
+    (h : left reader = maps.flatMap Map.bytes ++ tail) :
+    core_rs.psbt.check_v0_loop iter first last reader ⦃ r =>
+      match r with
+      | .Ok _ => ∀ m ∈ maps, m.Excludes first.val last.val
+      | .Err _ => ¬ ∀ m ∈ maps, m.Excludes first.val last.val ⦄ := by
+  unfold core_rs.psbt.check_v0_loop
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · cases maps with
+    | nil => simp at len; omega
+    | cons m ms =>
+      simp only [List.flatMap_cons, List.append_assoc] at h
+      simp only [List.forall_mem_cons] at f ⊢
+      step with check_v0_map_spec reader first last m _ f.1 h as ⟨ r, r1, hr ⟩
+      rcases r with u | e
+      · question_mark
+        apply WP.spec_mono (check_v0_loop_spec iter' r1 first last ms tail
+          (by rw [he, hs]; simp only [List.length_cons] at len; omega) f.2 hr.2)
+        rintro (u|e) hh
+        · exact ⟨hr.1, hh⟩
+        · exact fun ok => hh ok.2
+      · question_mark
+        exact fun ok => hr ok.1
+  · have : maps = [] := List.length_eq_zero_iff.mp (by omega)
+    simp [WP.spec_ok, this]
+termination_by maps.length
+
+theorem check_v0_spec (s : Slice U8) (count : Usize) (first last : U64) (maps : List Map)
+    (tail : List UInt8) (len : maps.length = count.val) (f : ∀ m ∈ maps, Fields m)
+    (h : Meaning.bytes s.val = maps.flatMap Map.bytes ++ tail) :
+    core_rs.psbt.check_v0 s count first last ⦃ r =>
+      match r with
+      | .Ok _ => ∀ m ∈ maps, m.Excludes first.val last.val
+      | .Err _ => ¬ ∀ m ∈ maps, m.Excludes first.val last.val ⦄ := by
+  unfold core_rs.psbt.check_v0
+  step as ⟨ reader, hr ⟩
+  exact check_v0_loop_spec {start := 0#usize, «end» := count} reader first last maps tail
+    (by simpa using len) f (hr.trans h)
+
 /-- What a file read in place stands for. -/
 structure IsFile (r : core_rs.psbt.Psbt) (p : Psbt) (t : Spec.Transaction) : Prop where
   head : Meaning.bytes r.head.val = magic ++ p.global.bytes
@@ -761,6 +830,7 @@ theorem psbt_parse_spec (file : Slice U8) :
     exact h7 _ _ ⟨ v.inputMaps, fun m hm => ⟨ v.inputs m hm, small.inputs m hm ⟩ ⟩ (known p _ v e).2
   question_mark
   obtain ⟨ is, gi, h7 ⟩ := h7
+  have global_known := known
   replace known : ∀ (p : Psbt) (t : Spec.Transaction) (v : p.For t) (e : p.bytes = left r0),
       left r3 = p.outputs.flatMap Map.bytes := by
     intro p t v e
@@ -788,11 +858,50 @@ theorem psbt_parse_spec (file : Slice U8) :
     exact h9 (unique_many unique_map _ _ _ _ _ ⟨ go.1, fun m hm => (go.2 m hm).1 ⟩ ⟨ v.outputMaps, v.outputs ⟩
       (h8.symm.trans ((known p _ v e).trans (List.append_nil _).symm))).2
   question_mark
+  have same : ∀ (p : Psbt) (t : Spec.Transaction), p.For t → p.bytes = left r0 →
+      p = ⟨g, is, os⟩ := by
+    intro p t v e
+    obtain rfl := same_tx p t v e
+    obtain ⟨hg, hi⟩ := global_known p _ v e
+    obtain ⟨hi, ho⟩ := unique_many unique_map _ _ _ _ _ ⟨gi.1, fun m hm => (gi.2 m hm).1⟩
+      ⟨v.inputMaps, v.inputs⟩ (h7.symm.trans hi)
+    have ho' := (unique_many unique_map _ _ _ _ _ ⟨go.1, fun m hm => (go.2 m hm).1⟩
+      ⟨v.outputMaps, v.outputs⟩ (h8.symm.trans (ho.trans (List.append_nil _).symm))).1
+    rw [hg, hi, ho']
+  step with check_v0_spec global 1#usize 2#u64 6#u64 [g] (left r2) rfl
+    (by simpa [Fields] using fg.1) (by simpa using h_global.trans h2) as ⟨ r, vg ⟩
+  rcases r with u | e
+  swap
+  · question_mark
+    intro p t v _ e
+    rw [← show p.global = g from congrArg Psbt.global (same p t v e)] at vg
+    exact vg (by simpa using v.globalTypes)
+  question_mark
+  step with check_v0_spec inputs tx.input_count 14#u64 18#u64 is [] (gi.1.trans st.input_count.symm)
+    (fun m hm => (gi.2 m hm).1.1) (by simpa using h_inputs) as ⟨ r, vi ⟩
+  rcases r with u | e
+  swap
+  · question_mark
+    intro p t v _ e
+    have := v.inputTypes
+    rw [same p t v e] at this
+    exact vi this
+  question_mark
+  step with check_v0_spec outputs tx.output_count 3#u64 4#u64 os [] (go.1.trans st.output_count.symm)
+    (fun m hm => (go.2 m hm).1.1) (by rw [h_outputs, h8, h9]) as ⟨ r, vo ⟩
+  rcases r with u | e
+  swap
+  · question_mark
+    intro p t v _ e
+    have := v.outputTypes
+    rw [same p t v e] at this
+    exact vo this
+  question_mark
   refine ⟨ ⟨ g, is, os ⟩, t0, ⟨ h_head, st, h_inputs, ?_, ?_,
     ⟨ sg, fun m hm => (gi.2 m hm).2, fun m hm => (go.2 m hm).2 ⟩ ⟩, ?_ ⟩
   · rw [h_outputs, h8, h9, List.append_nil]
   · exact ⟨ fg, fun m hm => (gi.2 m hm).1, fun m hm => (go.2 m hm).1, version_or _ h3 h4, by rw [h6]; exact h5, st.fits, st.unsigned, gi.1,
-      go.1 ⟩
+      go.1, vg g (by simp), vi, vo ⟩
   · rw [h1, h2, h7, h8, h9]
     simp only [Psbt.bytes, List.append_assoc, List.append_nil]
 

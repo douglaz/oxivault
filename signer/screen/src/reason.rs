@@ -40,7 +40,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::DuplicateKey => "A field of the file is there twice.",
         Refusal::UnexpectedKeyData => "A field of the file has a name that is too long.",
         Refusal::NoUnsignedTransaction => "The file has no transaction.",
-        Refusal::PsbtVersion2 => "This is a PSBT file of version 2. Only version 0 is supported.",
+        Refusal::PsbtVersion2 => "Version 2 fields found. Export again. Only version 0 is supported.",
         Refusal::UnknownPsbtVersion => "The PSBT file has an unknown version.",
         Refusal::NoAddress => "An output goes to a script that has no address.",
         Refusal::OutOfRange => "There is no such input or output.",

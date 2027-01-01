@@ -238,6 +238,9 @@ two-words-swapped WordList.table_is
 types-without-consent Updater.typed_spec
 untweaked-output Taproot.script_spec
 untweaked-signing-key Schnorr.checked_schnorr_spec
+v0-global-tx-version Psbt.psbt_parse_spec
+v0-input-lock Psbt.psbt_parse_spec
+v0-output-script Psbt.psbt_parse_spec
 verifies-different-key Schnorr.checked_schnorr_spec
 verifies-different-message Schnorr.checked_schnorr_spec
 version-0-without-length Address.witness_version_spec
