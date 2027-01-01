@@ -15,6 +15,7 @@ pub mod disk;
 pub mod input;
 mod look;
 pub mod payment;
+pub mod picture;
 pub mod program;
 pub mod shared;
 pub mod updater;
@@ -51,11 +52,12 @@ fn seen(frame: &[u8]) -> Rc<Seen> {
 /// What takes the bytes for one target.
 pub type Run = fn(&[u8]);
 
-pub const TARGETS: [(&str, Run); 7] = [
+pub const TARGETS: [(&str, Run); 8] = [
     ("card", card::run),
     ("codes", codes::run),
     ("curve", curve::run),
     ("payment", payment::run),
+    ("picture", picture::run),
     ("program", program::run),
     ("shared", shared::run),
     ("updater", updater::run),

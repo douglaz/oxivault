@@ -37,6 +37,10 @@ fn payment() {
     replay("payment");
 }
 #[test]
+fn picture() {
+    replay("picture");
+}
+#[test]
 fn program() {
     replay("program");
 }

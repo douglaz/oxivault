@@ -222,7 +222,7 @@ impl Script<'_> {
 
     /// A row of a menu that has one for the scanner and maybe one for the update. Not every board has these.
     fn entry(&self, i: usize, scanner: usize, update: usize) -> Vec<Step> {
-        let no_scanner = matches!(self.board, Board::Mk4 | Board::Cube) && i > scanner;
+        let no_scanner = self.board == Board::Mk4 && i > scanner;
         let no_update = matches!(self.board, Board::Specter | Board::Cube) && i > update;
         self.row(i - usize::from(no_scanner) - usize::from(no_update))
     }
@@ -245,7 +245,7 @@ impl Script<'_> {
             _ if saved && self.board == Board::Cube => vec![Step::Key(Press::Enter)],
             _ => vec![],
         };
-        let by_code = !matches!(self.board, Board::Mk4 | Board::Cube) && self.input.below(4) == 1;
+        let by_code = self.board != Board::Mk4 && self.input.below(4) == 1;
         let from = match file {
             Some(file) if by_code => [self.row(1), vec![Step::Scan(file.clone())]],
             _ => [self.row(0), self.file(i)],
@@ -262,7 +262,7 @@ impl Script<'_> {
         Some(match choice {
             // Sign, save, and back to the wallet.
             9..=11 => {
-                let by_code = choice == 11 && matches!(self.board, Board::Q | Board::Specter);
+                let by_code = choice == 11 && self.board != Board::Mk4;
                 let from = if by_code {
                     let series = self.series[self.input.below(self.series.len())].clone();
                     [row(self, 3), series.into_iter().map(Step::Scan).collect()]
@@ -530,7 +530,7 @@ impl Script<'_> {
             }],
             7 => self.sign(),
             8 => self.cancel(),
-            11 | 12 if matches!(self.board, Board::Q | Board::Specter) => {
+            11 | 12 if self.board != Board::Mk4 => {
                 let series = self.series[self.input.below(self.series.len())].clone();
                 let output = small(&mut self.input) / 2;
                 let codes = series.into_iter().map(Step::Scan).collect();
@@ -1175,7 +1175,7 @@ impl oxivault_signer_files::Store for Fed<'_> {
 
 impl Device for World<'_> {
     fn scan(&mut self) -> bool {
-        if matches!(self.script.board, Board::Mk4 | Board::Cube) {
+        if self.script.board == Board::Mk4 {
             return false;
         }
         self.scanning = self.script.input.below(16) != 1;
