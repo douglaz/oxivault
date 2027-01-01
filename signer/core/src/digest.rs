@@ -1,7 +1,7 @@
 //! What a signature commits to: the digests of BIP-143, for inputs that pay to a key hash (P2WPKH)
 //! and signatures of type ALL, and of BIP-341 for key path DEFAULT.
 
-use crate::hash::{hash160, hash256, sha256, Hasher};
+use crate::hash::{hash160, sha256, Hasher};
 use crate::keys::WalletKey;
 use crate::sha256::Sha256;
 use crate::unsigned::UnsignedTransaction;
@@ -53,7 +53,7 @@ fn digest_with_code(
     hasher.update(code.2);
     hasher.update(&amount.to_le_bytes());
     hasher.update(&input.sequence.to_le_bytes());
-    hasher.update(&hash256(transaction.output_bytes()));
+    hasher.update(&sha256(&hash_outputs(transaction)?));
     hasher.update(&transaction.lock_time().to_le_bytes());
     hasher.update(&SIGHASH_ALL.to_le_bytes());
     Ok(hasher.finish_twice())
@@ -61,6 +61,37 @@ fn digest_with_code(
 
 /// The signature commits to all inputs and all outputs.
 pub(crate) const SIGHASH_ALL: u32 = 1;
+
+/// PSBTv0 already contains this byte string. In PSBTv2 the two fields
+/// can occur in either order, interleaved with unrelated fields.
+fn hash_outputs(transaction: UnsignedTransaction<'_>) -> Result<[u8; 32], Refusal> {
+    if !transaction.maps {
+        return Ok(sha256(transaction.outputs));
+    }
+    let mut hasher = Hasher::new(Sha256::new());
+    for i in 0..transaction.output_count() {
+        let output = transaction.output(i)?;
+        hasher.update(&output.amount.to_le_bytes());
+        hash_length(&mut hasher, output.script.len() as u64);
+        hasher.update(output.script);
+    }
+    Ok(hasher.finish())
+}
+
+fn hash_length(hasher: &mut Hasher<Sha256, 64>, length: u64) {
+    if length < 0xfd {
+        hasher.update(&[length as u8]);
+    } else if length < 0x1_0000 {
+        hasher.update(&[0xfd]);
+        hasher.update(&(length as u16).to_le_bytes());
+    } else if length < 0x1_0000_0000 {
+        hasher.update(&[0xfe]);
+        hasher.update(&(length as u32).to_le_bytes());
+    } else {
+        hasher.update(&[0xff]);
+        hasher.update(&length.to_le_bytes());
+    }
+}
 
 /// The hash of which outputs the inputs spend.
 fn hash_prevouts(transaction: UnsignedTransaction<'_>) -> Result<[u8; 32], Refusal> {
@@ -142,7 +173,7 @@ pub(crate) fn tap_digest(
     msg.update(&spent.amounts);
     msg.update(&spent.scripts);
     msg.update(&hash_sequence(transaction)?);
-    msg.update(&sha256(transaction.output_bytes()));
+    msg.update(&hash_outputs(transaction)?);
     msg.update(&[0]); // spend_type
     msg.update(&index.to_le_bytes());
     Ok(msg.finish())

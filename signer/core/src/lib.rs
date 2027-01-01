@@ -22,6 +22,7 @@ mod derive;
 mod descriptor;
 mod dice;
 mod digest;
+mod fields_v2;
 mod hash;
 mod hmac;
 mod image;

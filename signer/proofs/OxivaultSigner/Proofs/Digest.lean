@@ -30,7 +30,7 @@ theorem hash_prevouts_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
     (before : Hashing h ((t.inputs.take iter.start.val).flatMap Input.outpoint)) :
     core_rs.digest.hash_prevouts_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaPrevouts ⦄ := by
+      tx.outputs tx.lock_time tx.maps h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaPrevouts ⦄ := by
   unfold core_rs.digest.hash_prevouts_loop
   have count := st.input_count
   step as ⟨ o, iter', hi ⟩
@@ -60,7 +60,7 @@ theorem hash_sequence_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
     (e : iter.end = tx.input_count) (le : iter.start.val ≤ t.inputs.length)
     (before : Hashing h ((t.inputs.take iter.start.val).flatMap fun i => littleEndian 4 i.sequence)) :
     core_rs.digest.hash_sequence_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaSequences ⦄ := by
+      tx.outputs tx.lock_time tx.maps h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaSequences ⦄ := by
   unfold core_rs.digest.hash_sequence_loop
   have count := st.input_count
   step as ⟨ o, iter', hi ⟩
@@ -79,6 +79,90 @@ theorem hash_sequence_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Tr
   · simp only
     step with finish_spec_sha h _ before as ⟨ d, hd ⟩
     have : t.inputs.length ≤ iter.start.val := by rw [e] at hge; omega
+    rw [List.take_of_length_le this] at hd
+    exact ⟨ d, rfl, hd ⟩
+termination_by iter.end.val - iter.start.val
+decreasing_by rw [he, hs]; omega
+
+theorem u16_bytes (x : U16) :
+    Meaning.bytes (core.num.U16.to_le_bytes x).val = littleEndian 2 x.val := by
+  rw [← UScalar.bv_toNat, ← toLE 2 rfl, Meaning.bytes]
+  simp [core.num.U16.to_le_bytes, Meaning.byte, Function.comp_def]
+
+theorem hash_length_spec (h : hash.Hasher core_rs.sha256.Sha256 64#usize) (n : U64)
+    (bs : List UInt8) (before : Hashing h bs) :
+    core_rs.digest.hash_length h n ⦃ after => Hashing after (bs ++ compactSize n.val) ⦄ := by
+  unfold core_rs.digest.hash_length
+  split
+  · have small : n.val < 253 := by scalar_tac
+    step with UScalar.cast_inBounds_spec as ⟨x, hx⟩
+    simp only [lift, Std.bind_ok]
+    apply WP.spec_mono (update_hashing h _ _ before)
+    intro h1 hh
+    have b : Meaning.byte x = UInt8.ofNat (n.val % 256) := by
+      apply UInt8.toNat_inj.mp
+      change x.val = _
+      rw [hx]; simp [Nat.mod_eq_of_lt (show n.val < 256 by omega)]
+    simpa [Array.val_to_slice, Array.make_val, Meaning.bytes, b, compactSize, small,
+      littleEndian] using hh
+  have big : ¬ n.val < 253 := by scalar_tac
+  split
+  · have small : n.val < 2 ^ 16 := by scalar_tac
+    simp only [lift, Std.bind_ok]
+    step with update_hashing h _ _ before as ⟨h1, hh⟩
+    have hx : (UScalar.cast .U16 n).val = n.val := by scalar_tac
+    have marker : Meaning.bytes (Array.make 1#usize [253#u8]).val = [0xfd] := rfl
+    apply WP.spec_mono (update_hashing h1 _ _ hh)
+    intro h2 hh2
+    simpa only [Array.val_to_slice, marker, u16_bytes, hx, List.append_assoc, List.singleton_append, ite_false, ite_true, compactSize, big, small] using hh2
+  have big2 : ¬ n.val < 2 ^ 16 := by scalar_tac
+  split
+  · have small : n.val < 2 ^ 32 := by scalar_tac
+    simp only [lift, Std.bind_ok]
+    step with update_hashing h _ _ before as ⟨h1, hh⟩
+    have hx : (UScalar.cast .U32 n).val = n.val := by scalar_tac
+    have marker : Meaning.bytes (Array.make 1#usize [254#u8]).val = [0xfe] := rfl
+    apply WP.spec_mono (update_hashing h1 _ _ hh)
+    intro h2 hh2
+    simpa only [Array.val_to_slice, marker, u32_bytes, hx, List.append_assoc, List.singleton_append, ite_false, ite_true, compactSize, big, big2, small] using hh2
+  have big4 : ¬ n.val < 2 ^ 32 := by scalar_tac
+  simp only [lift, Std.bind_ok]
+  step with update_hashing h _ _ before as ⟨h1, hh⟩
+  have marker : Meaning.bytes (Array.make 1#usize [255#u8]).val = [0xff] := rfl
+  apply WP.spec_mono (update_hashing h1 _ _ hh)
+  intro h2 hh2
+  simpa only [Array.val_to_slice, marker, u64_bytes, List.append_assoc, List.singleton_append, ite_false, ite_true, compactSize, big, big2, big4] using hh2
+
+theorem hash_outputs_loop_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) (iter : core.ops.range.Range Usize) (h : hash.Hasher core_rs.sha256.Sha256 64#usize)
+    (e : iter.end = tx.output_count) (le : iter.start.val ≤ t.outputs.length)
+    (before : Hashing h ((t.outputs.take iter.start.val).flatMap Output.bytes)) :
+    core_rs.digest.hash_outputs_loop iter tx.version tx.input_count tx.inputs tx.output_count
+      tx.outputs tx.lock_time tx.maps h ⦃ r => ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaOutputs ⦄ := by
+  unfold core_rs.digest.hash_outputs_loop
+  have count := st.output_count
+  step as ⟨ o, iter', hi ⟩
+  rcases hi with ⟨ hlt, rfl, hs, he ⟩ | ⟨ hge, rfl ⟩
+  · simp only
+    step with output_spec tx iter.start t st as ⟨ r, hr ⟩
+    rcases r with output | err
+    swap
+    · exfalso; rw [e] at hlt; omega
+    question_mark
+    simp only [lift, Std.bind_ok]
+    step with update_hashing h _ _ before as ⟨ h1, h_h1 ⟩
+    have hn : (UScalar.cast .U64 output.script.len).val = output.script.val.length := by
+      have := usize_fits_u64 output.script.len
+      scalar_tac
+    step with hash_length_spec h1 _ _ h_h1 as ⟨h2, h_h2⟩
+    step with update_hashing h2 _ _ h_h2 as ⟨h3, h_h3⟩
+    refine hash_outputs_loop_spec tx t st iter' h3 (he.trans e) (by rw [e] at hlt; omega) ?_
+    rw [hs, flatMap_next _ hr]
+    simpa [u64_bytes, Meaning.output, Output.bytes, scriptBytes, hn, bytes_length,
+      Array.val_to_slice, List.append_assoc] using h_h3
+  · simp only
+    step with finish_spec_sha h _ before as ⟨ d, hd ⟩
+    have : t.outputs.length ≤ iter.start.val := by rw [e] at hge; omega
     rw [List.take_of_length_le this] at hd
     exact ⟨ d, rfl, hd ⟩
 termination_by iter.end.val - iter.start.val
@@ -107,6 +191,24 @@ theorem hash_sequence_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transac
     (by simp) (by simpa using hh)
 
 @[step]
+theorem hash_outputs_spec (tx : unsigned.UnsignedTransaction) (t : Spec.Transaction)
+    (st : Stands tx t) : core_rs.digest.hash_outputs tx ⦃ r =>
+      ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.shaOutputs ⦄ := by
+  unfold core_rs.digest.hash_outputs
+  split
+  swap
+  · rename_i raw
+    have eq := st.outputs
+    rw [Rows, if_neg raw] at eq
+    step as ⟨d, hd⟩
+    exact ⟨d, rfl, by rw [hd, eq]; rfl⟩
+  step as ⟨ c, hc ⟩
+  step as ⟨ h, hh ⟩
+  simp only [core_rs.unsigned.UnsignedTransaction.impl.output_count, Std.bind_ok]
+  exact hash_outputs_loop_spec tx t st { start := 0#usize, «end» := tx.output_count } h rfl
+    (by simp) (by simpa using hh)
+
+@[step]
 theorem digest_with_code_spec (tx : unsigned.UnsignedTransaction) (i : Usize)
     (first middle suffix : Slice U8)
     (amount : U64) (t : Spec.Transaction) (st : Stands tx t) :
@@ -124,8 +226,7 @@ theorem digest_with_code_spec (tx : unsigned.UnsignedTransaction) (i : Usize)
   step as ⟨ c, hc ⟩
   step as ⟨ h, hh ⟩
   simp only [lift, Std.bind_ok, core_rs.unsigned.UnsignedTransaction.impl.version,
-    core_rs.unsigned.UnsignedTransaction.impl.lock_time,
-    core_rs.unsigned.UnsignedTransaction.output_bytes]
+    core_rs.unsigned.UnsignedTransaction.impl.lock_time]
   step with update_hashing h _ _ hh as ⟨ h1, h_h1 ⟩
   step as ⟨ r, prevouts, hr1, h_prevouts ⟩
   subst hr1
@@ -144,7 +245,10 @@ theorem digest_with_code_spec (tx : unsigned.UnsignedTransaction) (i : Usize)
   step with update_hashing h7 _ _ h_h7 as ⟨ h8, h_h8 ⟩
   step with update_hashing h8 _ _ h_h8 as ⟨ h9, h_h9 ⟩
   step with update_hashing h9 _ _ h_h9 as ⟨ h10, h_h10 ⟩
-  step as ⟨ outputs, h_outputs ⟩
+  step with hash_outputs_spec tx t st as ⟨r, outputs, hrout, h_outputs⟩
+  subst hrout
+  question_mark
+  step as ⟨outputsHash, oh⟩
   step with update_hashing h10 _ _ h_h10 as ⟨ h11, h_h11 ⟩
   step with update_hashing h11 _ _ h_h11 as ⟨ h12, h_h12 ⟩
   step with update_hashing h12 _ _ h_h12 as ⟨ h13, h_h13 ⟩
@@ -155,7 +259,7 @@ theorem digest_with_code_spec (tx : unsigned.UnsignedTransaction) (i : Usize)
   have all : (core_rs.digest.SIGHASH_ALL).val = sighashAll := by
     simp [core_rs.digest.SIGHASH_ALL, sighashAll]
   simp only [u32_bytes, u64_bytes, all, Array.val_to_slice, hp, hq, h_prevouts, h_sequence,
-    h_outputs, st.outputs, st.version, st.lock_time, List.nil_append, List.append_assoc,
+    oh, h_outputs, Transaction.shaOutputs, st.version, st.lock_time, List.nil_append, List.append_assoc,
     Transaction.hashOutputs, Transaction.hashPrevouts, Transaction.hashSequence,
     Transaction.shaPrevouts, Transaction.shaSequences, hash256, Input.outpoint, Meaning.input]
 

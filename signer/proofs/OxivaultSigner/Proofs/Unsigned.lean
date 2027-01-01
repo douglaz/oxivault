@@ -1,4 +1,4 @@
-import OxivaultSigner.Proofs.Previous
+import OxivaultSigner.Proofs.Fields
 
 /-!
 # The transaction to sign, read in place
@@ -84,13 +84,20 @@ theorem skip_unsigned_inputs_spec (reader : wire.Reader) (count : Usize) :
   have h := skip_unsigned_inputs_loop_spec { start := 0#usize, «end» := count } reader
   simpa [core_rs.unsigned.skip_unsigned_inputs] using h
 
+/-- A list of rows, read either from the unsigned transaction or from one map per row. -/
+def Rows {α : Type} (maps : Bool) (s : Slice U8) (rows : List α)
+    (write : α → List UInt8) (read : Map → Option α) : Prop :=
+  if maps then ∃ ms : List Map, Meaning.bytes s.val = ms.flatMap Map.bytes ∧
+    (∀ m ∈ ms, SmallMap m) ∧ List.Forall₂ (fun m a => read m = some a) ms rows
+  else Meaning.bytes s.val = rows.flatMap write
+
 /-- What a transaction read in place stands for. -/
 structure Stands (r : unsigned.UnsignedTransaction) (t : Spec.Transaction) : Prop where
   version : r.version.val = t.version
   input_count : r.input_count.val = t.inputs.length
-  inputs : Meaning.bytes r.inputs.val = t.inputs.flatMap Input.bytes
+  inputs : Rows r.maps r.inputs t.inputs Input.bytes Spec.V2.input
   output_count : r.output_count.val = t.outputs.length
-  outputs : Meaning.bytes r.outputs.val = t.outputs.flatMap Output.bytes
+  outputs : Rows r.maps r.outputs t.outputs Output.bytes Spec.V2.output
   lock_time : r.lock_time.val = t.lockTime
   fits : t.Fits
   unsigned : t.Unsigned
@@ -204,23 +211,6 @@ theorem unsigned_parse_spec (bytes : Slice U8) :
   · simp only [Transaction.bytes, n3, n5, h1, h2, h3, h4, h5, h6, h7, List.append_assoc,
       List.append_nil]
 
-/-- Reading at position `i` in a list that is known to be there. -/
-theorem known_at {α : Type} {good : α → Prop} {write : α → List UInt8} (one : Unique good write)
-    {l : List α} (g : ∀ a ∈ l, good a) {i : Nat} (h : i < l.length) :
-    ∃ before behind, l.flatMap write = before.flatMap write ++ (write l[i] ++ behind) ∧
-      Many good i before ∧ good l[i] ∧
-      ∀ (l' : List α) s, Many good i l' → l.flatMap write = l'.flatMap write ++ s →
-        s = write l[i] ++ behind := by
-  obtain ⟨ b, a, c, e, gb, ga, gc ⟩ := split_at h g
-  have at_i : l[i] = a := by
-    simp only [e]; rw [List.getElem_append_right (by rw [gb.1])]; simp [gb.1]
-  have e' : l.flatMap write = b.flatMap write ++ (write l[i] ++ c.flatMap write) := by
-    rw [at_i]; conv_lhs => rw [e]
-    simp
-  refine ⟨ b, c.flatMap write, e', gb, by rw [at_i]; exact ga, ?_ ⟩
-  intro l' s gl' h
-  exact (unique_many one _ _ _ _ _ gb gl' (e'.symm.trans h)).2.symm
-
 @[step]
 theorem input_spec (self : unsigned.UnsignedTransaction) (i : Usize) (t : Spec.Transaction)
     (h : Stands self t) :
@@ -233,12 +223,31 @@ theorem input_spec (self : unsigned.UnsignedTransaction) (i : Usize) (t : Spec.T
   split
   · simp only [WP.spec_ok]; scalar_tac
   have lt : i.val < t.inputs.length := by scalar_tac
+  have rows := h.inputs
+  unfold Rows at rows
+  split
+  · rename_i mapped
+    rw [if_pos mapped] at rows
+    obtain ⟨ms, eq, small, rel⟩ := rows
+    have at_i : i.val < ms.length := by rw [rel.length_eq]; exact lt
+    have meaning := (List.forall₂_iff_get.mp rel).2 i.val at_i lt
+    simp only [List.get_eq_getElem] at meaning
+    step with skip_maps_spec self.inputs i ms small eq at_i as ⟨r, s, tail, hr, fit, e⟩
+    subst hr
+    question_mark
+    apply WP.spec_mono (Proofs.V2.input s _ tail fit e)
+    rintro (v | error) hv <;> rw [hv] at meaning
+    · rw [List.getElem?_eq_getElem lt]
+      exact meaning.symm
+    · contradiction
+  rename_i raw
+  rw [if_neg raw] at rows
   have g : ∀ a ∈ t.inputs, Unsigned a := fun a ha => ⟨ h.fits.2.2.2.2.2.1 a ha, h.unsigned.1 a ha ⟩
   obtain ⟨ before, behind, e, gb, ga, known ⟩ := known_at unique_unsigned g lt
   have g' : ∀ a ∈ t.inputs, a.Fits := h.fits.2.2.2.2.2.1
   obtain ⟨ before, behind, e, gb, ga', known ⟩ := known_at unique_input g' lt
   step as ⟨ r0, h0 ⟩
-  rw [h.inputs] at h0
+  rw [rows] at h0
   step with UScalar.cast_inBounds_spec as ⟨ n, hn ⟩
   · exact usize_fits_u64 _
   step as ⟨ r, r1, h1 ⟩
@@ -274,10 +283,29 @@ theorem output_spec (self : unsigned.UnsignedTransaction) (i : Usize) (t : Spec.
   split
   · simp only [WP.spec_ok]; scalar_tac
   have lt : i.val < t.outputs.length := by scalar_tac
+  have rows := h.outputs
+  unfold Rows at rows
+  split
+  · rename_i mapped
+    rw [if_pos mapped] at rows
+    obtain ⟨ms, eq, small, rel⟩ := rows
+    have at_i : i.val < ms.length := by rw [rel.length_eq]; exact lt
+    have meaning := (List.forall₂_iff_get.mp rel).2 i.val at_i lt
+    simp only [List.get_eq_getElem] at meaning
+    step with skip_maps_spec self.outputs i ms small eq at_i as ⟨r, s, tail, hr, fit, e⟩
+    subst hr
+    question_mark
+    apply WP.spec_mono (Proofs.V2.output s _ tail fit e)
+    rintro (v | error) hv <;> rw [hv] at meaning
+    · rw [List.getElem?_eq_getElem lt]
+      exact meaning.symm
+    · contradiction
+  rename_i raw
+  rw [if_neg raw] at rows
   have g : ∀ a ∈ t.outputs, a.Fits := h.fits.2.2.2.2.2.2
   obtain ⟨ before, behind, e, gb, ga, known ⟩ := known_at unique_output g lt
   step as ⟨ r0, h0 ⟩
-  rw [h.outputs] at h0
+  rw [rows] at h0
   step with UScalar.cast_inBounds_spec as ⟨ n, hn ⟩
   · exact usize_fits_u64 _
   step as ⟨ r, r1, h1 ⟩

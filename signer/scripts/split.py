@@ -19,7 +19,7 @@ TOPICS = [
     ("Derive", ["curve", "derive"], ["Common", "Hash", "Words"]),
     ("Taproot", ["taproot"], ["Hash", "Derive"]),
     ("Address", ["address"], ["Common", "Hash"]),
-    ("File", ["digest", "keys", "psbt", "transactions", "unsigned", "wire"],
+    ("File", ["digest", "fields_v2", "keys", "psbt", "transactions", "unsigned", "wire"],
      ["Common", "Hash", "Derive"]),
     ("Descriptor", ["descriptor"], ["Common", "Hash", "Derive", "File"]),
     ("Claims", ["claims"], ["Common", "Hash", "Derive", "Address", "File", "Taproot"]),

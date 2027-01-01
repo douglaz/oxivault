@@ -1,3 +1,4 @@
+import OxivaultSigner.Spec.File
 import Mathlib.Data.List.Forall2
 import OxivaultSigner.Spec.Address
 import OxivaultSigner.Spec.Digest

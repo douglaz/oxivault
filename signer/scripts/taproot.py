@@ -4,7 +4,7 @@ from io import BytesIO
 
 
 def maps(file):
-    """The small PSBTv0 maps from Core, preserving field order."""
+    """The small PSBT maps from Core, preserving field order."""
     stream = BytesIO(file)
     assert stream.read(5) == b"psbt\xff"
 
@@ -33,7 +33,7 @@ def encode(parts):
                                    for m in parts)
 
 
-def payments(node, exported):
+def payments(node, exported, default=False):
     """Import the exported tr account alongside wpkh. Core may omit a
     previous transaction for Taproot. Supply it if any input uses BIP-143."""
     request = [{"desc": exported, "active": True, "timestamp": "now", "range": 100}]
@@ -50,17 +50,24 @@ def payments(node, exported):
         assert len(inputs) == len(kinds)
         shop = node("getnewaddress", "", "bech32m", wallet="miner")
         options = {"add_inputs": False, "fee_rate": 5, "change_type": "bech32m"}
-        made = node("walletcreatefundedpsbt", inputs, [{shop: len(inputs) - 0.25}], 0, options, True, 2, 0,
+        # The witness substitution check needs the serialized unsigned transaction.
+        version = () if default and name != "codestap-codes" else (0,)
+        made = node("walletcreatefundedpsbt", inputs, [{shop: len(inputs) - 0.25}], 0, options, True, 2, *version,
                     wallet="watch")
         assert made["changepos"] >= 0
         file = base64.b64decode(made["psbt"])
         parts = maps(file)
         assert encode(parts) == file
-        tx = node("decodepsbt", made["psbt"])["tx"]
-        for vin, fields in zip(tx["vin"], parts[1:]):
+        if not version:
+            assert parts[0][b"\xfb"] == (2).to_bytes(4, "little")
+        if version:
+            points = [i["txid"] for i in node("decodepsbt", made["psbt"])["tx"]["vin"]]
+        else:
+            points = [m[b"\x0e"][::-1].hex() for m in parts[1:1 + len(inputs)]]
+        for point, fields in zip(points, parts[1:]):
             if "q" in kinds:
                 if b"\0" not in fields:
-                    raw = node("gettransaction", vin["txid"], wallet="miner")["hex"]
+                    raw = node("gettransaction", point, wallet="miner")["hex"]
                     fields[b"\0"] = bytes.fromhex(raw)
             else:
                 fields.pop(b"\0", None)

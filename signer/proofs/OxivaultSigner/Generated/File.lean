@@ -47,7 +47,7 @@ structure keys.WalletKey where
   tap_script : Array Std.U8 34#usize
 
 /-- [oxivault_signer_core::unsigned::UnsignedTransaction]
-    Source: 'src/unsigned.rs', lines 9:0-18:1
+    Source: 'src/unsigned.rs', lines 11:0-20:1
     Visibility: public -/
 structure unsigned.UnsignedTransaction where
   version : Std.U32
@@ -56,6 +56,7 @@ structure unsigned.UnsignedTransaction where
   output_count : Std.Usize
   outputs : Slice Std.U8
   lock_time : Std.U32
+  maps : Bool
 
 /-- [oxivault_signer_core::psbt::Psbt]
     Source: 'src/psbt.rs', lines 21:0-29:1
@@ -74,21 +75,21 @@ structure keys.Wallet where
   keys : Slice keys.WalletKey
 
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output_count]:
-    Source: 'src/unsigned.rs', lines 57:4-59:5
+    Source: 'src/unsigned.rs', lines 60:4-62:5
     Visibility: public -/
 def unsigned.UnsignedTransaction.impl.output_count
   (self : unsigned.UnsignedTransaction) : Result Std.Usize := do
   ok self.output_count
 
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::input_count]:
-    Source: 'src/unsigned.rs', lines 53:4-55:5
+    Source: 'src/unsigned.rs', lines 56:4-58:5
     Visibility: public -/
 def unsigned.UnsignedTransaction.impl.input_count
   (self : unsigned.UnsignedTransaction) : Result Std.Usize := do
   ok self.input_count
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::transaction]:
-    Source: 'src/psbt.rs', lines 63:4-65:5
+    Source: 'src/psbt.rs', lines 67:4-69:5
     Visibility: public -/
 def psbt.Psbt.impl.transaction
   (self : psbt.Psbt) : Result unsigned.UnsignedTransaction := do
@@ -302,7 +303,7 @@ def wire.Reader.script
     ok (r1, self1)
 
 /-- [oxivault_signer_core::psbt::Pair]
-    Source: 'src/psbt.rs', lines 127:0-132:1 -/
+    Source: 'src/psbt.rs', lines 184:0-189:1 -/
 structure psbt.Pair where
   key : Slice Std.U8
   kind : Std.U64
@@ -310,7 +311,7 @@ structure psbt.Pair where
   value : Slice Std.U8
 
 /-- [oxivault_signer_core::psbt::read_pair]:
-    Source: 'src/psbt.rs', lines 135:0-150:1 -/
+    Source: 'src/psbt.rs', lines 192:0-207:1 -/
 def psbt.read_pair
   (reader : wire.Reader) :
   Result ((core.result.Result (Option psbt.Pair) refusal.Refusal) ×
@@ -358,7 +359,7 @@ def psbt.read_pair
 @[global_simps, irreducible] def psbt.MAX_FIELDS : Std.Usize := 40#usize
 
 /-- [oxivault_signer_core::psbt::skip_map]: loop 0:
-    Source: 'src/psbt.rs', lines 164:4-171:1 -/
+    Source: 'src/psbt.rs', lines 221:4-228:1 -/
 @[rust_loop]
 def psbt.skip_map_loop
   (reader : wire.Reader) (count : Std.Usize) :
@@ -383,7 +384,7 @@ def psbt.skip_map_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map]:
-    Source: 'src/psbt.rs', lines 162:0-171:1 -/
+    Source: 'src/psbt.rs', lines 219:0-228:1 -/
 @[reducible]
 def psbt.skip_map
   (reader : wire.Reader) :
@@ -392,7 +393,7 @@ def psbt.skip_map
   psbt.skip_map_loop reader 0#usize
 
 /-- [oxivault_signer_core::psbt::skip_map_list]: loop 0:
-    Source: 'src/psbt.rs', lines 231:4-235:1 -/
+    Source: 'src/psbt.rs', lines 288:4-292:1 -/
 @[rust_loop]
 def psbt.skip_map_list_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -416,7 +417,7 @@ def psbt.skip_map_list_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::skip_map_list]:
-    Source: 'src/psbt.rs', lines 230:0-235:1 -/
+    Source: 'src/psbt.rs', lines 287:0-292:1 -/
 @[reducible]
 def psbt.skip_map_list
   (reader : wire.Reader) (count : Std.Usize) :
@@ -425,7 +426,7 @@ def psbt.skip_map_list
   psbt.skip_map_list_loop { start := 0#usize, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::skip_maps]:
-    Source: 'src/psbt.rs', lines 224:0-228:1 -/
+    Source: 'src/psbt.rs', lines 281:0-285:1 -/
 def psbt.skip_maps
   (maps : Slice Std.U8) (count : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -442,7 +443,7 @@ def psbt.skip_maps
       (Slice Std.U8) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::output_map]:
-    Source: 'src/psbt.rs', lines 76:4-81:5 -/
+    Source: 'src/psbt.rs', lines 80:4-85:5 -/
 def psbt.Psbt.output_map
   (self : psbt.Psbt) (i : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -453,7 +454,7 @@ def psbt.Psbt.output_map
   else psbt.skip_maps self.outputs i
 
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::input_map]:
-    Source: 'src/psbt.rs', lines 68:4-73:5 -/
+    Source: 'src/psbt.rs', lines 72:4-77:5 -/
 def psbt.Psbt.input_map
   (self : psbt.Psbt) (i : Std.Usize) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -847,8 +848,192 @@ def transactions.skip_input_list
   := do
   transactions.skip_input_list_loop { start := 0#u64, «end» := count } reader
 
+/-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
+    Source: 'src/psbt.rs', lines 309:4-315:1 -/
+@[rust_loop]
+def psbt.refuse_key_data_loop
+  (kind : Std.U64) (reader : wire.Reader) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let (r, reader1) ← psbt.read_pair reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok ())
+    | some p =>
+      if p.kind = kind
+      then
+        let b ← core.slice.Slice.is_empty p.data
+        if b
+        then psbt.refuse_key_data_loop kind reader1
+        else ok (core.result.Result.Err refusal.Refusal.UnexpectedKeyData)
+      else psbt.refuse_key_data_loop kind reader1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::refuse_key_data]:
+    Source: 'src/psbt.rs', lines 307:0-315:1 -/
+def psbt.refuse_key_data
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new map
+  psbt.refuse_key_data_loop kind reader
+
+/-- [oxivault_signer_core::psbt::find]: loop 0:
+    Source: 'src/psbt.rs', lines 299:4-305:1 -/
+@[rust_loop]
+def psbt.find_loop
+  (kind : Std.U64) (reader : wire.Reader) :
+  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
+  := do
+  let (r, reader1) ← psbt.read_pair reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok none)
+    | some p =>
+      if p.kind = kind
+      then ok (core.result.Result.Ok (some p.value))
+      else psbt.find_loop kind reader1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::find]:
+    Source: 'src/psbt.rs', lines 296:0-305:1 -/
+def psbt.find
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
+  := do
+  let r ← psbt.refuse_key_data map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let reader ← wire.Reader.new map
+    psbt.find_loop kind reader
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::number]:
+    Source: 'src/fields_v2.rs', lines 14:0-19:1 -/
+def fields_v2.number
+  (value : Slice Std.U8) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new value
+  let (r, reader1) ← wire.Reader.u32 reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← wire.Reader.finish reader1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok val)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U32 (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.U32 (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::optional]:
+    Source: 'src/fields_v2.rs', lines 28:0-33:1 -/
+def fields_v2.optional
+  (map : Slice Std.U8) (kind : Std.U64) (fallback : Std.U32) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let r ← psbt.find map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok fallback)
+    | some value => fields_v2.number value
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.U32 (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::required]:
+    Source: 'src/fields_v2.rs', lines 7:0-12:1 -/
+def fields_v2.required
+  (map : Slice Std.U8) (kind : Std.U64) :
+  Result (core.result.Result (Slice Std.U8) refusal.Refusal)
+  := do
+  let r ← psbt.find map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Err refusal.Refusal.MissingField)
+    | some value => ok (core.result.Result.Ok value)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (Slice Std.U8) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::input]:
+    Source: 'src/fields_v2.rs', lines 102:0-113:1 -/
+def fields_v2.input
+  (map : Slice Std.U8) :
+  Result (core.result.Result transactions.Input refusal.Refusal)
+  := do
+  let r ← fields_v2.required map 14#u64
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let reader ← wire.Reader.new val
+    let (r1, reader1) ← wire.Reader.txid reader
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r2 ← wire.Reader.finish reader1
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r3 ← fields_v2.required map 15#u64
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let r4 ← fields_v2.number val2
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            let r5 ← fields_v2.optional map 16#u64 4294967295#u32
+            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf5 with
+            | core.ops.control_flow.ControlFlow.Continue val4 =>
+              ok (core.result.Result.Ok
+                { txid := val1, vout := val3, sequence := val4 })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                transactions.Input (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              transactions.Input (core.convert.FromSame refusal.Refusal)
+              residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            transactions.Input (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Input (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        transactions.Input (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      transactions.Input (core.convert.FromSame refusal.Refusal) residual
+
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::input]:
-    Source: 'src/unsigned.rs', lines 71:4-79:5
+    Source: 'src/unsigned.rs', lines 86:4-97:5
     Visibility: public -/
 def unsigned.UnsignedTransaction.input
   (self : unsigned.UnsignedTransaction) (i : Std.Usize) :
@@ -857,52 +1042,56 @@ def unsigned.UnsignedTransaction.input
   if i >= self.input_count
   then ok (core.result.Result.Err refusal.Refusal.OutOfRange)
   else
-    let reader ← wire.Reader.new self.inputs
-    let i1 ← lift (UScalar.cast .U64 i)
-    let (r, reader1) ← transactions.skip_input_list reader i1
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, _) ← transactions.read_input reader1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue p =>
-        let (input, _) := p
-        ok (core.result.Result.Ok input)
+    if self.maps
+    then
+      let r ← psbt.skip_maps self.inputs i
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val => fields_v2.input val
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           transactions.Input (core.convert.FromSame refusal.Refusal) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        transactions.Input (core.convert.FromSame refusal.Refusal) residual
-
-/-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output_bytes]:
-    Source: 'src/unsigned.rs', lines 66:4-68:5 -/
-def unsigned.UnsignedTransaction.output_bytes
-  (self : unsigned.UnsignedTransaction) : Result (Slice Std.U8) := do
-  ok self.outputs
+    else
+      let reader ← wire.Reader.new self.inputs
+      let i1 ← lift (UScalar.cast .U64 i)
+      let (r, reader1) ← transactions.skip_input_list reader i1
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r1, _) ← transactions.read_input reader1
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue p =>
+          let (input, _) := p
+          ok (core.result.Result.Ok input)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            transactions.Input (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Input (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::lock_time]:
-    Source: 'src/unsigned.rs', lines 61:4-63:5
+    Source: 'src/unsigned.rs', lines 64:4-66:5
     Visibility: public -/
 def unsigned.UnsignedTransaction.impl.lock_time
   (self : unsigned.UnsignedTransaction) : Result Std.U32 := do
   ok self.lock_time
 
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::version]:
-    Source: 'src/unsigned.rs', lines 49:4-51:5
+    Source: 'src/unsigned.rs', lines 52:4-54:5
     Visibility: public -/
 def unsigned.UnsignedTransaction.impl.version
   (self : unsigned.UnsignedTransaction) : Result Std.U32 := do
   ok self.version
 
 /-- [oxivault_signer_core::digest::hash_sequence]: loop 0:
-    Source: 'src/digest.rs', lines 79:4-83:1 -/
+    Source: 'src/digest.rs', lines 110:4-114:1 -/
 @[rust_loop]
 def digest.hash_sequence_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (hasher : hash.Hasher sha256.Sha256 64#usize) :
+  (b : Bool) (hasher : hash.Hasher sha256.Sha256 64#usize) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -920,7 +1109,8 @@ def digest.hash_sequence_loop
           inputs := s,
           output_count := i2,
           outputs := s1,
-          lock_time := i3
+          lock_time := i3,
+          maps := b
         } i4
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -930,7 +1120,7 @@ def digest.hash_sequence_loop
       let hasher1 ←
         hash.Hasher.update
           sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher s2
-      digest.hash_sequence_loop iter1 i i1 s i2 s1 i3 hasher1
+      digest.hash_sequence_loop iter1 i i1 s i2 s1 i3 b hasher1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
@@ -938,7 +1128,7 @@ def digest.hash_sequence_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_sequence]:
-    Source: 'src/digest.rs', lines 77:0-83:1 -/
+    Source: 'src/digest.rs', lines 108:0-114:1 -/
 def digest.hash_sequence
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -949,15 +1139,16 @@ def digest.hash_sequence
   let i ← unsigned.UnsignedTransaction.impl.input_count transaction
   digest.hash_sequence_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
-    transaction.output_count transaction.outputs transaction.lock_time hasher
+    transaction.output_count transaction.outputs transaction.lock_time
+    transaction.maps hasher
 
 /-- [oxivault_signer_core::digest::hash_prevouts]: loop 0:
-    Source: 'src/digest.rs', lines 68:4-74:1 -/
+    Source: 'src/digest.rs', lines 99:4-105:1 -/
 @[rust_loop]
 def digest.hash_prevouts_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (hasher : hash.Hasher sha256.Sha256 64#usize) :
+  (b : Bool) (hasher : hash.Hasher sha256.Sha256 64#usize) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -975,7 +1166,8 @@ def digest.hash_prevouts_loop
           inputs := s,
           output_count := i2,
           outputs := s1,
-          lock_time := i3
+          lock_time := i3,
+          maps := b
         } i4
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -989,7 +1181,7 @@ def digest.hash_prevouts_loop
       let hasher2 ←
         hash.Hasher.update
           sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s3
-      digest.hash_prevouts_loop iter1 i i1 s i2 s1 i3 hasher2
+      digest.hash_prevouts_loop iter1 i i1 s i2 s1 i3 b hasher2
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
@@ -997,7 +1189,7 @@ def digest.hash_prevouts_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::digest::hash_prevouts]:
-    Source: 'src/digest.rs', lines 66:0-74:1 -/
+    Source: 'src/digest.rs', lines 97:0-105:1 -/
 def digest.hash_prevouts
   (transaction : unsigned.UnsignedTransaction) :
   Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
@@ -1008,7 +1200,273 @@ def digest.hash_prevouts
   let i ← unsigned.UnsignedTransaction.impl.input_count transaction
   digest.hash_prevouts_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
-    transaction.output_count transaction.outputs transaction.lock_time hasher
+    transaction.output_count transaction.outputs transaction.lock_time
+    transaction.maps hasher
+
+/-- [oxivault_signer_core::transactions::Output]
+    Source: 'src/transactions.rs', lines 25:0-28:1
+    Visibility: public -/
+structure transactions.Output where
+  amount : Std.U64
+  script : Slice Std.U8
+
+/-- [oxivault_signer_core::transactions::read_output]:
+    Source: 'src/transactions.rs', lines 44:0-48:1 -/
+def transactions.read_output
+  (reader : wire.Reader) :
+  Result ((core.result.Result transactions.Output refusal.Refusal) ×
+    wire.Reader)
+  := do
+  let (r, reader1) ← wire.Reader.u64 reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, reader2) ← wire.Reader.script reader1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      ok (core.result.Result.Ok { amount := val, script := val1 }, reader2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+      ok (r2, reader2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        transactions.Output (core.convert.FromSame refusal.Refusal) residual
+    ok (r1, reader1)
+
+/-- [oxivault_signer_core::transactions::skip_outputs]: loop 0:
+    Source: 'src/transactions.rs', lines 147:4-151:1 -/
+@[rust_loop]
+def transactions.skip_outputs_loop
+  (iter : core.ops.range.Range Std.U64) (reader : wire.Reader) :
+  Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepU64 iter
+  match o with
+  | none => ok (core.result.Result.Ok (), reader)
+  | some _ =>
+    let (r, reader1) ← transactions.read_output reader
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      transactions.skip_outputs_loop iter1 reader1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame refusal.Refusal) residual
+      ok (r1, reader1)
+partial_fixpoint
+
+/-- [oxivault_signer_core::transactions::skip_outputs]:
+    Source: 'src/transactions.rs', lines 146:0-151:1 -/
+@[reducible]
+def transactions.skip_outputs
+  (reader : wire.Reader) (count : Std.U64) :
+  Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
+  := do
+  transactions.skip_outputs_loop { start := 0#u64, «end» := count } reader
+
+/-- [oxivault_signer_core::fields_v2::amount]:
+    Source: 'src/fields_v2.rs', lines 21:0-26:1 -/
+def fields_v2.amount
+  (value : Slice Std.U8) :
+  Result (core.result.Result Std.U64 refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new value
+  let (r, reader1) ← wire.Reader.u64 reader
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← wire.Reader.finish reader1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok val)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U64 (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.U64 (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::output]:
+    Source: 'src/fields_v2.rs', lines 115:0-119:1 -/
+def fields_v2.output
+  (map : Slice Std.U8) :
+  Result (core.result.Result transactions.Output refusal.Refusal)
+  := do
+  let r ← fields_v2.required map 3#u64
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← fields_v2.amount val
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r2 ← fields_v2.required map 4#u64
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        ok (core.result.Result.Ok { amount := val1, script := val2 })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        transactions.Output (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      transactions.Output (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output]:
+    Source: 'src/unsigned.rs', lines 100:4-110:5
+    Visibility: public -/
+def unsigned.UnsignedTransaction.output
+  (self : unsigned.UnsignedTransaction) (i : Std.Usize) :
+  Result (core.result.Result transactions.Output refusal.Refusal)
+  := do
+  if i >= self.output_count
+  then ok (core.result.Result.Err refusal.Refusal.OutOfRange)
+  else
+    if self.maps
+    then
+      let r ← psbt.skip_maps self.outputs i
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val => fields_v2.output val
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+    else
+      let reader ← wire.Reader.new self.outputs
+      let i1 ← lift (UScalar.cast .U64 i)
+      let (r, reader1) ← transactions.skip_outputs reader i1
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r1, _) ← transactions.read_output reader1
+        ok r1
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          transactions.Output (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::digest::hash_length]:
+    Source: 'src/digest.rs', lines 81:0-94:1 -/
+def digest.hash_length
+  (hasher : hash.Hasher sha256.Sha256 64#usize) (length : Std.U64) :
+  Result (hash.Hasher sha256.Sha256 64#usize)
+  := do
+  if length < 253#u64
+  then
+    let i ← lift (UScalar.cast .U8 length)
+    let s ← lift (Array.to_slice (Array.make 1#usize [ i ]))
+    hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+      hasher s
+  else
+    if length < 65536#u64
+    then
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 253#u8 ]))
+      let hasher1 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher s
+      let i ← lift (UScalar.cast .U16 length)
+      let a ← lift (core.num.U16.to_le_bytes i)
+      let s1 ← lift (Array.to_slice a)
+      hash.Hasher.update sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64
+        hasher1 s1
+    else
+      if length < 4294967296#u64
+      then
+        let s ← lift (Array.to_slice (Array.make 1#usize [ 254#u8 ]))
+        let hasher1 ←
+          hash.Hasher.update
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher s
+        let i ← lift (UScalar.cast .U32 length)
+        let a ← lift (core.num.U32.to_le_bytes i)
+        let s1 ← lift (Array.to_slice a)
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s1
+      else
+        let s ← lift (Array.to_slice (Array.make 1#usize [ 255#u8 ]))
+        let hasher1 ←
+          hash.Hasher.update
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher s
+        let a ← lift (core.num.U64.to_le_bytes length)
+        let s1 ← lift (Array.to_slice a)
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher1 s1
+
+/-- [oxivault_signer_core::digest::hash_outputs]: loop 0:
+    Source: 'src/digest.rs', lines 72:4-79:1 -/
+@[rust_loop]
+def digest.hash_outputs_loop
+  (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
+  (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
+  (b : Bool) (hasher : hash.Hasher sha256.Sha256 64#usize) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none =>
+    let a ← hash.HasherSha25664.finish hasher
+    ok (core.result.Result.Ok a)
+  | some i4 =>
+    let r ←
+      unsigned.UnsignedTransaction.output
+        {
+          version := i,
+          input_count := i1,
+          inputs := s,
+          output_count := i2,
+          outputs := s1,
+          lock_time := i3,
+          maps := b
+        } i4
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue o1 =>
+      let a ← lift (core.num.U64.to_le_bytes o1.amount)
+      let s2 ← lift (Array.to_slice a)
+      let hasher1 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher s2
+      let i5 := Slice.len o1.script
+      let i6 ← lift (UScalar.cast .U64 i5)
+      let hasher2 ← digest.hash_length hasher1 i6
+      let hasher3 ←
+        hash.Hasher.update
+          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher2
+          o1.script
+      digest.hash_outputs_loop iter1 i i1 s i2 s1 i3 b hasher3
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
+        residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::digest::hash_outputs]:
+    Source: 'src/digest.rs', lines 67:0-79:1 -/
+def digest.hash_outputs
+  (transaction : unsigned.UnsignedTransaction) :
+  Result (core.result.Result (Array Std.U8 32#usize) refusal.Refusal)
+  := do
+  if transaction.maps
+  then
+    let s ← sha256.Sha256.new
+    let hasher ←
+      hash.Hasher.new sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 s
+    let i ← unsigned.UnsignedTransaction.impl.output_count transaction
+    digest.hash_outputs_loop { start := 0#usize, «end» := i }
+      transaction.version transaction.input_count transaction.inputs
+      transaction.output_count transaction.outputs transaction.lock_time
+      transaction.maps hasher
+  else let a ← hash.sha256 transaction.outputs
+       ok (core.result.Result.Ok a)
 
 /-- [oxivault_signer_core::digest::SIGHASH_ALL]
     Source: 'src/digest.rs', lines 63:0-63:38 -/
@@ -1084,25 +1542,36 @@ def digest.digest_with_code
         let hasher10 ←
           hash.Hasher.update
             sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher9 s12
-        let s13 ← unsigned.UnsignedTransaction.output_bytes transaction
-        let a6 ← hash.hash256 s13
-        let s14 ← lift (Array.to_slice a6)
-        let hasher11 ←
-          hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10 s14
-        let i2 ← unsigned.UnsignedTransaction.impl.lock_time transaction
-        let a7 ← lift (core.num.U32.to_le_bytes i2)
-        let s15 ← lift (Array.to_slice a7)
-        let hasher12 ←
-          hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11 s15
-        let a8 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
-        let s16 ← lift (Array.to_slice a8)
-        let hasher13 ←
-          hash.Hasher.update
-            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12 s16
-        let a9 ← hash.HasherSha25664.finish_twice hasher13
-        ok (core.result.Result.Ok a9)
+        let r3 ← digest.hash_outputs transaction
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let s13 ← lift (Array.to_slice val3)
+          let a6 ← hash.sha256 s13
+          let s14 ← lift (Array.to_slice a6)
+          let hasher11 ←
+            hash.Hasher.update
+              sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher10
+              s14
+          let i2 ← unsigned.UnsignedTransaction.impl.lock_time transaction
+          let a7 ← lift (core.num.U32.to_le_bytes i2)
+          let s15 ← lift (Array.to_slice a7)
+          let hasher12 ←
+            hash.Hasher.update
+              sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher11
+              s15
+          let a8 ← lift (core.num.U32.to_le_bytes digest.SIGHASH_ALL)
+          let s16 ← lift (Array.to_slice a8)
+          let hasher13 ←
+            hash.Hasher.update
+              sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 hasher12
+              s16
+          let a9 ← hash.HasherSha25664.finish_twice hasher13
+          ok (core.result.Result.Ok a9)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
+            residual
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
@@ -1145,20 +1614,20 @@ def digest.witness_digest
     digest.digest_with_code transaction i (s, script, s1) amount
 
 /-- [oxivault_signer_core::digest::SpentHashes]
-    Source: 'src/digest.rs', lines 88:0-91:1 -/
+    Source: 'src/digest.rs', lines 119:0-122:1 -/
 structure digest.SpentHashes where
   amounts : Array Std.U8 32#usize
   scripts : Array Std.U8 32#usize
 
 /-- [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}::clone]:
-    Source: 'src/digest.rs', lines 87:9-87:14
+    Source: 'src/digest.rs', lines 118:9-118:14
     Visibility: public -/
 def digest.SpentHashes.Insts.CoreCloneClone.clone
   (self : digest.SpentHashes) : Result digest.SpentHashes := do
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::digest::{impl core::clone::Clone for oxivault_signer_core::digest::SpentHashes}]
-    Source: 'src/digest.rs', lines 87:9-87:14 -/
+    Source: 'src/digest.rs', lines 118:9-118:14 -/
 @[reducible]
 def digest.SpentHashes.Insts.CoreCloneClone : core.clone.Clone
   digest.SpentHashes := {
@@ -1166,7 +1635,7 @@ def digest.SpentHashes.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::digest::{impl core::marker::Copy for oxivault_signer_core::digest::SpentHashes}]
-    Source: 'src/digest.rs', lines 87:16-87:20 -/
+    Source: 'src/digest.rs', lines 118:16-118:20 -/
 @[reducible]
 def digest.SpentHashes.Insts.CoreMarkerCopy : core.marker.Copy
   digest.SpentHashes := {
@@ -1174,13 +1643,13 @@ def digest.SpentHashes.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::digest::SpentWriter]
-    Source: 'src/digest.rs', lines 93:0-96:1 -/
+    Source: 'src/digest.rs', lines 124:0-127:1 -/
 structure digest.SpentWriter where
   amounts : hash.Hasher sha256.Sha256 64#usize
   scripts : hash.Hasher sha256.Sha256 64#usize
 
 /-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::new]:
-    Source: 'src/digest.rs', lines 99:4-104:5 -/
+    Source: 'src/digest.rs', lines 130:4-135:5 -/
 def digest.SpentWriter.new : Result digest.SpentWriter := do
   let s ← sha256.Sha256.new
   let h ←
@@ -1190,7 +1659,7 @@ def digest.SpentWriter.new : Result digest.SpentWriter := do
   ok { amounts := h, scripts := h1 }
 
 /-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::add]:
-    Source: 'src/digest.rs', lines 108:4-117:5 -/
+    Source: 'src/digest.rs', lines 139:4-148:5 -/
 def digest.SpentWriter.add
   (self : digest.SpentWriter) (amount : Std.U64) (key : keys.WalletKey) :
   Result digest.SpentWriter
@@ -1226,7 +1695,7 @@ def digest.SpentWriter.add
     ok { amounts := h, scripts := h2 }
 
 /-- [oxivault_signer_core::digest::{oxivault_signer_core::digest::SpentWriter}::finish]:
-    Source: 'src/digest.rs', lines 119:4-124:5 -/
+    Source: 'src/digest.rs', lines 150:4-155:5 -/
 def digest.SpentWriter.finish
   (self : digest.SpentWriter) : Result digest.SpentHashes := do
   let a ← hash.HasherSha25664.finish self.amounts
@@ -1234,7 +1703,7 @@ def digest.SpentWriter.finish
   ok { amounts := a, scripts := a1 }
 
 /-- [oxivault_signer_core::digest::tap_digest]:
-    Source: 'src/digest.rs', lines 129:0-149:1 -/
+    Source: 'src/digest.rs', lines 160:0-180:1 -/
 def digest.tap_digest
   (transaction : unsigned.UnsignedTransaction) (index : Std.U32)
   (spent : digest.SpentHashes) :
@@ -1299,23 +1768,29 @@ def digest.tap_digest
       let msg9 ←
         hash.Hasher.update
           sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg8 s10
-      let s11 ← unsigned.UnsignedTransaction.output_bytes transaction
-      let a3 ← hash.sha256 s11
-      let s12 ← lift (Array.to_slice a3)
-      let msg10 ←
-        hash.Hasher.update
-          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg9 s12
-      let s13 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
-      let msg11 ←
-        hash.Hasher.update
-          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg10 s13
-      let a4 ← lift (core.num.U32.to_le_bytes index)
-      let s14 ← lift (Array.to_slice a4)
-      let msg12 ←
-        hash.Hasher.update
-          sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg11 s14
-      let a5 ← hash.HasherSha25664.finish msg12
-      ok (core.result.Result.Ok a5)
+      let r2 ← digest.hash_outputs transaction
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let s11 ← lift (Array.to_slice val2)
+        let msg10 ←
+          hash.Hasher.update
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg9 s11
+        let s12 ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+        let msg11 ←
+          hash.Hasher.update
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg10 s12
+        let a3 ← lift (core.num.U32.to_le_bytes index)
+        let s13 ← lift (Array.to_slice a3)
+        let msg12 ←
+          hash.Hasher.update
+            sha256.Sha256.Insts.Oxivault_signer_coreHashCompress64 msg11 s13
+        let a4 ← hash.HasherSha25664.finish msg12
+        ok (core.result.Result.Ok a4)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
+          residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal)
@@ -1323,6 +1798,279 @@ def digest.tap_digest
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (Array Std.U8 32#usize) (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::byte]:
+    Source: 'src/fields_v2.rs', lines 35:0-40:1 -/
+def fields_v2.byte
+  (value : Slice Std.U8) :
+  Result (core.result.Result Std.U8 refusal.Refusal)
+  := do
+  let i := Slice.len value
+  if i != 1#usize
+  then ok (core.result.Result.Err refusal.Refusal.FieldLength)
+  else let i1 ← Slice.index_usize value 0#usize
+       ok (core.result.Result.Ok i1)
+
+/-- [oxivault_signer_core::fields_v2::count]:
+    Source: 'src/fields_v2.rs', lines 43:0-58:1 -/
+def fields_v2.count
+  (map : Slice Std.U8) (kind : Std.U64) (limit : Std.Usize)
+  (empty : refusal.Refusal) (large : refusal.Refusal) :
+  Result (core.result.Result Std.Usize refusal.Refusal)
+  := do
+  let r ← fields_v2.required map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← fields_v2.byte val
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let n ← lift (UScalar.cast .Usize val1)
+      if n = 0#usize
+      then ok (core.result.Result.Err empty)
+      else
+        if n > limit
+        then ok (core.result.Result.Err large)
+        else ok (core.result.Result.Ok n)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.Usize (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::Header]
+    Source: 'src/fields_v2.rs', lines 60:0-65:1 -/
+structure fields_v2.Header where
+  version : Std.U32
+  fallback : Std.U32
+  inputs : Std.Usize
+  outputs : Std.Usize
+
+/-- [oxivault_signer_core::transactions::MAX_OUTPUTS]
+    Source: 'src/transactions.rs', lines 11:0-11:34
+    Visibility: public -/
+@[global_simps, irreducible]
+def transactions.MAX_OUTPUTS : Std.Usize := 64#usize
+
+/-- [oxivault_signer_core::transactions::MAX_INPUTS]
+    Source: 'src/transactions.rs', lines 9:0-9:33
+    Visibility: public -/
+@[global_simps, irreducible]
+def transactions.MAX_INPUTS : Std.Usize := 64#usize
+
+/-- [oxivault_signer_core::fields_v2::header]:
+    Source: 'src/fields_v2.rs', lines 67:0-100:1 -/
+def fields_v2.header
+  (map : Slice Std.U8) :
+  Result (core.result.Result fields_v2.Header refusal.Refusal)
+  := do
+  let r ← psbt.find map 0#u64
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let b := core.option.Option.is_none val
+    if b
+    then
+      let r1 ← fields_v2.required map 2#u64
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let r2 ← fields_v2.number val1
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let r3 ← fields_v2.optional map 3#u64 0#u32
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val3 =>
+            let r4 ←
+              fields_v2.count map 4#u64 transactions.MAX_INPUTS
+                refusal.Refusal.NoInputs refusal.Refusal.TooManyInputs
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val4 =>
+              let r5 ←
+                fields_v2.count map 5#u64 transactions.MAX_OUTPUTS
+                  refusal.Refusal.NoOutputs refusal.Refusal.TooManyOutputs
+              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+              match cf5 with
+              | core.ops.control_flow.ControlFlow.Continue val5 =>
+                let r6 ← psbt.find map 6#u64
+                let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                match cf6 with
+                | core.ops.control_flow.ControlFlow.Continue val6 =>
+                  match val6 with
+                  | none =>
+                    ok (core.result.Result.Ok
+                      {
+                        version := val2,
+                        fallback := val3,
+                        inputs := val4,
+                        outputs := val5
+                      })
+                  | some flags =>
+                    let r7 ← fields_v2.byte flags
+                    let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                    match cf7 with
+                    | core.ops.control_flow.ControlFlow.Continue val7 =>
+                      let i ← val7 % 4#u8
+                      if i != 0#u8
+                      then
+                        ok (core.result.Result.Err refusal.Refusal.Modifiable)
+                      else
+                        ok (core.result.Result.Ok
+                          {
+                            version := val2,
+                            fallback := val3,
+                            inputs := val4,
+                            outputs := val5
+                          })
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        fields_v2.Header (core.convert.FromSame
+                        refusal.Refusal) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    fields_v2.Header (core.convert.FromSame refusal.Refusal)
+                    residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  fields_v2.Header (core.convert.FromSame refusal.Refusal)
+                  residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                fields_v2.Header (core.convert.FromSame refusal.Refusal)
+                residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              fields_v2.Header (core.convert.FromSame refusal.Refusal) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            fields_v2.Header (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          fields_v2.Header (core.convert.FromSame refusal.Refusal) residual
+    else ok (core.result.Result.Err refusal.Refusal.MixedVersions)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      fields_v2.Header (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::limit]:
+    Source: 'src/fields_v2.rs', lines 122:0-133:1 -/
+def fields_v2.limit
+  (map : Slice Std.U8) (kind : Std.U64) (low : Std.U32) (high : Std.U32) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let r ← psbt.find map kind
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match val with
+    | none => ok (core.result.Result.Ok 0#u32)
+    | some value =>
+      let r1 ← fields_v2.number value
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        if val1 < low
+        then ok (core.result.Result.Err refusal.Refusal.InvalidLock)
+        else
+          if val1 > high
+          then ok (core.result.Result.Err refusal.Refusal.InvalidLock)
+          else ok (core.result.Result.Ok val1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.U32 (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Std.U32 (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::fields_v2::Locks]
+    Source: 'src/fields_v2.rs', lines 135:0-140:1 -/
+structure fields_v2.Locks where
+  height : Std.U32
+  time : Std.U32
+  height_only : Bool
+  time_only : Bool
+
+/-- [oxivault_signer_core::fields_v2::{oxivault_signer_core::fields_v2::Locks}::new]:
+    Source: 'src/fields_v2.rs', lines 143:4-150:5 -/
+def fields_v2.Locks.new : Result fields_v2.Locks := do
+  ok
+    { height := 0#u32, time := 0#u32, height_only := false, time_only := false
+    }
+
+/-- [oxivault_signer_core::fields_v2::{oxivault_signer_core::fields_v2::Locks}::add]:
+    Source: 'src/fields_v2.rs', lines 152:4-164:5 -/
+def fields_v2.Locks.add
+  (self : fields_v2.Locks) (map : Slice Std.U8) :
+  Result ((core.result.Result Unit refusal.Refusal) × fields_v2.Locks)
+  := do
+  let r ← fields_v2.limit map 18#u64 1#u32 499999999#u32
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← fields_v2.limit map 17#u64 500000000#u32 4294967295#u32
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let i ← if val > self.height
+                then ok val
+                else ok self.height
+      let i1 ← if val1 > self.time
+                 then ok val1
+                 else ok self.time
+      let b ←
+        if self.height_only
+        then ok true
+        else if val != 0#u32
+             then ok (val1 = 0#u32)
+             else ok false
+      if self.time_only
+      then
+        ok (core.result.Result.Ok (),
+          { height := i, time := i1, height_only := b, time_only := true })
+      else
+        if val1 != 0#u32
+        then
+          ok (core.result.Result.Ok (),
+            {
+              height := i,
+              time := i1,
+              height_only := b,
+              time_only := (val = 0#u32)
+            })
+        else
+          ok (core.result.Result.Ok (),
+            { height := i, time := i1, height_only := b, time_only := false })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame refusal.Refusal) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame refusal.Refusal) residual
+    ok (r1, self)
+
+/-- [oxivault_signer_core::fields_v2::{oxivault_signer_core::fields_v2::Locks}::choose]:
+    Source: 'src/fields_v2.rs', lines 168:4-179:5 -/
+def fields_v2.Locks.choose
+  (self : fields_v2.Locks) (fallback : Std.U32) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  if self.time_only
+  then
+    if self.height_only
+    then ok (core.result.Result.Err refusal.Refusal.InvalidLock)
+    else ok (core.result.Result.Ok self.time)
+  else
+    if self.height = 0#u32
+    then ok (core.result.Result.Ok fallback)
+    else ok (core.result.Result.Ok self.height)
 
 /-- [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::WalletKey}::clone]:
     Source: 'src/keys.rs', lines 17:9-17:14
@@ -1449,79 +2197,6 @@ def keys.own_key
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
       known
   keys.own_key_loop iter path public_key script refusal.Refusal.KeyMismatch
-
-/-- [oxivault_signer_core::psbt::refuse_key_data]: loop 0:
-    Source: 'src/psbt.rs', lines 252:4-258:1 -/
-@[rust_loop]
-def psbt.refuse_key_data_loop
-  (kind : Std.U64) (reader : wire.Reader) :
-  Result (core.result.Result Unit refusal.Refusal)
-  := do
-  let (r, reader1) ← psbt.read_pair reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
-    | none => ok (core.result.Result.Ok ())
-    | some p =>
-      if p.kind = kind
-      then
-        let b ← core.slice.Slice.is_empty p.data
-        if b
-        then psbt.refuse_key_data_loop kind reader1
-        else ok (core.result.Result.Err refusal.Refusal.UnexpectedKeyData)
-      else psbt.refuse_key_data_loop kind reader1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame refusal.Refusal) residual
-partial_fixpoint
-
-/-- [oxivault_signer_core::psbt::refuse_key_data]:
-    Source: 'src/psbt.rs', lines 250:0-258:1 -/
-def psbt.refuse_key_data
-  (map : Slice Std.U8) (kind : Std.U64) :
-  Result (core.result.Result Unit refusal.Refusal)
-  := do
-  let reader ← wire.Reader.new map
-  psbt.refuse_key_data_loop kind reader
-
-/-- [oxivault_signer_core::psbt::find]: loop 0:
-    Source: 'src/psbt.rs', lines 242:4-248:1 -/
-@[rust_loop]
-def psbt.find_loop
-  (kind : Std.U64) (reader : wire.Reader) :
-  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
-  := do
-  let (r, reader1) ← psbt.read_pair reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
-    | none => ok (core.result.Result.Ok none)
-    | some p =>
-      if p.kind = kind
-      then ok (core.result.Result.Ok (some p.value))
-      else psbt.find_loop kind reader1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
-partial_fixpoint
-
-/-- [oxivault_signer_core::psbt::find]:
-    Source: 'src/psbt.rs', lines 239:0-248:1 -/
-def psbt.find
-  (map : Slice Std.U8) (kind : Std.U64) :
-  Result (core.result.Result (Option (Slice Std.U8)) refusal.Refusal)
-  := do
-  let r ← psbt.refuse_key_data map kind
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let reader ← wire.Reader.new map
-    psbt.find_loop kind reader
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      (Option (Slice Std.U8)) (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::keys::internal_key]:
     Source: 'src/keys.rs', lines 153:0-159:1 -/
@@ -1676,95 +2351,6 @@ def keys.owner
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (Option keys.WalletKey) (core.convert.FromSame refusal.Refusal) residual
 
-/-- [oxivault_signer_core::transactions::Output]
-    Source: 'src/transactions.rs', lines 25:0-28:1
-    Visibility: public -/
-structure transactions.Output where
-  amount : Std.U64
-  script : Slice Std.U8
-
-/-- [oxivault_signer_core::transactions::read_output]:
-    Source: 'src/transactions.rs', lines 44:0-48:1 -/
-def transactions.read_output
-  (reader : wire.Reader) :
-  Result ((core.result.Result transactions.Output refusal.Refusal) ×
-    wire.Reader)
-  := do
-  let (r, reader1) ← wire.Reader.u64 reader
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, reader2) ← wire.Reader.script reader1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      ok (core.result.Result.Ok { amount := val, script := val1 }, reader2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          transactions.Output (core.convert.FromSame refusal.Refusal) residual
-      ok (r2, reader2)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        transactions.Output (core.convert.FromSame refusal.Refusal) residual
-    ok (r1, reader1)
-
-/-- [oxivault_signer_core::transactions::skip_outputs]: loop 0:
-    Source: 'src/transactions.rs', lines 147:4-151:1 -/
-@[rust_loop]
-def transactions.skip_outputs_loop
-  (iter : core.ops.range.Range Std.U64) (reader : wire.Reader) :
-  Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
-  := do
-  let (o, iter1) ←
-    core.iter.range.IteratorRange.next core.iter.range.StepU64 iter
-  match o with
-  | none => ok (core.result.Result.Ok (), reader)
-  | some _ =>
-    let (r, reader1) ← transactions.read_output reader
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      transactions.skip_outputs_loop iter1 reader1
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame refusal.Refusal) residual
-      ok (r1, reader1)
-partial_fixpoint
-
-/-- [oxivault_signer_core::transactions::skip_outputs]:
-    Source: 'src/transactions.rs', lines 146:0-151:1 -/
-@[reducible]
-def transactions.skip_outputs
-  (reader : wire.Reader) (count : Std.U64) :
-  Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
-  := do
-  transactions.skip_outputs_loop { start := 0#u64, «end» := count } reader
-
-/-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::output]:
-    Source: 'src/unsigned.rs', lines 82:4-89:5
-    Visibility: public -/
-def unsigned.UnsignedTransaction.output
-  (self : unsigned.UnsignedTransaction) (i : Std.Usize) :
-  Result (core.result.Result transactions.Output refusal.Refusal)
-  := do
-  if i >= self.output_count
-  then ok (core.result.Result.Err refusal.Refusal.OutOfRange)
-  else
-    let reader ← wire.Reader.new self.outputs
-    let i1 ← lift (UScalar.cast .U64 i)
-    let (r, reader1) ← transactions.skip_outputs reader i1
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, _) ← transactions.read_output reader1
-      ok r1
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        transactions.Output (core.convert.FromSame refusal.Refusal) residual
-
 /-- [oxivault_signer_core::psbt::MAGIC]
     Source: 'src/psbt.rs', lines 8:0-8:54 -/
 @[global_simps, irreducible]
@@ -1811,7 +2397,7 @@ def wire.Reader.since
     Std.U8) start { «end» := i2 }
 
 /-- [oxivault_signer_core::unsigned::skip_unsigned_inputs]: loop 0:
-    Source: 'src/unsigned.rs', lines 102:4-109:1 -/
+    Source: 'src/unsigned.rs', lines 123:4-130:1 -/
 @[rust_loop]
 def unsigned.skip_unsigned_inputs_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -1841,7 +2427,7 @@ def unsigned.skip_unsigned_inputs_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::unsigned::skip_unsigned_inputs]:
-    Source: 'src/unsigned.rs', lines 101:0-109:1 -/
+    Source: 'src/unsigned.rs', lines 122:0-130:1 -/
 @[reducible]
 def unsigned.skip_unsigned_inputs
   (reader : wire.Reader) (count : Std.Usize) :
@@ -1851,7 +2437,7 @@ def unsigned.skip_unsigned_inputs
     reader
 
 /-- [oxivault_signer_core::unsigned::read_count]:
-    Source: 'src/unsigned.rs', lines 93:0-99:1 -/
+    Source: 'src/unsigned.rs', lines 114:0-120:1 -/
 def unsigned.read_count
   (reader : wire.Reader) (limit : Std.Usize) (reason : refusal.Refusal) :
   Result ((core.result.Result Std.Usize refusal.Refusal) × wire.Reader)
@@ -1872,20 +2458,8 @@ def unsigned.read_count
         Std.Usize (core.convert.FromSame refusal.Refusal) residual
     ok (r1, reader1)
 
-/-- [oxivault_signer_core::transactions::MAX_OUTPUTS]
-    Source: 'src/transactions.rs', lines 11:0-11:34
-    Visibility: public -/
-@[global_simps, irreducible]
-def transactions.MAX_OUTPUTS : Std.Usize := 64#usize
-
-/-- [oxivault_signer_core::transactions::MAX_INPUTS]
-    Source: 'src/transactions.rs', lines 9:0-9:33
-    Visibility: public -/
-@[global_simps, irreducible]
-def transactions.MAX_INPUTS : Std.Usize := 64#usize
-
 /-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::parse]:
-    Source: 'src/unsigned.rs', lines 23:4-47:5 -/
+    Source: 'src/unsigned.rs', lines 25:4-50:5 -/
 def unsigned.UnsignedTransaction.parse
   (bytes : Slice Std.U8) :
   Result (core.result.Result unsigned.UnsignedTransaction refusal.Refusal)
@@ -1938,7 +2512,8 @@ def unsigned.UnsignedTransaction.parse
                       inputs := inputs1,
                       output_count := val2,
                       outputs := outputs1,
-                      lock_time := val3
+                      lock_time := val3,
+                      maps := false
                     })
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1970,7 +2545,7 @@ def unsigned.UnsignedTransaction.parse
       residual
 
 /-- [oxivault_signer_core::psbt::has_key]: loop 0:
-    Source: 'src/psbt.rs', lines 200:4-206:1 -/
+    Source: 'src/psbt.rs', lines 257:4-263:1 -/
 @[rust_loop]
 def psbt.has_key_loop
   (key : Slice Std.U8) (reader : wire.Reader) :
@@ -1993,7 +2568,7 @@ def psbt.has_key_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::has_key]:
-    Source: 'src/psbt.rs', lines 198:0-206:1 -/
+    Source: 'src/psbt.rs', lines 255:0-263:1 -/
 def psbt.has_key
   (map : Slice Std.U8) (key : Slice Std.U8) :
   Result (core.result.Result Bool refusal.Refusal)
@@ -2002,7 +2577,7 @@ def psbt.has_key
   psbt.has_key_loop key reader
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]: loop 0:
-    Source: 'src/psbt.rs', lines 189:4-195:1 -/
+    Source: 'src/psbt.rs', lines 246:4-252:1 -/
 @[rust_loop]
 def psbt.refuse_double_keys_loop
   (s : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
@@ -2030,14 +2605,14 @@ def psbt.refuse_double_keys_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::refuse_double_keys]:
-    Source: 'src/psbt.rs', lines 187:0-195:1 -/
+    Source: 'src/psbt.rs', lines 244:0-252:1 -/
 def psbt.refuse_double_keys
   (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
   let reader ← wire.Reader.new map
   psbt.refuse_double_keys_loop reader.rest
 
 /-- [oxivault_signer_core::psbt::read_map]:
-    Source: 'src/psbt.rs', lines 153:0-157:1 -/
+    Source: 'src/psbt.rs', lines 210:0-214:1 -/
 def psbt.read_map
   (reader : wire.Reader) :
   Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
@@ -2056,7 +2631,7 @@ def psbt.read_map
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::read_maps]: loop 0:
-    Source: 'src/psbt.rs', lines 217:4-221:1 -/
+    Source: 'src/psbt.rs', lines 274:4-278:1 -/
 @[rust_loop]
 def psbt.read_maps_loop
   (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
@@ -2080,7 +2655,7 @@ def psbt.read_maps_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::read_maps]:
-    Source: 'src/psbt.rs', lines 216:0-221:1 -/
+    Source: 'src/psbt.rs', lines 273:0-278:1 -/
 @[reducible]
 def psbt.read_maps
   (reader : wire.Reader) (count : Std.Usize) :
@@ -2089,7 +2664,7 @@ def psbt.read_maps
   psbt.read_maps_loop { start := 0#usize, «end» := count } reader
 
 /-- [oxivault_signer_core::psbt::check_version]:
-    Source: 'src/psbt.rs', lines 110:0-124:1 -/
+    Source: 'src/psbt.rs', lines 167:0-181:1 -/
 def psbt.check_version
   (version : Option (Slice Std.U8)) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -2108,7 +2683,8 @@ def psbt.check_version
       | core.ops.control_flow.ControlFlow.Continue _ =>
         match val with
         | 0#uscalar => ok (core.result.Result.Ok ())
-        | 2#uscalar => ok (core.result.Result.Err refusal.Refusal.PsbtVersion2)
+        | 2#uscalar =>
+          ok (core.result.Result.Err refusal.Refusal.MixedVersions)
         | _ => ok (core.result.Result.Err refusal.Refusal.UnknownPsbtVersion)
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2118,7 +2694,7 @@ def psbt.check_version
         Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::read_magic]:
-    Source: 'src/psbt.rs', lines 102:0-107:1 -/
+    Source: 'src/psbt.rs', lines 159:0-164:1 -/
 def psbt.read_magic
   (reader : wire.Reader) :
   Result ((core.result.Result Unit refusal.Refusal) × wire.Reader)
@@ -2141,7 +2717,7 @@ def psbt.read_magic
     ok (r1, reader1)
 
 /-- [oxivault_signer_core::psbt::check_v0_map]: loop 0:
-    Source: 'src/psbt.rs', lines 94:4-100:1 -/
+    Source: 'src/psbt.rs', lines 151:4-157:1 -/
 @[rust_loop]
 def psbt.check_v0_map_loop
   (reader : wire.Reader) (first : Std.U64) (last : Std.U64) :
@@ -2157,7 +2733,7 @@ def psbt.check_v0_map_loop
       if first <= p.kind
       then
         if p.kind <= last
-        then ok (core.result.Result.Err refusal.Refusal.PsbtVersion2, reader1)
+        then ok (core.result.Result.Err refusal.Refusal.MixedVersions, reader1)
         else psbt.check_v0_map_loop reader1 first last
       else psbt.check_v0_map_loop reader1 first last
   | core.ops.control_flow.ControlFlow.Break residual =>
@@ -2168,7 +2744,7 @@ def psbt.check_v0_map_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::check_v0_map]:
-    Source: 'src/psbt.rs', lines 93:0-100:1 -/
+    Source: 'src/psbt.rs', lines 150:0-157:1 -/
 @[reducible]
 def psbt.check_v0_map
   (reader : wire.Reader) (first : Std.U64) (last : Std.U64) :
@@ -2177,7 +2753,7 @@ def psbt.check_v0_map
   psbt.check_v0_map_loop reader first last
 
 /-- [oxivault_signer_core::psbt::check_v0]: loop 0:
-    Source: 'src/psbt.rs', lines 87:4-91:1 -/
+    Source: 'src/psbt.rs', lines 144:4-148:1 -/
 @[rust_loop]
 def psbt.check_v0_loop
   (iter : core.ops.range.Range Std.Usize) (first : Std.U64) (last : Std.U64)
@@ -2200,7 +2776,7 @@ def psbt.check_v0_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::check_v0]:
-    Source: 'src/psbt.rs', lines 85:0-91:1 -/
+    Source: 'src/psbt.rs', lines 142:0-148:1 -/
 def psbt.check_v0
   (maps : Slice Std.U8) (count : Std.Usize) (first : Std.U64) (last : Std.U64)
   :
@@ -2209,8 +2785,193 @@ def psbt.check_v0
   let reader ← wire.Reader.new maps
   psbt.check_v0_loop { start := 0#usize, «end» := count } first last reader
 
+/-- [oxivault_signer_core::psbt::is_v2]:
+    Source: 'src/psbt.rs', lines 134:0-139:1 -/
+def psbt.is_v2 (version : Option (Slice Std.U8)) : Result Bool := do
+  match version with
+  | none => ok false
+  | some value =>
+    let s ←
+      lift (Array.to_slice (Array.make 4#usize [ 2#u8, 0#u8, 0#u8, 0#u8 ]))
+    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 value s
+
+/-- [oxivault_signer_core::unsigned::{oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::from_maps]:
+    Source: 'src/unsigned.rs', lines 68:4-83:5 -/
+def unsigned.UnsignedTransaction.from_maps
+  (header : fields_v2.Header) (inputs : Slice Std.U8) (outputs : Slice Std.U8)
+  (lock_time : Std.U32) :
+  Result unsigned.UnsignedTransaction
+  := do
+  ok
+    {
+      version := header.version,
+      input_count := header.inputs,
+      inputs,
+      output_count := header.outputs,
+      outputs,
+      lock_time,
+      maps := true
+    }
+
+/-- [oxivault_signer_core::psbt::check_output]:
+    Source: 'src/psbt.rs', lines 129:0-132:1 -/
+def psbt.check_output
+  (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
+  let r ← fields_v2.output map
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    ok (core.result.Result.Ok ())
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame refusal.Refusal) residual
+
+/-- [oxivault_signer_core::psbt::check_outputs]: loop 0:
+    Source: 'src/psbt.rs', lines 122:4-127:1 -/
+@[rust_loop]
+def psbt.check_outputs_loop
+  (iter : core.ops.range.Range Std.Usize) (reader : wire.Reader) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => ok (core.result.Result.Ok ())
+  | some _ =>
+    let s ← wire.Reader.impl.rest reader
+    let r ← psbt.check_output s
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, reader1) ← psbt.skip_map reader
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        psbt.check_outputs_loop iter1 reader1
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::check_outputs]:
+    Source: 'src/psbt.rs', lines 120:0-127:1 -/
+def psbt.check_outputs
+  (maps : Slice Std.U8) (count : Std.Usize) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new maps
+  psbt.check_outputs_loop { start := 0#usize, «end» := count } reader
+
+/-- [oxivault_signer_core::psbt::check_inputs]: loop 0:
+    Source: 'src/psbt.rs', lines 112:4-118:1 -/
+@[rust_loop]
+def psbt.check_inputs_loop
+  (iter : core.ops.range.Range Std.Usize) (fallback : Std.U32)
+  (reader : wire.Reader) (locks : fields_v2.Locks) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let (o, iter1) ←
+    core.iter.range.IteratorRange.next core.iter.range.StepUsize iter
+  match o with
+  | none => fields_v2.Locks.choose locks fallback
+  | some _ =>
+    let s ← wire.Reader.impl.rest reader
+    let r ← fields_v2.input s
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let (r1, locks1) ← fields_v2.Locks.add locks s
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r2, reader1) ← psbt.skip_map reader
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          psbt.check_inputs_loop iter1 fallback reader1 locks1
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.U32 (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.U32 (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U32 (core.convert.FromSame refusal.Refusal) residual
+partial_fixpoint
+
+/-- [oxivault_signer_core::psbt::check_inputs]:
+    Source: 'src/psbt.rs', lines 109:0-118:1 -/
+def psbt.check_inputs
+  (maps : Slice Std.U8) (count : Std.Usize) (fallback : Std.U32) :
+  Result (core.result.Result Std.U32 refusal.Refusal)
+  := do
+  let reader ← wire.Reader.new maps
+  let locks ← fields_v2.Locks.new
+  psbt.check_inputs_loop { start := 0#usize, «end» := count } fallback reader
+    locks
+
+/-- [oxivault_signer_core::psbt::read_v2]:
+    Source: 'src/psbt.rs', lines 90:0-107:1 -/
+def psbt.read_v2
+  (head : Slice Std.U8) (global : Slice Std.U8) (reader : wire.Reader) :
+  Result (core.result.Result psbt.Psbt refusal.Refusal)
+  := do
+  let r ← fields_v2.header global
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let inputs ← wire.Reader.impl.rest reader
+    let (r1, reader1) ← psbt.read_maps reader val.inputs
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let inputs1 ← wire.Reader.since reader1 inputs
+      let outputs ← wire.Reader.impl.rest reader1
+      let (r2, reader2) ← psbt.read_maps reader1 val.outputs
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r3 ← wire.Reader.finish reader2
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let r4 ← psbt.check_inputs inputs1 val.inputs val.fallback
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            let r5 ← psbt.check_outputs outputs val.outputs
+            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf5 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let transaction ←
+                unsigned.UnsignedTransaction.from_maps val inputs1 outputs val1
+              ok (core.result.Result.Ok
+                { head, transaction, inputs := inputs1, outputs })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+
 /-- [oxivault_signer_core::psbt::{oxivault_signer_core::psbt::Psbt<'a>}::parse]:
-    Source: 'src/psbt.rs', lines 33:4-60:5
+    Source: 'src/psbt.rs', lines 33:4-64:5
     Visibility: public -/
 def psbt.Psbt.parse
   (file : Slice Std.U8) :
@@ -2230,61 +2991,75 @@ def psbt.Psbt.parse
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let r3 ← psbt.check_version val
-        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let r4 ← psbt.find global psbt.UNSIGNED_TX
-          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-          match cf4 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            match val1 with
-            | none =>
-              ok (core.result.Result.Err refusal.Refusal.NoUnsignedTransaction)
-            | some bytes =>
-              let r5 ← unsigned.UnsignedTransaction.parse bytes
-              let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf5 with
-              | core.ops.control_flow.ControlFlow.Continue ut =>
-                let head ← wire.Reader.since reader2 file
-                let inputs ← wire.Reader.impl.rest reader2
-                let i ← unsigned.UnsignedTransaction.impl.input_count ut
-                let (r6, reader3) ← psbt.read_maps reader2 i
-                let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                match cf6 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let inputs1 ← wire.Reader.since reader3 inputs
-                  let outputs ← wire.Reader.impl.rest reader3
-                  let i1 ← unsigned.UnsignedTransaction.impl.output_count ut
-                  let (r7, reader4) ← psbt.read_maps reader3 i1
-                  let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                  match cf7 with
+        let b ← psbt.is_v2 val
+        if b
+        then
+          let s ← wire.Reader.since reader2 file
+          psbt.read_v2 s global reader2
+        else
+          let r3 ← psbt.check_version val
+          let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let r4 ← psbt.find global psbt.UNSIGNED_TX
+            let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              match val1 with
+              | none =>
+                ok (core.result.Result.Err
+                  refusal.Refusal.NoUnsignedTransaction)
+              | some bytes =>
+                let r5 ← unsigned.UnsignedTransaction.parse bytes
+                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue ut =>
+                  let head ← wire.Reader.since reader2 file
+                  let inputs ← wire.Reader.impl.rest reader2
+                  let i ← unsigned.UnsignedTransaction.impl.input_count ut
+                  let (r6, reader3) ← psbt.read_maps reader2 i
+                  let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                  match cf6 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r8 ← wire.Reader.finish reader4
-                    let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
-                    match cf8 with
+                    let inputs1 ← wire.Reader.since reader3 inputs
+                    let outputs ← wire.Reader.impl.rest reader3
+                    let i1 ←
+                      unsigned.UnsignedTransaction.impl.output_count ut
+                    let (r7, reader4) ← psbt.read_maps reader3 i1
+                    let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                    match cf7 with
                     | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r9 ← psbt.check_v0 global 1#usize 2#u64 6#u64
-                      let cf9 ← core.result.Result.Insts.CoreOpsTry.branch r9
-                      match cf9 with
+                      let r8 ← wire.Reader.finish reader4
+                      let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
+                      match cf8 with
                       | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r10 ← psbt.check_v0 inputs1 i 14#u64 18#u64
-                        let cf10 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r10
-                        match cf10 with
+                        let r9 ← psbt.check_v0 global 1#usize 2#u64 6#u64
+                        let cf9 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r9
+                        match cf9 with
                         | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r11 ← psbt.check_v0 outputs i1 3#u64 4#u64
-                          let cf11 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r11
-                          match cf11 with
+                          let r10 ← psbt.check_v0 inputs1 i 14#u64 18#u64
+                          let cf10 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r10
+                          match cf10 with
                           | core.ops.control_flow.ControlFlow.Continue _ =>
-                            ok (core.result.Result.Ok
-                              {
-                                head,
-                                transaction := ut,
-                                inputs := inputs1,
-                                outputs
-                              })
+                            let r11 ← psbt.check_v0 outputs i1 3#u64 4#u64
+                            let cf11 ←
+                              core.result.Result.Insts.CoreOpsTry.branch r11
+                            match cf11 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              ok (core.result.Result.Ok
+                                {
+                                  head,
+                                  transaction := ut,
+                                  inputs := inputs1,
+                                  outputs
+                                })
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                                psbt.Psbt (core.convert.FromSame
+                                refusal.Refusal) residual
                           | core.ops.control_flow.ControlFlow.Break residual =>
                             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                               psbt.Psbt (core.convert.FromSame refusal.Refusal)
@@ -2308,15 +3083,12 @@ def psbt.Psbt.parse
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
@@ -2328,7 +3100,7 @@ def psbt.Psbt.parse
       psbt.Psbt (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::psbt::check_signature_room]: loop 0:
-    Source: 'src/psbt.rs', lines 178:4-185:1 -/
+    Source: 'src/psbt.rs', lines 235:4-242:1 -/
 @[rust_loop]
 def psbt.check_signature_room_loop
   (reader : wire.Reader) (count : Std.Usize) :
@@ -2351,14 +3123,14 @@ def psbt.check_signature_room_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::psbt::check_signature_room]:
-    Source: 'src/psbt.rs', lines 175:0-185:1 -/
+    Source: 'src/psbt.rs', lines 232:0-242:1 -/
 def psbt.check_signature_room
   (map : Slice Std.U8) : Result (core.result.Result Unit refusal.Refusal) := do
   let reader ← wire.Reader.new map
   psbt.check_signature_room_loop reader 0#usize
 
 /-- [oxivault_signer_core::psbt::fields]:
-    Source: 'src/psbt.rs', lines 209:0-214:1 -/
+    Source: 'src/psbt.rs', lines 266:0-271:1 -/
 def psbt.fields
   (map : Slice Std.U8) :
   Result (core.result.Result (Slice Std.U8) refusal.Refusal)
@@ -2756,7 +3528,7 @@ def transactions.Output.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [oxivault_signer_core::unsigned::{impl core::clone::Clone for oxivault_signer_core::unsigned::UnsignedTransaction<'a>}::clone]:
-    Source: 'src/unsigned.rs', lines 8:9-8:14
+    Source: 'src/unsigned.rs', lines 10:9-10:14
     Visibility: public -/
 def unsigned.UnsignedTransaction.Insts.CoreCloneClone.clone
   (self : unsigned.UnsignedTransaction) :
@@ -2765,7 +3537,7 @@ def unsigned.UnsignedTransaction.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [oxivault_signer_core::unsigned::{impl core::clone::Clone for oxivault_signer_core::unsigned::UnsignedTransaction<'a>}]
-    Source: 'src/unsigned.rs', lines 8:9-8:14 -/
+    Source: 'src/unsigned.rs', lines 10:9-10:14 -/
 @[reducible]
 def unsigned.UnsignedTransaction.Insts.CoreCloneClone : core.clone.Clone
   unsigned.UnsignedTransaction := {
@@ -2773,7 +3545,7 @@ def unsigned.UnsignedTransaction.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [oxivault_signer_core::unsigned::{impl core::marker::Copy for oxivault_signer_core::unsigned::UnsignedTransaction<'a>}]
-    Source: 'src/unsigned.rs', lines 8:16-8:20 -/
+    Source: 'src/unsigned.rs', lines 10:16-10:20 -/
 @[reducible]
 def unsigned.UnsignedTransaction.Insts.CoreMarkerCopy : core.marker.Copy
   unsigned.UnsignedTransaction := {

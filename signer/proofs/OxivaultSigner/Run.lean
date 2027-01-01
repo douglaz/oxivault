@@ -206,7 +206,7 @@ def reasons : refusal.Refusal → Unit
   | .NoPreviousTransaction | .PreviousTransactionMismatch | .PreviousOutputMissing
   | .AmountTooLarge | .OutputsExceedInputs | .WitnessUtxoMismatch | .UnexpectedSighashType
   | .InputNotOurs | .TwoClaims | .UnexpectedPath | .KeyMismatch | .ScriptMismatch | .NotAPsbt
-  | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .PsbtVersion2
+  | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .MixedVersions | .MissingField | .FieldLength | .InvalidLock | .Modifiable
   | .UnknownPsbtVersion | .NoAddress | .OutOfRange | .Rejected
   | .SignatureCount | .SignatureLength | .AlreadySigned | .OutputTooSmall | .KeySpaceTooSmall
   | .SignatureSpaceTooSmall | .BadSignature

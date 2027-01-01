@@ -131,7 +131,7 @@ theorem sign_all_loop_spec (laws : CurveLaws inst c) {file : core_rs.psbt.Psbt}
     (done : GoodUpTo inst c t spent iter.start.val space) :
     core_rs.signing.sign_all_loop inst iter c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs w.master
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs w.master
       w.fingerprint w.keys hashes space ⦃ answer space' => space'.val.length = space.val.length ∧
       match answer with
       | Ok _ => GoodUpTo inst c t spent t.inputs.length space'

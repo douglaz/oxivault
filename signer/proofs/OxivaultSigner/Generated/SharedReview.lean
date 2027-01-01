@@ -360,11 +360,11 @@ def shared_review.review_outputs_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (s : Slice Std.U8)
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
-  (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
-  (branches : shared_review.Branches) (limit : change.ChangeLimit)
-  (space : Slice keys.WalletKey) (total_out : Std.U64) (to_others : Std.U64)
-  (to_ourselves : Std.U64) (payments : Std.U64) (has_payment : Bool)
-  (has_own : Bool) :
+  (s2 : Slice Std.U8) (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8)
+  (s4 : Slice Std.U8) (branches : shared_review.Branches)
+  (limit : change.ChangeLimit) (space : Slice keys.WalletKey)
+  (total_out : Std.U64) (to_others : Std.U64) (to_ourselves : Std.U64)
+  (payments : Std.U64) (has_payment : Bool) (has_own : Bool) :
   Result ((core.result.Result review.Totals refusal.Refusal) × (Slice
     keys.WalletKey))
   := do
@@ -393,7 +393,8 @@ def shared_review.review_outputs_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -411,26 +412,26 @@ def shared_review.review_outputs_loop
         | shared_review.Pays.Change =>
           let s5 := index_mut_back key
           shared_review.review_outputs_loop curveCurveInst iter1 curve s i i1
-            s1 i2 s2 i3 s3 s4 branches limit s5 val1 to_others to_ourselves
+            s1 i2 s2 i3 b s3 s4 branches limit s5 val1 to_others to_ourselves
             payments has_payment has_own
         | shared_review.Pays.Ours =>
           let to_ourselves1 ← to_ourselves + amount
           let s5 := index_mut_back key
           shared_review.review_outputs_loop curveCurveInst iter1 curve s i i1
-            s1 i2 s2 i3 s3 s4 branches limit s5 val1 to_others to_ourselves1
+            s1 i2 s2 i3 b s3 s4 branches limit s5 val1 to_others to_ourselves1
             payments has_payment true
         | shared_review.Pays.Others =>
           let to_others1 ← to_others + amount
           let payments1 ← payments + amount
           let s5 := index_mut_back key
           shared_review.review_outputs_loop curveCurveInst iter1 curve s i i1
-            s1 i2 s2 i3 s3 s4 branches limit s5 val1 to_others1 to_ourselves
+            s1 i2 s2 i3 b s3 s4 branches limit s5 val1 to_others1 to_ourselves
             payments1 true has_own
         | shared_review.Pays.Data =>
           let to_others1 ← to_others + amount
           let s5 := index_mut_back key
           shared_review.review_outputs_loop curveCurveInst iter1 curve s i i1
-            s1 i2 s2 i3 s3 s4 branches limit s5 val1 to_others1 to_ourselves
+            s1 i2 s2 i3 b s3 s4 branches limit s5 val1 to_others1 to_ourselves
             payments has_payment has_own
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -459,8 +460,8 @@ def shared_review.review_outputs
     { start := 0#usize, «end» := i } curve file.head file.transaction.version
     file.transaction.input_count file.transaction.inputs
     file.transaction.output_count file.transaction.outputs
-    file.transaction.lock_time file.inputs file.outputs branches limit space
-    0#u64 0#u64 0#u64 0#u64 false false
+    file.transaction.lock_time file.transaction.maps file.inputs file.outputs
+    branches limit space 0#u64 0#u64 0#u64 0#u64 false false
 
 /-- [oxivault_signer_core::shared_review::shared_funding]:
     Source: 'src/shared_review.rs', lines 251:0-257:1 -/
@@ -566,9 +567,10 @@ def shared_review.review_inputs_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (s : Slice Std.U8)
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
-  (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
-  (branches : shared_review.Branches) (space : Slice keys.WalletKey)
-  (total_in : Std.U64) (limit : change.ChangeLimit) :
+  (s2 : Slice Std.U8) (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8)
+  (s4 : Slice Std.U8) (branches : shared_review.Branches)
+  (space : Slice keys.WalletKey) (total_in : Std.U64)
+  (limit : change.ChangeLimit) :
   Result ((core.result.Result (Std.U64 × change.ChangeLimit) refusal.Refusal)
     × (Slice keys.WalletKey))
   := do
@@ -588,7 +590,8 @@ def shared_review.review_inputs_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -604,7 +607,7 @@ def shared_review.review_inputs_loop
       | core.ops.control_flow.ControlFlow.Continue val1 =>
         let s5 ← Slice.update space i4 key
         shared_review.review_inputs_loop curveCurveInst iter1 curve s i i1 s1
-          i2 s2 i3 s3 s4 branches s5 val1 limit1
+          i2 s2 i3 b s3 s4 branches s5 val1 limit1
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -633,8 +636,8 @@ def shared_review.review_inputs
     { start := 0#usize, «end» := i } curve file.head file.transaction.version
     file.transaction.input_count file.transaction.inputs
     file.transaction.output_count file.transaction.outputs
-    file.transaction.lock_time file.inputs file.outputs branches space 0#u64
-    limit
+    file.transaction.lock_time file.transaction.maps file.inputs file.outputs
+    branches space 0#u64 limit
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedReview<'a>}::new]:
     Source: 'src/shared_review.rs', lines 39:4-99:5
@@ -1018,10 +1021,10 @@ def shared_review.topic_pages (topic : pages.Topic) : Result Std.Usize := do
 def shared_review.shared_pages_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (b : Bool) (b1 : Bool) (i8 : Std.U32) (i9 : Std.U32)
+  (i7 : Std.U64) (b1 : Bool) (b2 : Bool) (i8 : Std.U32) (i9 : Std.U32)
   (count : Std.Usize) :
   Result (core.result.Result Std.Usize refusal.Refusal)
   := do
@@ -1043,7 +1046,8 @@ def shared_review.shared_pages_loop
                   inputs := s1,
                   output_count := i2,
                   outputs := s2,
-                  lock_time := i3
+                  lock_time := i3,
+                  maps := b
                 },
               inputs := s3,
               outputs := s4
@@ -1054,8 +1058,8 @@ def shared_review.shared_pages_loop
           to_others := i5,
           to_ourselves := i6,
           payments := i7,
-          has_payment := b,
-          has_own := b1,
+          has_payment := b1,
+          has_own := b2,
           lock_height := i8,
           delay := i9
         } i10
@@ -1064,8 +1068,8 @@ def shared_review.shared_pages_loop
     | core.ops.control_flow.ControlFlow.Continue val =>
       let i11 ← shared_review.topic_pages val
       let count1 ← count + i11
-      shared_review.shared_pages_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl
-        i4 i5 i6 i7 b b1 i8 i9 count1
+      shared_review.shared_pages_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+        cl i4 i5 i6 i7 b1 b2 i8 i9 count1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame refusal.Refusal) residual
@@ -1084,10 +1088,11 @@ def shared_review.shared_pages
     facts.file.head facts.file.transaction.version
     facts.file.transaction.input_count facts.file.transaction.inputs
     facts.file.transaction.output_count facts.file.transaction.outputs
-    facts.file.transaction.lock_time facts.file.inputs facts.file.outputs
-    facts.wallet.master facts.wallet.fingerprint facts.wallet.keys facts.limit
-    facts.fee facts.to_others facts.to_ourselves facts.payments
-    facts.has_payment facts.has_own facts.lock_height facts.delay 1#usize
+    facts.file.transaction.lock_time facts.file.transaction.maps
+    facts.file.inputs facts.file.outputs facts.wallet.master
+    facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
+    facts.to_others facts.to_ourselves facts.payments facts.has_payment
+    facts.has_own facts.lock_height facts.delay 1#usize
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::new]:
     Source: 'src/shared_review.rs', lines 364:4-371:5
@@ -1179,10 +1184,10 @@ def shared_review.show_topic
 def shared_review.shared_page_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (b : Bool) (b1 : Bool) (i8 : Std.U32) (i9 : Std.U32)
+  (i7 : Std.U64) (b1 : Bool) (b2 : Bool) (i8 : Std.U32) (i9 : Std.U32)
   (n : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
   := do
@@ -1204,7 +1209,8 @@ def shared_review.shared_page_loop
                   inputs := s1,
                   output_count := i2,
                   outputs := s2,
-                  lock_time := i3
+                  lock_time := i3,
+                  maps := b
                 },
               inputs := s3,
               outputs := s4
@@ -1215,8 +1221,8 @@ def shared_review.shared_page_loop
           to_others := i5,
           to_ourselves := i6,
           payments := i7,
-          has_payment := b,
-          has_own := b1,
+          has_payment := b1,
+          has_own := b2,
           lock_height := i8,
           delay := i9
         } i10
@@ -1230,8 +1236,8 @@ def shared_review.shared_page_loop
         ok (core.result.Result.Ok p)
       else
         let n1 ← n - count
-        shared_review.shared_page_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl
-          i4 i5 i6 i7 b b1 i8 i9 n1
+        shared_review.shared_page_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+          cl i4 i5 i6 i7 b1 b2 i8 i9 n1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         pages.Page (core.convert.FromSame refusal.Refusal) residual
@@ -1250,10 +1256,11 @@ def shared_review.shared_page
     facts.file.head facts.file.transaction.version
     facts.file.transaction.input_count facts.file.transaction.inputs
     facts.file.transaction.output_count facts.file.transaction.outputs
-    facts.file.transaction.lock_time facts.file.inputs facts.file.outputs
-    facts.wallet.master facts.wallet.fingerprint facts.wallet.keys facts.limit
-    facts.fee facts.to_others facts.to_ourselves facts.payments
-    facts.has_payment facts.has_own facts.lock_height facts.delay n
+    facts.file.transaction.lock_time facts.file.transaction.maps
+    facts.file.inputs facts.file.outputs facts.wallet.master
+    facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
+    facts.to_others facts.to_ourselves facts.payments facts.has_payment
+    facts.has_own facts.lock_height facts.delay n
 
 /-- [oxivault_signer_core::shared_review::{oxivault_signer_core::shared_review::SharedPaymentSession<'a>}::page]:
     Source: 'src/shared_review.rs', lines 381:4-400:5
@@ -1467,8 +1474,8 @@ def shared_review.make_signatures_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (s : Slice Std.U8)
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
-  (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
-  (keys : Slice keys.WalletKey)
+  (s2 : Slice Std.U8) (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8)
+  (s4 : Slice Std.U8) (keys : Slice keys.WalletKey)
   (branches : Array (core.result.Result derive.PrivateKey refusal.Refusal)
   2#usize) (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
@@ -1490,7 +1497,8 @@ def shared_review.make_signatures_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -1504,7 +1512,7 @@ def shared_review.make_signatures_loop
       | core.ops.control_flow.ControlFlow.Continue val1 =>
         let s5 ← Slice.update space i4 val1
         shared_review.make_signatures_loop curveCurveInst iter1 curve s i i1 s1
-          i2 s2 i3 s3 s4 keys branches s5
+          i2 s2 i3 b s3 s4 keys branches s5
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1532,7 +1540,8 @@ def shared_review.make_signatures
     { start := 0#usize, «end» := i } curve file.head file.transaction.version
     file.transaction.input_count file.transaction.inputs
     file.transaction.output_count file.transaction.outputs
-    file.transaction.lock_time file.inputs file.outputs keys branches space
+    file.transaction.lock_time file.transaction.maps file.inputs file.outputs
+    keys branches space
 
 /-- [oxivault_signer_core::shared_review::write_shared_input]:
     Source: 'src/shared_review.rs', lines 568:0-578:1 -/
@@ -1558,7 +1567,7 @@ def shared_review.write_shared_input
 def shared_review.write_shared_inputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
   (keys : Slice keys.WalletKey) (space : Slice signed.Signature)
   (out : Slice Std.U8) («at» : Std.Usize) :
   Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice Std.U8))
@@ -1579,7 +1588,8 @@ def shared_review.write_shared_inputs_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -1593,7 +1603,7 @@ def shared_review.write_shared_inputs_loop
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        shared_review.write_shared_inputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4
+        shared_review.write_shared_inputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4
           keys space out1 val1
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -1618,8 +1628,8 @@ def shared_review.write_shared_inputs
   shared_review.write_shared_inputs_loop { start := 0#usize, «end» := i }
     file.head file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs keys space out «at»
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs keys space out «at»
 
 /-- [oxivault_signer_core::shared_review::write_shared]:
     Source: 'src/shared_review.rs', lines 544:0-553:1 -/

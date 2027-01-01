@@ -36,7 +36,7 @@ The Rust core is translated to [Lean 4 v4.37.1](https://lean-lang.org) by
 signatures assume that the elliptic curve library keeps stated laws. In short, for any words and any file:
 
 - In the translation, every public function of the core comes to an end without a panic or an overflow.
-- A file is read exactly if it is a PSBT of version 0 within the signer's limits, and it has one meaning.
+- A file is read exactly if it is a PSBT of version 0 or 2 within the signer's limits, and it has one meaning.
 - A payment gets a review exactly if the specification allows one. Among other things, every input must belong to the wallet
   and every output must be of a kind that can be shown. If any input spends from `tb1q`, include every previous
   transaction. An all-Taproot payment can supply the spent outputs alone.

@@ -1287,7 +1287,7 @@ pub fn no_noise(b: &mut Bench, files: &Files) {
 
 /// How long somebody waits, from the key to the page, in milliseconds and in cycles of the core. The
 /// emulated core reads the flash without waiting, as the real one does as long as its cache helps.
-pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
+pub fn times(b: &mut Bench, files: &Files, case: &str) {
     let measure = |b: &mut Bench, what: &str, key: &str, page: &str| {
         let cycles = |b: &Bench| b.d.wallet().core().expect("a core").cycles();
         let key = b.key_name(key);
@@ -1306,7 +1306,13 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         b.run(200);
     };
     let mut cases = Vec::new();
-    if let Some(n) = tap {
+    let tap = match case {
+        "" | "fields" => None,
+        n => Some(n.parse().expect("input count")),
+    };
+    if case == "fields" {
+        cases.push(("v2 fields".into(), crate::common::full_of_fields_v2()));
+    } else if let Some(n) = tap {
         assert!([1, 20, MAX_INPUTS].contains(&n));
         cases.push((format!("{n} Taproot inputs"), crate::common::tap_payment(n)));
     } else {

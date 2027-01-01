@@ -60,8 +60,16 @@ pub enum Refusal {
     UnexpectedKeyData,
     /// The file has no unsigned transaction.
     NoUnsignedTransaction,
-    /// The file uses a version 2 field (BIP-370).
-    PsbtVersion2,
+    /// The file mixes fields of PSBT versions 0 and 2.
+    MixedVersions,
+    /// A required transaction field is absent.
+    MissingField,
+    /// A one-byte field has the wrong length.
+    FieldLength,
+    /// The inputs require conflicting or invalid lock times.
+    InvalidLock,
+    /// The file still allows inputs or outputs to change.
+    Modifiable,
     /// The file is a PSBT of a version that is neither 0 nor 2.
     UnknownPsbtVersion,
     /// The script of an output has no address.

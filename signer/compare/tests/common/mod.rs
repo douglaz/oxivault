@@ -28,7 +28,7 @@ pub fn name(refusal: Refusal) -> String {
         PreviousTransactionMismatch PreviousOutputMissing AmountTooLarge OutputsExceedInputs
         WitnessUtxoMismatch UnexpectedSighashType InputNotOurs TwoClaims UnexpectedPath
         KeyMismatch ScriptMismatch NotAPsbt TooManyFields DuplicateKey UnexpectedKeyData
-        NoUnsignedTransaction PsbtVersion2 UnknownPsbtVersion NoAddress OutOfRange Rejected
+        NoUnsignedTransaction MixedVersions MissingField FieldLength InvalidLock Modifiable UnknownPsbtVersion NoAddress OutOfRange Rejected
         KeySpaceTooSmall SignatureCount SignatureLength AlreadySigned OutputTooSmall
         UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile

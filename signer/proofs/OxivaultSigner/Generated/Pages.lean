@@ -212,10 +212,10 @@ def pages.topic
 def pages.page_count_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (b : Bool) (b1 : Bool) (i8 : Std.U32) (i9 : Std.U32)
+  (i7 : Std.U64) (b1 : Bool) (b2 : Bool) (i8 : Std.U32) (i9 : Std.U32)
   (count : Std.Usize) :
   Result (core.result.Result Std.Usize refusal.Refusal)
   := do
@@ -237,7 +237,8 @@ def pages.page_count_loop
                   inputs := s1,
                   output_count := i2,
                   outputs := s2,
-                  lock_time := i3
+                  lock_time := i3,
+                  maps := b
                 },
               inputs := s3,
               outputs := s4
@@ -248,8 +249,8 @@ def pages.page_count_loop
           to_others := i5,
           to_ourselves := i6,
           payments := i7,
-          has_payment := b,
-          has_own := b1,
+          has_payment := b1,
+          has_own := b2,
           lock_height := i8,
           delay := i9
         } i10
@@ -259,8 +260,8 @@ def pages.page_count_loop
       let i11 ← pages.row_count val
       let i12 ← texts.piece_count i11 pages.ROWS
       let count1 ← count + i12
-      pages.page_count_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl i4 i5 i6
-        i7 b b1 i8 i9 count1
+      pages.page_count_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5 cl i4 i5 i6
+        i7 b1 b2 i8 i9 count1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame refusal.Refusal) residual
@@ -279,10 +280,10 @@ def pages.page_count
     facts.file.transaction.version facts.file.transaction.input_count
     facts.file.transaction.inputs facts.file.transaction.output_count
     facts.file.transaction.outputs facts.file.transaction.lock_time
-    facts.file.inputs facts.file.outputs facts.wallet.master
-    facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
-    facts.to_others facts.to_ourselves facts.payments facts.has_payment
-    facts.has_own facts.lock_height facts.delay 0#usize
+    facts.file.transaction.maps facts.file.inputs facts.file.outputs
+    facts.wallet.master facts.wallet.fingerprint facts.wallet.keys facts.limit
+    facts.fee facts.to_others facts.to_ourselves facts.payments
+    facts.has_payment facts.has_own facts.lock_height facts.delay 0#usize
 
 /-- [oxivault_signer_core::pages::{oxivault_signer_core::review::Review<'_0>}::page_count]:
     Source: 'src/pages.rs', lines 65:4-67:5 -/
@@ -735,10 +736,10 @@ def pages.page_of
 def pages.page_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (cl : change.ChangeLimit) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
-  (i7 : Std.U64) (b : Bool) (b1 : Bool) (i8 : Std.U32) (i9 : Std.U32)
+  (i7 : Std.U64) (b1 : Bool) (b2 : Bool) (i8 : Std.U32) (i9 : Std.U32)
   (n : Std.Usize) (before : Std.Usize) :
   Result (core.result.Result pages.Page refusal.Refusal)
   := do
@@ -760,7 +761,8 @@ def pages.page_loop
                   inputs := s1,
                   output_count := i2,
                   outputs := s2,
-                  lock_time := i3
+                  lock_time := i3,
+                  maps := b
                 },
               inputs := s3,
               outputs := s4
@@ -771,8 +773,8 @@ def pages.page_loop
           to_others := i5,
           to_ourselves := i6,
           payments := i7,
-          has_payment := b,
-          has_own := b1,
+          has_payment := b1,
+          has_own := b2,
           lock_height := i8,
           delay := i9
         } i10
@@ -787,8 +789,8 @@ def pages.page_loop
            ok (core.result.Result.Ok p)
       else
         let before1 ← before + count
-        pages.page_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 cl i4 i5 i6 i7 b
-          b1 i8 i9 n before1
+        pages.page_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5 cl i4 i5 i6 i7
+          b1 b2 i8 i9 n before1
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         pages.Page (core.convert.FromSame refusal.Refusal) residual
@@ -807,10 +809,10 @@ def pages.page
     facts.file.transaction.version facts.file.transaction.input_count
     facts.file.transaction.inputs facts.file.transaction.output_count
     facts.file.transaction.outputs facts.file.transaction.lock_time
-    facts.file.inputs facts.file.outputs facts.wallet.master
-    facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee
-    facts.to_others facts.to_ourselves facts.payments facts.has_payment
-    facts.has_own facts.lock_height facts.delay n 0#usize
+    facts.file.transaction.maps facts.file.inputs facts.file.outputs
+    facts.wallet.master facts.wallet.fingerprint facts.wallet.keys facts.limit
+    facts.fee facts.to_others facts.to_ourselves facts.payments
+    facts.has_payment facts.has_own facts.lock_height facts.delay n 0#usize
 
 /-- [oxivault_signer_core::pages::{oxivault_signer_core::review::Review<'_0>}::page]:
     Source: 'src/pages.rs', lines 70:4-72:5 -/

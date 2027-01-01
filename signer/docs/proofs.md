@@ -2,7 +2,18 @@
 
 ## What is proven
 
-For every input that Rust allows, on 32-bit and 64-bit machines:
+The payment theorems apply to PSBT versions 0 and 2. In [the file specification](../proofs/OxivaultSigner/Spec/File.lean),
+version 0 carries the unsigned transaction. Version 2 supplies its fields in the maps.
+[BIP-370 lock selection](../proofs/OxivaultSigner/Spec/V2.lean) takes the greatest requirement of a
+type all constrained inputs allow, preferring height when both work. Without requirements the
+fallback applies, or zero when absent. Incompatible requirements fail. The same review rules
+then check the transaction, including the restriction on time locks.
+
+The signer accepts only fixed payments. In version 2 the two low bits of the optional
+transaction flags must be clear. ALL and DEFAULT therefore leave the flags alone, including
+the SINGLE bit and unknown bits. W1 applies without an exception.
+
+The following results hold for every input that Rust allows on 32-bit and 64-bit machines.
 
 | | |
 |---|---|

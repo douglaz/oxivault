@@ -366,7 +366,7 @@ theorem write_inputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wall
     (out : Slice U8) (at' : Usize) (s : List UInt8) (written : Written out at' s) :
     core_rs.signed.write_inputs_loop iter file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs w.master w.fingerprint
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs w.master w.fingerprint
       w.keys signatures out at' ⦃ r out' => out'.val.length = out.val.length ∧
         match r with
         | .Ok next => Ready p owners signatures iter.start.val ∧ Written out' next
@@ -507,6 +507,29 @@ theorem write_spec {file : core_rs.psbt.Psbt} {w : core_rs.keys.Wallet} {bytes :
     exact ⟨ ready.1, ready.2, by rw [w3.1]; omega, by rw [w3.1]; exact w3.2 ⟩
   · exact fun _ _ => by rw [← len]; exact w3
 
+/-- A signature cannot change an outpoint, sequence or lock requirement. -/
+theorem signed_rows {ms ns : List Map} {ins : List Input}
+    (same : List.Forall₂ (fun m n => ∀ k, 14 ≤ k → k ≤ 18 →
+        Spec.V2.field n k = Spec.V2.field m k) ms ns)
+    (rel : List.Forall₂ (fun m i => Spec.V2.input m = some i) ms ins)
+    (init : Spec.V2.Locks) :
+    List.Forall₂ (fun m i => Spec.V2.input m = some i) ns ins ∧
+    ns.foldlM Spec.V2.Locks.includeInput init = ms.foldlM Spec.V2.Locks.includeInput init := by
+  induction same generalizing ins init with
+  | nil => exact ⟨rel, rfl⟩
+  | @cons m n ms ns h _ ih =>
+    cases rel with
+    | cons first tail =>
+      have input : Spec.V2.input n = Spec.V2.input m := by
+        simp only [Spec.V2.input, Spec.V2.required, Spec.V2.optional,
+          h 14 (by decide) (by decide), h 15 (by decide) (by decide), h 16 (by decide) (by decide)]
+      have locks : init.includeInput n = init.includeInput m := by
+        simp only [Spec.V2.Locks.includeInput, Spec.V2.limit,
+          h 17 (by decide) (by decide), h 18 (by decide) (by decide)]
+      refine ⟨.cons (input.trans first) (ih tail init).1, ?_⟩
+      simp only [List.foldlM_cons, locks]
+      exact congrArg (fun f => init.includeInput m >>= f) (funext fun s => (ih tail s).2)
+
 /-- The signed file is a file for the same transaction. -/
 theorem signed_valid {p : Psbt} {t : Spec.Transaction} (h : p.For t)
     {owners : List Key} {ders : List (List UInt8)} (keys : owners.length = p.inputs.length)
@@ -514,17 +537,32 @@ theorem signed_valid {p : Psbt} {t : Spec.Transaction} (h : p.For t)
     (r : p.Signable owners ders) : (p.sign owners ders).For t := by
   have length : (p.sign owners ders).inputs.length = p.inputs.length := by
     simp [Psbt.sign, Psbt.addToInputs, keys, r.oneEach]
-  have types : ∀ m ∈ (p.sign owners ders).inputs, m.Excludes 0x0e 0x12 := by
-    intro m hm
-    obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem hm
-    simp only [Psbt.sign, Psbt.addToInputs, List.getElem_zipWith]
-    intro field hf
-    rcases List.mem_append.mp hf with old | new
-    · exact h.inputTypes _ (List.getElem_mem _) field old
-    obtain rfl := List.mem_singleton.mp new
-    unfold signatureField
-    split <;> norm_num [tapKeySig, partialSig, inPartialSig]
-  refine { h with inputs := ?_, inputMaps := length.trans h.inputMaps, inputTypes := types }
+  have format : (p.sign owners ders).Version0 t ∨ (p.sign owners ders).Version2 t := by
+    rcases h.format with zero | two
+    · left
+      refine ⟨zero.version, zero.transaction, zero.globalTypes, ?_, zero.outputTypes⟩
+      intro m hm
+      obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem hm
+      simp only [Psbt.sign, Psbt.addToInputs, List.getElem_zipWith]
+      intro field hf
+      rcases List.mem_append.mp hf with old | new
+      · exact zero.inputTypes _ (List.getElem_mem _) field old
+      obtain rfl := List.mem_singleton.mp new
+      unfold signatureField
+      split <;> norm_num [tapKeySig, partialSig, inPartialSig]
+    · right
+      obtain ⟨v, g, s, hg, hv, ni, no, hi, ho, fold, choice⟩ := two
+      have same : List.Forall₂ (fun m n => ∀ k, 14 ≤ k → k ≤ 18 →
+          Spec.V2.field n k = Spec.V2.field m k) p.inputs (p.sign owners ders).inputs := by
+        refine List.forall₂_iff_get.mpr ⟨length.symm, fun i lt lt' k lo up => ?_⟩
+        simp only [Psbt.sign, Psbt.addToInputs, List.get_eq_getElem, List.getElem_zipWith]
+        have a : 19 ≠ k := by omega
+        have b : 2 ≠ k := by omega
+        unfold signatureField
+        split <;> simp [Spec.V2.field, Map.fields, tapKeySig, partialSig, inPartialSig, a, b]
+      obtain ⟨rel, eq⟩ := signed_rows same hi {}
+      exact ⟨v, g, s, hg, hv, ni, no, rel, ho, eq.trans fold, choice⟩
+  refine { h with inputs := ?_, inputMaps := length.trans h.inputMaps, format := format }
   intro m' hm'
   obtain ⟨ i, lt, rfl ⟩ := List.getElem_of_mem hm'
   rw [length] at lt

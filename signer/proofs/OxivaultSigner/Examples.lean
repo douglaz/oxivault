@@ -101,9 +101,14 @@ macro "lengths" : tactic => `(tactic| simp [Spec.Transaction.Fits, Spec.Input.Fi
 theorem file_for_payment (back : Spec.Map) (fits : back.Fits) :
     (file back).For payment ↔ back.Excludes 3 4 := by
   constructor
-  · exact fun h => h.outputTypes back (by simp [file])
+  · intro h
+    rcases h.format with zero | two
+    · exact zero.outputTypes back (by simp [file])
+    · have bad := Proofs.has_unique (show (file back).global.Has Spec.globalVersion
+          (some (Spec.littleEndian 4 0)) from rfl) two.1
+      exact False.elim ((by decide : some (Spec.littleEndian 4 0) ≠ some (Spec.littleEndian 4 2)) bad)
   intro allowed
-  refine ⟨ ⟨ ?_, ?_ ⟩, ?_, ?_, .inr rfl, rfl, by lengths, ?_, rfl, rfl, ?_, ?_, ?_ ⟩
+  refine ⟨ ⟨ ?_, ?_ ⟩, ?_, ?_, by lengths, ?_, rfl, rfl, .inl ⟨.inr rfl, rfl, ?_, ?_, ?_⟩ ⟩
   · simp only [file, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     refine ⟨ ?_, ?_, ?_ ⟩ <;> lengths
   · simp only [file, List.map_cons, List.map_nil, Spec.Pair.key]; decide
@@ -251,7 +256,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 #guard refuses (parse (withGlobal ⟨ 0x00, [1], [] ⟩).bytes) .UnexpectedKeyData
 #guard refuses (parse { usual with global := [] }.bytes) .NoUnsignedTransaction
 #guard refuses (parse { fileFor payment with
-  global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [2, 0, 0, 0] ⟩] }.bytes) .PsbtVersion2
+  global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [2, 0, 0, 0] ⟩] }.bytes) .MixedVersions
 #guard refuses (parse { fileFor payment with
   global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [1, 0, 0, 0] ⟩] }.bytes) .UnknownPsbtVersion
 #guard refuses (next (parse usual.bytes) fun file =>

@@ -137,8 +137,11 @@ It also explains when a payment needs every previous transaction and when the fe
   words put no real money at risk.
 - **A second file is a second payment** even if the computer says the first failed and asks you
   to sign again, because both can go through and the signer keeps no record of what it signed.
-- PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. The global part, each input and each output has at most 40 fields, and an
+- PSBT versions 0 and 2, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 writes version 2
+  by default. Sparrow 2.5.7 saves version 0. The signer keeps the version and shows the same pages
+  for the same payment. If a file still allows inputs or outputs to change, finish choosing them
+  in the wallet and export a fixed payment.
+- The global part, each input and each output has at most 40 fields, and an
   input at most 39 before this signer adds its signature. A file has at most 160 KB, and has to be on the
   card itself, not in a folder.
 - The signer writes to FAT32 volumes of at most 8,447,998 data clusters. That is about 258 GiB at

@@ -39,7 +39,7 @@ theorem spent_before_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : 
     (st : Stands tx t) (iter : core.ops.range.Range Usize) (input : core_rs.transactions.Input)
     (le : iter.end.val ≤ t.inputs.length) :
     core_rs.review.spent_before_loop iter tx.version tx.input_count tx.inputs tx.output_count
-      tx.outputs tx.lock_time input ⦃ r => ∃ found, r = .Ok found ∧ (found = true ↔
+      tx.outputs tx.lock_time tx.maps input ⦃ r => ∃ found, r = .Ok found ∧ (found = true ↔
         ∃ n, iter.start.val ≤ n ∧ n < iter.end.val ∧
           (t.inputs[n]?).map outpoint = some (outpoint (Meaning.input input))) ⦄ := by
   unfold core_rs.review.spent_before_loop
@@ -97,7 +97,7 @@ theorem refuse_duplicates_loop_spec (tx : core_rs.unsigned.UnsignedTransaction)
     (h_end : iter.end.val = t.inputs.length) (h_start : iter.start.val ≤ iter.end.val)
     (before : ((t.inputs.take iter.start.val).map outpoint).Nodup) :
     core_rs.review.refuse_duplicates_loop iter tx.version tx.input_count tx.inputs
-      tx.output_count tx.outputs tx.lock_time ⦃ r =>
+      tx.output_count tx.outputs tx.lock_time tx.maps ⦃ r =>
       match r with
       | .Ok _ => (t.inputs.map outpoint).Nodup
       | .Err _ => ¬ (t.inputs.map outpoint).Nodup ⦄ := by
@@ -191,7 +191,7 @@ theorem check_locks_loop_spec (tx : core_rs.unsigned.UnsignedTransaction) (t : S
     (seen : active = (t.inputs.take iter.start.val).any (fun i => i.sequence != 0xffffffff))
     (so_far : longest.val = ((t.inputs.take iter.start.val).map Input.delay).foldl max 0) :
     core_rs.review.check_locks_loop iter tx.version tx.input_count tx.inputs
-      tx.output_count tx.outputs tx.lock_time active longest ⦃ r =>
+      tx.output_count tx.outputs tx.lock_time tx.maps active longest ⦃ r =>
       match r with
       | .Ok (height, blocks) => (∀ i ∈ t.inputs, i.NoTimeDelay) ∧ t.effectiveLock < 500000000 ∧
           height.val = t.effectiveLock ∧ blocks.val = t.longestDelay
@@ -418,7 +418,7 @@ theorem require_all_loop_spec (file : core_rs.psbt.Psbt) (kind : U64)
     (iter : core.ops.range.Range Usize) (count : iter.end.val = p.inputs.length) :
     core_rs.review.require_all_loop iter file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs kind ⦃ r =>
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs kind ⦃ r =>
       match r with
       | .Ok _ => AllHave (p.inputs.drop iter.start.val) kind.val
       | .Err _ => ¬ AllHave (p.inputs.drop iter.start.val) kind.val ⦄ := by
@@ -866,7 +866,7 @@ theorem total_spent_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Walle
     (h_end : iter.end.val = t.inputs.length) (small : sum.val ≤ maxMoney) (k : Knows limit used) :
     core_rs.review.total_spent_loop iter file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs
       w.master w.fingerprint w.keys sum limit writer ⦃ r =>
       let Rows := List.Forall₂
         (fun (m, input) (output, key) => SpendsOwn (Meaning.wallet w) m input output key)
@@ -972,7 +972,7 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
     (part : others.val + ours.val ≤ sum.val) (less : paid.val ≤ others.val) :
     core_rs.review.total_outputs_loop iter file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs
       w.master w.fingerprint w.keys limit sum others ours paid payment own ⦃ r =>
       let Rows := List.Forall₂
         (fun (m, output) destination => GoesTo (Meaning.wallet w) used m output destination)
@@ -1021,7 +1021,7 @@ theorem total_outputs_loop_spec (file : core_rs.psbt.Psbt) (w : core_rs.keys.Wal
           (before ++ [(t.outputs[iter.start.val].amount, Meaning.destination s.destination)]) →
         core_rs.review.total_outputs_loop iter' file.head file.transaction.version
         file.transaction.input_count file.transaction.inputs file.transaction.output_count
-        file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
+        file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs
         w.master w.fingerprint w.keys limit sum' others1 ours1 paid1 payment1 own1 ⦃ r =>
         let Rows := List.Forall₂
           (fun (m, output) destination => GoesTo (Meaning.wallet w) used m output destination)

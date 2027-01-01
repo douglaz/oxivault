@@ -37,6 +37,47 @@ theorem few_output_pages (count : Nat) (os : List Spec.Output) (ds : List Destin
     simp only [Small] at h
     omega
 
+/-- Each output map contains the length-prefixed script. Allow another eight
+bytes per output for its amount when counting pages. -/
+theorem map_bytes {ms : List Map} {os : List Output}
+    (h : List.Forall₂ (fun m o => Spec.V2.output m = some o) ms os) :
+    (os.flatMap Output.bytes).length ≤ (ms.flatMap Map.bytes).length + 8 * os.length := by
+  induction h with
+  | nil => simp
+  | @cons m o ms os field tail ih =>
+    have value : (scriptBytes o.script).length ≤ m.bytes.length := by
+      simp only [Spec.V2.output, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.pure_def, Option.some.injEq] at field
+      obtain ⟨_, _, _, _, script, hs, rfl⟩ := field
+      have f : Spec.V2.field m 4 = some (some script) := by
+        unfold Spec.V2.required at hs
+        cases eq : Spec.V2.field m 4 <;> simp [eq] at hs ⊢
+        exact hs
+      have mem : (⟨4, [], script⟩ : Pair) ∈ m := by
+        have h := V2.field_has.mp f
+        unfold Map.Has at h
+        exact (List.mem_filter.mp (show (⟨4, [], script⟩ : Pair) ∈ m.fields 4 by rw [h]; simp)).1
+      obtain ⟨a, b, eq⟩ := List.append_of_mem mem
+      rw [eq]
+      simp only [Map.bytes, List.flatMap_append, List.flatMap_cons, Pair.bytes, List.length_append]
+      omega
+    simp only [List.flatMap_cons, List.length_append, Output.bytes, littleEndian_length, List.length_cons]
+    omega
+
+theorem output_region {maps : Bool} {s : Slice U8} {os : List Output}
+    (rows : Rows maps s os Output.bytes Spec.V2.output) (bound : os.length ≤ maxOutputs) :
+    (os.flatMap Output.bytes).length ≤ Usize.max + 512 := by
+  unfold Rows at rows
+  split at rows
+  · obtain ⟨ms, eq, _, rel⟩ := rows
+    have size := map_bytes rel
+    rw [← eq, bytes_length] at size
+    unfold maxOutputs at bound
+    have := s.property
+    omega
+  · rw [← rows, bytes_length]
+    exact le_trans s.property (Nat.le_add_right _ _)
+
 theorem last_pages (told : Told) : ((last told).flatMap Topic.pages).length ≤ 7 := by
   simp only [last, List.flatMap_cons, List.flatMap_nil, List.length_append, List.length_nil,
     pages_of_rows]
@@ -152,9 +193,7 @@ theorem about (h : IsReview review p t spent ds)
         simp only [UScalar.ofNatCore_val_eq] at h3
         omega
     have most := few_output_pages (tells t (spent.map (·.1)) ds).outputs.length t.outputs ds small 0
-    have region : (t.outputs.flatMap Output.bytes).length ≤ Usize.max := by
-      rw [← h.file.transaction.outputs, bytes_length]
-      exact review.file.transaction.outputs.property
+    have region := output_region h.file.transaction.outputs h.file.transaction.unsigned.2.2
     have lastBound := last_pages (tells t (spent.map (·.1)) ds)
     have max : 4294967295 ≤ Usize.max := by scalar_tac
     rw [pages_are, topics, List.flatMap_append, List.length_append, List.flatMap_map]

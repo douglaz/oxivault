@@ -161,7 +161,7 @@ theorem page_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize
     shared_page_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
-      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
+      facts.file.transaction.lock_time facts.file.transaction.maps facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
       facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
       facts.delay n ⦃ r =>
@@ -221,7 +221,7 @@ private theorem count_loop (h : About facts told) (iter : core.ops.range.Range U
     (made : shared_pages_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
-      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
+      facts.file.transaction.lock_time facts.file.transaction.maps facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
       facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
       facts.delay count = ok (Ok n)) :

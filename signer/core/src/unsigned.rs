@@ -2,6 +2,8 @@
 
 use crate::transactions::{read_input, read_output, skip_input_list, skip_outputs};
 use crate::wire::Reader;
+use crate::{fields_v2, psbt::skip_maps};
+
 use crate::{Input, Output, Refusal, MAX_INPUTS, MAX_OUTPUTS};
 
 /// An unsigned transaction. Only [`Psbt::parse`](crate::Psbt::parse) makes one.
@@ -9,12 +11,12 @@ use crate::{Input, Output, Refusal, MAX_INPUTS, MAX_OUTPUTS};
 pub struct UnsignedTransaction<'a> {
     version: u32,
     input_count: usize,
-    /// The bytes of the inputs, and no others.
     inputs: &'a [u8],
     output_count: usize,
-    /// The bytes of the outputs, and no others.
-    outputs: &'a [u8],
+    pub(crate) outputs: &'a [u8],
     lock_time: u32,
+    /// Version 2 stores the inputs and outputs in PSBT maps.
+    pub(crate) maps: bool,
 }
 
 impl<'a> UnsignedTransaction<'a> {
@@ -43,6 +45,7 @@ impl<'a> UnsignedTransaction<'a> {
             output_count,
             outputs,
             lock_time,
+            maps: false,
         })
     }
 
@@ -62,15 +65,30 @@ impl<'a> UnsignedTransaction<'a> {
         self.lock_time
     }
 
-    /// The outputs as the transaction format writes them, without their count.
-    pub(crate) fn output_bytes(self) -> &'a [u8] {
-        self.outputs
+    pub(crate) fn from_maps(
+        header: fields_v2::Header,
+        inputs: &'a [u8],
+        outputs: &'a [u8],
+        lock_time: u32,
+    ) -> Self {
+        Self {
+            version: header.version,
+            input_count: header.inputs,
+            inputs,
+            output_count: header.outputs,
+            outputs,
+            lock_time,
+            maps: true,
+        }
     }
 
     /// The input at position `i`, counted from 0.
     pub fn input(self, i: usize) -> Result<Input, Refusal> {
         if i >= self.input_count {
             return Err(Refusal::OutOfRange);
+        }
+        if self.maps {
+            return fields_v2::input(skip_maps(self.inputs, i)?);
         }
         let mut reader = Reader::new(self.inputs);
         skip_input_list(&mut reader, i as u64)?;
@@ -82,6 +100,9 @@ impl<'a> UnsignedTransaction<'a> {
     pub fn output(self, i: usize) -> Result<Output<'a>, Refusal> {
         if i >= self.output_count {
             return Err(Refusal::OutOfRange);
+        }
+        if self.maps {
+            return fields_v2::output(skip_maps(self.outputs, i)?);
         }
         let mut reader = Reader::new(self.outputs);
         skip_outputs(&mut reader, i as u64)?;

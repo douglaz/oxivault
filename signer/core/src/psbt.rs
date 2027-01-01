@@ -1,8 +1,8 @@
-//! Partially signed transactions, version 0 (BIP-174), read in place.
+//! Partially signed transactions, versions 0 and 2 (BIP-174 and BIP-370), read in place.
 
 use crate::unsigned::UnsignedTransaction;
 use crate::wire::Reader;
-use crate::Refusal;
+use crate::{fields_v2, Refusal};
 
 /// "psbt" and 0xff.
 const MAGIC: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
@@ -35,7 +35,11 @@ impl<'a> Psbt<'a> {
         read_magic(&mut reader)?;
         let global = reader.rest();
         read_map(&mut reader)?;
-        check_version(find(global, VERSION)?)?;
+        let version = find(global, VERSION)?;
+        if is_v2(version) {
+            return read_v2(reader.since(file), global, reader);
+        }
+        check_version(version)?;
         let transaction = match find(global, UNSIGNED_TX)? {
             Some(bytes) => UnsignedTransaction::parse(bytes)?,
             None => return Err(Refusal::NoUnsignedTransaction),
@@ -81,6 +85,59 @@ impl<'a> Psbt<'a> {
     }
 }
 
+/// The global count fixes the boundary between the two lists of maps.
+/// Check map framing and uniqueness before looking up any transaction fields.
+fn read_v2<'a>(head: &'a [u8], global: &[u8], mut reader: Reader<'a>) -> Result<Psbt<'a>, Refusal> {
+    let header = fields_v2::header(global)?;
+    let inputs = reader.rest();
+    read_maps(&mut reader, header.inputs)?;
+    let inputs = reader.since(inputs);
+    let outputs = reader.rest();
+    read_maps(&mut reader, header.outputs)?;
+    reader.finish()?;
+    let lock_time = check_inputs(inputs, header.inputs, header.fallback)?;
+    check_outputs(outputs, header.outputs)?;
+    let transaction = UnsignedTransaction::from_maps(header, inputs, outputs, lock_time);
+    Ok(Psbt {
+        head,
+        transaction,
+        inputs,
+        outputs,
+    })
+}
+
+fn check_inputs(maps: &[u8], count: usize, fallback: u32) -> Result<u32, Refusal> {
+    let mut reader = Reader::new(maps);
+    let mut locks = fields_v2::Locks::new();
+    for _ in 0..count {
+        fields_v2::input(reader.rest())?;
+        locks.add(reader.rest())?;
+        skip_map(&mut reader)?;
+    }
+    locks.choose(fallback)
+}
+
+fn check_outputs(maps: &[u8], count: usize) -> Result<(), Refusal> {
+    let mut reader = Reader::new(maps);
+    for _ in 0..count {
+        check_output(reader.rest())?;
+        skip_map(&mut reader)?;
+    }
+    Ok(())
+}
+
+fn check_output(map: &[u8]) -> Result<(), Refusal> {
+    fields_v2::output(map)?;
+    Ok(())
+}
+
+fn is_v2(version: Option<&[u8]>) -> bool {
+    match version {
+        Some(value) => value == [2, 0, 0, 0].as_slice(),
+        None => false,
+    }
+}
+
 /// No map in this part of the file may contain a type in the given range.
 fn check_v0(maps: &[u8], count: usize, first: u64, last: u64) -> Result<(), Refusal> {
     let mut reader = Reader::new(maps);
@@ -93,7 +150,7 @@ fn check_v0(maps: &[u8], count: usize, first: u64, last: u64) -> Result<(), Refu
 fn check_v0_map(reader: &mut Reader<'_>, first: u64, last: u64) -> Result<(), Refusal> {
     while let Some(pair) = read_pair(reader)? {
         if first <= pair.kind && pair.kind <= last {
-            return Err(Refusal::PsbtVersion2);
+            return Err(Refusal::MixedVersions);
         }
     }
     Ok(())
@@ -116,7 +173,7 @@ fn check_version(version: Option<&[u8]>) -> Result<(), Refusal> {
             reader.finish()?;
             match version {
                 0 => Ok(()),
-                2 => Err(Refusal::PsbtVersion2),
+                2 => Err(Refusal::MixedVersions),
                 _ => Err(Refusal::UnknownPsbtVersion),
             }
         }
@@ -221,7 +278,7 @@ fn read_maps(reader: &mut Reader<'_>, count: usize) -> Result<(), Refusal> {
 }
 
 /// What follows the first `count` maps. [`Psbt::parse`] has compared their keys.
-fn skip_maps(maps: &[u8], count: usize) -> Result<&[u8], Refusal> {
+pub(crate) fn skip_maps(maps: &[u8], count: usize) -> Result<&[u8], Refusal> {
     let mut reader = Reader::new(maps);
     skip_map_list(&mut reader, count)?;
     Ok(reader.rest())

@@ -94,7 +94,7 @@ def run(node, folder):
         mine(1)
         return {c["txid"]: c for c in node("listunspent", wallet=watch) if c["txid"] in coins}
 
-    def pay(coins, amount, sweep=False, version=0):
+    def pay(coins, amount, sweep=False, default=False):
         """A PSBT file for a payment from exactly these coins, and the address that is paid. Bitcoin
         Core makes files of version 2 unless it is asked for version 0."""
         shop = node("getnewaddress", "", "bech32", wallet="miner")
@@ -103,7 +103,7 @@ def run(node, folder):
             options["subtractFeeFromOutputs"] = [0]
         inputs = [{"txid": c["txid"], "vout": c["vout"]} for c in coins.values()]
         made = node("walletcreatefundedpsbt", inputs, [{shop: f"{amount / COIN:.8f}"}], 0, options,
-                    True, 2, version, wallet=watch)
+                    True, 2, *(() if default else (0,)), wallet=watch)
         assert (made["changepos"] == -1) == sweep
         return base64.b64decode(made["psbt"]), shop
 
@@ -131,7 +131,8 @@ def run(node, folder):
         return signed, shown[0::2], error
 
     def accepted(what, coins, amount, sweep=False, words=WORDS):
-        file, shop = pay(coins, amount, sweep)
+        file, shop = pay(coins, amount, sweep, default=True)
+        assert maps(file)[0][b"\xfb"] == (2).to_bytes(4, "little")
         signed, review, error = approve(file, words=words)
         assert signed, error
         outputs = [(title.split(": ")[1], rows) for title, rows in review if title.startswith("Output")]
@@ -141,7 +142,9 @@ def run(node, folder):
         assert len(change) == len(outputs) - 1 == (0 if sweep else 1), review
         assert all(rows[2].startswith("m/84h/1h/0h/1/") for rows in change), review
 
-        final = node("finalizepsbt", base64.b64encode(signed).decode())
+        assert maps(file)[0] == maps(signed)[0]
+        combined = node("combinepsbt", [base64.b64encode(f).decode() for f in (file, signed)])
+        final = node("finalizepsbt", combined)
         assert final["complete"]
         [verdict] = node("testmempoolaccept", [final["hex"]])
         assert verdict["allowed"], verdict
@@ -170,6 +173,11 @@ def run(node, folder):
     # Inputs without scriptSig. Changes the first one, and only in the unsigned transaction.
     def locked(file, lock, sequence, version=2):
         parts = maps(file)
+        if b"\xfb" in parts[0] and parts[0][b"\xfb"] == (2).to_bytes(4, "little"):
+            parts[0][b"\x02"] = version.to_bytes(4, "little")
+            parts[0][b"\x03"] = lock.to_bytes(4, "little")
+            parts[1][b"\x10"] = sequence.to_bytes(4, "little")
+            return encode(parts)
         tx = bytearray(parts[0][b"\0"])
         assert tx[4] < 0xfd and tx[41] == 0
         tx[:4] = version.to_bytes(4, "little")
@@ -191,7 +199,7 @@ def run(node, folder):
     assert crlf.stdout.strip() == exported
     first_taproot = receiving(exported, ["--taproot"])
     examples = {}
-    for name, size, file, shop in payments(node, exported):
+    for name, size, file, shop in payments(node, exported, default=True):
         if name == "cardtap-card":
             [spent] = node("decodepsbt", base64.b64encode(file).decode())["inputs"]
             assert spent["witness_utxo"]["scriptPubKey"]["address"] == first_taproot
@@ -231,7 +239,9 @@ def run(node, folder):
             [rejected] = node("testmempoolaccept", [raw(joined)])
             assert not rejected["allowed"] and "schnorr" in str(rejected).lower(), rejected
             print("refused  Core rejected the joined signatures from two false totals")
-        final = node("finalizepsbt", base64.b64encode(signed).decode())
+        assert maps(file)[0] == maps(signed)[0]
+        combined = node("combinepsbt", [base64.b64encode(f).decode() for f in (file, signed)])
+        final = node("finalizepsbt", combined)
         assert final["complete"]
         if name == "cardtap-card":
             assert delay(review) == 2, review
@@ -306,7 +316,9 @@ def run(node, folder):
             file.replace(field + honest, field + false), "yes")
     refused("the same lie in the previous transaction too",
             "The file is not honest: a previous transaction", file.replace(honest, false), "yes")
-    refused("a file of version 2", "Only version 0 is supported", pay(coins, COIN, version=2)[0])
+    parts = maps(file)
+    parts[0][b"\xfb"] = (1).to_bytes(4, "little")
+    refused("a file of version 1", "Export version 0 or 2", encode(parts))
     refused("without a yes", "Rejected", file, "", "", "", "no")
     refused("without an answer", "Rejected", file)
     refused("a yes before the last page", "Rejected", file, "yes", "yes", "yes", "yes")

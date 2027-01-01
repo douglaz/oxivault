@@ -411,8 +411,8 @@ structure review.Totals where
 def review.total_outputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (limit : change.ChangeLimit) (all : Std.U64) (to_others : Std.U64)
   (to_ourselves : Std.U64) (payments : Std.U64) (has_payment : Bool)
   (has_own : Bool) :
@@ -436,7 +436,8 @@ def review.total_outputs_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -450,21 +451,21 @@ def review.total_outputs_loop
       | core.ops.control_flow.ControlFlow.Continue val =>
         match s6.destination with
         | review.Destination.Change _ =>
-          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 limit
-            val to_others to_ourselves payments has_payment has_own
+          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+            limit val to_others to_ourselves payments has_payment has_own
         | review.Destination.OwnAddress _ _ =>
           let to_ourselves1 ← to_ourselves + s6.amount
-          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 limit
-            val to_others to_ourselves1 payments has_payment true
+          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+            limit val to_others to_ourselves1 payments has_payment true
         | review.Destination.Address _ =>
           let to_others1 ← to_others + s6.amount
           let payments1 ← payments + s6.amount
-          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 limit
-            val to_others1 to_ourselves payments1 true has_own
+          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+            limit val to_others1 to_ourselves payments1 true has_own
         | review.Destination.Data _ =>
           let to_others1 ← to_others + s6.amount
-          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 limit
-            val to_others1 to_ourselves payments has_payment has_own
+          review.total_outputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+            limit val to_others1 to_ourselves payments has_payment has_own
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           review.Totals (core.convert.FromSame refusal.Refusal) residual
@@ -484,9 +485,9 @@ def review.total_outputs
   review.total_outputs_loop { start := 0#usize, «end» := i } file.head
     file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs wallet.master wallet.fingerprint wallet.keys limit 0#u64 0#u64
-    0#u64 0#u64 false false
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs wallet.master wallet.fingerprint wallet.keys limit
+    0#u64 0#u64 0#u64 0#u64 false false
 
 /-- [oxivault_signer_core::review::check_sighash_type]:
     Source: 'src/review.rs', lines 348:0-361:1 -/
@@ -704,9 +705,10 @@ def review.spent
 def review.total_spent_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey) (total : Std.U64)
-  (limit : change.ChangeLimit) (writer : digest.SpentWriter) :
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (total : Std.U64) (limit : change.ChangeLimit) (writer : digest.SpentWriter)
+  :
   Result (core.result.Result (Std.U64 × change.ChangeLimit ×
     digest.SpentHashes) refusal.Refusal)
   := do
@@ -728,7 +730,8 @@ def review.total_spent_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -742,7 +745,7 @@ def review.total_spent_loop
       | core.ops.control_flow.ControlFlow.Continue val1 =>
         let limit1 ← change.ChangeLimit.with_input limit val.key.path
         let writer1 ← digest.SpentWriter.add writer val.amount val.key
-        review.total_spent_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 val1
+        review.total_spent_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5 val1
           limit1 writer1
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -768,9 +771,9 @@ def review.total_spent
   review.total_spent_loop { start := 0#usize, «end» := i } file.head
     file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs wallet.master wallet.fingerprint wallet.keys 0#u64 limit
-    writer
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs wallet.master wallet.fingerprint wallet.keys 0#u64
+    limit writer
 
 /-- [oxivault_signer_core::review::same_output]:
     Source: 'src/review.rs', lines 451:0-453:1 -/
@@ -789,7 +792,7 @@ def review.same_output
 def review.spent_before_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (input : transactions.Input) :
+  (b : Bool) (input : transactions.Input) :
   Result (core.result.Result Bool refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -805,15 +808,16 @@ def review.spent_before_loop
           inputs := s,
           output_count := i2,
           outputs := s1,
-          lock_time := i3
+          lock_time := i3,
+          maps := b
         } j
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let b ← review.same_output val input
-      if b
+      let b1 ← review.same_output val input
+      if b1
       then ok (core.result.Result.Ok true)
-      else review.spent_before_loop iter1 i i1 s i2 s1 i3 input
+      else review.spent_before_loop iter1 i i1 s i2 s1 i3 b input
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Bool (core.convert.FromSame refusal.Refusal) residual
@@ -829,14 +833,16 @@ def review.spent_before
   := do
   review.spent_before_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
-    transaction.output_count transaction.outputs transaction.lock_time input
+    transaction.output_count transaction.outputs transaction.lock_time
+    transaction.maps input
 
 /-- [oxivault_signer_core::review::refuse_duplicates]: loop 0:
     Source: 'src/review.rs', lines 429:4-435:1 -/
 @[rust_loop]
 def review.refuse_duplicates_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
-  (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32) :
+  (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
+  (b : Bool) :
   Result (core.result.Result Unit refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -852,7 +858,8 @@ def review.refuse_duplicates_loop
           inputs := s,
           output_count := i2,
           outputs := s1,
-          lock_time := i3
+          lock_time := i3,
+          maps := b
         } i4
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -865,14 +872,15 @@ def review.refuse_duplicates_loop
             inputs := s,
             output_count := i2,
             outputs := s1,
-            lock_time := i3
+            lock_time := i3,
+            maps := b
           } i4 val
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
         if val1
         then ok (core.result.Result.Err refusal.Refusal.DuplicateInput)
-        else review.refuse_duplicates_loop iter1 i i1 s i2 s1 i3
+        else review.refuse_duplicates_loop iter1 i i1 s i2 s1 i3 b
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame refusal.Refusal) residual
@@ -891,6 +899,7 @@ def review.refuse_duplicates
   review.refuse_duplicates_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
     transaction.output_count transaction.outputs transaction.lock_time
+    transaction.maps
 
 /-- [oxivault_signer_core::review::delay]:
     Source: 'src/review.rs', lines 390:0-400:1 -/
@@ -916,7 +925,7 @@ def review.delay
 def review.check_locks_loop
   (iter : core.ops.range.Range Std.Usize) (i : Std.U32) (i1 : Std.Usize)
   (s : Slice Std.U8) (i2 : Std.Usize) (s1 : Slice Std.U8) (i3 : Std.U32)
-  (active : Bool) (longest : Std.U32) :
+  (b : Bool) (active : Bool) (longest : Std.U32) :
   Result (core.result.Result (Std.U32 × Std.U32) refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -933,7 +942,8 @@ def review.check_locks_loop
             inputs := s,
             output_count := i2,
             outputs := s1,
-            lock_time := i3
+            lock_time := i3,
+            maps := b
           }
       if lock >= 500000000#u32
       then ok (core.result.Result.Err refusal.Refusal.TimeLock)
@@ -948,7 +958,8 @@ def review.check_locks_loop
           inputs := s,
           output_count := i2,
           outputs := s1,
-          lock_time := i3
+          lock_time := i3,
+          maps := b
         } i4
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
@@ -961,8 +972,8 @@ def review.check_locks_loop
                          then ok val1
                          else ok longest
         if val.sequence != 4294967295#u32
-        then review.check_locks_loop iter1 i i1 s i2 s1 i3 true longest1
-        else review.check_locks_loop iter1 i i1 s i2 s1 i3 active longest1
+        then review.check_locks_loop iter1 i i1 s i2 s1 i3 b true longest1
+        else review.check_locks_loop iter1 i i1 s i2 s1 i3 b active longest1
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           (Std.U32 × Std.U32) (core.convert.FromSame refusal.Refusal) residual
@@ -980,8 +991,8 @@ def review.check_locks
   let i ← unsigned.UnsignedTransaction.impl.input_count transaction
   review.check_locks_loop { start := 0#usize, «end» := i }
     transaction.version transaction.input_count transaction.inputs
-    transaction.output_count transaction.outputs transaction.lock_time false
-    0#u32
+    transaction.output_count transaction.outputs transaction.lock_time
+    transaction.maps false 0#u32
 
 /-- [oxivault_signer_core::review::require_all]: loop 0:
     Source: 'src/review.rs', lines 288:4-295:1 -/
@@ -989,7 +1000,8 @@ def review.check_locks
 def review.require_all_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (kind : Std.U64) :
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (kind : Std.U64) :
   Result (core.result.Result Unit refusal.Refusal)
   := do
   let (o, iter1) ←
@@ -1008,7 +1020,8 @@ def review.require_all_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -1023,7 +1036,8 @@ def review.require_all_loop
         match val1 with
         | none =>
           ok (core.result.Result.Err refusal.Refusal.NoPreviousTransaction)
-        | some _ => review.require_all_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 kind
+        | some _ =>
+          review.require_all_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 kind
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame refusal.Refusal) residual
@@ -1043,8 +1057,8 @@ def review.require_all
   review.require_all_loop { start := 0#usize, «end» := i } file.head
     file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs kind
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs kind
 
 /-- [oxivault_signer_core::review::check_funding]:
     Source: 'src/review.rs', lines 280:0-285:1 -/
@@ -1458,9 +1472,10 @@ def signing.sign_all_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (s : Slice Std.U8)
   (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize)
-  (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
-  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
-  (hashes : digest.SpentHashes) (space : Slice signed.Signature) :
+  (s2 : Slice Std.U8) (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8)
+  (s4 : Slice Std.U8) (m : derive.Master) (a : Array Std.U8 4#usize)
+  (s5 : Slice keys.WalletKey) (hashes : digest.SpentHashes)
+  (space : Slice signed.Signature) :
   Result ((core.result.Result Unit refusal.Refusal) × (Slice
     signed.Signature))
   := do
@@ -1485,7 +1500,8 @@ def signing.sign_all_loop
                 inputs := s1,
                 output_count := i2,
                 outputs := s2,
-                lock_time := i3
+                lock_time := i3,
+                maps := b
               },
             inputs := s3,
             outputs := s4
@@ -1494,8 +1510,8 @@ def signing.sign_all_loop
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
         let s6 ← Slice.update space i4 val
-        signing.sign_all_loop curveCurveInst iter1 curve s i i1 s1 i2 s2 i3 s3
-          s4 m a s5 hashes s6
+        signing.sign_all_loop curveCurveInst iter1 curve s i i1 s1 i2 s2 i3 b
+          s3 s4 m a s5 hashes s6
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1517,8 +1533,9 @@ def signing.sign_all
   signing.sign_all_loop curveCurveInst { start := 0#usize, «end» := i } curve
     file.head file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs wallet.master wallet.fingerprint wallet.keys hashes space
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs wallet.master wallet.fingerprint wallet.keys
+    hashes space
 
 /-- [oxivault_signer_core::signed::put]:
     Source: 'src/signed.rs', lines 122:0-129:1 -/
@@ -1718,8 +1735,8 @@ def signed.write_input
 def signed.write_inputs_loop
   (iter : core.ops.range.Range Std.Usize) (s : Slice Std.U8) (i : Std.U32)
   (i1 : Std.Usize) (s1 : Slice Std.U8) (i2 : Std.Usize) (s2 : Slice Std.U8)
-  (i3 : Std.U32) (s3 : Slice Std.U8) (s4 : Slice Std.U8) (m : derive.Master)
-  (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
+  (i3 : Std.U32) (b : Bool) (s3 : Slice Std.U8) (s4 : Slice Std.U8)
+  (m : derive.Master) (a : Array Std.U8 4#usize) (s5 : Slice keys.WalletKey)
   (signatures : Slice signed.Signature) (out : Slice Std.U8)
   («at» : Std.Usize) :
   Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice Std.U8))
@@ -1740,7 +1757,8 @@ def signed.write_inputs_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -1749,8 +1767,8 @@ def signed.write_inputs_loop
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      signed.write_inputs_loop iter1 s i i1 s1 i2 s2 i3 s3 s4 m a s5 signatures
-        out1 val
+      signed.write_inputs_loop iter1 s i i1 s1 i2 s2 i3 b s3 s4 m a s5
+        signatures out1 val
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1770,9 +1788,9 @@ def signed.write_inputs
   signed.write_inputs_loop { start := 0#usize, «end» := i } file.head
     file.transaction.version file.transaction.input_count
     file.transaction.inputs file.transaction.output_count
-    file.transaction.outputs file.transaction.lock_time file.inputs
-    file.outputs wallet.master wallet.fingerprint wallet.keys signatures out
-    start
+    file.transaction.outputs file.transaction.lock_time file.transaction.maps
+    file.inputs file.outputs wallet.master wallet.fingerprint wallet.keys
+    signatures out start
 
 /-- [oxivault_signer_core::signed::write]:
     Source: 'src/signed.rs', lines 39:0-51:1 -/
