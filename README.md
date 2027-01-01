@@ -20,6 +20,7 @@ its own.
 | Sipeed Maix Cube | Firmware used with three buttons and a card. Rehearsed in an emulator. The device has no PIN and no secure chip |
 | Desktop | A simulator of the screens, and a command line |
 | Payments | Single-key SegWit (`tb1q`, BIP-84) and Taproot (`tb1p`, BIP-86), including mixed payments. Bitcoin Core and Sparrow accept the signed files |
+| Address proofs | [Sign a message](signer/docs/messages.md) for a single-key SegWit or Taproot address with Sparrow |
 | Shared wallets | 2 to 5 signers, of which at least two must sign ([guide](signer/docs/shared-wallets.md)) |
 | New words | From throws of a die, on the device itself |
 | Not there yet | A try on a real device, an outside review, real money |

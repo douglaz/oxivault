@@ -11,7 +11,7 @@ The proofs use Lean 4 v4.37.1 and Mathlib v4.37.1.
 | `faults.sh` | Puts deliberate faults into the Rust, one at a time. Each must make a proof fail, or for 4 of them a check by the compiler |
 | `schnorr-fault.py` | Removes the check of even y on R in a copy of the verifier. Official vector 6 must catch it |
 | `regtest.sh` | Has Bitcoin Core mine what the command line signs, on a private chain, and looks for secrets in its memory |
-| `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow making payments with it, also from a shared wallet |
+| `window.sh` | BBQr's reference implementation and ZBar against ours, the simulator's window, and Sparrow verifying [address proofs](messages.md) and making single-key and shared payments |
 | `secrets.sh` | Looks for branches and memory indexes that depend on a secret, in the hashes for keys and the core's Taproot derivation and signing |
 | `builds.sh` | Compiles the core for the five targets and the whole signer for Cortex-M4, measures them, and fails above the stack limits |
 | `twice.sh` | Builds the images in two folders and compares every byte. Checks their size, stack use including indirect calls and stack wiping, and that only the trial image has USB |
