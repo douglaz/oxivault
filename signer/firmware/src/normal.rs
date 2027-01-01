@@ -2,18 +2,20 @@
 //! way to install anything.
 
 use crate::display::Shown;
-use crate::keyboard::{Keyboard, LOOK, TICK};
+use crate::keyboard::{Keyboard, LOOK};
 use core::cell::Cell;
 use oxivault_signer_q as q;
-use oxivault_signer_screen::{End, Event, Frame, Off, Panel};
+use oxivault_signer_screen::{elapsed_ticks, End, Event, Frame, Off, Panel};
 
 pub struct Normal<'a> {
     pub machine: q::Guarded,
     pub keyboard: Keyboard,
     shown: Shown,
     pub food: &'a Food,
-    /// How often this has looked at the keys since the last tick.
-    looks: u32,
+    /// Cycle counter at the last tick or key press.
+    tick: u32,
+    /// Cycle counter through the last quarter counted toward the idle lock.
+    idle: u32,
 }
 
 /// A key, a scanner event or a new frame refills the watchdog budget. This limits work
@@ -26,6 +28,8 @@ pub struct Food {
 /// Between two looks at the scanner, in microseconds.
 #[cfg(not(feature = "mk4"))]
 const PAUSE: u32 = 200;
+/// A quarter of a second, in microseconds.
+const TICK: u32 = 250_000;
 
 /// Enough for the longest work between two keys: checking and signing a file with 64 inputs, and looking
 /// through the tables of a large card.
@@ -79,6 +83,7 @@ impl Panel for Normal<'_> {
     }
 
     fn wait(&mut self) -> Result<Event, Off> {
+        let quarter = self.machine.time.cycles() * TICK;
         loop {
             self.food.earned(0);
             #[cfg(feature = "trial")]
@@ -95,24 +100,40 @@ impl Panel for Normal<'_> {
             #[cfg(feature = "mk4")]
             machine.time.wait(LOOK);
             let event = self.keyboard.look(&mut machine.keys, &machine.power)?;
-            self.looks += 1;
-            // A key first: nobody shall wait for a scanner that never stops.
+            let now = machine.time.counter();
+            let tick_due = now.wrapping_sub(self.tick) >= quarter;
+            // Keys and elapsed time both take precedence over scanner traffic.
             #[cfg(not(feature = "mk4"))]
             let event = event.or_else(|| {
+                if tick_due {
+                    return None;
+                }
                 machine.scanner.reading().map(|reading| match reading {
                     q::Reading::Text => Event::Scanned,
                     q::Reading::Unreadable => Event::Unreadable,
                 })
             });
             if let Some(event) = event {
+                if matches!(event, Event::Key(_)) {
+                    self.tick = now;
+                    self.idle = now;
+                }
                 self.food.refill();
                 return Ok(event);
             }
-            if self.looks >= TICK {
-                self.looks = 0;
+            if tick_due {
+                self.tick = now;
                 return Ok(Event::Tick);
             }
         }
+    }
+
+    fn idle_ticks(&mut self) -> u32 {
+        elapsed_ticks(&mut self.idle, self.tick, self.machine.time.cycles() * TICK)
+    }
+
+    fn code_drawn(&mut self) {
+        self.tick = self.machine.time.counter();
     }
 }
 
@@ -124,12 +145,14 @@ pub fn update() -> ! {
 
 pub fn run(machine: q::Guarded, frame: &mut Frame, shown: Shown) -> ! {
     let food = Food::new(machine.watchdog);
+    let tick = machine.time.counter();
     let mut normal = Normal {
         machine,
         keyboard: Keyboard::new(),
         shown,
         food: &food,
-        looks: 0,
+        tick,
+        idle: tick,
     };
     #[cfg(broken)]
     {

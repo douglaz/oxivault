@@ -230,6 +230,7 @@ fn write_card() -> &'static [u8] {
     match result {
         Ok(()) => b"trial.txt saved",
         Err(WriteError::Exists) => b"trial.txt exists",
+        Err(WriteError::TableTooLarge) => b"Use up to 256 GB",
         Err(WriteError::Card(error)) => card_error(error),
         Err(_) => b"Could not save trial.txt",
     }

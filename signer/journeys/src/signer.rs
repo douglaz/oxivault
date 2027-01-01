@@ -1361,6 +1361,51 @@ pub fn times(b: &mut Bench, files: &Files, tap: Option<usize>) {
         assert!(b.says(legend), "the last review page does not come");
         measure(b, &format!("signing {what}"), approve, "Save to the card");
         println!("stack after signing {what}: {} bytes", stack_used(b));
+        if tap == Some(MAX_INPUTS) && matches!(b.model, Model::Q) {
+            b.press("down");
+            b.d.hold("enter").expect("Enter");
+            b.run(40);
+            b.d.release("enter").expect("Enter");
+            let (mut frame, mut since, mut changed, mut part) = (0, 0, 0, None);
+            let mut spans = Vec::new();
+            // Read the first four complete frames, starting with the one after signing.
+            for ms in (50..6000).step_by(10) {
+                b.run(10);
+                let pixels = b.d.frame_hash();
+                if pixels != frame {
+                    if part == Some(spans.len() + 1) {
+                        spans.push((since - changed, ms - since));
+                        changed = ms;
+                    }
+                    (frame, since, part) = (pixels, ms, None);
+                } else if ms - since == 20 {
+                    part = b
+                        .ours()
+                        .filter(|page| {
+                            page.title == oxivault_signer_simulator::QR_CODE
+                                && page.rows[3].parse::<usize>().is_ok_and(|total| total > 12)
+                                && page.keys == "ends"
+                        })
+                        .and_then(|page| page.rows[1].parse().ok());
+                    if part == Some(5) && spans.len() == 4 {
+                        break;
+                    }
+                }
+            }
+            println!("Version 23 QR first four parts (until whole, still), ms: {spans:?}");
+            // The old key counter could already be partway to its first tick.
+            let minimum = [800, 930, 930, 930];
+            assert!(
+                spans.len() == minimum.len()
+                    && spans
+                        .iter()
+                        .zip(minimum)
+                        .all(|(&(_, still), min)| still >= min),
+                "A large QR part did not stay"
+            );
+            b.press("enter");
+            b.wait("Save to the card", 10);
+        }
         measure(b, &format!("saving {what}"), "enter", "Saved");
         // Counted from the start of this case.
         let hungry = watch::HUNGRY.load(Ordering::Relaxed) / 32;
@@ -1483,6 +1528,40 @@ pub fn scanner_memory(b: &mut Bench, files: &Files) {
     assert!(left.is_empty(), "scanned text remains after {left:?}");
 }
 
+pub fn scanner_quiet(b: &mut Bench, files: &Files) {
+    b.load(&files.state("wallet"));
+    menu(b, "Sign from QR codes");
+    let cycles = |b: &Bench| b.d.wallet().core().expect("a core").cycles();
+    let began = cycles(b);
+    b.wait("Hold the scanner to", 30);
+    let noise = [0xff, b'\r'].repeat(8);
+    // Near the deadline, keep the line busy even during scanner shutdown.
+    let busy = [0xff, b'\r'].repeat(56);
+    b.scanner().say(&noise);
+    b.wait("That was not readable", 10);
+    // At 57,600 bits per second, 112 bytes fit in each 20 ms slice.
+    for seconds in 1..=310 {
+        let traffic = if seconds < 295 { &noise } else { &busy };
+        for _ in 0..50 {
+            b.scanner().say(traffic);
+            b.run(20);
+        }
+        if b.says("Locked") {
+            let core_ms = (cycles(b) - began) / 120_000;
+            println!(
+                "Locked after {seconds} s of scanner noise, {core_ms} ms on the core clock after opening the scanner"
+            );
+            assert!(
+                (295_000..=304_000).contains(&core_ms),
+                "Locked outside the five-minute window"
+            );
+            nothing_secret(b, "after scanner noise");
+            return;
+        }
+    }
+    panic!("The Q did not lock after five minutes of scanner noise");
+}
+
 /// The harness on trial again: an image with a fault in what the signer does with the hardware, from
 /// `../../scripts/spoiled.py`, on a unit that was never without it.
 pub fn spoiled(files: &Files, out: &Path, what: &str) {
@@ -1497,6 +1576,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
         "unread" => "nobody has read it back",
         "order" => "the new file: ",
         "garbled" => "does not come",
+        "scanner-quiet" => "did not lock after five minutes",
         "speed" => "for \"Hold the scanner to\"",
         "silent" => "does not come",
         "noise" => "for \"For test coins only\"",
@@ -1532,6 +1612,7 @@ pub fn spoiled(files: &Files, out: &Path, what: &str) {
             "over" => scenes(&mut b, &mine, "files"),
             "outer" => scenes(&mut b, &mine, "cancelled"),
             "garbled" | "silent" => scenes(&mut b, &mine, "bad-scanner"),
+            "scanner-quiet" => scanner_quiet(&mut b, &mine),
             "speed" => scanner(&mut b, &mine),
             "dark" | "power" | "stack" => secrets(&mut b, &mine),
             "unread" => card_cuts(&mut b, &mine, false),

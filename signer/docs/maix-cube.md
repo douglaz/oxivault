@@ -10,7 +10,7 @@ The Cube was not tested on hardware.
 | Two RV64IMAFDC harts. The K210 uses RISC-V privileged specification 1.9.1. Renode's stock K210 description selects 1.10. | [Canaan K210 datasheet](https://dl.sipeed.com/fileList/MAIX/SDK/Document/kendryte_datasheet_20181011163248_en.pdf), [Linux K210 device tree](https://github.com/torvalds/linux/blob/v6.12/arch/riscv/boot/dts/canaan/k210.dtsi) | Linux uses the K210 with address translation disabled | Illegal instruction or an interrupt that never arrives |
 | 6 MiB general SRAM at `0x80000000` and 2 MiB AI SRAM at `0x80600000`, with uncached aliases at `0x40000000` and `0x40600000`. The board has a 16 MiB GD25LQ128 SPI flash. | Canaan and the [Sipeed Cube datasheet, pp. 2–4](https://dl.sipeed.com/fileList/MAIX/HDK/Sipeed-Maix-Cube/ProductSpecification/Sipeed%20Maix%20Cube%20Datasheet%20V1.0.pdf) | The Canaan SDK and MaixPy use both address ranges | Dark screen or a restart during startup |
 | The flash entry at offset zero has an encryption flag, a little-endian length, the program and a SHA-256 checksum. The mask ROM loads the program at `0x80000000`. Krux's first stage starts on both harts and uses the SPI3 XIP window at `0x54000000` to copy the second stage. | [Kflash](https://github.com/kendryte/kflash.py), [Krux's Kboot first stage](https://github.com/selfcustody/Kboot/blob/66d7848d1c31f5defc9197fadb7eca503d7f9b98/src/bootloader_lo/main.c) | Kflash writes the format and Kboot ships with Krux | Dark screen; the first or second stage fails to start |
-| At ROM handoff, the 26 MHz crystal feeds PLL0 at 780 MHz. ACLK starts at PLL0 / 2, or 390 MHz. The trial reads the source and divider and leaves them as it found them. | [Canaan SDK clock driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/sysctl.c), [Linux K210 clock driver](https://github.com/torvalds/linux/blob/v6.12/drivers/clk/clk-k210.c), [rsemu handoff notes](https://github.com/rsemu/rsemu-dev-k210/blob/bd5ee224c73ea99c601f89fc42df08cc429997fe/src/sysctl.rs) | The SDK and Linux agree on the initial core rate. The emulator uses the documented clock tree and the inferred ROM register values. | Wrong waits, boot failure or a restart |
+| In the inferred ROM handoff, the 26 MHz crystal feeds PLL0 at 780 MHz. ACLK uses PLL0 / 2, or 390 MHz. The trial reads the source and divider and leaves them as it found them. | [Canaan SDK clock driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/sysctl.c), [Linux K210 clock driver](https://github.com/torvalds/linux/blob/v6.12/drivers/clk/clk-k210.c), [rsemu handoff notes](https://github.com/rsemu/rsemu-dev-k210/blob/bd5ee224c73ea99c601f89fc42df08cc429997fe/src/sysctl.rs) | The SDK and Linux agree on the initial core rate. The emulator uses the documented clock tree and the inferred ROM register values. | Wrong waits, boot failure or a restart |
 | `mtime` counts ACLK / 50, or 7.8 MHz at the handoff. The trial derives display waits, a 20 ms debounce and driver deadlines from it. | [Canaan CLINT driver](https://github.com/kendryte/kendryte-standalone-sdk/blob/develop/lib/drivers/clint.c), [OpenSBI K210 platform](https://github.com/riscv-software-src/opensbi/blob/v1.4/platform/kendryte/k210/platform.c), Linux K210 device tree | The SDK and OpenSBI derive the timer from the core clock | A short press counts or the display starts at the wrong time |
 | WDT0 uses the crystal divided by twice one plus the SYSCTL threshold. The trial sets the threshold to zero and selects TOP 9 at 26 MHz. Its reset window is 2²⁵ ticks at 13 MHz, about 2.581 s. | Canaan datasheet §3.13, Canaan SDK clock driver, [Linux DW watchdog driver](https://github.com/torvalds/linux/blob/v6.12/drivers/watchdog/dw_wdt.c) | Canaan SDK and Linux | A stalled driver hangs or the trial restarts during work |
 | The nominal K210 core rail is 0.9 V. The trial retains the board voltage and the 390 MHz handoff speed, within the K210's listed 400 MHz operating frequency. | Canaan datasheet §§2.3, 3.1 and 4 | The Cube supplies the core rail before the program runs | Unreliable boot or resets |
@@ -49,12 +49,18 @@ its second stage and MaixPy through SPI3 and checks the application hash with
 the K210 SHA-256 peripheral. The mask ROM's serial-programming mode is outside
 this check.
 
-The trial starts its watchdog before opening the display. Hart 1 parks in
-`wfi`. Start writes zeros over SRAM above the loaded program, including stack,
-variables and AI SRAM, through the data cache. The trial has no secrets, so it
-leaves open when they reach the memory itself. Only the panel and card carry
-output. The linked-image audit checks the stack frames and looks for SPI3, OTP
-and UART addresses. The trial's MMIO store checks its destination against the
+**Startup memory.** Both images put their program, variables and stack in general SRAM. Startup clears the area behind
+the program through the data cache up to `0x80600000`, where the accelerator bank starts. The accelerator SRAM requires
+PLL1. The datasheet describes the ROM loader and gives no PLL1 handoff guarantee. Linux enables PLL1 before using that
+bank, and the published inferred handoff leaves PLL1 and PLL2 powered down. The images leave the bank alone. The signer
+puts the general-SRAM wipe past the cache at startup. [Canaan datasheet, §§3.4.2 and 3.20](https://dl.sipeed.com/fileList/MAIX/SDK/Document/kendryte_datasheet_20181011163248_en.pdf),
+[Linux early clock setup](https://github.com/torvalds/linux/blob/v6.12/drivers/clk/clk-k210.c#L998-L1010),
+[inferred ROM state](https://github.com/rsemu/rsemu-dev-k210/blob/bd5ee224c73ea99c601f89fc42df08cc429997fe/src/sysctl.rs#L78-L92),
+[linker script](../cube/link.x).
+
+The trial starts its watchdog before opening the display. Hart 1 parks in `wfi`. The trial has no secrets and leaves
+cache write-back to the chip. Only the panel and card carry output. The linked-image audit checks the stack frames and
+looks for SPI3, OTP and UART addresses. The trial's MMIO store checks its destination against the
 board's peripheral ranges. Neither check covers arbitrary machine code that
 might be installed over the cable.
 
@@ -63,10 +69,15 @@ might be installed over the cable.
 `signer.bin` has the program of the other devices and the [pages for three buttons](../buttons/). It reads and writes
 the card, and shows addresses as QR codes. It stores nothing on the Cube.
 
+**Card transfers.** The driver checks the CRC16 on every 512-byte block it reads. A mismatch is a card error. On writes
+the driver sends the block's CRC16. Both directions use polynomial `0x1021` and an initial value of zero. The card stays
+in its default SPI CRC mode, so older cards do not have to accept CMD59.
+
 **Buttons.** The row that signs or approves is never the marked one. It lies above the mark, and asks once more with the
 mark on *Not yet*. So it takes Previous, Enter, Next and Enter. Whoever presses only two of the three buttons, in
-whatever order, approves nothing. Only Previous and Next repeat when they are held. A button that is down when a work
-ends does not count.
+whatever order, approves nothing. Only Previous and Next repeat when they are held. Repeats move through choices or
+review pages. The five-minute idle timer starts again on a fresh press. During a long review, lift and press Next again
+before five minutes have passed to continue. A button already down when work ends does not count as a fresh press.
 
 **Presses.** The twelve test words take 178, or 15 a word, and none more than 20. The average over the whole list
 is 17 and the longest way 31. The passphrase `TREZOR` takes 67. From the first page to the wallet it is 246.

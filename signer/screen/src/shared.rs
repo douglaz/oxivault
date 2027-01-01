@@ -107,12 +107,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     fn wallet_code(&mut self, storage: &mut [u8]) -> Result<Option<usize>, Off> {
         self.face.wait_for("Waking the scanner.");
         if !self.face.device().scan() {
-            self.face.tell(
-                b"The scanner",
-                true,
-                "It does not answer. Switch the device off and on, or use a card.",
-            )?;
-            return Ok(None);
+            return self.scanner_missing().map(|()| None);
         }
         let mut progress = Progress {
             here: 0,
@@ -122,6 +117,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let scanned = loop {
             match self.face.listen(&progress) {
                 Ok(Heard::Unreadable) => progress.unreadable = true,
+                Ok(Heard::Missing) => return self.scanner_missing().map(|()| None),
                 Ok(Heard::Code) => {
                     let text = self.face.device().scanned();
                     let length = storage.get_mut(..text.len()).map(|out| {

@@ -207,8 +207,19 @@ impl<D: Panel> Mk4<'_, '_, D> {
 
     fn review_characters(&mut self, title: &[u8], typed: &[u8], count: &[u8]) -> Result<bool, Off> {
         let title = Line::<26>::of(&[title, b": ", count]).unwrap_or_default();
+        let mut visible = Secret([0; COLUMNS * ROWS]);
+        for (shown, &letter) in visible.0.iter_mut().zip(typed) {
+            *shown = if letter == b' ' {
+                oled::VISIBLE_SPACE
+            } else {
+                letter
+            };
+        }
         let mut rows = [&b""[..]; ROWS];
-        for (row, part) in rows.iter_mut().zip(typed.chunks(COLUMNS)) {
+        for (row, part) in rows
+            .iter_mut()
+            .zip(visible.0[..typed.len()].chunks(COLUMNS))
+        {
             *row = part;
         }
         self.page(

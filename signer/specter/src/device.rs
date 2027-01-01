@@ -4,10 +4,10 @@ use crate::food::Food;
 use oxivault_signer_card::file_error;
 use oxivault_signer_disco::card::{Card, Fed};
 use oxivault_signer_disco::display::Display;
-use oxivault_signer_disco::scanner::Scanner;
+use oxivault_signer_disco::scanner::{ScanError, Scanner};
 use oxivault_signer_disco::{idle, millis, touch};
 use oxivault_signer_files::Volume;
-use oxivault_signer_screen::{Device, File, FileError, Files, Name, Off};
+use oxivault_signer_screen::{Device, File, FileError, Files, Name, Off, elapsed_ticks};
 use oxivault_signer_touch::{Area, Color, Event, Fingers, Glass, WIDTH};
 
 /// A QR code has at most so many letters (ISO/IEC 18004, version 40-L, alphanumeric mode).
@@ -28,10 +28,12 @@ pub struct Hardware<'a> {
     /// When there was the last look, and the last tick.
     look: u32,
     tick: u32,
+    idle: u32,
 }
 
 impl<'a> Hardware<'a> {
     pub fn new(display: Display, food: &'a Food, code: &'a mut [u8; LONGEST_CODE]) -> Self {
+        let now = millis();
         Hardware {
             display,
             touch: None,
@@ -40,7 +42,8 @@ impl<'a> Hardware<'a> {
             length: 0,
             food,
             look: 0,
-            tick: 0,
+            tick: now,
+            idle: now,
         }
     }
 
@@ -65,16 +68,6 @@ impl Glass for Hardware<'_> {
     fn wait(&mut self) -> Result<Event, Off> {
         self.food.refill();
         loop {
-            if let Some(scanner) = &mut self.scanner {
-                match scanner.poll(self.code) {
-                    Ok(None) => {}
-                    Ok(Some(length)) => {
-                        self.length = length;
-                        return Ok(Event::Scanned);
-                    }
-                    Err(_) => return Ok(Event::Unreadable),
-                }
-            }
             let now = millis();
             if now.wrapping_sub(self.tick) >= TICK {
                 self.tick = now;
@@ -93,8 +86,30 @@ impl Glass for Hardware<'_> {
                     }));
                 }
             }
+            if let Some(scanner) = &mut self.scanner {
+                match scanner.poll(self.code) {
+                    Ok(None) => {}
+                    Ok(Some(length)) => {
+                        self.length = length;
+                        return Ok(Event::Scanned);
+                    }
+                    Err(ScanError::Missing) => {
+                        self.stop_scanning();
+                        return Ok(Event::ScannerMissing);
+                    }
+                    Err(_) => return Ok(Event::Unreadable),
+                }
+            }
             idle();
         }
+    }
+
+    fn idle_ticks(&mut self) -> u32 {
+        elapsed_ticks(&mut self.idle, self.tick, TICK)
+    }
+
+    fn touched(&mut self) {
+        self.idle = millis();
     }
 }
 

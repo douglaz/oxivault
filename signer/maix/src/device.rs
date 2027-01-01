@@ -6,12 +6,12 @@ use oxivault_signer_buttons::SIDE;
 use oxivault_signer_card::file_error;
 use oxivault_signer_files::Volume;
 use oxivault_signer_screen::{
-    Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press,
+    Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press, elapsed_ticks,
 };
 
 /// The time of a tick, in milliseconds.
 const TICK: u32 = 250;
-/// Previous or Next that is held for so long counts as pressed again, and then every so often.
+/// Previous or Next that is held for so long repeats, and then every so often.
 const HELD: u32 = 600;
 const AGAIN: u32 = 120;
 /// If the program was away for so long, the user has seen another page before.
@@ -29,6 +29,7 @@ pub struct Hardware<'a> {
     food: &'a Food,
     looked: u32,
     tick: u32,
+    idle: u32,
     /// When the button that is held counts again.
     again: u32,
 }
@@ -36,13 +37,15 @@ pub struct Hardware<'a> {
 impl<'a> Hardware<'a> {
     /// The display is black.
     pub fn new(display: Display, shown: &'a mut Frame, food: &'a Food) -> Self {
+        let now = millis();
         Hardware {
             display,
             buttons: Buttons::open(),
             shown,
             food,
             looked: 0,
-            tick: 0,
+            tick: now,
+            idle: now,
             again: 0,
         }
     }
@@ -53,22 +56,30 @@ impl<'a> Hardware<'a> {
         Ok((card, volume))
     }
 
-    fn pressed(&mut self, now: u32) -> Option<Press> {
+    fn pressed(&mut self, now: u32) -> Option<Event> {
         let mut button = self.buttons.pressed();
         let held = self.buttons.held();
-        if button != 0 {
+        let repeat = button == 0;
+        if !repeat {
             self.again = now.wrapping_add(HELD);
         } else if held & (NEXT | PREVIOUS) != 0 && now.wrapping_sub(self.again) as i32 >= 0 {
             button = held;
             self.again = now.wrapping_add(AGAIN);
         }
         // Two buttons at once are no press.
-        match button {
-            _ if button != held => None,
-            ENTER => Some(Press::Enter),
-            NEXT => Some(Press::Down),
-            PREVIOUS => Some(Press::Up),
-            _ => None,
+        let press = match button {
+            _ if button != held => return None,
+            ENTER => Press::Enter,
+            NEXT => Press::Down,
+            PREVIOUS => Press::Up,
+            _ => return None,
+        };
+        if repeat {
+            Some(Event::Repeat(press))
+        } else {
+            self.tick = now;
+            self.idle = now;
+            Some(Event::Key(press))
         }
     }
 }
@@ -106,15 +117,19 @@ impl Panel for Hardware<'_> {
         loop {
             let now = millis();
             self.looked = now;
-            if let Some(press) = self.pressed(now) {
-                return Ok(Event::Key(press));
-            }
             if now.wrapping_sub(self.tick) >= TICK {
                 self.tick = now;
                 return Ok(Event::Tick);
             }
+            if let Some(event) = self.pressed(now) {
+                return Ok(event);
+            }
             board::wait(2);
         }
+    }
+
+    fn idle_ticks(&mut self) -> u32 {
+        elapsed_ticks(&mut self.idle, self.tick, TICK)
     }
 }
 

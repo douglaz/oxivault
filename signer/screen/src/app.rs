@@ -329,8 +329,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     ) -> Result<(), Off> {
         self.face.wait_for("Waking the scanner.");
         if !self.face.device().scan() {
-            let text = "It does not answer. Switch the device off and on, or use a card.";
-            return self.face.tell(b"The scanner", true, text);
+            return self.scanner_missing();
         }
         let scanned = self.scan();
         self.face.device().stop_scanning();
@@ -362,6 +361,10 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             unreadable = match self.face.listen(&progress)? {
                 Heard::Code => false,
                 Heard::Unreadable => true,
+                Heard::Missing => {
+                    self.scanner_missing()?;
+                    return Ok(Ok(false));
+                }
                 Heard::Stop => return Ok(Ok(false)),
             };
             if !unreadable {
@@ -371,6 +374,14 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
         }
         Ok(Ok(true))
+    }
+
+    fn scanner_missing(&mut self) -> Result<(), Off> {
+        self.face.tell(
+            b"The scanner",
+            true,
+            "It does not answer. Switch the device off and on, or use a card.",
+        )
     }
 
     fn choose_file(&mut self) -> Result<Option<File>, Off> {
@@ -625,6 +636,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 Err(error) if matches!(output, Output::Approval) => {
                     let text = match error {
                         FileError::OnlyReading => "To save the approval, use a FAT32 card.",
+                        FileError::TableTooLarge => card_write_error(error),
                         FileError::Locked => "To save the approval, use an unlocked card.",
                         FileError::Full => {
                             "The card has no room for this approval. Use another card."
@@ -653,6 +665,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let text = match error {
             FileError::Missing => F::NO_CARD,
             FileError::OnlyReading
+            | FileError::TableTooLarge
             | FileError::Locked
             | FileError::Full
             | FileError::NotWritten
@@ -669,6 +682,9 @@ impl<C: Curve, F: Face> App<'_, C, F> {
 fn card_write_error(error: FileError) -> &'static str {
     match error {
         FileError::OnlyReading => "The signer cannot write to this card. Use a FAT32 card.",
+        FileError::TableTooLarge => {
+            "This card is too large to write to. Take one of at most 256 GB."
+        }
         FileError::Locked => "Nobody may write to this card. Use an unlocked card.",
         FileError::Full => "The card has no room for the file. Use another card.",
         FileError::NotWritten => "The file could not be written. Try again with another card.",
@@ -685,6 +701,9 @@ pub(crate) fn file_error(error: FileError) -> &'static str {
         FileError::Format => "The signer cannot read this card. It must have FAT format.",
         FileError::OnlyReading => {
             "The signer cannot write to this card. Take one in FAT32 format, or show QR codes."
+        }
+        FileError::TableTooLarge => {
+            "This card is too large to write to. Take one of at most 256 GB, or show QR codes."
         }
         FileError::Locked => "Nobody may write to this card. Take another one, or show QR codes.",
         FileError::Full => {

@@ -169,10 +169,13 @@ def leave(run, what):
     if place == "wallet":
         require(file in device.dump("sram") and file in device.dump("past"), "The payment is not where it was read")
 
-    # A start overwrites all memory behind the program, and an end that of the first kind.
-    marks = [] if end in ("forget", "quiet") else [0x80300000] if end in ("off", "silent") else [0x80300000, 0x80700000]
+    # The general memory behind the program is wiped on a restart or switch-off.
+    marks = [] if end in ("forget", "quiet") else [0x80300000]
     for mark in marks:
         device.command(f"sysbus WriteDoubleWord {mark} 0x5EC2E700")
+    accelerator = (0x80600000, 0x40600000) if end == "reset" and place == "typed" else ()
+    for view in accelerator:
+        device.command(f"sysbus WriteDoubleWord {view} 0x5EC2E700")
     # Until now the memory has only what the program has sent past the cache. Now it has everything.
     device.command("cube_write_back")
     restarts = device.log.count("Watchdog 0 reset")
@@ -180,10 +183,14 @@ def leave(run, what):
         device.take("Forget the words", "Forget the words?")
         device.take("Forget them", "Oxivault signer")
     elif end == "quiet":
+        if place == "wallet":
+            device.hold("next")
         device.rest(295)
         require(device.page.title != "Locked", "Too early")
-        device.rest(10)
-        device.expect("Locked")
+        device.rest(15)
+        require(device.page.title == "Locked", f"Five quiet minutes: {device.page}")
+        if place == "wallet":
+            device.hold("next", False)
     elif end in ("off", "silent"):
         if end == "silent":
             device.command("sysbus.i2c0 Stall")
@@ -220,6 +227,13 @@ def leave(run, what):
     for mark in marks:
         for view in (mark, mark - 0x40000000):
             require(device.value(f"sysbus ReadDoubleWord {view}") == 0, f"{end} leaves the memory at {view:#x}")
+    if accelerator:
+        require(device.value("sysbus ReadDoubleWord 0x50440018") & 0x300 == 0, "PLL1 was started")
+        for view in accelerator:
+            require(device.value(f"sysbus ReadDoubleWord {view}") == 0x5EC2E700,
+                    f"Startup touched accelerator SRAM at {view:#x}")
+            # Remove the monitor's marker before checking the rest of memory.
+            device.command(f"sysbus WriteDoubleWord {view} 0")
     require(device.log.count("Watchdog 0 reset") - restarts == (end == "hang"), "Another kind of start")
     nothing_shown(device, words, f"after {end}")
     search(device, secret, f"{place}, after {end}")
@@ -251,6 +265,13 @@ def refusals(run):
     says("The card", "must have FAT format", "no-format")
     # The card does not answer in the middle of a file.
     device.insert_card({"payment.psbt": run.file("payment")}, "stalled")
+    device.take("Sign a file", "Which file?")
+    # A bit in the master boot record's unused boot code changes on the way to the signer.
+    device.command("cube_corrupt_card_read")
+    device.take("payment.psbt")
+    require(device.page.title == "The card" and "does not answer as it should" in device.page.text,
+            f"bad-crc: {device.page}")
+    device.press("enter")
     device.open("payment.psbt")
     device.read_through()
     device.approve("Signed")

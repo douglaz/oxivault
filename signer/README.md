@@ -139,7 +139,9 @@ It also explains when a payment needs every previous transaction and when the fe
 - PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
   Sparrow writes version 0. The global part, each input and each output has at most 40 fields. A file
   has at most 160 KB, and has to be on the card itself, not in a folder.
-- Cards above 256 GB can be read but not written. QR codes are the other way out.
+- The signer writes to FAT32 volumes of at most 8,447,998 data clusters. That is about 258 GiB at
+  32 KiB per cluster. Use a FAT32 card of at most 256 GB or show the signed file as QR codes on a
+  device that supports them.
 - Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). In a shared wallet they are
   `m/48'/1'/account'/2'/change/index` (P2WSH, ALL). An explicit signature type must match.

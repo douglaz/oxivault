@@ -156,6 +156,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
         ("scanner", "memory") => signer::scanner_memory(&mut b, files),
+        ("scanner", "quiet") => signer::scanner_quiet(&mut b, files),
         ("words", "exits") if matches!(b.model, Model::Mk4) => {
             crate::mk4::words_exit(&mut b, files)
         }

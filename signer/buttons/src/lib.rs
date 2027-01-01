@@ -49,10 +49,14 @@ impl<'a, D: Panel> Cube<'a, D> {
                     self.ticks = 0;
                     return Ok(press);
                 }
-                _ => self.ticks += 1,
-            }
-            if self.ticks >= LONGEST {
-                return Err(Off);
+                Event::Repeat(press) => return Ok(press),
+                Event::Tick => {
+                    self.ticks += self.device.idle_ticks();
+                    if self.ticks >= LONGEST {
+                        return Err(Off);
+                    }
+                }
+                _ => {}
             }
         }
     }

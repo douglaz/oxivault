@@ -2,7 +2,7 @@
 
 use crate::Seen;
 use oxivault_signer_screen::{
-    oled::{HEIGHT, WIDTH},
+    oled::{HEIGHT, SPACE_BOX, WIDTH},
     OLED_BODY, OLED_TITLE, SMALL,
 };
 use std::sync::OnceLock;
@@ -37,6 +37,10 @@ fn decode(columns: &[u8], step: usize) -> Option<String> {
     let ink = step.min(5);
     let mut text = String::new();
     for cell in columns.chunks_exact(step) {
+        if cell == SPACE_BOX {
+            text.push('␣');
+            continue;
+        }
         if cell[ink..].iter().any(|&b| b != 0) {
             return None;
         }

@@ -151,7 +151,8 @@ def trial_steps(steps, kind):
         if kind != "deny":
             if kind == "hung-card":
                 steps.commands.append("cube_stall_card")
-            steps.press(10, 1)
+            # Include the FAT reads and their checksums before the write times out.
+            steps.press(10, 1.5 if kind == "hung-card" else 1)
             steps.picture("saved", "save-no-answer" if kind == "hung-card" else "saved")
     steps.press(16)
     steps.picture("power", "silent-power" if kind == "silent-power" else "power")

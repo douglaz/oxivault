@@ -16,6 +16,8 @@ pub enum Heard {
     /// The text of a code is in [`Device::scanned`].
     Code,
     Unreadable,
+    /// The scanner no longer answers.
+    Missing,
     Stop,
 }
 

@@ -575,7 +575,7 @@ impl Store for Large {
 #[test]
 fn large_cards() {
     let clusters_of_32_kb = |gigabytes: u32| gigabytes << 15;
-    for (gigabytes, expected) in [(256, Ok(())), (2000, Err(WriteError::Unsupported))] {
+    for (gigabytes, expected) in [(256, Ok(())), (2000, Err(WriteError::TableTooLarge))] {
         let clusters = clusters_of_32_kb(gigabytes);
         let table = clusters / 128 + 1;
         let mut boot = [0; BLOCK];

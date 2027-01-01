@@ -37,6 +37,16 @@ fn unlock() -> String {
 }
 
 #[test]
+fn a_trailing_passphrase_space_is_visible_on_review() {
+    let card = Card::new(&[]);
+    let typing = unlock();
+    let script = typing.strip_suffix("type 0\nenter\n").unwrap().to_owned()
+        + "type 67777\nenter\ntype 0\nshot review\n";
+    let done = Simulator::script_for(Board::Mk4, &card.0, events(&script, &card.0).unwrap());
+    assert_eq!(shot(&done, "review").rows[0], "TREZOR␣");
+}
+
+#[test]
 fn repeated_ok_does_not_approve_signers() {
     let body = include_str!("../../compare/data/shared-approval.txt")
         .lines()

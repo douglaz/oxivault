@@ -124,7 +124,7 @@ impl Scanner {
     pub fn read(&mut self, tried: impl Fn()) -> bool {
         self.ready = self.ready && self.is_awake(FAST, &tried);
         self.ready = self.ready || self.find(&tried) && self.set_up(&tried);
-        self.reads = self.ready && self.command(READ);
+        self.reads = self.ready && self.command(READ, NOISE);
         if !self.reads {
             self.stop(&tried);
         }
@@ -140,9 +140,9 @@ impl Scanner {
         self.reads = false;
         let stopped = self.ready
             && (0..TRIES).any(|_| {
-                self.ignore();
                 tried();
-                self.command(STOP)
+                // The idle lock also goes through here. A noisy line must only delay it briefly.
+                self.command(STOP, BREAK)
             });
         let speeds: &[u32] = if stopped { &[FAST] } else { &SPEEDS };
         self.ready = stopped;
@@ -152,7 +152,7 @@ impl Scanner {
                 self.send_framed(STOP);
             }
             self.send_framed(DARK);
-            self.ignore();
+            self.ignore(BREAK);
             // It sleeps in two steps.
             self.send(SLEEP);
             self.time.wait(BETWEEN_SLEEPS);
@@ -172,7 +172,10 @@ impl Scanner {
     /// Takes what has come from the module. The line keeps only eight letters, so this must be called
     /// every millisecond.
     pub fn listen(&mut self) {
-        while self.reads && self.state != State::Finished {
+        for _ in 0..8 {
+            if !self.reads || self.state == State::Finished {
+                return;
+            }
             let Some(byte) = receive() else {
                 if self.state == State::Open && self.last.over() {
                     self.bad = true;
@@ -234,7 +237,7 @@ impl Scanner {
                         return true;
                     }
                     // It answers at the old speed, and then changes.
-                    if self.command(BE_FAST) && self.is_awake(FAST, tried) {
+                    if self.command(BE_FAST, NOISE) && self.is_awake(FAST, tried) {
                         return true;
                     }
                 }
@@ -248,7 +251,7 @@ impl Scanner {
         SETTINGS.iter().all(|setting| {
             (0..TRIES).any(|_| {
                 tried();
-                self.command(setting)
+                self.command(setting, NOISE)
             })
         })
     }
@@ -257,7 +260,7 @@ impl Scanner {
     fn is_awake(&mut self, speed: u32, tried: &impl Fn()) -> bool {
         self.set_speed(speed);
         self.send(WAKE);
-        self.ignore();
+        self.ignore(NOISE);
         self.send(WAKE);
         self.answer(&mut [0; 16]);
         self.send_framed(VERSION);
@@ -268,8 +271,8 @@ impl Scanner {
         framed(&answer[..length]).is_some_and(|body| body.first() == Some(&b'V'))
     }
 
-    fn command(&mut self, command: &[u8]) -> bool {
-        self.ignore();
+    fn command(&mut self, command: &[u8], drain: u32) -> bool {
+        self.ignore(drain);
         self.send_framed(command);
         let mut answer = [0; 64];
         let length = self.answer(&mut answer);
@@ -310,8 +313,8 @@ impl Scanner {
     }
 
     /// Lets the module finish what it says.
-    fn ignore(&mut self) {
-        let mut noise = self.time.limit(NOISE);
+    fn ignore(&mut self, drain: u32) {
+        let mut noise = self.time.limit(drain);
         let mut quiet = self.time.limit(BREAK);
         while !quiet.over() && !noise.over() {
             if receive().is_some() {

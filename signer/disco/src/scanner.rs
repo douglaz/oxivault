@@ -32,6 +32,8 @@ const SETTINGS: [(u8, u8); 6] = [
 ];
 const PAUSE: u32 = 100; // Specter's time between a code and the next request
 const GAP: u32 = 500;
+const ANSWER: u32 = 100;
+const ACK: [u8; 7] = [2, 0, 0, 1, 0, 0x33, 0x31];
 
 pub struct Scanner {
     baud: u32,
@@ -45,6 +47,7 @@ enum State {
     Reading,
     // The code was taken, or the rest of an unreadable one runs out. Ask for the next one after a pause.
     Pause,
+    Arming { tries: u8, matched: usize },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,18 +102,40 @@ impl Scanner {
     /// goes on with the next code.
     pub fn poll(&mut self, text: &mut [u8]) -> Result<Option<usize>, ScanError> {
         let now = millis();
-        if self.state == State::Pause {
-            while receive() != Ok(None) {
-                self.last = now;
-                if ERROR.load(Ordering::Acquire) != 0 {
-                    listen(self.baud);
+        match self.state {
+            State::Pause => {
+                // A scanner sending continuously must still give the other inputs a turn.
+                for _ in 0..QUEUE {
+                    match receive() {
+                        Ok(None) => break,
+                        Ok(Some(_)) => self.last = now,
+                        Err(_) => {
+                            self.last = now;
+                            listen(self.baud);
+                            break;
+                        }
+                    }
                 }
+                if now.wrapping_sub(self.last) >= PAUSE {
+                    self.arm(now, 3)?;
+                }
+                return Ok(None);
             }
-            if now.wrapping_sub(self.last) >= PAUSE {
-                set(self.baud, SCAN, 1).ok_or(ScanError::Missing)?;
+            State::Arming { tries, mut matched } => {
+                while matched < ACK.len() {
+                    match receive() {
+                        Ok(Some(byte)) if byte == ACK[matched] => matched += 1,
+                        Ok(None) if now.wrapping_sub(self.last) < ANSWER => {
+                            self.state = State::Arming { tries, matched };
+                            return Ok(None);
+                        }
+                        _ if tries > 1 => return self.arm(now, tries - 1).map(|()| None),
+                        _ => return Err(ScanError::Missing),
+                    }
+                }
                 self.state = State::Reading;
             }
-            return Ok(None);
+            State::Reading => {}
         }
         let result = self.read(text, now);
         if result != Ok(None) {
@@ -121,8 +146,17 @@ impl Scanner {
         result
     }
 
+    fn arm(&mut self, now: u32, tries: u8) -> Result<(), ScanError> {
+        listen(self.baud);
+        send(&[8, 1, 0, SCAN, 1]).ok_or(ScanError::Missing)?;
+        self.last = now;
+        self.state = State::Arming { tries, matched: 0 };
+        Ok(())
+    }
+
     fn read(&mut self, text: &mut [u8], now: u32) -> Result<Option<usize>, ScanError> {
-        while let Some(byte) = receive()? {
+        for _ in 0..QUEUE {
+            let Some(byte) = receive()? else { break };
             self.last = now;
             match byte {
                 b'\r' | b'\n' if self.length == 0 => {}
@@ -141,7 +175,10 @@ impl Scanner {
     }
 
     pub fn stop(self) {
-        set(self.baud, SCAN, 0);
+        // Only the local UART needs to finish transmitting. The scanner need not answer.
+        if send(&[8, 1, 0, SCAN, 0]).is_some() {
+            wait(UART, 1 << 6, 1 << 6, 12);
+        }
         silence();
     }
 }
@@ -161,13 +198,18 @@ fn retry(baud: u32, command: &[u8]) -> Option<u8> {
     })
 }
 
-fn query(command: &[u8]) -> Option<u8> {
+fn send(command: &[u8]) -> Option<()> {
     for &byte in [0x7E, 0].iter().chain(command).chain(&[0xAB, 0xCD]) {
         if !wait(UART, 1 << 7, 1 << 7, 12) {
             return None;
         }
         write(UART + 4, byte.into());
     }
+    Some(())
+}
+
+fn query(command: &[u8]) -> Option<u8> {
+    send(command)?;
     let mut response = [0; 7];
     let since = millis();
     for byte in &mut response {
@@ -175,13 +217,13 @@ fn query(command: &[u8]) -> Option<u8> {
             if let Some(value) = receive().ok()? {
                 break value;
             }
-            if millis().wrapping_sub(since) >= 100 {
+            if millis().wrapping_sub(since) >= ANSWER {
                 return None;
             }
         };
     }
-    let known = response[..4] == [2, 0, 0, 1];
-    let done = command[0] == 7 || response[4..] == [0, 0x33, 0x31];
+    let known = response[..4] == ACK[..4];
+    let done = command[0] == 7 || response[4..] == ACK[4..];
     (known && done).then_some(response[4])
 }
 

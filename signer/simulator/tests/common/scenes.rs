@@ -235,7 +235,7 @@ cancel",
         // What the scanner reads is no key.
         "locked" => unlocked(
             &[("1", &codes(&payment())[0])],
-            "down\ntick 1199\nenter\ntick 1199\nscan 1\ntick\nenter\n",
+            "down\ntick 1199\nenter\ntick 1180\nscan 1\ntick 20\nenter\n",
         ),
         "start" => unlocked(&[], "down 4\nenter\nenter\n"),
         _ => panic!("no scene {name}"),

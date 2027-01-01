@@ -35,6 +35,7 @@ pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
     let used = outside();
     let mut seen = vec![false; done.frames.len()];
     let began = (Instant::now(), b.d.now_ns());
+    let mut tick_at = began.1;
     let mut at = done.waited[before] - 1;
     for (i, &waited) in done.waited.iter().enumerate().skip(before) {
         let goal = waited - 1;
@@ -44,7 +45,7 @@ pub fn play(b: &mut Bench, name: &str, scene: &Scene) -> (Card, Simulator) {
         };
         until(b, name, &done.frames, at..=goal, &mut seen, shot);
         if let Some(step) = steps.get(i) {
-            take(b, step, done.waited[i + 1] > waited);
+            take(b, step, done.waited[i + 1] > waited, &mut tick_at);
         }
         at = goal;
     }
@@ -146,25 +147,33 @@ fn until(
 }
 
 /// Does on the device what the script does.
-fn take(b: &mut Bench, step: &Step, moves: bool) {
+fn take(b: &mut Bench, step: &Step, moves: bool, tick_at: &mut u64) {
     match step {
-        Step::Do(Event::Key(press)) => match press {
-            Press::Letter(letter) if matches!(b.model, Model::Mk4) => {
-                b.keys(&(*letter as char).to_string())
+        Step::Do(Event::Key(press)) => {
+            *tick_at = b.d.now_ns();
+            match press {
+                Press::Letter(letter) if matches!(b.model, Model::Mk4) => {
+                    b.keys(&(*letter as char).to_string())
+                }
+                Press::Letter(letter) => b.text_keys(&(*letter as char).to_string()),
+                Press::Enter => b.press("enter"),
+                Press::Delete => b.press("delete"),
+                Press::Cancel => b.press("cancel"),
+                Press::Up => b.press("up"),
+                Press::Down => b.press("down"),
+                Press::Left => b.press("left"),
+                Press::Right => b.press("right"),
             }
-            Press::Letter(letter) => b.text_keys(&(*letter as char).to_string()),
-            Press::Enter => b.press("enter"),
-            Press::Delete => b.press("delete"),
-            Press::Cancel => b.press("cancel"),
-            Press::Up => b.press("up"),
-            Press::Down => b.press("down"),
-            Press::Left => b.press("left"),
-            Press::Right => b.press("right"),
-        },
-        // If the next picture is another one, the device brings it by itself. If not, `until` takes some of
-        // the quarter of a second to see that. Five minutes must not become more.
-        Step::Do(Event::Tick) if !moves => b.run(250 - SETTLED),
-        Step::Do(Event::Tick) => {}
+        }
+        Step::Do(Event::Tick) => {
+            *tick_at += 250 * MS;
+            // Drawing and scanner setup use time on the board. Leave room for the next frame check.
+            let ms = tick_at.saturating_sub(b.d.now_ns() + SETTLED * MS) / MS;
+            if !moves && ms > 0 {
+                b.run(ms);
+            }
+        }
+        Step::Do(Event::Repeat(_)) => {} // The Coldcard keyboards report only new presses.
         // Bytes that are no letters, as when the line is disturbed.
         Step::Do(Event::Unreadable) => b.scanner().say(b"B$ZP\xff\x00\x80\r\n"),
         Step::Do(Event::Scanned) => unreachable!("a script has the text"),

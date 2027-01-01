@@ -65,6 +65,7 @@ pub fn save(
         WriteError::Exists => FileError::Exists,
         WriteError::Full => FileError::Full,
         WriteError::Unsupported => FileError::OnlyReading,
+        WriteError::TableTooLarge => FileError::TableTooLarge,
         WriteError::Different => FileError::NotWritten,
     })
 }

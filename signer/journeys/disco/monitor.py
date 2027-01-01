@@ -21,7 +21,7 @@ class Monitor:
         self.process = subprocess.Popen(
             ["renode", "--disable-gui", "--console", "--plain", "--hide-log", "-P", "-1",
              "--config", self.directory / "renode.config"],
-            cwd=temp, env=dict(os.environ, TMPDIR=str(temp), DOTNET_EnableDiagnostics="0"),
+            cwd=temp, env=dict(os.environ, TMPDIR=str(temp), XDG_CONFIG_HOME=str(temp), DOTNET_EnableDiagnostics="0"),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         # The monitor repeats what it is told. A variable keeps the mark out of that.
         self.process.stdin.write(f'$done="{DONE}"\n'.encode())

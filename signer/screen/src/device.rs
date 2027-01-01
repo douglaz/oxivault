@@ -21,12 +21,13 @@ pub enum Press {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Key(Press),
+    /// Navigation from a button that is still down. It adds no activity to the idle timer.
+    Repeat(Press),
     /// The scanner has read a QR code. Its text is in [`Device::scanned`].
     Scanned,
     /// The scanner has sent something that is not a whole text. Nothing of it is kept.
     Unreadable,
-    /// Another quarter of a second has gone by, whatever else has happened in it. A picture that moves
-    /// takes its next step.
+    /// A quarter-second tick. A picture that moves takes its next step.
     Tick,
 }
 
@@ -49,6 +50,8 @@ pub enum FileError {
     Format,
     /// The same, but only for writing.
     OnlyReading,
+    /// The FAT32 table exceeds the write budget.
+    TableTooLarge,
     /// Nobody may write to the card.
     Locked,
     /// There is no place for another file.
@@ -208,6 +211,14 @@ pub trait Panel {
 
     /// Waits for the next event.
     fn wait(&mut self) -> Result<Event, Off>;
+
+    /// Elapsed quarters for the idle lock, counted once per tick event.
+    fn idle_ticks(&mut self) -> u32 {
+        1
+    }
+
+    /// Gives a QR part its viewing time once it is on the display.
+    fn code_drawn(&mut self) {}
 }
 
 /// The scanner and the card.

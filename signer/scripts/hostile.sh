@@ -42,7 +42,7 @@ build() {
 }
 
 # fuzz TARGET FOLDER OPTION...
-# No input takes a second. The limit is for one that never ends, on a machine that may be busy.
+# A payment with thousands of pages takes up to 14 seconds. The limit is for one that never ends, on a machine that may be busy.
 fuzz() {
   target=$1 folder=$2; shift 2
   mkdir -p "$folder" "$H/artifacts/$target" "$H/corpus/$target"

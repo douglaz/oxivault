@@ -9,6 +9,9 @@ facts that the pages leave out stay open. All of this ran on a computer and on e
 wrong with them, and still reached new code at the end. The [search can find](#can-it-find-a-real-defect) the one crash
 that a reader had found on the Mk4.
 
+**Shared wallets** are now in the whole program too, on all four faces: lists, saved approvals and payments, honest and
+damaged. The search found nothing wrong with them.
+
 ## How
 
 Seven targets give the signer what a card, a camera, a computer or a hand could give it.
@@ -23,16 +26,16 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 | `curve` | Keys, digests, signatures, scalars at the borders, single changed bits | HACL\* and `schnorr.c` accept what both `libsecp256k1` and `k256` accept, with a low S |
 | `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height, longest delay in blocks and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
 | `codes` | BBQr series in any order, repeated, damaged, from two files, with wrong counts | A model over sets of parts takes the same parts and gives the same file. What the signer shows as codes comes back whole |
-| `program` | The whole program on its four faces, the Q, the Specter board, the Coldcard Mk4 and the Maix Cube: words, passphrase, keys, touches, cards, codes, waiting, power cuts, and payments with up to about 2,100 pages | A file that leaves was judged good, was shown page by page and was approved at the end: by a whole touch of *Sign* on the touch board, by `3` on the last page of the Mk4, and on the Cube by going to *Sign now* there and Enter. No line is cut or leaves the page. The pages of the Q, the Mk4 and the Cube are read from the dots. On the Cube nothing that signs or forgets is marked when its page opens. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts |
+| `program` | The whole program on its four faces, the Q, the Specter board, the Coldcard Mk4 and the Maix Cube: words, passphrase, keys, touches, cards, codes, waiting, power cuts, and payments with up to about 2,100 pages | A file that leaves was judged good, was shown page by page and was approved at the end: by a whole touch of *Sign* on the touch board, by `3` on the last page of the Mk4, and on the Cube by going to *Sign now* there and Enter. No line is cut or leaves the page. The pages of the Q, the Mk4 and the Cube are read from the dots. On the Cube nothing that signs or forgets is marked when its page opens. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts. **Of a shared wallet:** it opens only after every page of its list was shown and approved with the presses of this face, or after the yes to a saved approval that these words made and nobody changed. A payment, an address and a saved approval belong to the list that is open. Once a wallet is closed, nothing of it is left in the memory for the next one |
 | `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted, with a warning if it forbids older ones. With seven attempts at the PIN left or fewer, each needs a question on the device, and the cable gets none, also from a computer with a program of its own |
-| `shared` | Damaged descriptors of a shared wallet, and payments from one | No panic, and a signed file with as many inputs. No second reading is compared here: the theorems and `compare/tests/shared.rs` do that |
+| `shared` | Lists of a shared wallet with wrong keys, paths, thresholds, letters and checksums, saved approvals, and payments, also with coins and change of another list | `miniscript` reads the same list behind the pages, and a good list is never refused. A saved approval is the one that a second program makes, and no changed one opens. For payments the same as for `payment`, with the scripts and addresses that `miniscript` derives |
 
 `curve`, `payment` and `shared` run C code, with the sanitizers for addresses and undefined behaviour. The others are safe Rust
 and run without them, about nine times as fast. The size of the stack is not measured here but by `builds.sh` and the
 journeys.
 
-**The rules can fail.** `hostile.sh faults` puts 52 deliberate faults into a copy of the signer, at least three for
-each target but `shared`, which has none. Every one breaks a rule on a stored input.
+**The rules can fail.** `hostile.sh faults` puts 61 deliberate faults into a copy of the signer, at least three for
+each target. Every one breaks a rule on a stored input.
 
 ## What ran
 
@@ -44,15 +47,22 @@ each target but `shared`, which has none. Every one breaks a rule on a stored in
 | `codes` | 4 h | 73 | 1401 to 1403 in an hour |
 | `program`, two faces | 38 h | 438 | 6857 to 7030 in the last hour, then almost nothing in 20 minutes |
 | `program`, four faces | 2 h 40 min | 871 | 9551 to 9852 in 40 minutes |
+| `program`, with shared wallets | 4 h 45 min | 475 | 11442 to 12579 in 95 minutes |
+| `program`, once more without them | 1 h 35 min | 140 more | 10016 to 10092 in 95 minutes |
 | `updater` | 12 h | 249 | 2857 to 2880 in half an hour |
-| `shared` | 40 min | 212 | 2514 to 3178 in 10 minutes, from a single input |
+| `shared`, with a second reading | 1 h | 594 | 7830 to 8148 in 15 minutes |
 
-Only the rows `program`, four faces, and `shared` are from the last round. It ran in a copy that clears its picture faster and
-is otherwise the same, and every input that it kept passes on the signer itself. The other rows are from the round before.
-There the last runs of `payment`, `program` and `updater` were with the joined rules, and 20 more minutes of the other three
-broke none. Neither of these runs found a defect of the signer. `updater` still reached new code in its last half hour.
+The three lower rows of `program` and that of `shared` are from the last two rounds. There `program` ran in a copy that clears its
+picture faster and is otherwise the same, and every input that it kept passes on the signer itself. In the last round it made
+200,000 runs with shared wallets. On each face more than 10,000 opened a wallet by its list, and between 1,794 (the Cube) and
+7,119 (the Q) signed a payment. The stored inputs of `shared` are all new, because the old ones lost their meaning, and 39 of
+`program` have a new first byte for the same face.
 
-Every journey of the Q ran once in the round before, before the rules were joined: 83, all as they should be. This took 3 hours
+The other rows are from the first round. There the last runs of `payment`, `program` and `updater` were with the joined rules,
+and 20 more minutes of the other three broke none. None of these runs found a defect of the signer. `updater` still reached new
+code in its last half hour, and `program` with shared wallets about 140 more edges in its last 40 minutes.
+
+Every journey of the Q ran once in the first round, before the rules were joined: 83, all as they should be. This took 3 hours
 on 6 processors.
 
 ## Can it find a real defect?
@@ -65,28 +75,34 @@ from 888 inputs without a single long payment. The signer passes both inputs.
 It took six tries. The first five searches, 48 minutes together, found nothing, because an input with a long payment on this
 display was far too rare. Now one byte chooses the display and the length of the payment, and one change of eight goes to it.
 
+The same with a planted fault for shared wallets: the signer calls an output its change although another list owns it. From the 466
+stored inputs that do not show this, all four processors found it, each by itself, after 4 to 8 minutes.
+
 ## Coverage
 
 Lines of the signer that some stored input reaches (`hostile.sh coverage`), in this version:
 
 | | Lines | Reached |
 | --- | ---: | ---: |
-| The proven core, `core/` | 3,960 | 91.3 % |
+| The proven core, `core/` | 3,960 | 97.0 % |
 | The card's file system, `files/` | 659 | 99.4 % |
 | Files on the card, for all boards, `card/` | 67 | 100.0 % |
-| The program, and the pages of the Q and the Mk4, `screen/` | 2,680 | 84.2 % |
-| The pages for a finger, `touch/` | 810 | 95.8 % |
-| The pages for three buttons, `buttons/` | 689 | 93.9 % |
+| The program, and the pages of the Q and the Mk4, `screen/` | 2,680 | 95.8 % |
+| The pages for a finger, `touch/` | 810 | 98.8 % |
+| The pages for three buttons, `buttons/` | 689 | 97.4 % |
 | The updater, `updater/` | 628 | 94.3 % |
 | The image tool and the sender over USB, `image/` | 295 | 56.3 % |
 | Our side of the curve library, and the verifier for BIP-340, `curve/` | 128 | 72.7 % |
 | HACL\*, unchanged, `curve/hacl/` | 2,680 | 69.7 % |
 
+Of the flow of the shared wallets, `screen/src/shared.rs`, 98.6 % are reached (34.0 % before), of the saved approvals,
+`core/src/approval.rs`, 97.8 % (none before), and of the lines for approving on each face all.
+
 **What no target reaches:**
 
-- *A shared wallet in the whole program.* `shared` checks the core alone. `program` finds the menu, and never gets a list that
-  it could approve. So two thirds of `screen/src/shared.rs`, the saved approvals (`core/src/approval.rs`) and the pages for the
-  approval on each face are left to the theorems, the simulator and the journeys. This is the largest gap.
+- *What a closed wallet leaves on the stack.* The targets look at the memory that the program borrows. The journey `shared`
+  looks for the list in all of the memory of the emulated Q.
+- *Whether the other signatures are good.* The signer does not check them, and says so on the first page of the payment.
 - *What only others call*: single numbers of a review, for the command line and the comparisons, and `image/src/wrong.rs`,
   which makes bad images for the journeys.
 - *Three texts about the card*: a file above 160 KB, no FAT format, no place. The target `card` reaches the errors behind

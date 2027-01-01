@@ -47,6 +47,11 @@ impl Time {
         self.cycles
     }
 
+    /// The free-running cycle counter, wrapping about every 36 seconds at full speed.
+    pub fn counter(&self) -> u32 {
+        DWT_CYCCNT.read()
+    }
+
     /// Starts the 48 MHz of the card and the USB plug, from an oscillator of their own. Says whether it
     /// runs.
     pub(crate) fn clock_48(&self) -> bool {

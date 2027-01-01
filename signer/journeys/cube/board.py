@@ -23,6 +23,7 @@ class Cube(Monitor, Hands):
         # The panel keeps its state over a restart, so every start finds it in the middle of a command.
         flash = boot.trial_flash(image.read_bytes())
         self.commands = [*boot.commands(flash, directory, platform="apart.repl"), "cube_half_command"]
+        self.commands.append("cube_check_card_writes")
         if measure:
             self.commands.append(f"cube_measure_stack {self.address('wipe_stack')}")
         self.start_renode()

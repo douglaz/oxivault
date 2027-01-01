@@ -25,6 +25,7 @@ fn every_message_fits_on_a_screen() {
         FileError::Changed,
         FileError::Format,
         FileError::OnlyReading,
+        FileError::TableTooLarge,
         FileError::Locked,
         FileError::Full,
         FileError::Broken,

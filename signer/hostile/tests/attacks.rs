@@ -135,13 +135,13 @@ struct Got {
 /// Nothing, if the signer refuses. Whatever it does is checked as for any other file.
 fn ask(name: &str, plan: &Plan) -> Option<Got> {
     let file = join(&plan.maps());
-    check(&file, false);
-    let outcome = sign(&file, &mut vec![WalletKey::EMPTY; 128]).ok()?;
+    check(&file, false, None);
+    let outcome = sign(&file, None, &mut vec![WalletKey::EMPTY; 128]).ok()?;
     let maps = split(&outcome.signed.ok()?).unwrap();
     let signatures = maps[1..=plan.coins.len()]
         .iter()
         .map(|map| map.last().unwrap().1.clone());
-    let (signatures, file) = (signatures.collect(), judge(&file).unwrap());
+    let (signatures, file) = (signatures.collect(), judge(&file, None).unwrap());
     Some(Got {
         name: name.into(),
         pages: outcome.pages,
@@ -327,8 +327,8 @@ fn no_stranger_is_called_change() {
         let mut maps = plan.maps();
         change(&mut plan, &mut maps);
         let file = join(&maps);
-        check(&file, false);
-        let outcome = sign(&file, &mut vec![WalletKey::EMPTY; 128]).ok()?;
+        check(&file, false, None);
+        let outcome = sign(&file, None, &mut vec![WalletKey::EMPTY; 128]).ok()?;
         let mut titles: Vec<_> = outcome.pages.iter().map(|page| page.0.as_str()).collect();
         titles.dedup();
         let outputs = titles.iter().filter(|title| title.starts_with("Output "));
@@ -395,7 +395,7 @@ fn at_the_limits() {
             plan.outputs = (0..outputs)
                 .map(|i| (an_output(10, stranger(i as u8)), None))
                 .collect();
-            check(&join(&plan.maps()), good);
+            check(&join(&plan.maps()), good, None);
             assert_eq!(ask("many", &plan).is_some(), good);
         }
     }

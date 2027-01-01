@@ -71,6 +71,10 @@ otm8009a signer dice-24
 nt35510 signer dice-exits
 nt35510 signer mistakes
 nt35510 signer scanners
+nt35510 signer scanner-stop
+nt35510 signer scanner-lock
+otm8009a signer scanner-stop
+otm8009a signer scanner-lock
 nt35510 signer quiet
 nt35510 signer quiet-words
 nt35510 signer typing

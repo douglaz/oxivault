@@ -74,8 +74,11 @@ The emulator counts instructions. On the Q the same work took about 1.6 cycles f
 | Checking, signing: 64 inputs, 64 outputs | 369, 852 | 3.5 to 6.6, 8.1 to 15.2 |
 | Checking, signing: 156,100 bytes, 5 inputs | 63, 96 | 0.6 to 1.1, 0.9 to 1.7 |
 
-The scanner is asked again 0.1 s after each code. At 115,200 bits per second a code of 3,800 letters takes a third of a
-second on the line. The codes on the way out change twice a second, or by hand.
+The scanner is asked again 0.1 s after each code. While waiting for its answer, the board still checks for touches and
+counts time toward the five-minute lock. *Stop* leaves the scan immediately. If the scanner stops answering requests,
+the board shows *The scanner*, then returns to the wallet menu when the notice is dismissed. A new scan tries the
+connection again. At 115,200 bits per second a code of 3,800 letters takes a third of a second on the line. The codes on
+the way out change twice a second, or by hand.
 
 The watchdog waits at least 2.7 s. The longest time without food is 0.44 s in instructions for
 an honest file, and 0.59 s for one that was made to be slow, so 1.8 s at worst.

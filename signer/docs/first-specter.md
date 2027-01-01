@@ -27,9 +27,10 @@ keep it at hand, and check it **before you erase anything**. `sha256sum` must sa
 b46b6b3ea256bc9f9d4da4250c0d6ffdfc1800cbb44a8845810e045c5e8cae01  initial_firmware_v1.10.5.bin
 ```
 
-Put [payment.psbt](first-device/payment.psbt) on a card with FAT32 format that has nothing you need, and put the card into
-the board. It may have at most 256 GB: a larger one can be read, but the signer cannot write to it. The scanner is
-optional. For installation, with power off, put JP2 on STLK (pins 3 and 4) and keep JP5 closed. Connect the computer by a data cable to the ST-LINK mini-USB plug (CN1).
+Put [payment.psbt](first-device/payment.psbt) on a FAT32 card that has nothing you need, and put the card into the
+board. It may have at most 256 GB: a larger one can be read, but the signer cannot write to it. The scanner is optional.
+For installation, with power off, put JP2 on STLK (pins 3 and 4) and keep JP5 closed. Connect the computer by a data
+cable to the ST-LINK mini-USB plug (CN1).
 The computer then shows a drive, `DIS_F469NI`. To **install** an image, copy it there and wait until
 the board starts again.
 

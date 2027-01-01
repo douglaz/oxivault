@@ -37,7 +37,7 @@ BOARD = [
      "        let end = match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n"
      "        };\n        core::mem::forget(wallet);\n        end\n"),
     ("start-keeps-memory", "leave-typed-reset", "reset leaves the memory", "cube/src/start.s",
-     "li t1, 0x80800000", "li t1, 0x80200000"),
+     "li t1, 0x80600000", "li t1, 0x80200000"),
     ("end-keeps-memory", "leave-wallet-silent", "silent leaves the memory", "cube/src/end.s",
      "li t1, 0x80600000", "li t1, 0x80200000"),
     ("crash-keeps-memory", "leave-typed-crash", "crash: the restart found", "maix/src/main.rs",
@@ -62,6 +62,8 @@ BOARD = [
      "        let _ = oxivault_signer_card::save(&mut card, &volume, name, bytes);\n        Ok(())"),
     ("enter-repeats", "presses", "This is not 'Address type'", "maix/src/device.rs",
      "held & (NEXT | PREVIOUS) != 0", "held != 0"),
+    ("repeat-keeps-wallet-open", "leave-wallet-quiet", "Five quiet minutes", "maix/src/device.rs",
+     "            Some(Event::Repeat(press))", "            self.idle = now;\n            Some(Event::Key(press))"),
     ("press-during-work", "presses", "A press during the work counts", "maix/src/device.rs",
      "            self.buttons.ignore_held();\n            self.again = now.wrapping_add(HELD);\n", ""),
     ("row-of-dots-missing", "new-words", "", "maix/src/device.rs", "if from < to {", "if from < to && y != 100 {"),

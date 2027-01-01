@@ -13,10 +13,10 @@ _start:
     la t0, trap
     csrw mtvec, t0
 
-    // Everything above the loaded program is disposable, including both SRAM banks
-    // and the accelerator's SRAM. The stack is inside this range and is set last.
+    // Clear general SRAM above the loaded program, including the stack.
+    // The accelerator's SRAM has a separate clock.
     la t0, __wipe_start
-    li t1, 0x80800000
+    li t1, 0x80600000
 .Lwipe:
     sd zero, 0(t0)
     addi t0, t0, 8

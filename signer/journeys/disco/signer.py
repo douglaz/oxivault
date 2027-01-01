@@ -274,6 +274,51 @@ def scanners(run):
     require("payment-signed.psbt" in device.files(), "No signed file")
 
 
+def scanner_silent(run, action):
+    """The scanner loses its connection after sending the first part."""
+    device = run.device()
+    device.unlock()
+    parts = split(PAYMENT, "2", 200)
+    reads = f"1 of {len(parts)}"
+
+    def lose_scanner(part):
+        device.tap("Sign from QR codes", "Scan the QR codes")
+        device.finish()
+        device.command(f'sysbus.usart6 SendText "{part}"')
+        device.run_for(0.04)  # The code has arrived, but the 100 ms pause has not ended.
+        device.command("sysbus.usart6 SetBaud 0")
+
+    lose_scanner(parts[0])
+    device.run_for(0.18)  # The request for the next code is awaiting an answer.
+    # The captured frame can still be in the middle of drawing the progress.
+    require(any(row.startswith("Parts rea") for row in device.look().text),
+            f"First part missing: {device.page.text}")
+    if action == "stop":
+        device.down(*device.page.find("Stop").middle)
+        device.run_for(0.05)
+        device.up()
+        device.until("Sign a file", limit=2)
+        device.command("sysbus.usart6 SetBaud 115200")
+        lose_scanner(parts[1])
+        device.until("The scanner", limit=2)
+        require(device.said("The scanner") == SILENT, f"{device.page.text}")
+        device.tap("Go on", "Sign a file")
+        device.command("sysbus.usart6 SetBaud 115200")
+        device.tap("Sign from QR codes", "Scan the QR codes")
+        device.finish()
+        device.command(f'sysbus.usart6 SendText "{parts[2]}"')
+        device.until(reads)
+        return
+    device.run_for(1)
+    notice = list(device.look().text)
+    device.run_for(292)
+    require("Locked" not in device.look().text, "Scanner silence locked the wallet too early")
+    waited = device.until("Locked", limit=17, step=1)
+    print(f"Locked about {293.22 + waited:.0f} s after the first part was sent")
+    require(notice[0] == "The scanner" and " ".join(notice[1:-1]) == SILENT, f"Scanner notice: {notice}")
+    search(device, Secrets(WORDS, PASSPHRASE), "after the scanner fell silent")
+
+
 def texts(run):
     """B3: every kind of page of the core, and long lists of files."""
     names = ["outputs", "no-payment", "everything", "many"]
@@ -1205,6 +1250,42 @@ def payments(run, folder):
         device.tap("Go on", "Sign a file")
 
 
+def series_timing(device):
+    """How long each of the first four complete codes is visible after a long signature."""
+    device.down(*device.page.find("Show as QR codes").middle)
+    device.run_for(0.05)
+    device.up()
+    # The model samples the panel at five frames a second. Read the QR square in its framebuffer
+    # to time the parts more closely, and use the QR reader to recognize complete parts.
+    raw, picture = (device.directory / name for name in ("series.rgb565", "series.pgm"))
+    frame, since, changed, part, spans = b"", 0, 0, None, []
+    for ms in range(70, 6000, 20):
+        device.run_for(0.02)
+        device.command(f"sysbus.sdram DumpBinary @{raw} 0 768000")
+        pixels = raw.read_bytes()[::2]
+        square = b"".join(pixels[i + 56:i + 536] for i in range(0, 800 * 480, 800))
+        if square != frame:
+            if part == len(spans) + 1:
+                spans.append((since - changed, ms - since))
+                changed = ms
+            frame, since, part = square, ms, None
+        elif ms - since == 40:
+            picture.write_bytes(b"P5\n480 480\n255\n" + square)
+            try:
+                code = read_code(picture)
+            except AssertionError:
+                continue
+            if code.startswith("B$") and int(code[4:6], 36) > 12:
+                part = int(code[6:8], 36) + 1
+                if part == 5 and len(spans) == 4:
+                    break
+    print(f"Version 23 QR first four parts (until whole, still), ms: {spans}")
+    require(len(spans) == 4 and min(still for _, still in spans) >= 350, "A large QR part did not stay")
+    device.look()
+    device.tap("Hold", "Move")
+    device.tap("Done", "Save to the card")
+
+
 def times(run, name):
     """How long somebody waits, in instructions of the core and in the time of an instruction for each cycle."""
     content = run.file(name) if name != "keys" else PAYMENT
@@ -1239,6 +1320,8 @@ def times(run, name):
         measure(f"reading and checking {name}, {len(content)} bytes", "a.psbt", "Page 1 of")
         device.read_through()
         measure(f"signing {name}", "Sign", "Save to the card")
+        if name == "time-64-2-0":
+            series_timing(device)
         measure(f"saving {name}", "Save to the card", "Saved")
     hungry = device.value("sysbus.iwdg Hungry")
     print(f"{name}: no food for the watchdog for {hungry} ms, stack used {device.stack_used()}")
@@ -1570,7 +1653,7 @@ JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners"
             "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on,
             "shared": shared_wallets}
 # These have a word behind their name.
-WITH = {"power": power, "payments": payments, "times": times}
+WITH = {"power": power, "payments": payments, "times": times, "scanner": scanner_silent}
 
 
 def main():
