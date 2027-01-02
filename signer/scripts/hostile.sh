@@ -19,7 +19,7 @@ TRIPLE=x86_64-unknown-linux-gnu
 BIN=$H/target/bin
 # SANITIZED= builds all without sanitizers. That finds new inputs faster, and a build with them then checks these.
 SANITIZED=${SANITIZED-curve payment shared}
-targets() { echo curve payment card codes program updater shared; }
+targets() { echo curve payment card codes program updater shared picture; }
 
 # A leak is no matter for a program without a heap, and looking for one takes long.
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0

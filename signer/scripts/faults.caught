@@ -272,7 +272,7 @@ version-0-without-length Address.witness_version_spec
 warns-at-six-percent Pages.topic_spec
 warns-one-too-late Updater.agree_story
 warns-only-once Updater.agree_story
-witness-trailing-bytes Review.funding_spec
+witness-trailing-bytes Review.spent_output_spec
 words-the-wrong-way Storing.take_byte_spec
 writes-before-the-check Signing.sign_spec
 writes-behind-the-memory Claims.derive_all_loop_spec

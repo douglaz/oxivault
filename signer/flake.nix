@@ -185,6 +185,7 @@
           AENEAS_LEAN = "${aeneasLean}";
           CC_riscv64gc_unknown_none_elf = riscvClang;
           CFLAGS_riscv64gc_unknown_none_elf = riscvFlags;
+          BBQR = "${bbqr}/python";
           IN_SIGNER_SHELL = "default";
         };
         # A window that nobody sees, programs that look at it, and Sparrow.

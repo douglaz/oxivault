@@ -23,6 +23,7 @@ use oxivault_signer_curve::Telling;
 use oxivault_signer_screen::{
     Face, Files, Frame, LARGEST, Memory, Painter, Unpacker, WALLET_FILE, run, wipe_stack,
 };
+use oxivault_signer_sight::Sight;
 
 struct Inner {
     file: [u8; LARGEST],
@@ -35,6 +36,7 @@ struct Inner {
     unpacker: Unpacker,
     frame: Frame,
     shown: Frame,
+    sight: Sight,
 }
 
 static INNER: Lend<Inner> = Lend::new(Inner {
@@ -48,6 +50,7 @@ static INNER: Lend<Inner> = Lend::new(Inner {
     unpacker: Unpacker::new(),
     frame: Frame::new(),
     shown: Frame::new(),
+    sight: Sight::new(),
 });
 
 /// More of the stack than the core and the curve libraries ever use, in KB.
@@ -66,7 +69,7 @@ fn main() -> ! {
     board::stop_the_rest();
     let food = Food::new();
     let inner = INNER.take();
-    let mut hardware = Hardware::new(display(), &mut inner.shown, &food);
+    let mut hardware = Hardware::new(display(), &mut inner.shown, &mut inner.sight, &food);
     let mut face = Cube::new(&mut hardware, &mut inner.frame);
     if let Reset::Crash | Reset::Watchdog = cause {
         let text = "The signer stopped by a mistake. It has forgotten the words.";
@@ -103,7 +106,7 @@ fn display() -> Display {
 extern "C" fn off() -> ! {
     let food = Food::new();
     let inner = INNER.take();
-    let mut hardware = Hardware::new(display(), &mut inner.shown, &food);
+    let mut hardware = Hardware::new(display(), &mut inner.shown, &mut inner.sight, &food);
     let text = "Everything is forgotten. If this page stays, the power is still on.";
     Cube::new(&mut hardware, &mut inner.frame).note(b"Switched off", false, text, b"");
     board::wait(1_500);

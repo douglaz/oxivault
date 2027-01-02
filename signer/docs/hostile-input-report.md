@@ -12,9 +12,13 @@ that a reader had found on the Mk4.
 **Shared wallets** are now in the whole program too, on all four faces: lists, saved approvals and payments, honest and
 damaged. The search found nothing wrong with them.
 
+**The camera of the Maix Cube** has a target of its own, and the whole program now takes codes on the Cube too. The search
+found one mistake in the new reader before it was in any image for users: told to stop, it asked once more, so a press
+had to wait a little. Nothing was wrong with what it reads.
+
 ## How
 
-Seven targets give the signer what a card, a camera, a computer or a hand could give it.
+Eight targets give the signer what a card, a camera, a computer or a hand could give it.
 [libFuzzer](https://llvm.org/docs/LibFuzzer.html) changes the input and keeps what reaches new code. Each target builds
 its input with a structure (a payment, a card, a series of codes, a script of keys) and then damages it, so that most
 inputs get past the first check. The answer is compared with a second program that was written from the
@@ -24,17 +28,18 @@ format's rules or by somebody else. The code is in [`hostile/`](../hostile), out
 | --- | --- | --- |
 | `card` | FAT12, 16 and 32 with damage in the boot block, tables and folder. Cards that fail, change, or lose power in the middle of a write | The files are those that a second reader finds. A new file is there as a whole or not at all, and read back. Everything else is as before |
 | `curve` | Keys, digests, signatures, scalars at the borders, single changed bits | HACL\* and `schnorr.c` accept what both `libsecp256k1` and `k256` accept, with a low S |
-| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height, longest delay in blocks and digests. A delay or a lock by time is refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
+| `payment` | Payments with 1 to 65 inputs and outputs of both kinds, changed by fields and by bytes | The `bitcoin` crate and a second reading of BIP-174 and BIP-371 give the same transaction, amounts, fee, own keys, change below index 100,000, warnings, lock height, longest delay in blocks and digests. A delay or a lock by time and a coin of zero are refused. The outputs can be rebuilt from the text of the pages alone. The signed file is the input and good signatures. Refused if and only if a rule says so. The same answer twice, whatever the memory held |
 | `codes` | BBQr series in any order, repeated, damaged, from two files, with wrong counts | A model over sets of parts takes the same parts and gives the same file. What the signer shows as codes comes back whole |
 | `program` | The whole program on its four faces, the Q, the Specter board, the Coldcard Mk4 and the Maix Cube: words, passphrase, keys, touches, cards, codes, waiting, power cuts, and payments with up to about 2,100 pages | A file that leaves was judged good, was shown page by page and was approved at the end: by a whole touch of *Sign* on the touch board, by `3` on the last page of the Mk4, and on the Cube by going to *Sign now* there and Enter. No line is cut or leaves the page. The pages of the Q, the Mk4 and the Cube are read from the dots. On the Cube nothing that signs or forgets is marked when its page opens. After five minutes it locks. At the end nothing of the payment file, the joined codes, public keys, signatures and the last code is left in the memory that the program borrows, and no picture stays. No file on the card is changed. The watchdog's food lasts. **Of a shared wallet:** it opens only after every page of its list was shown and approved with the presses of this face, or after the yes to a saved approval that these words made and nobody changed. A payment, an address and a saved approval belong to the list that is open. Once a wallet is closed, nothing of it is left in the memory for the next one |
 | `updater` | Firmware files, cards that change, memory that forgets, the PIN, the USB road over a bad wire | The boot program is asked to install only a whole image with a good signature, which was shown and wanted, with a warning if it forbids older ones. With seven attempts at the PIN left or fewer, each needs a question on the device, and the cable gets none, also from a computer with a program of its own |
 | `shared` | Lists of a shared wallet with wrong keys, paths, thresholds, letters and checksums, saved approvals, and payments, also with coins and change of another list | `miniscript` reads the same list behind the pages, and a good list is never refused. A saved approval is the one that a second program makes, and no changed one opens. For payments the same as for `payment`, with the scripts and addresses that `miniscript` derives |
+| `picture` | What the camera of the Maix Cube sees: up to three codes of any version from any side, over each other and with spots and noise, codes whose correcting bytes are right and whose data is anything, and squares that are no code | The reader ends within 6,000 steps, feeds the watchdog in each, and stops at the step where it is told to. If all codes in the picture are known, it gives the text of one of them or nothing. An empty picture after it gives nothing |
 
 `curve`, `payment` and `shared` run C code, with the sanitizers for addresses and undefined behaviour. The others are safe Rust
 and run without them, about nine times as fast. The size of the stack is not measured here but by `builds.sh` and the
 journeys.
 
-**The rules can fail.** `hostile.sh faults` puts 61 deliberate faults into a copy of the signer, at least three for
+**The rules can fail.** `hostile.sh faults` puts 71 deliberate faults into a copy of the signer, at least three for
 each target. Every one breaks a rule on a stored input.
 
 ## What ran
@@ -50,13 +55,16 @@ each target. Every one breaks a rule on a stored input.
 | `program`, with shared wallets | 4 h 45 min | 475 | 11442 to 12579 in 95 minutes |
 | `program`, once more without them | 1 h 35 min | 140 more | 10016 to 10092 in 95 minutes |
 | `updater` | 12 h | 249 | 2857 to 2880 in half an hour |
+| `program`, with codes on the Cube | 1 h | 12 more | 13081 to 13101 in 15 minutes |
+| `picture` | 1 h 6 min | 37 | 862 to 879 in 15 minutes |
 | `shared`, with a second reading | 1 h | 594 | 7830 to 8148 in 15 minutes |
 
-The three lower rows of `program` and that of `shared` are from the last two rounds. There `program` ran in a copy that clears its
-picture faster and is otherwise the same, and every input that it kept passes on the signer itself. In the last round it made
-200,000 runs with shared wallets. On each face more than 10,000 opened a wallet by its list, and between 1,794 (the Cube) and
-7,119 (the Q) signed a payment. The stored inputs of `shared` are all new, because the old ones lost their meaning, and 39 of
-`program` have a new first byte for the same face.
+`picture` and the codes on the Cube are the newest. The three rows of `program` above them and that of `shared` are from
+the two rounds before. There `program` ran in a copy that clears its picture faster and is otherwise the same, and every
+input that it kept passes on the signer itself. In the last of these rounds it made 200,000 runs with shared wallets. On
+each face more than 10,000 opened a wallet by its list, and between 1,794 (the Cube) and 7,119 (the Q) signed a payment.
+The stored inputs of `shared` are all new, because the old ones lost their meaning, and 39 of `program` have a new first
+byte for the same face.
 
 The other rows are from the first round. There the last runs of `payment`, `program` and `updater` were with the joined rules,
 and 20 more minutes of the other three broke none. None of these runs found a defect of the signer. `updater` still reached new
@@ -90,6 +98,7 @@ Lines of the signer that some stored input reaches (`hostile.sh coverage`), in t
 | The program, and the pages of the Q and the Mk4, `screen/` | 2,680 | 95.8 % |
 | The pages for a finger, `touch/` | 810 | 98.8 % |
 | The pages for three buttons, `buttons/` | 689 | 97.4 % |
+| The reader of QR codes, `sight/` | 815 | 97.4 % |
 | The updater, `updater/` | 628 | 94.3 % |
 | The image tool and the sender over USB, `image/` | 295 | 56.3 % |
 | Our side of the curve library, and the verifier for BIP-340, `curve/` | 128 | 72.7 % |

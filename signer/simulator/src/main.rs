@@ -19,7 +19,8 @@ For test coins only. Never give it the words of a wallet with real money.
       lets another program look and press: it reads the dots of a frame, and writes a line of a script
 
 In the window the keyboard is the one of the device: Escape cancels, Backspace deletes. F2 holds the
-QR codes in the file scan.txt of CARD before the Q scanner, one text in each line.
+QR codes in the file scan.txt of CARD before the scanner of the Q or the camera of the Cube, one
+text in each line.
 With --mk4 use the number keys, Enter for OK and Escape for X. With --cube the
 arrow keys are the buttons Previous and Next.";
 

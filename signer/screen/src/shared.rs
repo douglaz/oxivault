@@ -105,7 +105,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     // Keep the scanner's copy of the list below the frame that wipes it.
     #[inline(never)]
     fn wallet_code(&mut self, storage: &mut [u8]) -> Result<Option<usize>, Off> {
-        self.face.wait_for("Waking the scanner.");
+        self.face.wait_for(F::SCANNER[0]);
         if !self.face.device().scan() {
             return self.scanner_missing().map(|()| None);
         }

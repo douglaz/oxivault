@@ -116,7 +116,8 @@ follow [docs/first-specter.md](docs/first-specter.md).
 
 ## Firmware for the Sipeed Maix Cube
 
-`sh signer/scripts/cube-image.sh FOLDER` builds `trial.bin` and `signer.bin`. Payments come and go on the card.
+`sh signer/scripts/cube-image.sh FOLDER` builds `trial.bin` and `signer.bin`. Payments come and go on the card,
+or as QR codes that the camera [reads](sight/).
 Try the [three buttons](buttons/) on a desktop with `--cube CARD` in the simulator. The Cube has no PIN and no secure
 element. The [notes](docs/maix-cube.md) have the evidence. **Before you try it**, follow
 [docs/first-maix-cube.md](docs/first-maix-cube.md).

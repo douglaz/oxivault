@@ -8,8 +8,8 @@ including the site, purpose and expiry. Anyone with the proof can show it to som
 
 1. In a watch-only wallet imported by output descriptor, choose **Tools → Sign/Verify Message**.
    Enter the address and message. Select **BIP322 (Simple)**. Taproot selects it automatically.
-2. Use **Sign by QR** on the Q or Specter board, or **Sign by File** in the adjoining menu
-   to put the PSBT on a card. The Mk4 and Cube use the card.
+2. Use **Sign by QR** on the Q, the Specter board or the Cube, or **Sign by File** in the adjoining
+   menu to put the PSBT on a card. The Mk4 has no camera or scanner and uses the card.
 3. On the signer, scan the codes or choose **Sign a file**. Check that the first page says
    **Sign a message** and **No payment.** If you expected a message and see payment details,
    cancel. Check the whole address and path, then read every page of text.

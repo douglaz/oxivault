@@ -14,6 +14,7 @@ oxivault-signer-cube = { path = "../cube", features = ["signer"] }
 oxivault-signer-curve = { path = "../curve" }
 oxivault-signer-files = { path = "../files" }
 oxivault-signer-screen = { path = "../screen" }
+oxivault-signer-sight = { path = "../sight" }
 
 # As in the core.
 [profile.release]
@@ -22,6 +23,10 @@ panic = "abort"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1
+
+# A person waits for each picture.
+[profile.release.package.oxivault-signer-sight]
+opt-level = 3
 
 # A workspace of its own: the core stays free of dependencies.
 [workspace]
