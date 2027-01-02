@@ -111,9 +111,11 @@ def show(device, name, moves=True):
         require(len(texts) == count, f"{len(texts)} of {count} codes came by")
         device.tap("Hold")
         part = take()
-        device.run_for(3)
-        device.look()
-        require(take() == part, "The code did not stay")
+        # Not only once: codes that still move come around to this one again.
+        for _ in range(6):
+            device.run_for(0.3)
+            device.look()
+            require(take() == part, "The code did not stay")
     else:
         device.tap("Hold")
     for _ in range(count if count > 1 else 0):
