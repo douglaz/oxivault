@@ -157,9 +157,10 @@ def replay(target):
     if build.returncode:
         sys.exit(f"does not compile\n{build.stderr}")
     program = Path(os.environ["CARGO_TARGET_DIR"]) / "release" / "examples" / "replay"
-    # A run that takes this long says nothing about the rules, and ends the whole script.
+    # A run that takes this long hangs: it says nothing about the rules, and ends the whole script. The full gate
+    # runs much beside it, and all inputs of `program` have then needed more than 10 minutes.
     run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
-                         text=True, capture_output=True, errors="replace", timeout=600)
+                         text=True, capture_output=True, errors="replace", timeout=2400)
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)

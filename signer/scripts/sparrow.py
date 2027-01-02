@@ -32,9 +32,11 @@ def dice_unlock(length):
     rolls = ROLLS[:50 if length == 12 else 99]
     words = sentence(sha256(rolls).digest()[:length * 4 // 3])
     choice = ["down"] if length == 24 else []
-    return ["enter", "down", "enter", *choice, "enter", f"type {rolls.decode()}", "enter", "enter",
+    return ["enter", "down 2", "enter", *choice, "enter", f"type {rolls.decode()}", "enter", "enter",
             *(["down"] * (length // 6 - 1)), "enter",
-            *[step for word in words for step in (f"type {word}", "enter")], "enter", "enter"]
+            *[step for word in words for step in (f"type {word}", "enter")],
+            # After the last word: no drawing of their code, and no passphrase.
+            "enter", "down", "enter", "enter"]
 
 
 def simulator(folder, name, steps, *files):
