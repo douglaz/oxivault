@@ -196,7 +196,9 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
     let outs = if shape == 0xf0 { 0 } else { outs };
     let mut good = ins <= 64 && (1..=64).contains(&outs);
     let (mut coins, mut ins_maps, mut total) = (vec![], Vec::<Map>::new(), 0u64);
-    let same = input.flag();
+    // Two choices in one byte, so that the inputs from before version 2 keep their meaning.
+    let choice = input.byte();
+    let (same, v2) = (choice & 1 != 0, choice & 2 != 0);
     let mut last = a_path(input);
     let (mut all_whole, mut all_taproot) = (true, true);
     for i in 0..ins {
@@ -228,7 +230,16 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
             None => key_at(path),
         };
         good &= foreign.is_none();
-        let amount = if i < 8 { an_amount(input) } else { 1000 };
+        // The simplest choice is a coin that may be spent, or no short input would get past the review. A coin of
+        // zero, which the signer must refuse, takes the place of a coin of one.
+        let amount = match i {
+            0..8 => match an_amount(input) {
+                0 => 1,
+                1 => 0,
+                amount => amount,
+            },
+            _ => 1000,
+        };
         good &= amount > 0;
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
@@ -332,7 +343,7 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
     // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
     let global = vec![(vec![0], serialize(&unsigned))];
     let mut maps = [vec![global], ins_maps, out_maps].concat();
-    if input.flag() {
+    if v2 {
         v2::encode(&unsigned, &mut maps);
     }
     (maps, good)

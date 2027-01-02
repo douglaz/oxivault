@@ -59,6 +59,9 @@ each target. Every one breaks a rule on a stored input.
 | `picture` | 1 h 6 min | 37 | 862 to 879 in 15 minutes |
 | `shared`, with a second reading | 1 h | 594 | 7830 to 8148 in 15 minutes |
 
+A choice of 0, which is also what an input without more bytes gives, makes a coin of one satoshi and not of zero. Otherwise
+short inputs would end at the refusal of a coin of zero and never reach the rules after it.
+
 `picture` and the codes on the Cube are the newest. The three rows of `program` above them and that of `shared` are from
 the two rounds before. There `program` ran in a copy that clears its picture faster and is otherwise the same, and every
 input that it kept passes on the signer itself. In the last of these rounds it made 200,000 runs with shared wallets. On
