@@ -485,8 +485,8 @@ fn words_from_a_code_and_the_check_of_a_backup() {
         "Open wallet 1ddb040f, backup {other}. They are not the same."
     )));
     assert_eq!(seen.last().unwrap().title, "Wallet 1ddb040f");
-    // The entropy of these words as a CompactSeedQR. The scanner of the Q does not give all bytes as they are.
-    let card = Card::new(&[("compact", &[0x7f; 16])]);
+    // A CompactSeedQR, though all its bytes are digits. The scanner of the Q does not give all bytes as they are.
+    let card = Card::new(&[("compact", b"1234567890123456")]);
     let (_, seen) = card.run("enter\ndown\nenter\nscan compact\n");
     assert!(seen.iter().any(|page| page.title == "Refused"));
 }

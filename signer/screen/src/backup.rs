@@ -155,10 +155,11 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 }
 
-/// A scanner that changes bytes could make other words of a CompactSeedQR, so it must not read one.
+/// A scanner that changes bytes could make other words of a CompactSeedQR, which has up to 32 of them, so it must not
+/// read one.
 #[inline(never)]
 fn read_words<F: Face>(code: &[u8], words: &mut Secret<Words>) -> Result<(), Refusal> {
-    if !F::COMPACT_CODES && !code.iter().all(u8::is_ascii_digit) {
+    if !F::COMPACT_CODES && code.len() <= 32 {
         return Err(Refusal::NoWordCode);
     }
     let mut packed = Secret([0; 24]);
