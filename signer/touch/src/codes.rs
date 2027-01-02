@@ -102,6 +102,7 @@ impl<G: Glass + Device> Touch<'_, G> {
             self.glass
                 .fill(Area::new(0, TOP + WIDTH, WIDTH, ROW - TOP - WIDTH), BLACK);
             BIG.write(self.glass, EDGE, 548, part.as_bytes(), WHITE);
+            self.glass.code_drawn();
             let mut ticks = 0;
             index = loop {
                 let mut buttons = Buttons::new();
