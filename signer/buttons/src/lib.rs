@@ -403,20 +403,26 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
             b"Enter: leave"
         };
         let title = part.title();
-        let mut page = Page::new(title.as_bytes(), [b""; ROWS], MOVE, enter);
-        page.warns = true;
-        page.draw(self.frame);
-        part.paint(32, |x, y, width, height, dark| {
-            let color = if dark { Color::Black } else { Color::White };
-            self.frame.fill(39 + x, TOP + y, width, height, color);
-        });
-        self.device.show(self.frame);
         loop {
+            let mut page = Page::new(title.as_bytes(), [b""; ROWS], MOVE, enter);
+            page.warns = true;
+            page.draw(self.frame);
+            part.paint(32, |x, y, width, height, dark| {
+                let color = if dark { Color::Black } else { Color::White };
+                self.frame.fill(39 + x, TOP + y, width, height, color);
+            });
+            self.device.show(self.frame);
             return Ok(match self.key()? {
                 Press::Up if !part.is_first() => Key::Back,
                 Press::Down if !part.is_last() => Key::Next,
                 Press::Enter if part.is_last() => Key::Next,
-                Press::Enter => Key::Cancel,
+                Press::Enter => {
+                    let text = "You can begin again with its first part.";
+                    if !self.sure(b"Leave the drawing?", text, b"Stay", b"Leave")? {
+                        continue;
+                    }
+                    Key::Cancel
+                }
                 _ => continue,
             });
         }

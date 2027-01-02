@@ -64,6 +64,10 @@
    "Keep this private | Nobody else and no | camera may see the | code. Draw 25 by 25 | empty squares on | paper first. |  |  | Enter: go on",
    "50b898a9c3132f51e90733a8da209d4e776bab167b406ffce6127867c494d0fe"
   ],
+  "leave-drawing": [
+   "Leave the drawing? | You can begin again | with its first part. |  |  | [Stay] | Leave | Previous, Next: move | Enter: choose",
+   "ac4f3f70c6747ee413264d3bd187d765def44b4982c5e5e64317bbd7a88b6820"
+  ],
   "right-drawing": [
    "The drawing is right | It gives the words | that you have written | down. |  |  |  |  | Enter: go on",
    "7ec930130b7dd286f4485df846316cf84a371c457b95f9eb5c70aec3a200bd41"
