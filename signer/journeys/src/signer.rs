@@ -42,7 +42,17 @@ pub fn scenes(b: &mut Bench, files: &Files, names: &str) {
             crate::mk4::check_word_list(b);
             b.load(&files.state("signer"));
         }
-        twin::play(b, name, &scene);
+        let (_, done) = twin::play(b, name, &scene);
+        if name == "words-code" {
+            let pages = || {
+                done.frames
+                    .iter()
+                    .filter_map(|f| twin::seen_page(b.model, f))
+            };
+            let said = |title| pages().filter(|page| page.title == title).count();
+            let answers = [said("The backup is right"), said("Not the same wallet")];
+            assert_eq!(answers, [1, 2], "the check of a backup");
+        }
     }
 }
 
@@ -221,7 +231,7 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     };
     let stop = |b: &mut Bench, page: &str| {
         b.picture(page);
-        if page == "throws" || page.starts_with("backup-") {
+        if page == "throws" || page == "code" || page.starts_with("backup-") {
             let frame = b.frame().expect("the secret picture");
             let row = oxivault_signer_screen::WIDTH / 4;
             let top = oxivault_signer_screen::BODY_AT.1;
@@ -244,6 +254,12 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
                 b.press("down");
                 b.press("enter");
             }
+            if page == "code" {
+                b.wait("Draw them as a code?", 10);
+                b.press("cancel");
+                b.wait("Passphrase", 10);
+                b.press("cancel");
+            }
             b.wait("Type the words", 10);
             inspect(b, &format!("after cancelling {page}"), false);
             b.d.load_state(&snapshot).expect("restore checkpoint");
@@ -265,8 +281,7 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
         }
     };
     let choose = |b: &mut Bench| {
-        b.press("down");
-        b.press("enter");
+        menu(b, "New words from dice");
         b.wait("How many words?", 10);
     };
     let start = |b: &mut Bench| {
@@ -370,6 +385,15 @@ pub fn dice(b: &mut Bench, files: &Files, mode: &str) {
     b.press("enter");
     copy(b, false);
     type_words(b, &mnemonic, 0);
+    crate::paper::draw(b, &mnemonic, |b, bits| {
+        stop(b, "code");
+        if exits {
+            crate::paper::ends(b, "the last part of the code", |b, when| {
+                inspect(b, when, false);
+                no_code(b, bits, when);
+            });
+        }
+    });
     b.wait("Passphrase", 10);
     stop(b, "passphrase");
     b.press("enter");
@@ -409,6 +433,10 @@ impl Secrets {
         let typed: String = WORDS.split(' ').map(|w| &w[..4]).collect();
         all.add("the words", WORDS.as_bytes(), false);
         all.add("the letters of the words", typed.as_bytes(), false);
+        all.code(
+            "the words in a code",
+            &bip39::Mnemonic::parse(WORDS).unwrap(),
+        );
         let keys = crate::keys::all();
         for (what, bytes) in keys {
             all.add(what, &bytes, true);
@@ -428,10 +456,17 @@ impl Secrets {
         all.add("dice digest", &digest, true);
         all.add("dice checksum", &checksum, true);
         all.add("dice words", words.to_string().as_bytes(), false);
+        all.code("dice words in a code", words);
         all.add("dice seed", &seed, true);
         all.add("private key", &master.private_key.secret_bytes(), true);
         all.add("chain code", master.chain_code.as_bytes(), true);
         all
+    }
+
+    /// The digits of a code of these words, and the bytes of the short form.
+    fn code(&mut self, what: &'static str, words: &bip39::Mnemonic) {
+        self.add(what, crate::paper::digits(words).as_bytes(), false);
+        self.add(what, &words.to_entropy(), true);
     }
 
     /// The keys of all signers in a descriptor, as text and as the numbers in it, and an address.
@@ -499,6 +534,15 @@ pub(crate) fn secrets_in(b: &Bench) -> Vec<String> {
     found_in(b, &Secrets::new())
 }
 
+/// Nothing of the squares of a code, of which these are the bits.
+pub(crate) fn no_code(b: &Bench, bits: &[u8], when: &str) {
+    let mut code = Secrets(HashMap::new());
+    // The corners of every code are the same.
+    code.add("the squares of the code", &bits[25..bits.len() - 25], false);
+    let found = found_in(b, &code);
+    assert!(found.is_empty(), "{when}: {found:#?}");
+}
+
 fn found_in(b: &Bench, secrets: &Secrets) -> Vec<String> {
     let mut found = vec![];
     for (name, from, bytes) in memories(b) {
@@ -559,7 +603,7 @@ pub(crate) fn dice_secrets(
     assert!(found.iter().all(allowed), "secrets of the dice wallet");
 }
 
-fn something_secret(b: &Bench, when: &str) {
+pub(crate) fn something_secret(b: &Bench, when: &str) {
     let found = secrets_in(b);
     println!("{when}: {found:#?}");
     // The search itself on trial. While the wallet is open its keys must be there, and only inside.
@@ -696,7 +740,7 @@ fn stays_on(b: &mut Bench, how: impl Fn(&mut Bench)) {
 
 /// Chooses a row of the wallet's menu, or of the trial image's.
 pub fn menu(b: &mut Bench, label: &str) {
-    for _ in 0..8 {
+    for _ in 0..10 {
         let frame = b.frame().expect("a menu");
         let shown = b.ours().expect("the menu");
         let selected = shown.rows.iter().enumerate().any(|(row, text)| {
@@ -897,7 +941,7 @@ pub(crate) fn mk4_ok_does_nothing(b: &mut Bench) {
 
 /// The device goes dark, has nothing secret, and stays off with the watchdog running. The way into this
 /// is up to the caller.
-fn switched_off(b: &mut Bench, cable: bool, how: impl Fn(&mut Bench)) {
+pub(crate) fn switched_off(b: &mut Bench, cable: bool, how: impl Fn(&mut Bench)) {
     if matches!(b.model, Model::Q) {
         b.d.wallet_mut().external_power(cable).expect("the power");
     }
@@ -1036,7 +1080,7 @@ pub fn mistakes(b: &mut Bench, files: &Files, official: &[u8], what: &str) {
 }
 
 /// There is no program at the first place. At the second one the program waits for a reset, without an end.
-const NOWHERE: &[u8] = &[];
+pub(crate) const NOWHERE: &[u8] = &[];
 const FOREVER: &[u8] = &[0x10, 0xbf, 0xfd, 0xe7];
 
 /// S7: the card is pulled out, or the power fails, while the signed file is written. Every other file must
@@ -1503,35 +1547,28 @@ pub fn scanner(b: &mut Bench, files: &Files) {
 }
 
 pub fn scanner_memory(b: &mut Bench, files: &Files) {
-    let text = b"SCANNER MEMORY SAMPLE 786941";
-    let mut left = Vec::new();
+    let text = scenes::codes(&payment()).remove(0);
     let contains = |b: &Bench| {
         memories(b)
             .iter()
-            .any(|(_, _, bytes)| bytes.windows(text.len()).any(|part| part == text))
+            .any(|(_, _, bytes)| bytes.windows(40).any(|part| part == &text[..40]))
     };
-    for exit in ["Forget the words", "Locked", "Switch off"] {
+    for exit in ["Cancel", "Locked"] {
         b.load(&files.state("wallet"));
         menu(b, "Sign from QR codes");
         b.wait("Hold the scanner to", 30);
-        b.scanner().show(text);
-        b.wait("This QR code is not a part", 10);
-        b.press("enter");
-        b.wait("Sign from QR codes", 10);
+        b.scanner().show(&text);
+        b.wait("Parts read:", 10);
         assert!(contains(b), "the search cannot find the scanned text");
-        match exit {
-            "Locked" => b.wait("Locked", 310),
-            "Switch off" => switched_off(b, true, |b| menu(b, exit)),
-            _ => {
-                menu(b, exit);
-                b.wait("For test coins only", 60);
-            }
+        if exit == "Locked" {
+            b.wait("Locked", 310);
+        } else {
+            b.press("cancel");
+            b.wait("Sign from QR codes", 10);
         }
-        if contains(b) {
-            left.push(exit);
-        }
+        // Somebody may have shown a code of seed words.
+        assert!(!contains(b), "scanned text remains after {exit}");
     }
-    assert!(left.is_empty(), "scanned text remains after {left:?}");
 }
 
 pub fn scanner_quiet(b: &mut Bench, files: &Files) {

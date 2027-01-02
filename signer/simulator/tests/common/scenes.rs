@@ -243,8 +243,12 @@ cancel",
             script: "enter\ndown\nenter\nscan payment\nenter\ndown\nenter\ngarbled\nscan words\n\
                      enter\ndown\nenter\ntype TREZOR\nenter\ndown\nenter\nscan words\nenter\n\
                      down 8\nenter\ndown\nenter\nscan words\ntype TREZOR\nenter 2\n\
-                     down 8\nenter\ndown\nenter\nscan words\ntype TREZOR2\nenter 2\n"
-                .into(),
+                     down 8\nenter\ndown\nenter\nscan words\ntype TREZOR2\nenter 2\n\
+                     down 8\n"
+                .to_string()
+                // One word is another one, which does not spoil the checksum.
+                + &UNLOCK.replace("type year", "type abse")
+                + "enter\n",
             locked: true,
         },
         // What the scanner reads is no key.

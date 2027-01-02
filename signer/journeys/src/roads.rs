@@ -160,6 +160,7 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("scanner", "memory") => signer::scanner_memory(&mut b, files),
         ("scanner", "quiet") => signer::scanner_quiet(&mut b, files),
         ("slow", "") => signer::slow_card(&mut b, files),
+        ("words", "code") => crate::paper::exits(&mut b, files),
         ("words", "exits") if matches!(b.model, Model::Mk4) => {
             crate::mk4::words_exit(&mut b, files)
         }

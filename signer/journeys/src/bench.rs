@@ -341,6 +341,11 @@ impl Bench {
         wltemu::fat::read(&card, name).unwrap_or_else(|e| panic!("{name}: {e:?}"))
     }
 
+    /// The folder of the pictures.
+    pub fn out(&self) -> &Path {
+        &self.out
+    }
+
     /// Leaves something beside the pictures.
     pub fn keep(&self, name: &str, bytes: &[u8]) {
         std::fs::write(self.out.join(name), bytes).expect("write it");

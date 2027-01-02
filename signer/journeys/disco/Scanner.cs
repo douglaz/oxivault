@@ -17,8 +17,15 @@ namespace Antmicro.Renode.Peripherals.UART
         public DiscoScannerUart(IMachine machine) : base(machine, 84000000)
         {
             this.machine = machine;
-            CharReceived += Receive;
+            Attach();
             State("factory");
+        }
+
+        // A snapshot of the board does not keep this.
+        public void Attach()
+        {
+            CharReceived -= Receive;
+            CharReceived += Receive;
         }
 
         // As it comes out of the box, or as Specter's release leaves it.
