@@ -23,6 +23,11 @@ class Font:
                            if rows[y] >> (across * 8 - 1 - x) & 1)
                 columns += [bits] * scale
             self.columns[chr(32 + i)] = columns
+        edge = width - 1 if width == 16 else width
+        self.columns["␣"] = [
+            sum(((1 << scale) - 1) << y * scale for y in range(height // 2, height - 2)
+                if 1 <= x < edge - 1 and (x <= 2 or x >= edge - 3 or y >= height - 4))
+            for x in range(width) for _ in range(scale)]
         # By the first column with ink, for a quick look.
         self.starts = [(letter, next(i for i, c in enumerate(columns) if c), columns)
                        for letter, columns in self.columns.items() if any(columns)]

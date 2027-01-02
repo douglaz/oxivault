@@ -41,7 +41,7 @@ fn refuses_files_with_another_shape() {
     let version = |n| refusal(|c| c.global.push((vec![0xfb], vec![n, 0, 0, 0])));
     assert_eq!(version(0), None);
     assert_eq!(version(1), Some(Refusal::UnknownPsbtVersion));
-    assert_eq!(version(2), Some(Refusal::PsbtVersion2));
+    assert_eq!(version(2), Some(Refusal::MixedVersions));
 }
 
 #[test]

@@ -118,7 +118,7 @@ impl Letters {
         Letters {
             height,
             step,
-            columns: (b' '..=b'~').map(glyph).collect(),
+            columns: (b' '..=0x7f).map(glyph).collect(),
             known: RefCell::default(),
         }
     }
@@ -160,7 +160,7 @@ impl Letters {
                     let glyph = self.glyph(*letter);
                     glyph[0] | shared.unwrap_or(&0) == cell[0] && glyph[1..self.step] == cell[1..]
                 };
-                for letter in (b' '..=b'~').filter(fits) {
+                for letter in (b' '..=0x7f).filter(fits) {
                     longer.push([&text[..], &[letter]].concat());
                 }
             }
@@ -221,14 +221,25 @@ fn read_page(frame: &[u8], large: &Letters, small: &Letters) -> Look {
     nothing_beside(&all, SIDE, SIDE);
     let rows = all.chunks(WIDTH).take(SIDE);
     let dots: Vec<u8> = rows.flat_map(|row| &row[..SIDE]).copied().collect();
+    // A code has the whole page, or all below the title.
+    let code = |y: usize| dots[y * SIDE..][..SIDE].iter().all(|dot| *dot == WHITE);
+    let (whole, code) = (code(0), code(TOP));
+    // A part of a code is narrower, and nothing else is white in this line.
+    let part = !code && dots[TOP * SIDE..][..SIDE].contains(&WHITE);
+    let a_code = Look {
+        title: QR_CODE.into(),
+        rows: vec![],
+        at: None,
+        mark: None,
+    };
+    if whole {
+        return a_code;
+    }
     let bar = if dots[0] == AMBER { AMBER } else { GRAY };
     let mut again = vec![BLACK; SIDE * SIDE];
     again[..TOP * SIDE].fill(bar);
-    let code = dots[TOP * SIDE..(TOP + 1) * SIDE]
-        .iter()
-        .all(|dot| *dot == WHITE);
     let mut place = None;
-    for row in (0..6).filter(|_| !code) {
+    for row in (0..6).filter(|_| !code && !part) {
         // The first dots of a row have only its ground.
         let y = TOP + 2 + row * ROW;
         let ground = dots[y * SIDE..][..SIDE].to_vec();
@@ -250,14 +261,13 @@ fn read_page(frame: &[u8], large: &Letters, small: &Letters) -> Look {
     let mut line = |letters, y, color| glass.line(letters, y, color).expect("text in its place");
     line(large, 214, AMBER);
     if code {
-        return Look {
-            title: QR_CODE.into(),
-            rows: vec![],
-            at: None,
-            mark: None,
-        };
+        return a_code;
     }
     let note = line(small, 188, GRAY);
+    if part {
+        assert!(title.starts_with(reader::CODE_PART), "{title}");
+        return Look { title, ..a_code };
+    }
     let rows: Vec<_> = (0..6)
         .map(|row| line(large, TOP + 3 + row * ROW, WHITE))
         .collect();

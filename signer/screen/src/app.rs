@@ -1,7 +1,7 @@
 //! From the seed words to the signed file.
 
 use crate::account::descriptor_for;
-use crate::codes::{joined, Painter, Unpacker, SIZES};
+use crate::codes::{joined, Painter, Unpacker};
 use crate::device::{stem, File, Files};
 use crate::dice;
 use crate::face::{Choice, Face, Heard, Progress, ReviewAction};
@@ -28,6 +28,8 @@ const _: () = assert!(LARGEST + 109 * MAX_INPUTS <= MAX_JOINED);
 /// If there would be more codes with large squares than this, the squares are smaller.
 const MANY: usize = 12;
 
+#[path = "backup.rs"]
+mod backup;
 #[path = "shared.rs"]
 mod shared;
 pub use shared::wallet_text;
@@ -183,33 +185,24 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         )?;
         let mut wallet: Wallet = None;
         while wallet.is_none() {
-            let rows: &[&[u8]] = if F::UPDATES {
-                &[
-                    b"Type the words",
-                    b"New words from dice",
-                    b"Update",
-                    b"Switch off",
-                ]
-            } else {
-                &[b"Type the words", b"New words from dice", b"Switch off"]
-            };
-            match self.face.choose(b"Oxivault signer", rows)? {
-                Choice::Row(0) => {
-                    let made = self.unlock(&mut wallet);
-                    wipe_stack(self.stack);
-                    self.face.blank();
-                    made?;
-                }
-                Choice::Row(1) => {
-                    let made = self.unlock_dice(&mut wallet);
-                    wipe_stack(self.stack);
-                    self.face.blank();
-                    made?;
-                }
-                Choice::Row(2) if F::UPDATES => return Ok(Next::Update),
+            let rows: [Option<&[u8]>; 5] = [
+                Some(b"Type the words"),
+                F::QR_FILES.then_some(b"Scan the words"),
+                Some(b"New words from dice"),
+                F::UPDATES.then_some(b"Update"),
+                Some(b"Switch off"),
+            ];
+            let made = match self.choose_available(b"Oxivault signer", rows)? {
+                Choice::Row(0) => self.unlock(&mut wallet),
+                Choice::Row(1) => self.unlock_code(true, &mut wallet),
+                Choice::Row(2) => self.unlock_dice(&mut wallet),
+                Choice::Row(3) => return Ok(Next::Update),
                 Choice::Row(_) if self.face.switch_off()? => return Err(Off),
-                Choice::Row(_) | Choice::Cancel => {}
-            }
+                Choice::Row(_) | Choice::Cancel => continue,
+            };
+            wipe_stack(self.stack);
+            self.face.blank();
+            made?;
         }
         match &wallet {
             Some(master) => self.home(&master.0, wallet_file),
@@ -239,6 +232,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let confirmed = dice::confirm(self.face, &mut words, self.stack);
         wipe_stack(self.stack);
         if confirmed? {
+            self.offer_code(&words)?;
             self.open_wallet(&words, wallet)?;
         }
         Ok(())
@@ -265,7 +259,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     fn home(&mut self, master: &Master, wallet_file: &mut [u8; WALLET_FILE]) -> Result<Next, Off> {
         let title = Line::<26>::of(&[b"Wallet ", &hex(&master.fingerprint())]).unwrap_or_default();
         loop {
-            let rows: [Option<&[u8]>; 8] = [
+            let rows: [Option<&[u8]>; 9] = [
                 Some(b"Sign a file"),
                 F::QR_FILES.then_some(b"Sign from QR codes"),
                 Some(b"Show the account"),
@@ -274,6 +268,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 F::UPDATES.then_some(b"Update"),
                 Some(b"Switch off"),
                 Some(b"Shared wallets"),
+                Some(b"Check a backup"),
             ];
             match self.choose_available(title.as_bytes(), rows)? {
                 Choice::Row(0) => self.sign_file(master, None)?,
@@ -291,10 +286,16 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                         return Err(Off);
                     }
                 }
-                Choice::Row(_) => {
+                Choice::Row(7) => {
                     if let Some(next) = self.shared_menu(master, wallet_file)? {
                         return Ok(next);
                     }
+                }
+                Choice::Row(_) => {
+                    let checked = self.check_backup(master);
+                    wipe_stack(self.stack);
+                    self.face.blank();
+                    checked?;
                 }
                 // Only the last rows leave the wallet. A key pressed once too often does not.
                 Choice::Cancel => {}
@@ -327,12 +328,14 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         master: &Master,
         wallet: Option<&SharedWallet<'_>>,
     ) -> Result<(), Off> {
-        self.face.wait_for("Waking the scanner.");
+        self.face.wait_for(F::SCANNER[0]);
         if !self.face.device().scan() {
             return self.scanner_missing();
         }
         let scanned = self.scan();
         self.face.device().stop_scanning();
+        // Somebody may have shown a code of seed words.
+        self.face.device().forget_scan();
         match scanned? {
             Ok(false) => Ok(()),
             Ok(true) => {
@@ -357,6 +360,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 here: total - self.joiner.missing(),
                 total,
                 unreadable,
+                words: false,
             };
             unreadable = match self.face.listen(&progress)? {
                 Heard::Code => false,
@@ -377,11 +381,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     }
 
     fn scanner_missing(&mut self) -> Result<(), Off> {
-        self.face.tell(
-            b"The scanner",
-            true,
-            "It does not answer. Switch the device off and on, or use a card.",
-        )
+        let [_, title, text] = F::SCANNER;
+        self.face.tell(title.as_bytes(), true, text)
     }
 
     fn choose_file(&mut self) -> Result<Option<File>, Off> {
@@ -405,9 +406,59 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         length: usize,
         name: &[u8],
     ) -> Result<(), Off> {
-        let signed = match wallet {
-            Some(wallet) => self.sign_shared(wallet, length)?,
-            None => self.sign_single(master, length)?,
+        let signed = if let Some(wallet) = wallet {
+            self.sign_shared(wallet, length)?
+        } else {
+            let file = &self.file[..length];
+            let psbt = match Psbt::parse(file) {
+                Ok(psbt) => psbt,
+                Err(e) => return self.refuse(e),
+            };
+            match psbt.generic_message() {
+                Err(e) => return self.refuse(e),
+                Ok(Some(text)) => {
+                    let result = crate::message::sign_message(
+                        self.curve,
+                        master,
+                        file,
+                        text,
+                        self.joiner.lend(),
+                        self.stack,
+                        |page, number, count| {
+                            self.face.review_rows(
+                                page.title,
+                                &page.rows.each_ref().map(|r| r.as_bytes()),
+                                number,
+                                count,
+                                ReviewAction::Sign,
+                            )
+                        },
+                    )?;
+                    return match result {
+                        Ok(n) => self.hand_over(
+                            b"Message signed",
+                            n,
+                            &[b"message-signed"],
+                            Output::Signed,
+                        ),
+                        Err(why) => self.face.tell(b"Refused", true, why),
+                    };
+                }
+                Ok(None) => {}
+            }
+            let session = Review::new(self.curve, master, psbt, self.keys).and_then(Session::new);
+            // Making the wallet's keys leaves parts of secret ones behind.
+            wipe_stack(self.stack);
+            let approved = match session {
+                Ok(session) => read_through(self.face, session)?,
+                Err(refusal) => Err(refusal),
+            };
+            approved.and_then(|request| {
+                self.face.wait_for("Signing.");
+                let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
+                wipe_stack(self.stack);
+                signed
+            })
         };
         match signed {
             Ok(length) => {
@@ -424,28 +475,6 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             }
             Err(refusal) => self.refuse(refusal),
         }
-    }
-
-    fn sign_single(
-        &mut self,
-        master: &Master,
-        length: usize,
-    ) -> Result<Result<usize, Refusal>, Off> {
-        let session = Psbt::parse(&self.file[..length])
-            .and_then(|psbt| Review::new(self.curve, master, psbt, self.keys))
-            .and_then(Session::new);
-        // Making the wallet's keys leaves parts of secret ones behind.
-        wipe_stack(self.stack);
-        let approved = match session {
-            Ok(session) => read_through(self.face, session)?,
-            Err(refusal) => Err(refusal),
-        };
-        Ok(approved.and_then(|request| {
-            self.face.wait_for("Signing.");
-            let signed = request.sign(self.curve, self.signatures, self.joiner.lend());
-            wipe_stack(self.stack);
-            signed
-        }))
     }
 
     // ---- The account ----
@@ -582,7 +611,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     /// One QR code after the other, again and again, until the user has enough.
     fn show_codes(&mut self, length: usize) -> Result<(), Off> {
         let file = &self.joiner.lend()[..length];
-        let split = |size: usize| Splitter::new(file, SIZES[size].letters);
+        let split = |size: usize| Splitter::new(file, F::SIZES[size].letters);
         // Large squares are easier to read, but nobody wants to wait for too many codes.
         let few = matches!(split(0), Ok(codes) if codes.total() <= MANY);
         let size = if few { 0 } else { 1 };
@@ -590,7 +619,10 @@ impl<C: Curve, F: Face> App<'_, C, F> {
             Ok(codes) => codes,
             Err(refusal) => return self.refuse(refusal),
         };
-        match self.face.show_series(self.painter, &codes, SIZES[size])? {
+        match self
+            .face
+            .show_series(self.painter, &codes, F::SIZES[size])?
+        {
             Ok(()) => Ok(()),
             Err(refusal) => self.refuse(refusal),
         }

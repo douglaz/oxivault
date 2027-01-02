@@ -17,6 +17,8 @@ use oxivault_signer_core as core;
 use oxivault_signer_curve as curve;
 
 mod common;
+#[path = "common/v2.rs"]
+mod v2;
 use common::*;
 
 const PREVIOUS: u8 = 0x00;
@@ -55,8 +57,8 @@ fn own_script(public_key: &[u8]) -> ScriptBuf {
 }
 
 /// Each official transaction, with its witness data and without, as the previous transaction of one
-/// that spends its first output. Its scripts are not the wallet's, so the answer is `InputNotOurs`,
-/// which comes after the check of the ID.
+/// that spends its first output. Its scripts are not the wallet's, so the answer is `InputNotOurs`, or
+/// `WorthlessCoin` for an output of zero. Both come after the check of the ID.
 #[test]
 fn official_previous_transactions() {
     let mut tally = Tally::new();
@@ -89,11 +91,15 @@ fn official_previous_transactions() {
             let psbt = accepted(core::Psbt::parse(&file));
             let review = core::Review::new(&wallet.curve, &wallet.core, psbt, &mut []);
             let answer = review.err().map_or("accepted".into(), name);
+            let coin = previous.output.first();
+            let worthless = coin.is_some_and(|coin| coin.value == Amount::ZERO);
+            assert_eq!(answer == "WorthlessCoin", worthless, "{answer}");
             *tally.entry(answer).or_default() += 1;
         }
     }
     println!("official previous transactions: {tally:?}");
-    assert!(tally["InputNotOurs"] > 300, "{tally:?}");
+    let checked = tally["InputNotOurs"] + tally["WorthlessCoin"];
+    assert!(checked > 300, "{tally:?}");
 }
 
 impl Random {
@@ -116,16 +122,23 @@ impl Random {
 }
 
 /// Reads every page and approves.
-fn approve(review: core::Review<'_>) -> core::SigningRequest<'_> {
+fn approve(review: core::Review<'_>) -> (core::SigningRequest<'_>, Vec<Vec<u8>>) {
+    let mut rows = vec![];
     let mut session = accepted(core::Session::new(review));
-    for _ in 1..session.page_count() {
+    for i in 1..=session.page_count() {
+        let page = accepted(session.page());
+        rows.push(page.title.as_bytes().to_vec());
+        rows.extend(page.rows.map(|r| r.as_bytes().to_vec()));
+        if i == session.page_count() {
+            break;
+        }
         let core::Answer::Reading(next) = session.press(core::Key::Next) else {
             panic!("the review ends early");
         };
         session = next;
     }
     match session.press(core::Key::Approve) {
-        core::Answer::Approved(request) => request,
+        core::Answer::Approved(request) => (request, rows),
         _ => panic!("the last page takes no approval"),
     }
 }
@@ -253,10 +266,22 @@ fn random_key_path_payments() {
             accepted(core::Psbt::parse(&file)),
             &mut memory,
         ));
-        let request = approve(review);
+        let (request, pages) = approve(review);
+        let mut second = maps.clone();
+        v2::encode(&tx, &mut second);
+        let bytes = join(&second);
+        let mut keys2 = vec![core::WalletKey::EMPTY; count];
+        let (request2, pages2) = approve(accepted(core::Review::new(
+            &wallet.curve,
+            &wallet.core,
+            accepted(core::Psbt::parse(&bytes)),
+            &mut keys2,
+        )));
+        assert_eq!(pages, pages2);
         let mut cache = SighashCache::new(&tx);
         for (i, key) in keys.iter().enumerate() {
             let got = accepted(request.to_sign(i));
+            assert_eq!(got.digest, accepted(request2.to_sign(i)).digest);
             let pair = if legacy == Some(i) {
                 let coin = &coins[i];
                 let d = cache
@@ -291,6 +316,7 @@ fn random_key_path_payments() {
                     secp.sign_schnorr_with_aux_rand(&Message::from_digest(d), &tweaked, &[0; 32]);
                 (vec![0x13], sig.as_ref().to_vec())
             };
+            second[i + 1].push(pair.clone());
             maps[i + 1].push(pair);
             checked += 1;
         }
@@ -303,6 +329,13 @@ fn random_key_path_payments() {
         );
         assert_eq!(out, expected);
         assert!(Psbt::deserialize(&out).is_ok());
+        let expected = join(&second);
+        out.resize(expected.len(), 0);
+        assert_eq!(
+            accepted(request2.sign(&wallet.curve, &mut space, &mut out)),
+            out.len()
+        );
+        assert_eq!(out, expected);
         let again = accepted(core::Review::new(
             &wallet.curve,
             &wallet.core,
@@ -310,7 +343,9 @@ fn random_key_path_payments() {
             &mut memory,
         ));
         assert!(matches!(
-            approve(again).sign(&wallet.curve, &mut space, &mut vec![0; 2 * out.len()]),
+            approve(again)
+                .0
+                .sign(&wallet.curve, &mut space, &mut vec![0; 2 * out.len()]),
             Err(core::Refusal::AlreadySigned)
         ));
     }

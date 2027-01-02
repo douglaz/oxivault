@@ -171,12 +171,27 @@ class Device(Monitor, Board):
         self.tap(name)
         self.finish()
 
+    def squares(self):
+        """The rows of squares of a part of a code, with `#` for a black one."""
+        black = lambda x, y: self.page.color(x, y) == (0, 0, 0)
+        # Behind each square there is a white corner, and nothing white beyond the edge of the code.
+        rows = ["".join(".#"[black(11 + 92 * x, 74 + 92 * y)] for x in range(5) if not black(101 + 92 * x, 164 + 92 * y))
+                for y in range(5)]
+        return [row for row in rows if row]
+
     def said(self, title):
         """The text of a page that says something, as one line."""
         require(self.page.text[0] == title and self.page.text[-1] == "Go on", f"{self.page.text}, not {title}")
         return " ".join(self.page.text[1:-1])
 
     # ---- Memory ----
+
+    def restore(self, checkpoint, before):
+        """The board as it was when `checkpoint` was saved, with the picture `before`."""
+        self.command(f"Load @{checkpoint}")
+        self.command("sysbus.dsi AttachCapture")
+        self.command("sysbus.usart6 Attach")
+        require(self.look().rows == before, "the checkpoint changed the picture")
 
     def dump(self, name):
         sizes = {"sram": 0x50000, "ccm": 0x10000, "sdram": 0x1000000, "flash": 0x200000, "backup": 0x1000}

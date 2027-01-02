@@ -5,6 +5,7 @@ import subprocess
 
 from device import FINGERPRINT, PASSPHRASE, WORDS
 from page import COLUMNS, Page
+from wallet import paper, read_code
 
 GROUPS = {"Small letters": "abcdefghijklmnopqrstuvwxyz", "Capital letters": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
           "Digits and signs": "0123456789.,:;!?'\"-+*/=()@#$&%<>[]{}\\|^~`_ "}
@@ -17,6 +18,18 @@ class Hands:
     def press(self, button, times=1):
         """Presses, and looks at the page when it stands still."""
         raise NotImplementedError
+
+    def settle(self):
+        """Until the page stands still."""
+
+    def turn(self, button):
+        """Presses, and waits for another page. A QR code takes longer to paint than others."""
+        before, tries = self.page, 0
+        self.press(button)
+        while str(self.page) == str(before):
+            tries += 1
+            assert tries < 20, f"The page stays: {self.page}"
+            self.settle()
 
     def cells(self):
         """What can be marked, in the order of Next, and whether Next goes from the last to the first."""
@@ -42,6 +55,13 @@ class Hands:
 
     def mark(self, label):
         """Moves to these letters on the shorter way."""
+        # A long menu shows six rows, and the next one when the mark is at an end.
+        for button in ("next", "previous"):
+            while label not in self.cells()[0] and re.match(r"Row ", self.page.note):
+                before = self.page.note
+                self.press(button)
+                if self.page.note == before:
+                    break
         cells, around = self.cells()
         assert label in cells, f"There is no {label}: {self.page}"
         ahead = cells.index(label) - cells.index(self.page.mark)
@@ -119,6 +139,47 @@ class Hands:
             last = number
             self.press("enter")
 
+    def scan(self, texts, row="Sign from QR codes"):
+        """Holds these codes before the camera, one after the other."""
+        self.take(row, "Scan the QR codes")
+        self.see(texts)
+
+    def draw(self, path):
+        """From the question after new words: every part of their code goes onto paper."""
+        parts = self.parts()
+        self.press("enter")
+        self.expect("Is the drawing right?")
+        return paper(parts, path)
+
+    def parts(self):
+        """All parts of the code, up to the last one."""
+        self.take("Draw it on paper", "Keep this private")
+        self.press("enter")
+        parts = []
+        while True:
+            parts.append((self.page.title, self.page.part))
+            if self.page.enter == "Enter: all is drawn":
+                return parts
+            self.press("next")
+
+    def codes(self, keep):
+        """The texts of all codes that it shows. `keep` saves a page, and gives its picture."""
+        self.mark("Show as QR codes")
+        self.turn("enter")
+        count = 1
+        if self.page.title == "The QR codes":
+            self.turn("enter")
+            self.turn("next")
+            count = int(self.page.note.split()[-1])
+        texts = {}
+        for _ in range(count):
+            texts[self.page.note] = read_code(keep(f"code-{self.page.note.lower().replace(' ', '-')}"))
+            if count > 1:
+                self.turn("next")
+        self.turn("enter")
+        assert len(texts) == count, f"Not all codes: {texts.keys()}"
+        return list(texts.values())
+
     def approve(self, title):
         """From the last page of a review: *Sign the payment* and the like, then the row below *Not yet*."""
         row = next(row for row in self.page.rows if row.startswith(("Sign", "Approve", "Open")))
@@ -153,7 +214,22 @@ class Desk(Hands):
 
     def rest(self, seconds):
         """Nobody presses anything."""
-        self.step(f"tick {4 * seconds}")
+        self.step(f"tick {int(4 * seconds)}")
+
+    def see(self, texts):
+        codes = self.card.with_name("codes.txt")
+        codes.write_bytes(b"\n".join(text if isinstance(text, bytes) else text.encode() for text in texts))
+        self.step(f"scan {codes}")
+
+    def see_paper(self, picture):
+        self.see([read_code(picture)])
+
+    def see_strange(self):
+        """A code whose text is of a kind that the reader does not know."""
+        self.step("garbled")
+
+    def camera_answers(self, answers):
+        self.step("unmute" if answers else "mute")
 
     def remove_card(self):
         self.card.rename(self.card.with_name("removed"))

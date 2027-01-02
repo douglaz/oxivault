@@ -24,7 +24,7 @@ private theorem accept_inputs (laws : Meaning.CurveLaws inst c) (bound : Bound w
     (small : sum.val + total (rest.map (·.1)) ≤ maxMoney) :
     review_inputs_loop inst it c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs b space sum limit
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs b space sum limit
       ⦃ r after => after.val.length = p.inputs.length ∧ ∃ paid lim, r = Ok (paid, lim) ∧
         paid.val = sum.val + total (rest.map (·.1)) ∧ Knows lim (used ++ usedPaths rest) ⦄ := by
   unfold review_inputs_loop

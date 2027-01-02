@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import random
-import re
 import subprocess
 import sys
 import time
@@ -25,7 +24,7 @@ from dice_reference import ROLLS, sentence  # noqa: E402
 from hands import Desk  # noqa: E402
 import signer  # noqa: E402
 from signer import OTHERS, require  # noqa: E402
-from wallet import keys, read_code  # noqa: E402
+from wallet import INDICES, STANDARD, join, keys, read_code, split  # noqa: E402
 
 PICTURES = json.loads((HERE / "pages.json").read_text())
 SIGN, APPROVE = "Sign this transaction?", "Approve shared wallet"
@@ -42,6 +41,7 @@ class Run(signer.Run):
         folder = self.folder / f"device-{len(self.devices) + 1}"
         files = None if files is None else {**OTHERS, **files}
         device = Cube(folder, self.image, files, **options) if self.emulated else Desk(self.image, folder / "card", files)
+        device.pictures = self.tool.with_name("pictures")
         self.devices.append(device)
         return device
 
@@ -57,12 +57,10 @@ class Run(signer.Run):
         return picture
 
     def check_pages(self, group=None):
-        """The pages of this journey, or some of those that belong to a group of journeys. None has something that
-        the Cube has not."""
+        """The pages of this journey, or some of those that belong to a group of journeys."""
         known = PICTURES.get(group or self.folder.name, {})
         for name, page in self.pages.items():
             require(known.get(name) == page, f"{name} has changed: {page[0]}")
-            require(not re.search("[Ss]can|as QR codes", page[0]), f"{name}: {page[0]}")
         require(group or known.keys() == self.pages.keys(), f"These did not come: {known.keys() - self.pages.keys()}")
         print(f"{len(self.pages)} pages, each as it was when somebody looked at it")
 
@@ -126,11 +124,124 @@ def new_words(run):
     take("Type them again", "Word 1")
     for word in new:
         device.type_word(word)
-    take("These are all words", "Passphrase: 0")
+    take("These are all words", "Draw them as a code?")
+    keep("draw")
     require(not any(word in str(device.page) for word in new), f"The words are still there: {device.page}")
+    drawing = device.draw(run.folder / "drawing.pgm")
+    keep("drawn")
+    require(read_code(drawing) == numbers(new), "The drawing has other words")
+    # Another drawing is wrong, and the code comes again.
+    take("Scan the drawing", "Scan the words")
+    device.see([STANDARD])
+    keep("wrong-drawing")
+    press("enter")
+    take("See the code again")
+    keep("keep-private")
+    press("enter")
+    press("next", 2)
+    press("previous")
+    device.expect("Hide this: A2, 2 of 25")
+    press("enter")
+    keep("leave-drawing")
+    press("enter")
+    device.expect("Hide this: A2, 2 of 25")
+    press("enter")
+    take("Leave", "Is the drawing right?")
+    take("Scan the drawing", "Scan the words")
+    device.see_paper(drawing)
+    keep("right-drawing")
+    press("enter")
+    device.expect("Passphrase: 0")
     device.type_text("")
     device.expect(f"Wallet {keys(new, '', [])[0]}")
     run.check_pages()
+
+
+def numbers(words):
+    """The digits of their code."""
+    listed = (HERE.parents[1] / "core/src/tests/english.txt").read_text().split()
+    return "".join(f"{listed.index(word):04}" for word in words)
+
+
+def words_codes(run):
+    """Words from both kinds of codes, codes where others belong, and the check of a backup."""
+    device = run.device()
+    take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
+    payment = split(run.file("payment"), "2", 200)[0]
+    bits = "".join(f"{i:011b}" for i in INDICES)[:128]
+    compact = int(bits, 2).to_bytes(16, "big")
+
+    def scan(text, row="Scan the words", title="Scan the words"):
+        take(row, title)
+        device.see([text])
+
+    press("enter")
+    scan(payment)
+    keep("no-words")
+    press("enter")
+    for text in (STANDARD, compact):
+        take("Scan the words", "Scan the words")
+        keep("scan") if text == compact else None
+        device.see([text])
+        device.expect("Keep these private")
+        keep("private")
+        for first in (1, 7):
+            press("enter")
+            require([row.split() for row in device.page.rows] ==
+                    [[str(first + i), word] for i, word in enumerate(WORDS[first - 1:first + 5])], f"{device.page}")
+        press("enter")
+        device.type_text(PASSPHRASE)
+        device.expect(f"Wallet {FINGERPRINT}")
+        if text == STANDARD:
+            take("Forget the words")
+            take("Forget them")
+            press("enter")
+    # The words are no payment and no list, and the signer does not say what they are.
+    device.scan([STANDARD])
+    keep("no-payment")
+    press("enter")
+    take("Shared wallets")
+    scan(STANDARD, "Open from a QR code", "Scan the QR codes")
+    keep("no-list")
+    press("enter")
+    take("Back")
+    check_backup(run, device)
+    run.check_pages()
+
+
+def check_backup(run, device):
+    """With a wallet open: the same words, one word that is wrong, and another passphrase."""
+    take = device.take
+
+    def check(words, passphrase, title, name):
+        take("Check a backup", "Check a backup")
+        if words is None:
+            take("Scan the words", "Scan the words")
+            device.see([STANDARD])
+            device.expect("Passphrase: 0")
+        else:
+            device.type_words(words)
+        device.type_text(passphrase)
+        device.expect(title)
+        other = keys(words or WORDS, passphrase, [])[0]
+        require(f"Open wallet {FINGERPRINT}, backup {other}." in device.page.text, f"{device.page}")
+        run.keep(device, name)
+        device.press("enter")
+        device.expect(f"Wallet {FINGERPRINT}")
+
+    check(None, PASSPHRASE, "The backup is right", "backup-right")
+    check(WORDS, PASSPHRASE, "The backup is right", "backup-typed")
+    check(None, PASSPHRASE + "2", "Not the same wallet", "backup-passphrase")
+    # These words have a good checksum too.
+    check(["abandon"] * 11 + ["about"], PASSPHRASE, "Not the same wallet", "backup-words")
+    # The checksum finds most wrong words.
+    take("Check a backup")
+    device.type_words(WORDS[:-1] + ["zoo"])
+    device.type_text("")
+    device.expect("Refused")
+    device.press("enter")
+    take("Leave")
+    take("Discard it", f"Wallet {FINGERPRINT}")
 
 
 def typing(run):
@@ -178,6 +289,40 @@ def typing(run):
     take("Forget the words")
     take("Forget them", "Oxivault signer")
     run.check_pages()
+
+
+def message(run):
+    """A message by card, left from every page and then signed, and the same one by QR codes."""
+    proof, expected = signer.message_vector()
+
+    def read():
+        actual = [[title, *filter(None, rows)] for title, rows in device.read_through()]
+        require(actual == signer.MESSAGE, f"Message pages: {actual}")
+        device.approve("Message signed")
+
+    device = run.device({"proof.psbt": proof})
+    device.unlock()
+    for n in range(len(signer.MESSAGE)):
+        device.open("proof.psbt")
+        for _ in range(n):
+            device.press("enter")
+        if device.page.place:
+            device.take("Leave, do not sign", "Refused")
+        else:
+            device.press("previous", n + 1)
+            device.take("Leave", "Refused")
+        device.press("enter")
+    device.open("proof.psbt")
+    read()
+    device.take("Save to the card", "Saved")
+    device.press("enter")
+    device.take("Done")
+    device.scan(split(proof, "2", 200))
+    read()
+    texts = device.codes(lambda page: run.keep(device, page))
+    require(join(texts) == expected, "Another message file by codes")
+    require(device.files() == {**OTHERS, "proof.psbt": proof, "message-signed.psbt": expected},
+            "Wrong message files")
 
 
 def files(run):
@@ -297,6 +442,76 @@ def accounts(run):
     run.check_pages()
 
 
+def codes(run):
+    """Payments, a list of signers and accounts as QR codes, without a card."""
+    device = run.device()
+    take, press, keep = device.take, device.press, lambda name: run.keep(device, name)
+    device.unlock()
+    for name, encoding, letters in (("payment", "2", 200), ("twelve", "Z", 2000)):
+        content = run.file(name)
+        pages, signed, _ = run.expected(content)
+        parts = split(content, encoding, letters)
+        first, *rest = parts[::-1]
+        device.scan([first] * 2)
+        require(device.page.note == f"Read: 1 of {len(parts)}", f"Twice the same part: {device.page}")
+        keep(f"{name}-first")
+        device.see([*rest[:1], first, *rest[1:]])
+        chip.same_pages(device.read_through(), pages)
+        device.approve("Signed")
+        texts = device.codes(lambda page: keep(f"{name}-{page}"))
+        require(join(texts) == signed, f"{name}: another file")
+        print(f"{name}: {len(content)} bytes in {len(parts)} codes, {len(signed)} bytes back in {len(texts)}")
+        device.expect("Signed")
+        if len(texts) > 1:
+            take("Show as QR codes", "The QR codes")
+            keep("series")
+            press("enter")
+            before = device.page.note
+            device.rest(0.5)
+            require(device.page.note != before, f"The codes do not change by themselves: {device.page}")
+            press("enter")
+        take("Done")
+
+    # What is no part of this file, and what is no text at all.
+    parts, other = split(run.file("three"), "2", 200), split(run.file("twelve"), "2", 200)
+    for text, says in ((other[0], "belongs to another file"), ("https://example.org", "is not a part of a file")):
+        device.scan([parts[0], text])
+        require(device.page.title == "Refused" and says in device.page.text, f"{device.page}")
+        keep(f"refused-{says.split()[0]}")
+        press("enter")
+    device.scan([])
+    keep("scan")
+    device.see_strange()
+    keep("unreadable")
+    device.see(parts[:1])
+    keep("readable")
+    press("enter")
+    device.expect(f"Wallet {FINGERPRINT}")
+    device.camera_answers(False)
+    take("Sign from QR codes", "The camera does not answer")
+    keep("no-camera")
+    press("enter")
+    device.camera_answers(True)
+
+    take("Show the account", "Address type")
+    take("SegWit (tb1q)")
+    take("Go on", "Account")
+    [text] = device.codes(lambda page: keep("account"))
+    require(text == run.descriptor("0"), f"Another account: {text}")
+    take("Done")
+    take("Shared wallets")
+    take("Export this key")
+    take("Go on")
+    [text] = device.codes(lambda page: keep("key"))
+    listed = (run.files / "list.wallet").read_text()
+    require(text.startswith(f"[{FINGERPRINT}/48h/1h/0h/2h]") and text in listed, f"Another key: {text}")
+    take("Done")
+    device.scan([listed.strip()], "Open from a QR code")
+    device.read_through()
+    device.approve("Shared wallet 2 of 3")
+    run.check_pages()
+
+
 def buttons(run):
     """Whoever presses only one or two of the buttons signs and approves nothing, in whatever order."""
     files = {"payment.psbt": run.file("payment"), "list.wallet": (run.files / "list.wallet").read_bytes()}
@@ -346,7 +561,8 @@ def buttons(run):
     nothing(APPROVE, "Shared wallets", lambda: device.open("list.wallet", "Open from the card"), "Shared wallet 2 of 3")
 
 
-JOURNEYS = {"new-words": new_words, "typing": typing, "files": files, "accounts": accounts, "buttons": buttons,
+JOURNEYS = {"message": message, "new-words": new_words, "typing": typing, "files": files, "accounts": accounts,
+            "codes": codes, "buttons": buttons, "words-codes": words_codes,
             **chip.JOURNEYS}
 
 

@@ -1,6 +1,20 @@
 'Theorems.g1_tagged_hash' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.g1_tweak' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.g1_script' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.message_digest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.generic_field' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.start' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.page' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.different' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.history' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.sign' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Proofs.Message.reviewed_signature' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.z1_worth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.z1_no_proof' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.z1_other_coin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.z1_worth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.Shared.z1_no_proof' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_sha256' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_ripemd160' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.h1_hash256' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -12,7 +26,11 @@
 'Theorems.dice_d1_words' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.dice_d2_seed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.dice_d3_quality' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q1_read' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q1_one_meaning' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.q2_drawn' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_master' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Theorems.k3_same' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.k2_keys' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.curve_laws_can_hold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.p1_returns' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -125,7 +143,7 @@
 'Theorems.Shared.s7_shared_money' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s8_order_of_rows' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Theorems.Shared.s8_order_of_signers' depends on axioms: [propext, Classical.choice, Quot.sound]
-The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and the shared wallet API.
+The public functions below belong to T1, G1, R1, U1, K3, BIP-322, Dice D1, Q1, Q2, S1–S6, M7 and the shared wallet API.
 [oxivault_signer_core::address::address]:
 [oxivault_signer_core::address::{impl core::clone::Clone for oxivault_signer_core::address::Text}::clone]:
 [oxivault_signer_core::address::{oxivault_signer_core::address::Text}::as_bytes]:
@@ -146,6 +164,7 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::fingerprint]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::from_words]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::key]:
+[oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::same]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::Master}::shared_public_key]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::chain_code]:
 [oxivault_signer_core::derive::{oxivault_signer_core::derive::PrivateKey}::child]:
@@ -160,7 +179,6 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::read]:
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::signer]:
 [oxivault_signer_core::descriptor::{oxivault_signer_core::descriptor::Descriptor<'a>}::threshold]:
-[oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::words_from_dice]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceLength}::clone]:
 [oxivault_signer_core::dice::{impl core::clone::Clone for oxivault_signer_core::dice::DiceRefusal}::clone]:
@@ -195,6 +213,15 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::joining::{oxivault_signer_core::joining::Joiner}::total]:
 [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::Wallet<'a>}::clone]:
 [oxivault_signer_core::keys::{impl core::clone::Clone for oxivault_signer_core::keys::WalletKey}::clone]:
+[oxivault_signer_core::message::message_digest]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageRequest<'_0>}::sign]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::key]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::new]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::page]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::page_count]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::position]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::message_review::MessageSession<'a>}::press]:
+[oxivault_signer_core::message_review::{oxivault_signer_core::psbt::Psbt<'a>}::generic_message]:
 [oxivault_signer_core::pages::{impl core::clone::Clone for oxivault_signer_core::pages::Topic<'a>}::clone]:
 [oxivault_signer_core::problem::{impl core::clone::Clone for oxivault_signer_core::problem::Problem}::clone]:
 [oxivault_signer_core::problem::{impl core::cmp::PartialEq<oxivault_signer_core::problem::Problem> for oxivault_signer_core::problem::Problem}::eq]:
@@ -290,4 +317,7 @@ The public functions below belong to T1, G1, R1, U1, Dice D1, S1–S6, M7 and th
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::take]:
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::typed]:
 [oxivault_signer_core::updater::{oxivault_signer_core::updater::Updater}::use_one]:
+[oxivault_signer_core::word_code::code_from_words]:
+[oxivault_signer_core::word_code::code_from_words]:
+[oxivault_signer_core::word_code::words_from_code]:
 [oxivault_signer_core::words::seed_from_words]:

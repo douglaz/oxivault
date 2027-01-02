@@ -1,8 +1,59 @@
 # Proofs of the signing core
 
+## BIP-322 simple
+
+[The message specification](../proofs/OxivaultSigner/Spec/Message.lean) constructs both
+virtual transactions. [The digest theorem](../proofs/OxivaultSigner/Proofs/Message.lean)
+covers every byte string and both kinds of single key. It proves the transaction ID and
+the signature digest with explicit ALL, including for Taproot.
+
+The input spends output zero of a version-zero transaction with one null outpoint.
+Its scriptSig commits to the message. Its only output pays zero to the address.
+`Spec.Message.funding` shows that different funding bytes for the same outpoint would
+give a double SHA-256 collision. We assume nobody can produce such a collision or a
+second transaction with the same signing digest, or forge a signature. The proof
+makes no assumption of injectivity for a hash.
+
+[The message session](../proofs/OxivaultSigner/Proofs/MessageReview.lean) has a separate
+approval type. `reviewed_signature` starts with the master key, path and message and follows
+every key press to a checked signature. The address is the address of the derived key.
+The first page is a notice, the second holds that address and path, then come up to four
+pages of text, then the question. `history` covers every position. `recover` and
+`different` show that the byte slices concatenate to the message and distinguish every
+pair of messages. `press` and `cancel` account for early approval and cancellation.
+The same curve laws as for payments apply.
+
+The other direction holds too: **a payment is never such a proof**. The virtual transaction can come as
+an ordinary payment, without the message in the file, and its signature would prove a text that no page
+showed. It spends a coin of zero, and the review refuses every payment that spends one, for single-key and
+shared wallets. `z1_worth` says so for every file that may be reviewed, `z1_no_proof` for the transaction
+that BIP-322 signs with its own coin. A file can still claim another coin for that transaction.
+`z1_other_coin` and its counterpart for shared wallets say what this takes. With a SegWit key it takes a
+second transaction with the same ID, so a collision of the double SHA-256. With Taproot the signature
+commits to the amount in the file. BIP-322 puts zero there, so its verifier sees another digest.
+
+This rule makes the specification refuse more files than before. That weakens no claim: each theorem about
+a payment that may be reviewed still holds for all of them, and the signer still accepts exactly the files
+that the specification allows.
+
+`generic_field` relates the field lookup to the parsed global map. The strict Sparrow
+encoding checks, conversion from message slices to visible characters, and insertion
+of the verified signature into the outgoing PSBT are outside these proofs.
+
 ## What is proven
 
-For every input that Rust allows, on 32-bit and 64-bit machines:
+The payment theorems apply to PSBT versions 0 and 2. In [the file specification](../proofs/OxivaultSigner/Spec/File.lean),
+version 0 carries the unsigned transaction. Version 2 supplies its fields in the maps.
+[BIP-370 lock selection](../proofs/OxivaultSigner/Spec/V2.lean) takes the greatest requirement of a
+type all constrained inputs allow, preferring height when both work. Without requirements the
+fallback applies, or zero when absent. Incompatible requirements fail. The same review rules
+then check the transaction, including the restriction on time locks.
+
+The signer accepts only fixed payments. In version 2 the two low bits of the optional
+transaction flags must be clear. ALL and DEFAULT therefore leave the flags alone, including
+the SINGLE bit and unknown bits. W1 applies without an exception.
+
+The following results hold for every input that Rust allows on 32-bit and 64-bit machines.
 
 | | |
 |---|---|
@@ -15,11 +66,14 @@ For every input that Rust allows, on 32-bit and 64-bit machines:
 | H1, H2 | SHA-256, RIPEMD-160, SHA-512, HMAC and PBKDF2 equal their standards. |
 | G1 | Tagged hashes agree with BIP-340. For any 32 bytes, the private tweak and script agree with BIP-341 and BIP-86 under the curve laws. |
 | Dice D1 to D3 | Valid throws give the BIP-39 sentence of the specified SHA-256 bytes. The reading of words gives its BIP-39 seed. The dice checks can only refuse the list. |
+| Q1, Q2 | The data of a QR code is accepted as words exactly if the SeedQR specification writes it for 12 or 24 words, and then gives exactly those words in their order. The code that is drawn for new words is their Standard SeedQR, and reading it gives the same words again. |
 | K1, K2 | Words are accepted exactly if BIP-39 allows them, and give its seed. Each key is the one that BIP-32 derives at its path. |
+| K3 | The check of a backup says "the same" exactly if both lead to one master key with its chain code. |
 | P1 | A file is accepted exactly if it is a valid PSBT within the limits, and it has one meaning. |
 | Shared S1 to S6 | [Shared wallets](shared-wallets.md) cover descriptor and account checks, sorted scripts, addresses, payment review and both approvals through the signed file. |
 | Shared S7, S8 | A shared payment has one reading. Every spent amount comes from its previous transaction, the sums add up without a remainder, and change pays the script of the approved list and of no other. Neither the order of the signers nor the order of the inputs and outputs changes what is reviewed. |
 | T1, T3 | Every single-key public function returns, without a panic, an overflow or an endless loop. A review comes back exactly when the specification allows one. |
+| Z1 | Every coin that a reviewed payment spends is worth something, so no payment is a BIP-322 proof. |
 | T4, T6, G3 | The fee is the sum of the reviewed spent amounts minus all outputs. See the fee rule below. Every output is shown, and the sums add up. |
 | O1, L1 | Change pays the change branch of the purpose and account shared by all inputs, with an index below 100,000 and at most 100 above the highest input index. Our other outputs are shown with their paths. |
 | A1 | The text shown for an output is the address of its script. |

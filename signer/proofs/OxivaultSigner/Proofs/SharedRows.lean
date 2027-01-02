@@ -36,7 +36,7 @@ private theorem input_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wall
     (known : Knows limit (usedPaths inputs)) (rows : InputRows wallet w s p t space inputs) :
     review_inputs_loop inst it c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs b space sum limit
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs b space sum limit
       ⦃ r after => after.val.length = p.inputs.length ∧ match r with
         | Ok (paid, lim) => ∃ all : List Spent, all.length = p.inputs.length ∧
             paid.val = total (all.map (·.1)) ∧ paid.val ≤ maxMoney ∧

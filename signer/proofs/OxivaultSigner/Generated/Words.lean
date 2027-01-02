@@ -24,7 +24,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::words::check_passphrase]: loop 0:
-    Source: 'src/words.rs', lines 120:4-126:1 -/
+    Source: 'src/words.rs', lines 130:4-136:1 -/
 @[rust_loop]
 def words.check_passphrase_loop
   (iter : core.slice.iter.Iter Std.U8) :
@@ -43,7 +43,7 @@ def words.check_passphrase_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::words::check_passphrase]:
-    Source: 'src/words.rs', lines 119:0-126:1 -/
+    Source: 'src/words.rs', lines 129:0-136:1 -/
 def words.check_passphrase
   (passphrase : Slice Std.U8) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -53,8 +53,44 @@ def words.check_passphrase
       passphrase
   words.check_passphrase_loop iter
 
+/-- [oxivault_signer_core::words::Reading]
+    Source: 'src/words.rs', lines 22:0-33:1 -/
+structure words.Reading where
+  word : Std.U64
+  words : Std.Usize
+  entropy : Array Std.U8 32#usize
+  filled : Std.Usize
+  waiting : Std.U32
+  bits : Std.U32
+
+/-- [oxivault_signer_core::words::check_end]:
+    Source: 'src/words.rs', lines 109:0-118:1 -/
+def words.check_end
+  (reading : words.Reading) :
+  Result (core.result.Result Unit refusal.Refusal)
+  := do
+  if reading.words < 12#usize
+  then ok (core.result.Result.Err refusal.Refusal.WordCount)
+  else
+    let i ← reading.words % 3#usize
+    if i != 0#usize
+    then ok (core.result.Result.Err refusal.Refusal.WordCount)
+    else
+      let s ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+          reading.entropy { «end» := reading.filled }
+      let hash ← hash.sha256 s
+      let i1 ← Array.index_usize hash 0#usize
+      let i2 ← 8#u32 - reading.bits
+      let i3 ← i1 >>> i2
+      let i4 ← lift (UScalar.cast .U32 i3)
+      if i4 != reading.waiting
+      then ok (core.result.Result.Err refusal.Refusal.WordChecksum)
+      else ok (core.result.Result.Ok ())
+
 /-- [oxivault_signer_core::words::find]: loop 0:
-    Source: 'src/words.rs', lines 94:4-98:5 -/
+    Source: 'src/words.rs', lines 99:4-103:5 -/
 @[rust_loop]
 def words.find_loop
   (iter : core.ops.range.Range Std.Usize) (word : Std.U64)
@@ -76,29 +112,19 @@ def words.find_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::words::find]:
-    Source: 'src/words.rs', lines 92:0-100:1 -/
+    Source: 'src/words.rs', lines 97:0-105:1 -/
 @[reducible]
 def words.find (word : Std.U64) : Result (Option Std.Usize) := do
   words.find_loop { start := 0#usize, «end» := 2048#usize } word none
-
-/-- [oxivault_signer_core::words::Reading]
-    Source: 'src/words.rs', lines 22:0-33:1 -/
-structure words.Reading where
-  word : Std.U64
-  words : Std.Usize
-  entropy : Array Std.U8 32#usize
-  filled : Std.Usize
-  waiting : Std.U32
-  bits : Std.U32
 
 /-- [oxivault_signer_core::words::BITS]
     Source: 'src/words.rs', lines 19:0-19:21 -/
 @[global_simps, irreducible] def words.BITS : Std.U32 := 11#u32
 
-/-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::end_word]: loop 0:
-    Source: 'src/words.rs', lines 70:8-75:9 -/
+/-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::add]: loop 0:
+    Source: 'src/words.rs', lines 76:8-81:9 -/
 @[rust_loop]
-def words.Reading.end_word_loop
+def words.Reading.add_loop
   (a : Array Std.U8 32#usize) (i : Std.Usize) (i1 : Std.U32) (i2 : Std.U32) :
   Result ((Array Std.U8 32#usize) × Std.Usize × Std.U32 × Std.U32)
   := do
@@ -111,12 +137,29 @@ def words.Reading.end_word_loop
     let i6 ← i + 1#usize
     let i7 ← 1#u32 <<< i3
     let i8 ← i1 % i7
-    words.Reading.end_word_loop a1 i6 i8 i3
+    words.Reading.add_loop a1 i6 i8 i3
   else ok (a, i, i1, i2)
 partial_fixpoint
 
+/-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::add]:
+    Source: 'src/words.rs', lines 72:4-82:5 -/
+def words.Reading.add
+  (self : words.Reading) (number : Std.Usize) : Result words.Reading := do
+  let i ← self.words + 1#usize
+  let i1 ← self.waiting <<< words.BITS
+  let i2 ← lift (UScalar.cast .U32 number)
+  let i3 ← lift (i1 ||| i2)
+  let i4 ← self.bits + words.BITS
+  let (a, i5, i6, i7) ← words.Reading.add_loop self.entropy self.filled i3 i4
+  ok
+    {
+      self
+        with
+        words := i, entropy := a, filled := i5, waiting := i6, bits := i7
+    }
+
 /-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::end_word]:
-    Source: 'src/words.rs', lines 58:4-77:5 -/
+    Source: 'src/words.rs', lines 58:4-69:5 -/
 def words.Reading.end_word
   (self : words.Reading) :
   Result ((core.result.Result Unit refusal.Refusal) × words.Reading)
@@ -128,22 +171,8 @@ def words.Reading.end_word
     if self.words = 24#usize
     then ok (core.result.Result.Err refusal.Refusal.WordCount, self)
     else
-      let i ← self.words + 1#usize
-      let i1 ← self.waiting <<< words.BITS
-      let i2 ← lift (UScalar.cast .U32 number)
-      let i3 ← lift (i1 ||| i2)
-      let i4 ← self.bits + words.BITS
-      let (a, i5, i6, i7) ←
-        words.Reading.end_word_loop self.entropy self.filled i3 i4
-      ok (core.result.Result.Ok (),
-        {
-          word := 0#u64,
-          words := i,
-          entropy := a,
-          filled := i5,
-          waiting := i6,
-          bits := i7
-        })
+      let self1 ← words.Reading.add { self with word := 0#u64 } number
+      ok (core.result.Result.Ok (), self1)
 
 /-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::letter]:
     Source: 'src/words.rs', lines 49:4-55:5 -/
@@ -162,7 +191,7 @@ def words.Reading.letter
       ok { self with word := i3 }
 
 /-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::read]: loop 0:
-    Source: 'src/words.rs', lines 80:8-88:5 -/
+    Source: 'src/words.rs', lines 85:8-93:5 -/
 @[rust_loop]
 def words.Reading.read_loop
   (iter : core.slice.iter.Iter Std.U8) (self : words.Reading) :
@@ -190,7 +219,7 @@ def words.Reading.read_loop
 partial_fixpoint
 
 /-- [oxivault_signer_core::words::{oxivault_signer_core::words::Reading}::read]:
-    Source: 'src/words.rs', lines 79:4-88:5 -/
+    Source: 'src/words.rs', lines 84:4-93:5 -/
 def words.Reading.read
   (self : words.Reading) (sentence : Slice Std.U8) :
   Result ((core.result.Result Unit refusal.Refusal) × words.Reading)
@@ -215,7 +244,7 @@ def words.Reading.new : Result words.Reading := do
     }
 
 /-- [oxivault_signer_core::words::check]:
-    Source: 'src/words.rs', lines 104:0-116:1 -/
+    Source: 'src/words.rs', lines 121:0-126:1 -/
 def words.check
   (sentence : Slice Std.U8) :
   Result (core.result.Result Unit refusal.Refusal)
@@ -228,26 +257,7 @@ def words.check
     let (r1, reading2) ← words.Reading.end_word reading1
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      if reading2.words < 12#usize
-      then ok (core.result.Result.Err refusal.Refusal.WordCount)
-      else
-        let i ← reading2.words % 3#usize
-        if i != 0#usize
-        then ok (core.result.Result.Err refusal.Refusal.WordCount)
-        else
-          let s ←
-            core.array.Array.index (core.ops.index.IndexSlice
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-              reading2.entropy { «end» := reading2.filled }
-          let hash ← hash.sha256 s
-          let i1 ← Array.index_usize hash 0#usize
-          let i2 ← 8#u32 - reading2.bits
-          let i3 ← i1 >>> i2
-          let i4 ← lift (UScalar.cast .U32 i3)
-          if i4 != reading2.waiting
-          then ok (core.result.Result.Err refusal.Refusal.WordChecksum)
-          else ok (core.result.Result.Ok ())
+    | core.ops.control_flow.ControlFlow.Continue _ => words.check_end reading2
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame refusal.Refusal) residual
@@ -256,7 +266,7 @@ def words.check
       Unit (core.convert.FromSame refusal.Refusal) residual
 
 /-- [oxivault_signer_core::words::seed_from_words]:
-    Source: 'src/words.rs', lines 129:0-133:1
+    Source: 'src/words.rs', lines 139:0-143:1
     Visibility: public -/
 def words.seed_from_words
   (sentence : Slice Std.U8) (passphrase : Slice Std.U8) :

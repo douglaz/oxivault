@@ -126,6 +126,16 @@ fn packed_word(number: usize) -> u64 {
     word
 }
 
+/// Writes the BIP-39 words of 16 or 32 bytes of entropy, and returns how many there are.
+pub(crate) fn words_of(entropy: &[u8], words: &mut [u64; 24]) -> usize {
+    let count = entropy.len() / 4 * 3;
+    let checksum = sha256(entropy);
+    for i in 0..count {
+        words[i] = packed_word(word_number(entropy, checksum[0], 11 * i));
+    }
+    count
+}
+
 /// The BIP-39 sentence of the SHA-256 digest of the throws. One packed word per entry, followed by
 /// twelve zero entries for a short sentence. The caller erases the output, input and used stack.
 pub fn words_from_dice(
@@ -140,13 +150,9 @@ pub fn words_from_dice(
         DiceLength::Twelve => &digest[..16],
         DiceLength::TwentyFour => &digest[..],
     };
-    let mut checksum = sha256(entropy);
-    for i in 0..length.word_count() {
-        words[i] = packed_word(word_number(entropy, checksum[0], 11 * i));
-    }
+    words_of(entropy, words);
     // The caller also wipes the stack, including the hash state and any compiler copies.
     digest = [0; 32];
-    checksum = [0; 32];
-    let _ = (digest, checksum);
+    let _ = digest;
     Ok(())
 }

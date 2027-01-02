@@ -51,3 +51,45 @@ fn official_schnorr() {
     assert_eq!(count, 19);
     std::println!("official schnorr: {{checked: {count}}}");
 }
+
+/// BIP-322 basic-test-vectors.json and generated-test-vectors.json.
+/// Each public key and compact r || s comes from a simple P2WPKH witness.
+#[test]
+fn official_message() {
+    use oxivault_signer_core::{message_digest, WalletKey};
+    let key = WalletKey {
+        public_key: bytes("02c7f12003196442943d8588e01aee840423cc54fc1521526a3b85c2b0cbd58872")
+            .try_into()
+            .unwrap(),
+        ..WalletKey::EMPTY
+    };
+    let signature = bytes(
+        "6517c8637a7bfc3a154edcba6196d64bbd5b73955cb7da7d1626bcdde466c364\
+         22bf10d19fc0bb69b4596e306b362acaa835293cf693bb176f7324b531f5afec",
+    );
+    let (mut id, digest) = message_digest(b"Hello World", &key);
+    id.reverse();
+    assert_eq!(
+        id.as_slice(),
+        bytes("b79d196740ad5217771c1098fc4a4b51e0535c32236c71f1ea4d61a2d603352b")
+    );
+    let generated = WalletKey {
+        public_key: bytes("02acb0623d96e381cc0b1bfeadcc68af226350d9df600e409b094ace3720a2283a")
+            .try_into()
+            .unwrap(),
+        ..WalletKey::EMPTY
+    };
+    let (_, other) = message_digest(b"DWKEDKK2C5SCLJB46FD4N5XVIH", &generated);
+    let second = bytes(
+        "ba9d17a9c9aec45881463851e319fc895f1408f42b8dc733d0d2281c18ac2646\
+         7ba046e7e8c43ccd1ad364e92fd24d9d9c1a1f3c2b0cf61be95e21cc4ec69fdc",
+    );
+    for (owner, digest, sig) in [(key, digest, signature), (generated, other, second)] {
+        assert!(Curve::verify(
+            &Secp256k1,
+            &owner.public_key,
+            &digest,
+            &sig.try_into().unwrap()
+        ));
+    }
+}

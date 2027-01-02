@@ -2,7 +2,7 @@ import OxivaultSigner.Proofs.Taproot
 import OxivaultSigner.Proofs.Signed
 import OxivaultSigner.Proofs.Claims
 import OxivaultSigner.Proofs.Derive
-import OxivaultSigner.Proofs.Dice
+import OxivaultSigner.Proofs.WordCode
 import OxivaultSigner.Proofs.Laws
 import OxivaultSigner.Proofs.Signing
 import OxivaultSigner.Proofs.History
@@ -208,7 +208,9 @@ theorem dice_d1_words (rolls : Slice U8) (length : core_rs.dice.DiceLength)
     ∃ result, core_rs.dice.words_from_dice rolls length space = ok result ∧
       Proofs.Dice.answer length result =
         Spec.Dice.fromThrows (Proofs.Dice.size length) (Meaning.bytes rolls.val) :=
-  Proofs.comes_back (Proofs.Dice.words_spec rolls length space)
+by
+  obtain ⟨ result, e, h ⟩ := Proofs.comes_back (Proofs.Dice.words_spec rolls length space)
+  exact ⟨ result, e, h.1 ⟩
 
 /-- Every generated sentence, entered with a printable passphrase, gives its BIP-39 seed. -/
 theorem dice_d2_seed (rolls words passphrase : Slice U8) (length : core_rs.dice.DiceLength)
@@ -218,7 +220,7 @@ theorem dice_d2_seed (rolls words passphrase : Slice U8) (length : core_rs.dice.
     (printable : Spec.Bip39.Printable (Meaning.bytes passphrase.val)) :
     ∃ seed, core_rs.words.seed_from_words words passphrase = ok (Ok seed) ∧
       Meaning.bytes seed.val = Spec.Bip39.seed (Meaning.bytes words.val) (Meaning.bytes passphrase.val) := by
-  have exact_words := of_ok (Proofs.Dice.words_spec rolls length space) generated
+  have exact_words := (of_ok (Proofs.Dice.words_spec rolls length space) generated).1
   rw [typed, Spec.Dice.fromThrows] at exact_words
   split at exact_words
   · contradiction
@@ -248,6 +250,69 @@ theorem dice_d3_quality (rolls : Slice U8) (length : core_rs.dice.DiceLength)
   refine ⟨ bad, result, exact_check, ?_ ⟩
   cases bad <;> simp [Spec.Dice.fromThrows, Spec.Dice.check, Proofs.bytes_length,
     Nat.not_lt_of_ge least, Nat.not_lt_of_ge limit, digits, ← exact_check]
+
+/-! ## Q1, Q2. Seed words in a QR code -/
+
+/-- Q1. The data of a code is accepted exactly if the SeedQR specification writes it for 16 or 32 bytes of
+entropy. The words are then the BIP-39 sentence of that entropy, in its order. -/
+theorem q1_read (code : Slice U8) (space : Array U64 24#usize) :
+    ∃ answer words, core_rs.word_code.words_from_code code space = ok (answer, words) ∧
+      match answer with
+      | Ok count => ∃ entropy, Spec.SeedQr.IsCode (Meaning.bytes code.val) entropy ∧
+          Meaning.diceSentence count.val words.val = Spec.Bip39.sentence entropy
+      | Err _ => ¬ ∃ entropy, Spec.SeedQr.IsCode (Meaning.bytes code.val) entropy := by
+  obtain ⟨ ⟨ answer, words ⟩, e, h ⟩ := Proofs.comes_back (Proofs.WordCode.words_from_code_spec code space)
+  refine ⟨ answer, words, e, ?_ ⟩
+  rcases answer with count | err
+  · obtain ⟨ entropy, is, len, room, spells ⟩ := h
+    exact ⟨ entropy, is, by rw [len]; exact Proofs.Dice.unpack_words (by omega) spells ⟩
+  · exact h
+
+/-- A code has one meaning, so the entropy of Q1 is the only one. -/
+theorem q1_one_meaning (code entropy entropy' : List UInt8) (h : Spec.SeedQr.IsCode code entropy)
+    (h' : Spec.SeedQr.IsCode code entropy') : entropy = entropy' :=
+  Proofs.WordCode.one_entropy h h'
+
+/-- Q2. The code that is drawn for new words from dice is the Standard SeedQR of their entropy, and who reads
+it gets the same words again. -/
+theorem q2_drawn (rolls : Slice U8) (length : core_rs.dice.DiceLength) (space words : Array U64 24#usize)
+    (made : core_rs.dice.words_from_dice rolls length space = ok (Ok (), words)) (used : Slice U64)
+    (is_used : used.val = words.val.take (Proofs.Dice.wordCount length)) (page : Array U8 96#usize) :
+    ∃ n drawn, core_rs.word_code.code_from_words used page = ok (Ok n, drawn) ∧
+      (Meaning.bytes drawn.val).take n.val =
+        Spec.SeedQr.standard (Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val)) ∧
+      ∀ (code : Slice U8) (space' : Array U64 24#usize),
+        Meaning.bytes code.val = (Meaning.bytes drawn.val).take n.val →
+        ∃ count, core_rs.word_code.words_from_code code space' = ok (Ok count, words) ∧
+          count.val = Proofs.Dice.wordCount length := by
+  obtain ⟨ spells, len ⟩ := (of_ok (Proofs.Dice.words_spec rolls length space) made).2 rfl
+  have sizes : (Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val)).length = 16 ∨
+      (Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val)).length = 32 := by
+    cases length <;> simp [Spec.Dice.entropy, Proofs.Dice.size, Spec.Dice.Length.entropyBytes]
+  have room : Proofs.Dice.wordCount length ≤ 24 := by cases length <;> simp [Proofs.Dice.wordCount]
+  generalize Spec.Dice.entropy (Proofs.Dice.size length) (Meaning.bytes rolls.val) = entropy at *
+  have packs := Proofs.WordCode.packs_of spells (by rw [len]; exact room)
+  rw [len, ← is_used] at packs
+  have few : used.val.length ≤ 24 := by rw [is_used]; simp
+  obtain ⟨ ⟨ answer, drawn ⟩, e, h ⟩ :=
+    Proofs.comes_back (Proofs.WordCode.code_from_words_spec used page)
+  rcases answer with n | err
+  swap
+  · exact (h few _ packs).elim
+  obtain ⟨ ns, packs', -, text ⟩ := h
+  rw [Proofs.WordCode.packs_inj packs' packs] at text
+  refine ⟨ n, drawn, e, text, ?_ ⟩
+  intro code space' same
+  have is : Spec.SeedQr.IsCode (Meaning.bytes code.val) entropy := ⟨ sizes, .inl (same.trans text) ⟩
+  obtain ⟨ ⟨ answer, words' ⟩, e', h ⟩ :=
+    Proofs.comes_back (Proofs.WordCode.words_from_code_spec code space')
+  rcases answer with count | err
+  swap
+  · exact (h ⟨ _, is ⟩).elim
+  obtain ⟨ entropy', is', count_is, -, spells' ⟩ := h
+  obtain rfl := Proofs.WordCode.one_entropy is is'
+  refine ⟨ count, ?_, by rw [count_is, len] ⟩
+  rw [e', Proofs.WordCode.spells_inj spells' spells]
 
 end
 

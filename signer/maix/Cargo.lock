@@ -84,6 +84,7 @@ dependencies = [
  "oxivault-signer-curve",
  "oxivault-signer-files",
  "oxivault-signer-screen",
+ "oxivault-signer-sight",
 ]
 
 [[package]]
@@ -95,6 +96,10 @@ dependencies = [
  "qrcodegen-no-heap",
  "zeroize",
 ]
+
+[[package]]
+name = "oxivault-signer-sight"
+version = "0.0.0"
 
 [[package]]
 name = "qrcodegen-no-heap"

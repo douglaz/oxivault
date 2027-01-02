@@ -33,7 +33,7 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
     (part : others.val + ours.val ≤ sum.val) (less : paid.val ≤ others.val) :
     review_outputs_loop inst iter c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs
       b limit space sum others ours paid payment own ⦃ r after =>
       let outputs := t.outputs.drop iter.start.val
       after.val.length = t.outputs.length ∧
@@ -94,7 +94,7 @@ private theorem outputs_loop (laws : Meaning.CurveLaws inst c) (bound : Bound wa
           (before ++ [(t.outputs[iter.start.val].amount, d)]) →
         review_outputs_loop inst iter' c file.head file.transaction.version
           file.transaction.input_count file.transaction.inputs file.transaction.output_count
-          file.transaction.outputs file.transaction.lock_time file.inputs file.outputs
+          file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs
           b limit (back key) sum' others1 ours1 paid1 payment1 own1 ⦃ r after =>
           let outputs := t.outputs.drop iter.start.val
           after.val.length = t.outputs.length ∧

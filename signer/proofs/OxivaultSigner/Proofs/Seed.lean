@@ -374,36 +374,56 @@ theorem checksum_is (entropy : List UInt8) (k : Nat) (h : entropy.length = 4 * k
     List.append_assoc, List.take_left' (by simp)]
   rfl
 
-/-- The numbers of an allowed sentence. -/
-theorem sentence_numbers {s : List UInt8} (h : IsSentence s) :
-    ∃ entropy ns k, 4 ≤ k ∧ k ≤ 8 ∧ entropy.length = 4 * k ∧ ns.length = 3 * k ∧
-      (∀ n ∈ ns, n < 2048) ∧ s ++ [0x20] = text ns ∧
-      ns.flatMap (bits 11) = bitsOfBytes entropy ++ checksum entropy := by
-  obtain ⟨ entropy, size, rfl ⟩ := h
+/-- The lengths of entropy that BIP-39 allows. -/
+abbrev Size (entropy : List UInt8) : Prop := entropy.length ∈ [16, 20, 24, 28, 32]
+
+/-- The numbers of allowed entropy, and the sentence that they make. -/
+theorem numbers_spec {entropy : List UInt8} (size : Size entropy) :
+    ∃ k, 4 ≤ k ∧ k ≤ 8 ∧ entropy.length = 4 * k ∧ (numbers entropy).length = 3 * k ∧
+      (∀ n ∈ numbers entropy, n < 2048) ∧
+      (numbers entropy).flatMap (bits 11) = bitsOfBytes entropy ++ checksum entropy ∧
+      sentence entropy ++ [0x20] = text (numbers entropy) := by
   obtain ⟨ k, h4, h8, hk ⟩ : ∃ k, 4 ≤ k ∧ k ≤ 8 ∧ entropy.length = 4 * k := by
     refine ⟨ entropy.length / 4, ?_ ⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at size
+    simp only [Size, List.mem_cons, List.not_mem_nil, or_false] at size
     omega
   obtain ⟨ ns, small, len, e ⟩ := groups (3 * k) (bitsOfBytes entropy ++ checksum entropy) (by
     rw [List.length_append, bitsOfBytes_length, checksum_is entropy k hk h8, bits_length]; omega)
-  refine ⟨ entropy, ns, k, h4, h8, hk, len, small, ?_, e.symm ⟩
-  rw [sentence, numbers, e, pieces_groups ns small, joined _ (by
-    intro e; have := congrArg List.length e; simp at this; simp [this] at len; omega)]
+  have same : numbers entropy = ns := by rw [numbers, e, pieces_groups ns small]
+  refine ⟨ k, h4, h8, hk, by rw [same, len], by rwa [same], by rw [same, e], ?_ ⟩
+  rw [sentence, same, joined _ (by
+    intro none; have := congrArg List.length none; simp at this; simp [this] at len; omega)]
   simp [text, List.flatMap_map]
 
-/-- When the words and their bits are known, the sentence is allowed exactly if the last bits are the
-checksum. -/
-theorem sentence_iff {s entropy : List UInt8} {ns : List Nat} {k x : Nat} (h4 : 4 ≤ k) (h8 : k ≤ 8)
-    (small : ∀ n ∈ ns, n < 2048) (cut : s ++ [0x20] = text ns) (size : entropy.length = 4 * k)
-    (x_small : x < 2 ^ k) (e : ns.flatMap (bits 11) = bitsOfBytes entropy ++ bits k x) :
-    IsSentence s ↔ x = (sha256 entropy)[0]!.toNat / 2 ^ (8 - k) := by
+/-- When the words are known, the sentence is allowed exactly if their numbers are those of some entropy. -/
+theorem sentence_iff {s : List UInt8} {ns : List Nat} (small : ∀ n ∈ ns, n < 2048)
+    (cut : s ++ [0x20] = text ns) :
+    IsSentence s ↔ ∃ entropy, Size entropy ∧ numbers entropy = ns := by
+  constructor
+  · rintro ⟨ entropy, size, rfl ⟩
+    obtain ⟨ -, -, -, -, -, small', -, cut' ⟩ := numbers_spec size
+    exact ⟨ entropy, size, text_inj small' small (cut'.symm.trans cut) ⟩
+  · rintro ⟨ entropy, size, rfl ⟩
+    obtain ⟨ -, -, -, -, -, -, -, cut' ⟩ := numbers_spec size
+    exact ⟨ entropy, size, List.append_cancel_right (cut.trans cut'.symm) ⟩
+
+/-- When the bits of the words are known, they are allowed exactly if the last bits are the checksum. -/
+theorem numbers_iff {entropy : List UInt8} {ns : List Nat} {k x : Nat} (h4 : 4 ≤ k) (h8 : k ≤ 8)
+    (small : ∀ n ∈ ns, n < 2048) (size : entropy.length = 4 * k) (x_small : x < 2 ^ k)
+    (e : ns.flatMap (bits 11) = bitsOfBytes entropy ++ bits k x) :
+    (x = (sha256 entropy)[0]!.toNat / 2 ^ (8 - k) → Size entropy ∧ numbers entropy = ns) ∧
+      ((∃ entropy', Size entropy' ∧ numbers entropy' = ns) →
+        x = (sha256 entropy)[0]!.toNat / 2 ^ (8 - k)) := by
   have first_small : (sha256 entropy)[0]!.toNat / 2 ^ (8 - k) < 2 ^ k := by
     rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, show k + (8 - k) = 8 by omega]
     exact UInt8.toNat_lt _
   constructor
-  · intro allowed
-    obtain ⟨ entropy', ms, k', h4', h8', size', len', small', cut', e' ⟩ := sentence_numbers allowed
-    obtain rfl := text_inj small small' (cut.symm.trans cut')
+  · rintro rfl
+    refine ⟨ by simp only [Size, List.mem_cons, List.not_mem_nil, or_false]; omega, ?_ ⟩
+    rw [← checksum_is _ _ size h8] at e
+    rw [numbers, ← e, pieces_groups ns small]
+  · rintro ⟨ entropy', size', rfl ⟩
+    obtain ⟨ k', h4', h8', size', -, -, e', - ⟩ := numbers_spec size'
     have lengths := congrArg List.length (e.symm.trans e')
     rw [checksum_is _ _ size' h8'] at lengths
     simp only [List.length_append, bitsOfBytes_length, bits_length] at lengths
@@ -413,20 +433,6 @@ theorem sentence_iff {s entropy : List UInt8} {ns : List Nat} {k x : Nat} (h4 : 
     obtain rfl := bitsOfBytes_inj _ _ h1
     rw [checksum_is _ _ size h8] at h2
     exact bits_inj x_small first_small h2
-  · rintro rfl
-    refine ⟨ entropy, ?_, ?_ ⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
-    · rw [← checksum_is _ _ size h8] at e
-      apply List.append_cancel_right (bs := [0x20])
-      rw [cut, sentence, numbers, ← e, pieces_groups ns small, joined _ (by
-        intro none
-        have := congrArg List.length none
-        have lengths := congrArg List.length e
-        rw [checksum_is _ _ size h8] at lengths
-        simp [bitsOfBytes_length] at this lengths
-        simp [this] at lengths
-        omega)]
-      simp [text, List.flatMap_map]
 
 /-! ## The Rust code -/
 
@@ -444,17 +450,17 @@ structure Holds (r : Reading) (ns : List Nat) : Prop where
 
 /-- Moving bits into bytes changes no bit. -/
 @[step]
-theorem end_word_loop_spec (entropy : Array U8 32#usize) (filled : Usize) (waiting count : U32)
+theorem add_loop_spec (entropy : Array U8 32#usize) (filled : Usize) (waiting count : U32)
     (all : List Bool) (most : 8 * filled.val + count.val ≤ 264) (n19 : count.val ≤ 19)
     (some_bit : 0 < count.val) (small : waiting.val < 2 ^ count.val)
     (e : all = bitsOfBytes (Meaning.bytes (entropy.val.take filled.val)) ++
       bits count.val waiting.val) :
-    Reading.end_word_loop entropy filled waiting count ⦃ entropy' filled' waiting' count' =>
+    Reading.add_loop entropy filled waiting count ⦃ entropy' filled' waiting' count' =>
       8 * filled'.val + count'.val = 8 * filled.val + count.val ∧ 0 < count'.val ∧
         count'.val ≤ 8 ∧ waiting'.val < 2 ^ count'.val ∧
         all = bitsOfBytes (Meaning.bytes (entropy'.val.take filled'.val)) ++
           bits count'.val waiting'.val ⦄ := by
-  unfold Reading.end_word_loop
+  unfold Reading.add_loop
   split
   · rename_i more
     have more : 8 < count.val := by simpa using more
@@ -481,7 +487,7 @@ theorem end_word_loop_spec (entropy : Array U8 32#usize) (filled : Usize) (waiti
       have : byte.val = high.val % 2 ^ 8 := by rw [h_byte]; exact UScalar.cast_val_eq _ _
       rw [← high_is, ← Nat.mod_eq_of_lt high_small, ← this]; simp [Meaning.byte]
     have rest_is : rest.val = waiting.val % 2 ^ left.val := by rw [h_rest, h_one]
-    have again := end_word_loop_spec entropy1 filled1 rest left all (by omega) (by omega) (by omega)
+    have again := add_loop_spec entropy1 filled1 rest left all (by omega) (by omega) (by omega)
       (by rw [rest_is]; exact Nat.mod_lt _ positive) (by
         rw [e, split_at, bits_add, rest_is, bits_mod, h_entropy, h_filled, Array.set_val_eq,
           take_set_succ _ _ _ (by simp; omega)]
@@ -499,6 +505,60 @@ theorem end_word_loop_spec (entropy : Array U8 32#usize) (filled : Usize) (waiti
     exact ⟨ trivial, some_bit, done, small, e ⟩
 termination_by count.val
 decreasing_by omega
+
+@[step]
+theorem add_spec (r : Reading) (ns : List Nat) (number : Usize) (h : Holds r ns)
+    (in_list : number.val < 2048) (more : ns.length < 24) :
+    Reading.add r number ⦃ r' => Holds r' (ns ++ [number.val]) ∧ r'.word = r.word ⦄ := by
+  unfold Reading.add
+  have words := h.words
+  have count := h.count
+  have few := h.few
+  have w_small : r.waiting.val < 2 ^ 8 :=
+    h.waiting.trans_le (Nat.pow_le_pow_right (by omega) few)
+  simp only [BITS]
+  step as ⟨ words1, h_words ⟩
+  step as ⟨ shifted, h_shifted ⟩
+  step as ⟨ number1, h_number ⟩
+  simp only [lift, Std.bind_ok]
+  step as ⟨ count1, h_count ⟩
+  have s : shifted.val = r.waiting.val * 2 ^ 11 := by
+    rw [h_shifted, Nat.shiftLeft_eq, Nat.mod_eq_of_lt]
+    simp only [U32.size, U32.numBits, UScalarTy.numBits]; omega
+  have n1 : number1.val = number.val := by
+    rw [h_number, UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+    simp only [UScalarTy.numBits]; omega
+  have joined : (shifted ||| number1).val = r.waiting.val * 2 ^ 11 + number.val := by
+    rw [UScalar.val_or, s, n1, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt (by omega)]
+  have loop := add_loop_spec r.entropy r.filled (shifted ||| number1) count1
+    ((ns ++ [number.val]).flatMap (bits 11)) (by omega) (by omega) (by omega)
+    (by
+      rw [joined, h_count, pow_add]
+      have := h.waiting
+      have : (r.waiting.val + 1) * 2 ^ 11 ≤ 2 ^ r.bits.val * 2 ^ 11 :=
+        Nat.mul_le_mul_right _ this
+      omega)
+    (by
+      rw [List.flatMap_append, h.bits, List.flatMap_singleton, joined, h_count]
+      rw [bits_add, List.append_assoc]
+      congr 2
+      · congr 1; omega
+      · rw [← bits_mod 11 (r.waiting.val * 2 ^ 11 + number.val)]
+        congr 1; omega)
+  step with loop as ⟨ entropy2, filled2, waiting2, count2, h1, h2, h3, h4, h5 ⟩
+  exact {
+    small := by
+      intro n hn
+      rcases List.mem_append.mp hn with hn | hn
+      · exact h.small n hn
+      · rw [List.mem_singleton.mp hn]; exact in_list
+    words := by simp [h_words, words]
+    most := by simp; omega
+    count := by simp; omega
+    few := h3
+    some_bit := fun _ => h2
+    waiting := h4
+    bits := h5 }
 
 @[step]
 theorem end_word_spec (r : Reading) (ns : List Nat) (w : List UInt8) (h : Holds r ns)
@@ -529,55 +589,10 @@ theorem end_word_spec (r : Reading) (ns : List Nat) (w : List UInt8) (h : Holds 
       rw [← words, full]; rfl
     · rename_i more
       have more : ns.length ≠ 24 := fun e => more (UScalar.eq_of_val_eq (by rw [words, e]; rfl))
-      have count := h.count
-      have few := h.few
-      have w_small : r.waiting.val < 2 ^ 8 :=
-        h.waiting.trans_le (Nat.pow_le_pow_right (by omega) few)
-      simp only [BITS]
-      step as ⟨ words1, h_words ⟩
-      step as ⟨ shifted, h_shifted ⟩
-      step as ⟨ number1, h_number ⟩
-      simp only [lift, Std.bind_ok]
-      step as ⟨ count1, h_count ⟩
-      have s : shifted.val = r.waiting.val * 2 ^ 11 := by
-        rw [h_shifted, Nat.shiftLeft_eq, Nat.mod_eq_of_lt]
-        simp only [U32.size, U32.numBits, UScalarTy.numBits]; omega
-      have n1 : number1.val = number.val := by
-        rw [h_number, UScalar.cast_val_eq, Nat.mod_eq_of_lt]
-        simp only [UScalarTy.numBits]; omega
-      have joined : (shifted ||| number1).val = r.waiting.val * 2 ^ 11 + number.val := by
-        rw [UScalar.val_or, s, n1, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt (by omega)]
-      have loop := end_word_loop_spec r.entropy r.filled (shifted ||| number1) count1
-        ((ns ++ [number.val]).flatMap (bits 11)) (by omega) (by omega) (by omega)
-        (by
-          rw [joined, h_count, pow_add]
-          have := h.waiting
-          have : (r.waiting.val + 1) * 2 ^ 11 ≤ 2 ^ r.bits.val * 2 ^ 11 :=
-            Nat.mul_le_mul_right _ this
-          omega)
-        (by
-          rw [List.flatMap_append, h.bits, List.flatMap_singleton, joined, h_count]
-          rw [bits_add, List.append_assoc]
-          congr 2
-          · congr 1; omega
-          · rw [← bits_mod 11 (r.waiting.val * 2 ^ 11 + number.val)]
-            congr 1; omega)
-      step with loop as ⟨ entropy2, filled2, waiting2, count2, h1, h2, h3, h4, h5 ⟩
-      refine ⟨ number.val, in_list, ?_, ?_, rfl ⟩
-      · exact (letters_word letters (word_mem in_list)).mp is_word
-      · exact {
-          small := by
-            intro n hn
-            rcases List.mem_append.mp hn with hn | hn
-            · exact h.small n hn
-            · rw [List.mem_singleton.mp hn]; exact in_list
-          words := by simp [h_words, words]
-          most := by simp; omega
-          count := by simp; omega
-          few := h3
-          some_bit := fun _ => h2
-          waiting := h4
-          bits := h5 }
+      step with add_spec { r with word := 0#u64 } ns number { h with } in_list (by omega) as
+        ⟨ r1, holds, zero ⟩
+      exact ⟨ number.val, in_list, (letters_word letters (word_mem in_list)).mp is_word, holds,
+        by rw [zero]; rfl ⟩
 
 /-- The bytes `p` have been read: whole words with a space behind each, and the letters of one more. -/
 def Read (r : Reading) (p : List UInt8) : Prop :=
@@ -650,9 +665,9 @@ termination_by iter.slice.val.length - iter.i
 decreasing_by all_goals (rw [h1, h2]; omega)
 
 theorem not_allowed {s : List UInt8} (h : NoText s) : ¬ IsSentence s := by
-  intro allowed
-  obtain ⟨ -, ns, k, h4, h8, -, len, small, cut, - ⟩ := sentence_numbers allowed
-  exact h ns small (by omega) cut
+  rintro ⟨ entropy, size, rfl ⟩
+  obtain ⟨ k, -, h8, -, len, small, -, cut ⟩ := numbers_spec size
+  exact h _ small (by omega) cut
 
 /-- A new reading holds no words. -/
 theorem holds_none : Holds
@@ -665,6 +680,85 @@ theorem holds_none : Holds
   some_bit := fun h => absurd rfl h
   waiting := by simp
   bits := by simp [bitsOfBytes, Meaning.bytes, bits]
+
+/-- The words that are held are accepted exactly if BIP-39 has them for some entropy. The bytes are then that
+entropy. -/
+@[step]
+theorem check_end_spec (r : Reading) (ns : List Nat) (holds : Holds r ns) :
+    check_end r ⦃ answer =>
+      match answer with
+      | .Ok _ => Size (Meaning.bytes (r.entropy.val.take r.filled.val)) ∧
+          numbers (Meaning.bytes (r.entropy.val.take r.filled.val)) = ns
+      | .Err _ => ¬ ∃ entropy, Size entropy ∧ numbers entropy = ns ⦄ := by
+  unfold check_end
+  have words := holds.words
+  have wrong_count (bad : ¬ ∃ k, 4 ≤ k ∧ ns.length = 3 * k) :
+      ¬ ∃ entropy, Size entropy ∧ numbers entropy = ns := by
+    rintro ⟨ entropy, size, rfl ⟩
+    obtain ⟨ k, h4, -, -, len, - ⟩ := numbers_spec size
+    exact bad ⟨ k, h4, len ⟩
+  split
+  · rename_i few
+    have few : r.words.val < 12 := by simpa using few
+    simp only [WP.spec_ok]
+    exact wrong_count (by rintro ⟨ k, h4, len ⟩; omega)
+  · rename_i enough
+    have enough : 12 ≤ r.words.val := by simpa using enough
+    step as ⟨ m, hm ⟩
+    split
+    · rename_i odd
+      have odd : r.words.val % 3 ≠ 0 := fun e => by
+        have : m = 0#usize := UScalar.eq_of_val_eq (by rw [hm, e]; rfl)
+        simp [this] at odd
+      simp only [WP.spec_ok]
+      exact wrong_count (by rintro ⟨ k, h4, len ⟩; omega)
+    · rename_i three
+      have three : r.words.val % 3 = 0 := by
+        have : m = 0#usize := UScalar.eq_of_val_eq (by simpa using three)
+        rw [← hm, this]; rfl
+      obtain ⟨ k, len ⟩ : ∃ k, ns.length = 3 * k := ⟨ ns.length / 3, by omega ⟩
+      have most := holds.most
+      have count := holds.count
+      have few := holds.few
+      have some_bit := holds.some_bit (by intro e; rw [e] at words; simp at words; omega)
+      have k_bits : r.bits.val = k := by
+        have : k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by omega
+        rcases this with rfl | rfl | rfl | rfl | rfl <;> omega
+      have k_bytes : r.filled.val = 4 * k := by omega
+      step as ⟨ front, h_front ⟩
+      step as ⟨ digest, h_digest ⟩
+      step as ⟨ first, h_first ⟩
+      step as ⟨ shift, h_shift ⟩
+      step as ⟨ x, hx ⟩
+      step as ⟨ x1, hx1 ⟩
+      have front_is : front.val = r.entropy.val.take r.filled.val := by
+        rw [h_front]; simp [List.slice]
+      have first_is : first.val = (sha256 (Meaning.bytes front.val))[0]!.toNat := by
+        rw [← h_digest, h_first, getElem!_pos _ _ (by simp [Meaning.bytes])]
+        simp [Meaning.bytes, Meaning.byte]
+      have x_is : x1.val = (sha256 (Meaning.bytes front.val))[0]!.toNat / 2 ^ (8 - k) := by
+        have h1 : x.val = first.val / 2 ^ shift.val := by rw [hx, Nat.shiftRight_eq_div_pow]
+        have h2 : x1.val = x.val := by
+          rw [hx1, UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+          have := x.hBounds
+          simp only [UScalarTy.numBits] at this ⊢
+          omega
+        rw [h2, h1, first_is, h_shift, k_bits]
+      have exact_if := numbers_iff (entropy := Meaning.bytes front.val) (k := k)
+        (x := r.waiting.val) (by omega) (by omega) holds.small
+        (by rw [bytes_length, front_is, List.length_take]; simp; omega)
+        (by rw [← k_bits]; exact holds.waiting) (by rw [holds.bits, front_is, k_bits])
+      rw [← x_is, front_is] at exact_if
+      split
+      · rename_i differs
+        simp only [WP.spec_ok]
+        intro allowed
+        have : x1 = r.waiting := UScalar.eq_of_val_eq (exact_if.2 allowed).symm
+        simp [this] at differs
+      · rename_i same
+        simp only [WP.spec_ok]
+        have : x1 = r.waiting := UScalar.eq_of_val_eq (by simpa using same)
+        exact exact_if.1 (by rw [this])
 
 /-- K1, first half: the words are accepted exactly if BIP-39 allows them. -/
 @[step]
@@ -695,74 +789,11 @@ theorem check_spec (sentence : Slice U8) :
   have cut : text ns ++ wordList[n]! ++ [0x20] = text (ns ++ [n]) := by simp [text]
   generalize text ns ++ wordList[n]! = s at cut ⊢
   generalize ns ++ [n] = ns at holds cut
-  have words := holds.words
-  have wrong_count (bad : ¬ ∃ k, 4 ≤ k ∧ ns.length = 3 * k) : ¬ IsSentence s := by
-    intro allowed
-    obtain ⟨ -, ms, k, h4, -, -, len, small', cut', - ⟩ := sentence_numbers allowed
-    obtain rfl := text_inj holds.small small' (cut.symm.trans cut')
-    exact bad ⟨ k, h4, len ⟩
-  split
-  · rename_i few
-    have few : r1.words.val < 12 := by simpa using few
-    simp only [WP.spec_ok]
-    exact .inr ⟨ ⟨ _, rfl ⟩, wrong_count (by rintro ⟨ k, h4, len ⟩; omega) ⟩
-  · rename_i enough
-    have enough : 12 ≤ r1.words.val := by simpa using enough
-    step as ⟨ m, hm ⟩
-    split
-    · rename_i odd
-      have odd : r1.words.val % 3 ≠ 0 := fun e => by
-        have : m = 0#usize := UScalar.eq_of_val_eq (by rw [hm, e]; rfl)
-        simp [this] at odd
-      simp only [WP.spec_ok]
-      exact .inr ⟨ ⟨ _, rfl ⟩, wrong_count (by rintro ⟨ k, h4, len ⟩; omega) ⟩
-    · rename_i three
-      have three : r1.words.val % 3 = 0 := by
-        have : m = 0#usize := UScalar.eq_of_val_eq (by simpa using three)
-        rw [← hm, this]; rfl
-      obtain ⟨ k, len ⟩ : ∃ k, ns.length = 3 * k := ⟨ ns.length / 3, by omega ⟩
-      have most := holds.most
-      have count := holds.count
-      have few := holds.few
-      have some_bit := holds.some_bit (by intro e; rw [e] at words; simp at words; omega)
-      have k_bits : r1.bits.val = k := by
-        have : k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 := by omega
-        rcases this with rfl | rfl | rfl | rfl | rfl <;> omega
-      have k_bytes : r1.filled.val = 4 * k := by omega
-      step as ⟨ front, h_front ⟩
-      step as ⟨ digest, h_digest ⟩
-      step as ⟨ first, h_first ⟩
-      step as ⟨ shift, h_shift ⟩
-      step as ⟨ x, hx ⟩
-      step as ⟨ x1, hx1 ⟩
-      have front_is : front.val = r1.entropy.val.take r1.filled.val := by
-        rw [h_front]; simp [List.slice]
-      have first_is : first.val = (sha256 (Meaning.bytes front.val))[0]!.toNat := by
-        rw [← h_digest, h_first, getElem!_pos _ _ (by simp [Meaning.bytes])]
-        simp [Meaning.bytes, Meaning.byte]
-      have x_is : x1.val = (sha256 (Meaning.bytes front.val))[0]!.toNat / 2 ^ (8 - k) := by
-        have h1 : x.val = first.val / 2 ^ shift.val := by rw [hx, Nat.shiftRight_eq_div_pow]
-        have h2 : x1.val = x.val := by
-          rw [hx1, UScalar.cast_val_eq, Nat.mod_eq_of_lt]
-          have := x.hBounds
-          simp only [UScalarTy.numBits] at this ⊢
-          omega
-        rw [h2, h1, first_is, h_shift, k_bits]
-      have exact_if := sentence_iff (s := s) (entropy := Meaning.bytes front.val) (k := k)
-        (x := r1.waiting.val) (by omega) (by omega) holds.small cut
-        (by rw [bytes_length, front_is, List.length_take]; simp; omega)
-        (by rw [← k_bits]; exact holds.waiting) (by rw [holds.bits, front_is, k_bits])
-      rw [← x_is] at exact_if
-      split
-      · rename_i differs
-        simp only [WP.spec_ok]
-        refine .inr ⟨ ⟨ _, rfl ⟩, fun allowed => ?_ ⟩
-        have : x1 = r1.waiting := UScalar.eq_of_val_eq (exact_if.mp allowed).symm
-        simp [this] at differs
-      · rename_i same
-        simp only [WP.spec_ok]
-        have : x1 = r1.waiting := UScalar.eq_of_val_eq (by simpa using same)
-        exact .inl ⟨ trivial, exact_if.mpr (by rw [this]) ⟩
+  have exact_if := sentence_iff holds.small cut
+  apply WP.spec_mono (check_end_spec r1 ns holds)
+  rintro (u | err) h
+  · exact .inl ⟨ rfl, exact_if.mpr ⟨ _, h ⟩ ⟩
+  · exact .inr ⟨ ⟨ _, rfl ⟩, fun allowed => h (exact_if.mp allowed) ⟩
 
 @[step]
 theorem check_passphrase_loop_spec (iter : core.slice.iter.Iter U8) :

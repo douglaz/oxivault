@@ -66,15 +66,9 @@ fn random_words() {
     assert_eq!(tally.len(), 4, "every answer came up");
 }
 
-fn dice_sentence(throws: &[u8], length: core::DiceLength) -> Result<String, core::DiceRefusal> {
-    let mut packed = [u64::MAX; 24];
-    let result = core::words_from_dice(throws, length, &mut packed);
-    if result.is_err() {
-        assert_eq!(packed, [0; 24]);
-    }
-    result?;
-    assert!(packed[length.word_count()..].iter().all(|word| *word == 0));
-    let words: Vec<String> = packed[..length.word_count()]
+/// The words that are packed in an array, with one space between them.
+fn sentence(packed: &[u64]) -> String {
+    let words: Vec<String> = packed
         .iter()
         .map(|word| {
             word.to_be_bytes()
@@ -84,7 +78,56 @@ fn dice_sentence(throws: &[u8], length: core::DiceLength) -> Result<String, core
                 .collect()
         })
         .collect();
-    Ok(words.join(" "))
+    words.join(" ")
+}
+
+/// The words of a code, or the name of the refusal.
+fn scan(code: &[u8]) -> Result<String, String> {
+    let mut packed = [u64::MAX; 24];
+    let count = core::words_from_code(code, &mut packed).map_err(name)?;
+    assert!(packed[count..].iter().all(|word| *word == 0));
+    let mut again = [0; 96];
+    let length = core::code_from_words(&packed[..count], &mut again).map_err(name)?;
+    assert!(
+        code.len() < 48 || again[..length] == *code,
+        "drawn as it was read"
+    );
+    Ok(sentence(&packed[..count]))
+}
+
+/// The examples of the SeedQR specification, in both formats. Some have bytes that readers of codes stumble on.
+#[test]
+fn seed_qr() {
+    let vectors: Vec<[String; 3]> =
+        serde_json::from_str(include_str!("../data/seedqr.json")).unwrap();
+    assert_eq!(vectors.len(), 9);
+    for [words, digits, entropy] in &vectors {
+        assert_eq!(scan(digits.as_bytes()).as_ref(), Ok(words));
+        assert_eq!(scan(&Vec::from_hex(entropy).unwrap()).as_ref(), Ok(words));
+    }
+    let digits = vectors[3][1].as_str();
+    for (code, reason) in [
+        (digits[1..].into(), "NoWordCode"),
+        (digits[..44].into(), "NoWordCode"),
+        (digits.replace("0733", "2048"), "NoWordCode"),
+        (digits.replace("0733", "073a"), "NoWordCode"),
+        (digits.replace("0733", "0734"), "WordChecksum"),
+        // The first two words in the other order.
+        (digits.replace("07331895", "18950733"), "WordChecksum"),
+    ] {
+        assert_eq!(scan(code.as_bytes()), Err(reason.into()), "{code}");
+    }
+}
+
+fn dice_sentence(throws: &[u8], length: core::DiceLength) -> Result<String, core::DiceRefusal> {
+    let mut packed = [u64::MAX; 24];
+    let result = core::words_from_dice(throws, length, &mut packed);
+    if result.is_err() {
+        assert_eq!(packed, [0; 24]);
+    }
+    result?;
+    assert!(packed[length.word_count()..].iter().all(|word| *word == 0));
+    Ok(sentence(&packed[..length.word_count()]))
 }
 
 fn independent_dice(throws: &[u8], bytes: usize) -> Mnemonic {

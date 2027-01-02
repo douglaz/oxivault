@@ -24,7 +24,8 @@ and [lock checks](core-report.md#lock-checks).
 | Card | Pulled at 15 points of writing, and the power cut at 15. The new file is whole or not there, and the others stay. |
 | Touch | Two fingers, sliding on and off, a light finger, 1 to 12 ms, one that stays over a new page, touches during the work. None signs, skips a page or types twice. |
 | 100 payments | Without a restart. The stack that was used stays at 31,144 bytes. |
-| Faults | 17 deliberate ones in the signer and 18 in the trial, all caught by the journey that is meant for them. |
+| Words by code | Words from a scanned code, a payment code refused there, and a words code refused as payment and as list. All parts of the code of new words, read from the glass, put together and read by ZBar and by the board. The check of a backup with the same words, one other word, and another passphrase. |
+| Faults | 19 deliberate ones in the signer and 18 in the trial, all caught by the journey that is meant for them. |
 
 Specter's own release 1.10.5 runs on the same model with both kinds of glass. On the NT35510 it was taken past its PIN,
 and left the scanner with the same settings as we do. It comes back after the trial and after the signer.
@@ -51,9 +52,10 @@ chain codes on the way to the payment.
 
 | When | Found |
 |---|---|
-| While the words are typed | The words, in the stack and in the picture |
+| While the words are typed, or shown after a scan | The words, in the stack and in the picture |
+| While the code of new words is drawn | The words in the stack. Their code in the variables and in the picture |
 | From then to *Forget the words*, before and after signing | Private keys and chain codes in the stack. No words, and nothing outside the chip |
-| After *Forget the words*, *Switch off*, five minutes | Nothing |
+| After *Forget the words*, *Switch off*, five minutes, or *Cancel* before the wallet is open | Nothing, also not the text that the scanner gave |
 | After a crash or a program that hangs | Nothing at the first page, 1 s or 5 s later. The start overwrites all memory first |
 
 *Switch off* starts the board again, so the same start overwrites everything, and then stays on its last page. What the

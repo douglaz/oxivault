@@ -10,7 +10,7 @@ mod window;
 
 pub use oled::read_oled;
 pub use picture::{cube_png, oled_png, pixels, png, sheet};
-pub use reader::{read, Seen, QR_CODE};
+pub use reader::{read, Seen, CODE_PART, QR_CODE};
 pub use script::{events, Step};
 
 use oxivault_signer_buttons::Cube;
@@ -223,7 +223,7 @@ impl Panel for Simulator {
                     None => return Err(Off),
                     Some(display) => match display.wait()? {
                         window::Input::Event(event) => return Ok(self.felt(event)),
-                        window::Input::Scan if matches!(self.board, Board::Q) => self.scan(),
+                        window::Input::Scan if self.board != Board::Mk4 => self.scan(),
                         window::Input::Scan => {}
                     },
                 },

@@ -111,6 +111,10 @@ impl Glass for Hardware<'_> {
     fn touched(&mut self) {
         self.idle = millis();
     }
+
+    fn code_drawn(&mut self) {
+        self.tick = millis();
+    }
 }
 
 impl Device for Hardware<'_> {

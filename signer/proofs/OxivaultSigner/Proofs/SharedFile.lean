@@ -44,7 +44,7 @@ private theorem sign_loop (laws : Meaning.CurveLaws inst c) (slots : Slots file 
     (done : Done inst c master t inputs space it.start.val) :
     make_signatures_loop inst it c file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs ks branches space
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs ks branches space
       ⦃ r after => after.val.length = p.inputs.length ∧ match r with
         | Ok _ => Done inst c master t inputs after p.inputs.length
         | Err _ => True ⦄ := by
@@ -111,7 +111,7 @@ private theorem write_loop (slots : Slots file ks p t inputs account)
     (out : Slice U8) (at' : Usize) (copied : List UInt8) (written : Written out at' copied) :
     write_shared_inputs_loop it file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs ks space out at'
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs ks space out at'
       ⦃ r after => match r with
         | Ok j => Written after j (copied ++ (newMaps p inputs raw it.start.val).flatMap Map.bytes)
         | Err _ => True ⦄ := by

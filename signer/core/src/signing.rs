@@ -53,7 +53,7 @@ fn sign_one<C: Curve>(
 
 /// BIP-86 uses the tweaked secret. Verify against the output key already
 /// checked against the spent script, before returning any signature.
-fn checked_schnorr<C: Curve>(
+pub(crate) fn checked_schnorr<C: Curve>(
     curve: &C,
     secret: &[u8; 32],
     script: &[u8; 34],

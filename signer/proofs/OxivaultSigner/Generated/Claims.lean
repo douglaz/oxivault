@@ -27,7 +27,7 @@ set_option maxRecDepth 2048
 namespace core_rs
 
 /-- [oxivault_signer_core::claims::derive_one]:
-    Source: 'src/claims.rs', lines 86:0-102:1 -/
+    Source: 'src/claims.rs', lines 86:0-106:1 -/
 def claims.derive_one
   {C : Type _} (curveCurveInst : curve.Curve C) (curve : C)
   (master : derive.Master) (path : derive.KeyPath) :
@@ -124,8 +124,9 @@ def claims.derive_all_loop
   {C : Type _} (curveCurveInst : curve.Curve C)
   (iter : core.ops.range.Range Std.Usize) (curve : C) (master : derive.Master)
   (s : Slice Std.U8) (i : Std.U32) (i1 : Std.Usize) (s1 : Slice Std.U8)
-  (i2 : Std.Usize) (s2 : Slice Std.U8) (i3 : Std.U32) (s3 : Slice Std.U8)
-  (s4 : Slice Std.U8) (space : Slice keys.WalletKey) (count : Std.Usize) :
+  (i2 : Std.Usize) (s2 : Slice Std.U8) (i3 : Std.U32) (b : Bool)
+  (s3 : Slice Std.U8) (s4 : Slice Std.U8) (space : Slice keys.WalletKey)
+  (count : Std.Usize) :
   Result ((core.result.Result Std.Usize refusal.Refusal) × (Slice
     keys.WalletKey))
   := do
@@ -146,7 +147,8 @@ def claims.derive_all_loop
               inputs := s1,
               output_count := i2,
               outputs := s2,
-              lock_time := i3
+              lock_time := i3,
+              maps := b
             },
           inputs := s3,
           outputs := s4
@@ -157,7 +159,7 @@ def claims.derive_all_loop
       match val with
       | none =>
         claims.derive_all_loop curveCurveInst iter1 curve master s i i1 s1 i2
-          s2 i3 s3 s4 space count
+          s2 i3 b s3 s4 space count
       | some path =>
         let i5 := Slice.len space
         if count >= i5
@@ -171,7 +173,7 @@ def claims.derive_all_loop
             let s5 ← Slice.update space count val1
             let count1 ← count + 1#usize
             claims.derive_all_loop curveCurveInst iter1 curve master s i i1 s1
-              i2 s2 i3 s3 s4 s5 count1
+              i2 s2 i3 b s3 s4 s5 count1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r2 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -200,7 +202,8 @@ def claims.derive_all
     curve master file.head file.transaction.version
     file.transaction.input_count file.transaction.inputs
     file.transaction.output_count file.transaction.outputs
-    file.transaction.lock_time file.inputs file.outputs space 0#usize
+    file.transaction.lock_time file.transaction.maps file.inputs file.outputs
+    space 0#usize
 
 /-- [oxivault_signer_core::claims::derive_claimed]:
     Source: 'src/claims.rs', lines 42:0-54:1 -/

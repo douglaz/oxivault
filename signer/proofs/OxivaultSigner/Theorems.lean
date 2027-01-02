@@ -1,3 +1,4 @@
+import OxivaultSigner.Proofs.MessageReview
 import OxivaultSigner.Proofs.DescriptorReader
 import OxivaultSigner.Proofs.SharedPages
 import OxivaultSigner.Proofs.SharedAcceptance
@@ -59,7 +60,7 @@ theorem g1_script {C : Type} {inst : core_rs.curve.Curve C} {curve : C}
       s.map (fun a => Meaning.bytes a.val) = Spec.Taproot.script (Meaning.number secret) :=
   Proofs.comes_back (Proofs.Taproot.script_spec laws secret)
 
-/-! H1, H2, P1, A1, R1, K1 and Dice D1–D3 are in `Proofs/Foundations.lean`. -/
+/-! H1, H2, P1, A1, R1, K1, Dice D1–D3, Q1 and Q2 are in `Proofs/Foundations.lean`. -/
 
 variable (file : Slice U8)
 section
@@ -96,6 +97,18 @@ theorem k2_master (laws : Meaning.CurveLaws inst curve) (words passphrase : Slic
   · obtain ⟨ h1, h2, m, h3, -, -, K, h4, h5 ⟩ := h
     exact ⟨ h1, h2, m, K, h3, h4, _, rfl, h5 ⟩
   · exact h
+
+/-- K3. Two wallets are called the same exactly if their words and passphrases lead to one master key, with
+its chain code. Then every key of them is the same. -/
+theorem k3_same (laws : Meaning.CurveLaws inst curve) (words passphrase words' passphrase' : Slice U8)
+    (a b : Master) (made : Master.from_words inst curve words passphrase = ok (Ok a))
+    (made' : Master.from_words inst curve words' passphrase' = ok (Ok b)) :
+    ∃ same, Master.same a b = ok same ∧
+      (same = true ↔ masterOf words passphrase = masterOf words' passphrase') := by
+  obtain ⟨ -, -, m, h, is ⟩ := of_ok (Proofs.Derive.from_words_spec laws words passphrase) made
+  obtain ⟨ -, -, m', h', is' ⟩ := of_ok (Proofs.Derive.from_words_spec laws words' passphrase') made'
+  obtain ⟨ same, e, iff ⟩ := Proofs.comes_back (Proofs.Derive.same_spec a b m m' is is')
+  exact ⟨ same, e, by rw [iff, masterOf, masterOf, h, h', Option.some.injEq] ⟩
 
 /-- Each key that comes from these words is the one of BIP-32 at its path, and so is its public key.
 A refusal means that the path is outside BIP-84 and BIP-86, or that there is no valid key at it. -/
@@ -310,7 +323,7 @@ theorem evidence {bytes w p t spent ds} (r : Spec.Reviewable bytes w p t spent d
     apply Proofs.Claims.forall₂_of_mem r.spends
     rintro ⟨ m, input ⟩ mem ⟨ o, k ⟩ own
     obtain ⟨ v, has ⟩ := prev m (List.of_mem_zip mem).1
-    rcases own.funding with ⟨ tx, h, spends, - ⟩ | ⟨ h, - ⟩
+    rcases own.funding.1 with ⟨ tx, h, spends, - ⟩ | ⟨ h, - ⟩
     · exact ⟨ tx, h, spends ⟩
     · cases Proofs.has_unique h has
   · right
@@ -323,6 +336,76 @@ theorem evidence {bytes w p t spent ds} (r : Spec.Reviewable bytes w p t spent d
     · simp only [eq, Bool.false_eq_true, ite_false] at internal
       cases Proofs.has_unique internal has
     · exact eq
+
+/-! ## Z1. A payment is never a proof of BIP-322
+
+A file that asks for such a proof without the message in it is a payment of `Spec.Message.toSign`, and
+the coin is the one of `Spec.Message.toSpend`, which is worth nothing. -/
+
+/-- Another transaction than `toSpend`, with the same ID. Nobody can make one unless the double SHA-256
+has a collision. -/
+def SameIdAsToSpend (message challenge : List UInt8) : Prop :=
+  ∃ other : Spec.Transaction, other.bytes ≠ (Spec.Message.toSpend message challenge).bytes ∧
+    Spec.hash256 other.bytes = Spec.hash256 (Spec.Message.toSpend message challenge).bytes
+
+/-- What both kinds of wallet share. Each row says what one input spends. -/
+theorem spends_worth {K : Type} {rows : List (Spec.Map × Spec.Input)} {spent : List (Spec.Output × K)}
+    (h : List.Forall₂ (fun (m, i) (o, _) => Spec.Funding m i o) rows spent) :
+    ∀ s ∈ spent, 0 < s.1.amount := by
+  induction h with
+  | nil => simp
+  | cons row _ ih => exact List.forall_mem_cons.mpr ⟨ row.2, ih ⟩
+
+theorem spends_to_spend {m : Spec.Map} {o : Spec.Output} {message challenge : List UInt8}
+    (small : challenge.length < 2 ^ 64) (previous : ∃ v, m.Has Spec.inNonWitnessUtxo (some v))
+    (h : Spec.Funding m (Spec.Message.input (Spec.Message.toSpend message challenge).id) o) :
+    SameIdAsToSpend message challenge := by
+  obtain ⟨ ⟨ _, _, ⟨ t, e, id, at_0 ⟩, - ⟩ | ⟨ absent, - ⟩, worth ⟩ := h
+  swap
+  · obtain ⟨ _, has ⟩ := previous
+    cases Proofs.has_unique absent has
+  refine ⟨ t, fun same => ?_, id ⟩
+  have fits : t.Fits := e.elim (·.1) fun ⟨ _, e ⟩ => e.1
+  obtain rfl := Proofs.either_unique (.inl ⟨ fits, same ⟩)
+    (.inl ⟨ by simp [Spec.Transaction.Fits, Spec.Message.toSpend, Spec.Input.Fits, Spec.Output.Fits,
+      Spec.Message.commitment, Spec.Taproot.taggedHash]; omega, rfl ⟩)
+  obtain rfl := Option.some.inj at_0
+  exact absurd worth (by simp)
+
+/-- Z1. Every coin of a payment that may be reviewed is worth something. -/
+theorem z1_worth {bytes w p t spent ds} (r : Spec.Reviewable bytes w p t spent ds) :
+    ∀ s ∈ spent, 0 < s.1.amount :=
+  spends_worth (r.spends.imp fun _ _ own => own.funding)
+
+/-- Z1. So no file may be reviewed for the transaction that BIP-322 signs, with the coin that its
+definition gives. -/
+theorem z1_no_proof {bytes w p id challenge key ds} :
+    ¬ Spec.Reviewable bytes w p (Spec.Message.toSign id) [(⟨ 0, challenge ⟩, key)] ds :=
+  fun r => Nat.lt_irrefl 0 (z1_worth r (⟨ 0, challenge ⟩, key) (by simp))
+
+/-- Z1. If a file for that transaction may be reviewed at all, it gives another coin. For a SegWit key the
+coin is the one of the previous transaction, and that needs a collision. For Taproot the signature
+commits to the amount that the file gives, which is not the zero of BIP-322. -/
+theorem z1_other_coin {bytes w p message challenge spent ds} (small : challenge.length < 2 ^ 64)
+    (r : Spec.Reviewable bytes w p
+      (Spec.Message.toSign (Spec.Message.toSpend message challenge).id) spent ds) :
+    ∃ coin key, spent = [(coin, key)] ∧ 0 < coin.amount ∧
+      (key.path.taproot = false → SameIdAsToSpend message challenge) := by
+  have worth := z1_worth r
+  have one := r.encoded.1.inputMaps
+  have rows := r.spends
+  have known := evidence r
+  unfold FeeEvidence at known
+  obtain ⟨ m, maps ⟩ := List.length_eq_one_iff.mp one
+  simp only [maps, Spec.Message.toSign, List.zip_cons_cons, List.zip_nil_right] at rows known
+  obtain - | ⟨ own, - | - ⟩ := rows
+  rename_i coin
+  refine ⟨ coin.1, coin.2, rfl, worth _ (by simp), fun segwit => ?_ ⟩
+  rcases known with previous | tap
+  · obtain - | ⟨ ⟨ v, has, - ⟩, - ⟩ := previous
+    exact spends_to_spend small ⟨ v, has ⟩ own.funding
+  · obtain - | ⟨ tap, - ⟩ := tap
+    exact absurd (segwit.symm.trans tap) (by simp)
 
 /-- G3. The reviewed fee and both BIP-341 commitments use the very same
 spent outputs. G2 identifies the digest using them. This is conditional
@@ -1666,10 +1749,28 @@ theorem funded {w : Wallet} (valid : w.ValidList) {own account : Nat} {signer : 
     {inputs : List (Spec.Output × Witness)} {ds : List Spec.Destination}
     (pay : Payment w own account signer bytes p t inputs ds) : Evidence w p t inputs := by
   refine pay.spends.imp ?_
-  rintro ⟨m, input⟩ ⟨o, v⟩ ⟨funding, ⟨held, has⟩, -, -, mt⟩
+  rintro ⟨m, input⟩ ⟨o, v⟩ ⟨⟨funding, -⟩, ⟨held, has⟩, -, -, mt⟩
   rcases funding with ⟨previous, hp, spends, -⟩ | ⟨absent, -⟩
   · exact ⟨previous, hp, spends, (matches_pays valid mt).2.2⟩
   · cases Proofs.has_unique absent has
+
+/-- Z1 for a shared wallet: every coin is worth something. -/
+theorem z1_worth {w : Wallet} {own account : Nat} {signer : Signer} {bytes p t inputs ds}
+    (pay : Payment w own account signer bytes p t inputs ds) : ∀ s ∈ inputs, 0 < s.1.amount :=
+  spends_worth (pay.spends.imp fun _ _ own => own.1)
+
+/-- Z1 for a shared wallet. It always needs the previous transaction, so a file for the transaction that
+BIP-322 signs needs a collision. -/
+theorem z1_no_proof {w : Wallet} {own account : Nat} {signer : Signer}
+    {bytes p message challenge inputs ds} (small : challenge.length < 2 ^ 64)
+    (pay : Payment w own account signer bytes p
+      (Spec.Message.toSign (Spec.Message.toSpend message challenge).id) inputs ds) :
+    SameIdAsToSpend message challenge := by
+  have rows := pay.spends
+  obtain ⟨ m, maps ⟩ := List.length_eq_one_iff.mp pay.file.1.inputMaps
+  simp only [maps, Spec.Message.toSign, List.zip_cons_cons, List.zip_nil_right] at rows
+  obtain - | ⟨ own, - ⟩ := rows
+  exact spends_to_spend small own.2.1 own.1
 
 /-- S7. Uniqueness is of the specification's reading, so a second honest reader of the same
 bytes cannot arrive at other destinations or amounts than the device shows. -/

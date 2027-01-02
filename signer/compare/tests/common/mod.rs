@@ -28,11 +28,11 @@ pub fn name(refusal: Refusal) -> String {
         PreviousTransactionMismatch PreviousOutputMissing AmountTooLarge OutputsExceedInputs
         WitnessUtxoMismatch UnexpectedSighashType InputNotOurs TwoClaims UnexpectedPath
         KeyMismatch ScriptMismatch NotAPsbt TooManyFields DuplicateKey UnexpectedKeyData
-        NoUnsignedTransaction PsbtVersion2 UnknownPsbtVersion NoAddress OutOfRange Rejected
+        NoUnsignedTransaction MixedVersions MissingField FieldLength InvalidLock Modifiable UnknownPsbtVersion NoAddress OutOfRange Rejected
         KeySpaceTooSmall SignatureCount SignatureLength AlreadySigned OutputTooSmall
-        UnknownWord WordCount WordChecksum PassphraseCharacter InvalidKey
+        UnknownWord WordCount WordChecksum NoWordCode PassphraseCharacter InvalidKey
         SignatureSpaceTooSmall BadSignature NotBbqr CodeNotPsbt CodeDamaged CodeOfOtherFile
-        CodesTooLarge RelativeLock TimeLock
+        CodesTooLarge RelativeLock TimeLock WorthlessCoin
         DescriptorChecksum DescriptorForm DescriptorThreshold DescriptorOrigin
         DescriptorExtendedKey DuplicateSigner SignerMissing SignerRepeated WitnessScriptMissing OpenSharedWallet
         ApprovalFile ApprovalName
@@ -103,22 +103,40 @@ pub fn types_readable(map: &Map) -> bool {
         .all(|(key, _)| number(&mut key.as_slice()).is_some())
 }
 
+/// BIP-370 types that bitcoin 0.32 treats as unknown in version 0.
+pub fn v0_fields(maps: &[Map], inputs: usize) -> bool {
+    maps.iter().enumerate().all(|(i, map)| {
+        let excluded = if i == 0 {
+            2..=6
+        } else if i <= inputs {
+            14..=18
+        } else {
+            3..=4
+        };
+        map.iter().all(|(key, _)| !excluded.contains(&key[0]))
+    })
+}
+
 /// The transaction of a file that the core must accept.
 pub fn expected(file: &[u8]) -> Option<Transaction> {
-    let mut maps = split(file)?;
+    let maps = split(file)?;
     for map in &maps {
         let keys: BTreeSet<_> = map.iter().map(|(key, _)| key).collect();
         if keys.len() != map.len() || map.len() > 40 || !types_readable(map) {
             return None;
         }
     }
+    let original = maps;
+    let mut maps = vec![Map::new(); original.len()];
+    *maps.first_mut()? = original.first()?.clone();
     let global = maps.first_mut()?;
     global.retain(|(key, _)| [UNSIGNED_TX, VERSION].contains(&key[0]));
-    maps[1..].iter_mut().for_each(Map::clear);
+
     let tx = Psbt::deserialize(&join(&maps)).ok()?.unsigned_tx;
     let within = maps.len() == 1 + tx.input.len() + tx.output.len()
         && (1..=64).contains(&tx.input.len())
-        && tx.output.len() <= 64;
+        && tx.output.len() <= 64
+        && v0_fields(&original, tx.input.len());
     within.then_some(tx)
 }
 

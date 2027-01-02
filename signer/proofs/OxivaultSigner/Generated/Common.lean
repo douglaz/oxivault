@@ -33,7 +33,7 @@ impl_def Slice.Insts.CoreCmpPartialEqSlice {T : Type _} {U : Type _}
 }
 
 /-- [oxivault_signer_core::refusal::Refusal]
-    Source: 'src/refusal.rs', lines 4:0-131:1
+    Source: 'src/refusal.rs', lines 4:0-143:1
     Visibility: public -/
 @[discriminant isize]
 inductive refusal.Refusal where
@@ -54,6 +54,7 @@ inductive refusal.Refusal where
 | PreviousOutputMissing : refusal.Refusal
 | AmountTooLarge : refusal.Refusal
 | OutputsExceedInputs : refusal.Refusal
+| WorthlessCoin : refusal.Refusal
 | WitnessUtxoMismatch : refusal.Refusal
 | UnexpectedSighashType : refusal.Refusal
 | InputNotOurs : refusal.Refusal
@@ -66,7 +67,11 @@ inductive refusal.Refusal where
 | DuplicateKey : refusal.Refusal
 | UnexpectedKeyData : refusal.Refusal
 | NoUnsignedTransaction : refusal.Refusal
-| PsbtVersion2 : refusal.Refusal
+| MixedVersions : refusal.Refusal
+| MissingField : refusal.Refusal
+| FieldLength : refusal.Refusal
+| InvalidLock : refusal.Refusal
+| Modifiable : refusal.Refusal
 | UnknownPsbtVersion : refusal.Refusal
 | NoAddress : refusal.Refusal
 | OutOfRange : refusal.Refusal
@@ -80,6 +85,7 @@ inductive refusal.Refusal where
 | UnknownWord : refusal.Refusal
 | WordCount : refusal.Refusal
 | WordChecksum : refusal.Refusal
+| NoWordCode : refusal.Refusal
 | PassphraseCharacter : refusal.Refusal
 | InvalidKey : refusal.Refusal
 | NotBbqr : refusal.Refusal

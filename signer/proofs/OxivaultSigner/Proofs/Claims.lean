@@ -235,7 +235,7 @@ theorem derive_all_loop_spec (laws : CurveLaws inst c) (w : core_rs.derive.Maste
     (room : count.val ≤ space.val.length) :
     core_rs.claims.derive_all_loop inst iter c w file.head file.transaction.version
       file.transaction.input_count file.transaction.inputs file.transaction.output_count
-      file.transaction.outputs file.transaction.lock_time file.inputs file.outputs space count
+      file.transaction.outputs file.transaction.lock_time file.transaction.maps file.inputs file.outputs space count
       ⦃ r space' => space'.val.length = space.val.length ∧
       match r with
       | Ok n => n.val ≤ space.val.length ∧ ∃ added,

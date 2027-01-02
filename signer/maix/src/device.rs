@@ -1,13 +1,14 @@
-//! The display, the buttons and the card, for the pages and the program.
+//! The display, the buttons, the camera and the card, for the pages and the program.
 
-use crate::board::{self, Buttons, Display, card::Card, millis};
+use crate::board::{self, Buttons, Camera, Display, card::Card, millis};
 use crate::food::Food;
-use oxivault_signer_buttons::SIDE;
+use oxivault_signer_buttons::{SIDE, VIEW};
 use oxivault_signer_card::file_error;
 use oxivault_signer_files::{Fed, Volume};
 use oxivault_signer_screen::{
-    Color, Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press, elapsed_ticks,
+    Device, Event, File, FileError, Files, Frame, Name, Off, Panel, Press, elapsed_ticks,
 };
+use oxivault_signer_sight::{self as sight, Sight};
 
 /// The time of a tick, in milliseconds.
 const TICK: u32 = 250;
@@ -23,10 +24,18 @@ const PREVIOUS: u32 = 4;
 
 pub struct Hardware<'a> {
     display: Display,
-    buttons: Buttons,
     /// What the display shows, so that only what changes has to be sent.
     shown: &'a mut Frame,
     food: &'a Food,
+    fingers: Fingers,
+    /// While the user scans.
+    camera: Option<Camera>,
+    /// What the camera saw last.
+    sight: &'a mut Sight,
+}
+
+struct Fingers {
+    buttons: Buttons,
     looked: u32,
     tick: u32,
     idle: u32,
@@ -36,17 +45,26 @@ pub struct Hardware<'a> {
 
 impl<'a> Hardware<'a> {
     /// The display is black.
-    pub fn new(display: Display, shown: &'a mut Frame, food: &'a Food) -> Self {
+    pub fn new(
+        display: Display,
+        shown: &'a mut Frame,
+        sight: &'a mut Sight,
+        food: &'a Food,
+    ) -> Self {
         let now = millis();
         Hardware {
             display,
-            buttons: Buttons::open(),
             shown,
             food,
-            looked: 0,
-            tick: now,
-            idle: now,
-            again: 0,
+            fingers: Fingers {
+                buttons: Buttons::open(),
+                looked: 0,
+                tick: now,
+                idle: now,
+                again: 0,
+            },
+            camera: None,
+            sight,
         }
     }
 
@@ -58,7 +76,63 @@ impl<'a> Hardware<'a> {
         Ok((card, volume))
     }
 
-    fn pressed(&mut self, now: u32) -> Option<Event> {
+    /// The next code in front of the camera, or a button if that comes first. Nothing if neither was in the last
+    /// picture.
+    fn see(&mut self) -> Option<Event> {
+        let (fingers, food) = (&mut self.fingers, self.food);
+        let camera = self.camera.as_mut()?;
+        let mut event = None;
+        let mut go_on = || {
+            food.earned(1);
+            event = event.or_else(|| fingers.pressed());
+            event.is_none()
+        };
+        let mut found = self.sight.next(&mut go_on);
+        if found.is_none() && go_on() {
+            let there = camera.take(|| _ = go_on());
+            if !there {
+                self.stop_scanning();
+                return Some(Event::ScannerMissing);
+            }
+            // The picture is complete, and no other one comes: now it is the panel's turn.
+            view(&mut self.display, |x, y| camera.dot(x, y));
+            let mut row = |y, dots: &mut [u8]| camera.row(y, BESIDE, dots);
+            if self.sight.look(&mut row, &mut go_on) {
+                found = self.sight.next(&mut go_on);
+            }
+        }
+        event.or(found.map(|text| match text {
+            Ok(()) => Event::Scanned,
+            Err(sight::Strange) => Event::Unreadable,
+        }))
+    }
+}
+
+/// The camera's picture is wider than what the reader takes, by so many dots on each side.
+const BESIDE: usize = (board::WIDTH - sight::SIDE) / 2;
+/// One of so many dots a side goes to the display, which shows all that the reader gets.
+const EVERY: usize = sight::SIDE / VIEW[2];
+const _: () = assert!(sight::SIDE == board::HEIGHT && EVERY * VIEW[2] == sight::SIDE);
+
+/// Paints the place for the camera's picture. Its left edge is the lower one on the glass.
+fn view(display: &mut Display, dot: impl Fn(usize, usize) -> u8) {
+    let [left, top, side] = VIEW;
+    for y in 0..side {
+        let row = |x: usize| {
+            let light = dot(BESIDE + (side - 1 - y) * EVERY, (x - left) * EVERY);
+            rgb565([light; 3])
+        };
+        let (from, to) = (left as u16, (left + side) as u16);
+        if display.row((top + y) as u16, from, to, row).is_none() {
+            board::hang()
+        }
+    }
+}
+
+impl Fingers {
+    fn pressed(&mut self) -> Option<Event> {
+        let now = millis();
+        self.looked = now;
         let mut button = self.buttons.pressed();
         let held = self.buttons.held();
         let repeat = button == 0;
@@ -87,8 +161,8 @@ impl<'a> Hardware<'a> {
 }
 
 /// RGB565.
-fn rgb565(color: Color) -> u16 {
-    let [red, green, blue] = color.rgb().map(u16::from);
+fn rgb565(color: [u8; 3]) -> u16 {
+    let [red, green, blue] = color.map(u16::from);
     red >> 3 << 11 | green >> 2 << 5 | blue >> 3
 }
 
@@ -98,7 +172,7 @@ impl Panel for Hardware<'_> {
             let changed = self.shown.follow(frame, y);
             let (from, to) = (changed.start as u16, changed.end.min(SIDE) as u16);
             if from < to {
-                let row = |x| rgb565(frame.pixel(x, y));
+                let row = |x| rgb565(frame.pixel(x, y).rgb());
                 if self.display.row(y as u16, from, to, row).is_none() {
                     // The watchdog starts everything again.
                     board::hang()
@@ -111,43 +185,56 @@ impl Panel for Hardware<'_> {
 
     fn wait(&mut self) -> Result<Event, Off> {
         self.food.refill();
+        let fingers = &mut self.fingers;
         let now = millis();
-        if now.wrapping_sub(self.looked) > AWAY {
-            self.buttons.ignore_held();
-            self.again = now.wrapping_add(HELD);
+        if now.wrapping_sub(fingers.looked) > AWAY {
+            fingers.buttons.ignore_held();
+            fingers.again = now.wrapping_add(HELD);
         }
         loop {
             let now = millis();
-            self.looked = now;
-            if now.wrapping_sub(self.tick) >= TICK {
-                self.tick = now;
+            if now.wrapping_sub(self.fingers.tick) >= TICK {
+                self.fingers.tick = now;
                 return Ok(Event::Tick);
             }
-            if let Some(event) = self.pressed(now) {
+            if let Some(event) = self.fingers.pressed().or_else(|| self.see()) {
                 return Ok(event);
             }
             board::wait(2);
         }
     }
 
+    /// A press during the painting counts, because Previous, Next and Enter do no harm here.
+    fn code_drawn(&mut self) {
+        self.fingers.looked = millis();
+    }
+
     fn idle_ticks(&mut self) -> u32 {
-        elapsed_ticks(&mut self.idle, self.tick, TICK)
+        elapsed_ticks(&mut self.fingers.idle, self.fingers.tick, TICK)
     }
 }
 
-/// There is no scanner.
 impl Device for Hardware<'_> {
     fn scan(&mut self) -> bool {
-        false
+        self.camera = Camera::open();
+        self.camera.is_some()
     }
 
-    fn stop_scanning(&mut self) {}
+    /// The camera is off, and nothing of its pictures stays: neither in the memory nor on the glass.
+    fn stop_scanning(&mut self) {
+        if self.camera.take().is_some() {
+            view(&mut self.display, |_, _| 0);
+        }
+        self.sight.wipe();
+    }
 
     fn scanned(&self) -> &[u8] {
-        &[]
+        self.sight.text()
     }
 
-    fn forget_scan(&mut self) {}
+    fn forget_scan(&mut self) {
+        self.sight.wipe();
+    }
 
     fn list(&mut self, files: &mut Files) -> Result<(), FileError> {
         let (mut card, volume) = self.open()?;

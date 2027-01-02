@@ -153,20 +153,20 @@ pub fn run(name: &str, files: &Files, out: &Path) {
         ("way", from) => signer::mistakes(&mut b, files, &official, from),
         ("pulled", "") => signer::card_cuts(&mut b, files, false),
         ("dark", "") => signer::card_cuts(&mut b, files, true),
-        ("many", "max") => signer::times(&mut b, files, None),
+        ("many", "max") => signer::times(&mut b, files, ""),
         ("many", count) => signer::many(&mut b, files, number(count)),
         ("noise", "") => signer::no_noise(&mut b, files),
         ("scanner", "") => signer::scanner(&mut b, files),
         ("scanner", "memory") => signer::scanner_memory(&mut b, files),
         ("scanner", "quiet") => signer::scanner_quiet(&mut b, files),
         ("slow", "") => signer::slow_card(&mut b, files),
+        ("words", "code") => crate::paper::exits(&mut b, files),
         ("words", "exits") if matches!(b.model, Model::Mk4) => {
             crate::mk4::words_exit(&mut b, files)
         }
         ("words", "exits") => signer::word_exits(&mut b, files),
         ("times", "") if matches!(b.model, Model::Mk4) => crate::mk4::times(&mut b, files),
-        ("times", "") => signer::times(&mut b, files, None),
-        ("times", count) => signer::times(&mut b, files, Some(count.parse().expect("input count"))),
+        ("times", case) => signer::times(&mut b, files, case),
         _ => panic!("no journey {name}"),
     }
     b.picture("end");

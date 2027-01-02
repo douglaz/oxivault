@@ -4,8 +4,8 @@ A Bitcoin signer for small devices, in Rust. Its core is safe Rust, with formal 
 
 It takes seed words and a payment file (PSBT), shows the outputs, totals, fee and any effective lock height,
 and signs only after the user approves the last page. Files come and go on a microSD card or as QR codes.
-The signer uses no USB and no radio, and never stores the words: they are typed in at each use. The unsafe code that drives the hardware is in crates of
-its own.
+The signer uses no USB and no radio, and never stores the words: they are typed in at each use, or scanned from a QR
+code on paper. The unsafe code that drives the hardware is in crates of its own.
 
 > ⚠️ **For test coins only.** It works on Bitcoin's test networks, has run in emulators but **on no real
 > device**, and nobody outside the project has reviewed it. Never type the words of a wallet with real money.
@@ -17,11 +17,13 @@ its own.
 | Coldcard Q | Firmware with its own updater. Rehearsed in an emulator, with the way back to the official firmware |
 | Coldcard Mk4 | The same, for its small display and twelve keys |
 | Specter DIY board (STM32F469I-DISCO) | Firmware used by touch. Rehearsed in an emulator |
-| Sipeed Maix Cube | Firmware used with three buttons and a card. Rehearsed in an emulator. The device has no PIN and no secure chip |
+| Sipeed Maix Cube | Firmware used with three buttons, a card, and QR codes by its own camera. Rehearsed in an emulator. The device has no PIN and no secure chip |
 | Desktop | A simulator of the screens, and a command line |
 | Payments | Single-key SegWit (`tb1q`, BIP-84) and Taproot (`tb1p`, BIP-86), including mixed payments. Bitcoin Core and Sparrow accept the signed files |
+| Address proofs | [Sign a message](signer/docs/messages.md) for a single-key SegWit or Taproot address with Sparrow |
 | Shared wallets | 2 to 5 signers, of which at least two must sign ([guide](signer/docs/shared-wallets.md)) |
 | New words | From throws of a die, on the device itself |
+| Words on paper | Written down, and as a QR code that you [draw by hand](signer/README.md#seed-words-as-a-code-on-paper) from the display. Every device checks a written backup against the open wallet. All but the Mk4 read the code. **Whoever finds or photographs that paper has the words** |
 | Not there yet | A try on a real device, an outside review, real money |
 
 **Trying it on a device can cost you the device and every key on it.** Use one that you can afford to lose and that holds
@@ -36,7 +38,7 @@ The Rust core is translated to [Lean 4 v4.37.1](https://lean-lang.org) by
 signatures assume that the elliptic curve library keeps stated laws. In short, for any words and any file:
 
 - In the translation, every public function of the core comes to an end without a panic or an overflow.
-- A file is read exactly if it is a PSBT of version 0 within the signer's limits, and it has one meaning.
+- A file is read exactly if it is a PSBT of version 0 or 2 within the signer's limits, and it has one meaning.
 - A payment gets a review exactly if the specification allows one. Among other things, every input must belong to the wallet
   and every output must be of a kind that can be shown. If any input spends from `tb1q`, include every previous
   transaction. An all-Taproot payment can supply the spent outputs alone.

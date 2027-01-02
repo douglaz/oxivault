@@ -46,4 +46,7 @@ pub trait Glass {
 
     /// A finger has just touched the glass.
     fn touched(&mut self) {}
+
+    /// Gives a QR part its viewing time once it is on the glass.
+    fn code_drawn(&mut self) {}
 }

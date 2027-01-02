@@ -14,7 +14,7 @@ import traceback
 from device import Device, FINGERPRINT, PASSPHRASE, WORDS, card_files, command_line, make_card
 from journey import CARD_SIZE, Failure, Picture, SENTINEL, require, verify_title
 from reader import BIG
-from wallet import Secrets, SharedList, join, keys, read_code, split
+from wallet import PART, STANDARD, Secrets, SharedList, code_secrets, join, keys, paper, read_code, split
 
 # From the test vectors of BIP-39.
 LONG = ("letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid "
@@ -102,17 +102,21 @@ def show(device, name, moves=True):
 
     device.tap("Show as QR codes", "Done")
     count = int(still().split()[-1])
-    if moves and count > 1:
+    if count == 1:
+        take()
+    elif moves:
         # As a phone would see them: they come by themselves, and everyone is there for half a second.
         for _ in range(count * 4):
             take()
         require(len(texts) == count, f"{len(texts)} of {count} codes came by")
         device.tap("Hold")
         part = take()
-        device.run_for(3)
-        device.look()
-        require(take() == part, "The code did not stay")
-    elif count > 1:
+        # Not only once: codes that still move come around to this one again.
+        for _ in range(6):
+            device.run_for(0.3)
+            device.look()
+            require(take() == part, "The code did not stay")
+    else:
         device.tap("Hold")
     for _ in range(count if count > 1 else 0):
         before = take()
@@ -129,6 +133,42 @@ def scan(device, texts, milliseconds=250):
     path.write_text("\n".join(texts) + "\n")
     device.tap("Sign from QR codes", "Scan the QR codes")
     device.command(f"sysbus.usart6 Show @{path} {milliseconds}")
+
+
+def message_vector():
+    lines = (Path(__file__).resolve().parents[2] / "compare/data/message.txt").read_text().splitlines()
+    return bytes.fromhex(lines[0]), bytes.fromhex(lines[1])
+
+
+MESSAGE = [
+    ["Sign a message", "No payment.", "This proves control", "of one address.",
+     "Box = space", r"\n = line end", r"\\ = one backslash"],
+    ["Message address", "tb1q gasx frw8 u5cj", "3gk7 dm4s fk06 c25x", "c2k9 plgv jy", "m/84h/1h/0h/1/4"],
+    ["Message text", "Hello␣Worl", "d"], ["Sign this message?", "No payment."]]
+
+
+def message(run):
+    proof, expected = message_vector()
+    device = run.device({"proof.psbt": proof})
+    device.unlock()
+    for n in range(len(MESSAGE)):
+        device.open("proof.psbt")
+        for _ in range(n):
+            device.tap("Next")
+        device.tap("Cancel", "Refused")
+        device.tap("Go on", "Sign a file")
+    device.open("proof.psbt")
+    same_pages(sign(device), MESSAGE)
+    name = save(device)
+    device.close()
+    require(device.files() == {**OTHERS, "proof.psbt": proof, name: expected}, "Wrong message files")
+    device = run.device()
+    device.unlock()
+    scan(device, split(proof, "2", 200))
+    device.until("Page 1 of 4")
+    device.command("sysbus.usart6 Hide")
+    same_pages(sign(device), MESSAGE)
+    require(show(device, "message") == expected, "Wrong proof QR")
 
 
 def card(run):
@@ -508,7 +548,6 @@ def no_words_seen(device, when):
 
 MASTER = ("a private key", "a chain code")
 OPEN = (*MASTER, "a child private key", "a child chain code")
-SCAN_TEXT = "SCANNER MEMORY SAMPLE 786941"
 
 
 def leave_scan_text(device, secret):
@@ -518,17 +557,145 @@ def leave_scan_text(device, secret):
         r"^([0-9a-f]+) ([0-9a-f]+) b oxivault_signer_disco::scanner::BYTES$", symbols, re.M)
     address, length = int(address, 16), int(length, 16)
     device.tap("Sign from QR codes", "Scan the QR codes")
+    device.finish()
     # Plant an unread byte at the end of the simulated receiver's queue.
     device.command(f"sysbus WriteByte {address + length - 1:#x} 0xa6")
-    device.command(f'sysbus.usart6 SendText "{SCAN_TEXT}"')
-    device.until("Refused")
-    require("is not a part of a file" in device.said("Refused"), f"{device.page.text}")
-    device.tap("Go on", "Sign a file")
-    memory = device.dump("sram")
-    require(SCAN_TEXT.encode() in memory, "The search cannot find the scanned text")
+    parts = split(PAYMENT, "2", 200)
+    device.command(f'sysbus.usart6 SendText "{parts[0]}"')
+    device.until(f"1 of {len(parts)}")
+    text = parts[0][:40].encode()
+    require(text in device.dump("sram"), "The search cannot find the scanned text")
+    device.tap("Stop", "Sign a file")
     offset = address - 0x20000000
-    require(not any(memory[offset:offset + length]), "The scanner queue still holds bytes")
-    secret.add("scanned text", SCAN_TEXT.encode(), False)
+    require(not any(device.dump("sram")[offset:offset + length]), "The scanner queue still holds bytes")
+    # Somebody may have shown a code of seed words.
+    require(not any(text in device.dump(name) for name in ("sram", "ccm", "sdram")),
+            "The scanned text stays after its page")
+    secret.add("scanned text", text, False)
+
+
+def see_words(device, text, row="Scan the words", title="Scan the words"):
+    """Chooses this row, and holds a code before the scanner."""
+    device.tap(row, title)
+    # The scanner leaves out a code that it has read a moment ago.
+    device.run_for(5.5)
+    device.look()
+    device.command(f'sysbus.usart6 SendText "{text}"')
+
+
+def draw(device, on_last):
+    """From the question after new words to the page for the passphrase. Every part of the code goes onto paper, and
+    the device reads what ZBar has read there."""
+    device.tap("Draw it on paper", "Keep this private")
+    device.tap("Go on")
+    parts = []
+    while "Done" not in device.page.text:
+        parts and device.tap("Next")
+        parts.append((next(filter(PART.fullmatch, device.page.text)), device.squares()))
+    device.keep("last-part")
+    on_last(parts)
+    device.tap("Done", "Is the drawing right?")
+    see_words(device, read_code(paper(parts, device.directory / "paper.pgm")), "Scan the drawing")
+    device.until("The drawing is right")
+    device.keep("drawing-right")
+    device.tap("Go on", "Passphrase")
+
+
+def ends(device, place, inspect, ways=None):
+    """Every end that comes without a touch of the user, or these `ways`, each from the page that is shown now."""
+    def quiet():
+        device.run_for(290)
+        device.until("Locked", limit=15, step=1)
+
+    def reset():
+        device.command("machine Reset")
+        device.until("Oxivault signer", limit=8)
+
+    def crash():
+        device.command("sysbus.cpu PC 0x20000000")
+        device.until("Started again", limit=8)
+
+    before, checkpoint = device.page.rows, device.directory / "ends.save"
+    device.command(f"Save @{checkpoint}")
+    for end, way in (ways or {"five quiet minutes": quiet, "a reset": reset, "a crash": crash}).items():
+        way()
+        inspect(f"{place}, after {end}")
+        device.restore(checkpoint, before)
+    checkpoint.unlink()
+
+
+def words_codes(run):
+    """Words from a code, codes where others belong, the check of a backup, and what is left of all that."""
+    secret = code_secrets(Secrets(WORDS, PASSPHRASE), WORDS)
+    gone = lambda when: search(device, secret, when)
+    wallet = f"Wallet {FINGERPRINT}"
+    device = run.device()
+    device.start()
+    device.tap("Go on", "Scan the words")
+    see_words(device, split(PAYMENT, "2", 200)[0])
+    device.until("Refused")
+    device.keep("no-words")
+    device.tap("Go on", "Scan the words")
+    see_words(device, STANDARD)
+    device.until("Keep these private")
+    device.keep("private")
+    device.tap("Show", "Words 1 to 6")
+    require([t for t in device.page.text if t in WORDS] == WORDS[:6], f"{device.page.text}")
+    device.keep("scanned-words")
+    require(search(device, secret, "with words from a code", ("the words", "the letters")), "the words are not found")
+    ends(device, "words from a code", gone)
+    device.tap("Cancel", "Scan the words")
+    gone("words from a code, after Cancel")
+    see_words(device, STANDARD)
+    device.until("Keep these private")
+    device.tap("Show", "Words 1 to 6")
+    device.tap("Next", "Words 7 to 12")
+    device.tap("Go on", "Passphrase")
+    device.type_text(PASSPHRASE)
+    device.tap("Go on", wallet)
+    device.keep("wallet")
+
+    # The words are no payment and no list, and the signer does not say what they are.
+    see_words(device, STANDARD, "Sign from QR codes", "Scan the QR codes")
+    device.until("Refused")
+    require(not re.search("[0-9]{4}", device.said("Refused")), f"{device.page.text}")
+    device.tap("Go on", "Shared wallets")
+    device.tap("Shared wallets", "Open from a QR code")
+    see_words(device, STANDARD, "Open from a QR code", "Scan the QR codes")
+    device.until("Refused")
+    require(not re.search("[0-9]{4}", device.said("Refused")), f"{device.page.text}")
+    device.tap("Go on", "Back")
+    device.tap("Back", wallet)
+
+    def check(words, passphrase, title):
+        device.tap("Check a backup", "Scan the words")
+        if words == WORDS:
+            see_words(device, STANDARD)
+            device.until("Passphrase")
+        else:
+            device.tap("Type the words", "Word 1")
+            for word in words:
+                device.type_word(word)
+            device.tap("That was the last", "Passphrase")
+        device.type_text(passphrase)
+        if words == WORDS and passphrase == PASSPHRASE:
+            ends(device, "the check of a backup", gone)
+        device.tap("Go on", title)
+        device.keep("backup")
+        other = keys(words, passphrase, [])[0]
+        require(f"Open wallet {FINGERPRINT}, backup {other}." in device.said(title), f"{device.page.text}")
+        require(search(device, secret, title, MASTER), "the wallet is not open any more")
+        device.tap("Go on", wallet)
+
+    check(WORDS, PASSPHRASE, "The backup is right")
+    check(WORDS, PASSPHRASE + "x", "Not the same wallet")
+    # One word is another one, which does not spoil the checksum.
+    check([word.replace("year", "absent") for word in WORDS], PASSPHRASE, "Not the same wallet")
+    ends(device, "the wallet after the checks", gone, {
+        "Forget the words": lambda: device.tap("Forget the words", "Oxivault signer"),
+        "Switch off": lambda: device.tap("Switch off", "Switched off")})
+    device.close()
+
 
 def receiving(run):
     device = run.device()
@@ -712,7 +879,7 @@ def dice_setup(run, length, exits=False):
     assert wrong_at > 1
     wallet = f"Wallet {keys(words, PASSPHRASE, [])[0]}"
     repeated = (b"345612" * 17)[:minimum]
-    secret = Secrets(words, PASSPHRASE)
+    secret = code_secrets(Secrets(words, PASSPHRASE), words)
     secret.add("dice throws", rolls, False)
     secret.add("repeated dice throws", repeated, False)
     secret.add("dice digest", digest)
@@ -732,11 +899,6 @@ def dice_setup(run, length, exits=False):
     def inspect(when, allowed=()):
         return search(device, secret, when, allowed, flash_before)
 
-    def restore(before):
-        device.command(f"Load @{checkpoint}")
-        device.command("sysbus.dsi AttachCapture")
-        require(device.look().rows == before, "the checkpoint changed the picture")
-
     def stop(place):
         device.keep(place)
         if not exits:
@@ -754,18 +916,21 @@ def dice_setup(run, length, exits=False):
             device.tap("Cancel", "Forget the throws?")
             device.tap("Forget them", "New words from dice")
         else:
+            if place == "code":
+                device.tap("Cancel", "Draw them as a code?")
+                device.tap("Go on", "Passphrase")
             device.tap("Go on" if place == "bad-dice" else "Cancel", "New words from dice")
         inspect(f"after cancelling {place}")
-        restore(before)
+        device.restore(checkpoint, before)
         device.command("machine Reset")
         device.until("Oxivault signer", limit=8)
         inspect(f"after cutting power at {place}")
-        restore(before)
+        device.restore(checkpoint, before)
         if place == "backup-1":
             device.command("sysbus.cpu PC 0x20000000")
             device.until("Started again", limit=8)
             inspect("after a crash with the words on the panel")
-            restore(before)
+            device.restore(checkpoint, before)
         checkpoint.unlink()
 
     def picture_probe(kind, from_column, to_column):
@@ -841,7 +1006,16 @@ def dice_setup(run, length, exits=False):
         backup(False)
         for word in words:
             device.type_word(word)
-        device.tap("That was the last", "Passphrase")
+        device.tap("That was the last", "Draw them as a code?")
+
+        def on_last(parts):
+            code_secrets(secret, words, parts)
+            picture_probe("picture of the code", 8, 470)
+            stop("code")
+            if exits:
+                ends(device, "the last part of the code", inspect)
+
+        draw(device, on_last)
         stop("passphrase")
         device.type_text(PASSPHRASE)
         device.tap("Go on", wallet)
@@ -858,7 +1032,7 @@ def dice_setup(run, length, exits=False):
         device.tap("Forget the words", "Oxivault signer")
         inspect("after Forget the words")
         if exits:
-            restore(before)
+            device.restore(checkpoint, before)
             device.tap("Switch off", "Switched off")
             inspect("after Switch off")
     finally:
@@ -1645,12 +1819,12 @@ def shared_wallets(run):
     other.close()
 
 
-JOURNEYS = {"card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
+JOURNEYS = {"message": message, "card": card, "codes": codes, "large-codes": large_codes, "scanners": scanners, "texts": texts,
             "receiving": receiving,
             "refusals": refusals, "typing": typing, "secrets": secrets, "quiet": quiet, "mistakes": mistakes,
             "dice-12": lambda run: dice_setup(run, 12),
             "dice-24": lambda run: dice_setup(run, 24), "dice-exits": lambda run: dice_setup(run, 24, True),
-            "quiet-words": quiet_words, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on,
+            "quiet-words": quiet_words, "words-codes": words_codes, "fingers": fingers, "pulled": pulled, "hundred": hundred, "hands-on": hands_on,
             "shared": shared_wallets}
 # These have a word behind their name.
 WITH = {"power": power, "payments": payments, "times": times, "scanner": scanner_silent}

@@ -236,7 +236,7 @@ theorem page_count_loop_spec (h : About facts told) (iter : core.ops.range.Range
     core_rs.pages.page_count_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
-      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
+      facts.file.transaction.lock_time facts.file.transaction.maps facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
       facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
       facts.delay count ⦃ r => ∃ n, r = .Ok n ∧
@@ -287,7 +287,7 @@ theorem page_loop_spec (h : About facts told) (iter : core.ops.range.Range Usize
     core_rs.pages.page_loop iter facts.file.head facts.file.transaction.version
       facts.file.transaction.input_count facts.file.transaction.inputs
       facts.file.transaction.output_count facts.file.transaction.outputs
-      facts.file.transaction.lock_time facts.file.inputs facts.file.outputs facts.wallet.master
+      facts.file.transaction.lock_time facts.file.transaction.maps facts.file.inputs facts.file.outputs facts.wallet.master
       facts.wallet.fingerprint facts.wallet.keys facts.limit facts.fee facts.to_others
       facts.to_ourselves facts.payments facts.has_payment facts.has_own facts.lock_height
       facts.delay n before ⦃ r =>

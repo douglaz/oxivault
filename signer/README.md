@@ -43,6 +43,13 @@ F2 reads QR texts from `scan.txt` in the folder. The [CLI](cli/) shows the same 
 `sign IN OUT`. Use `descriptor` to export an account or `address [--taproot] ACCOUNT INDEX`
 to print the receiving address alone.
 
+## Prove control of one address
+
+Use Sparrow’s **BIP322 (Simple)** for a single-key `tb1q` or `tb1p` receiving or change address.
+Read the address, path and whole message before signing. The command line takes
+`sign-message IN.psbt OUT.psbt`. See [message signing](docs/messages.md) for file and QR
+steps, visible spaces and line ends, and the 240-byte limit.
+
 ## Shared wallets
 
 The coins can belong to several signers, for example two of three. *Shared wallets* is the last entry in the menu
@@ -55,25 +62,42 @@ valid until every copy of its file is destroyed. The [guide](docs/shared-wallets
 
 ## New words from dice
 
-For a test wallet, choose *New words from dice* and then *12 words* or *24 words*. Use a fair
-six-sided die. One die thrown many times is fine. If you use several, read them in the same
-order each time. Enter each result as it comes. The Q takes the number keys and the Specter board
-has six buttons. *Delete* takes back the last throw. The minimum is 50 for 12 words and 99 for
-24 words. Up to 256 throws fit in the fixed buffer and keep the calculation short. The words depend
-on the throws alone.
+Use a fair six-sided die and keep people and cameras away. Choose *New words from dice*
+and enter at least 50 throws for 12 words or 99 for 24, up to 256. Write down the numbered
+words in order and type them back before choosing a passphrase. Start over with fresh throws
+if the signer warns of a pattern. Passing this check cannot establish that a die is fair.
 
-Keep people and cameras away. Write all the numbered words on paper, in order. Type them back
-into the usual word entry before choosing a passphrase. If a word differs, the signer names its
-position and lets you see the words again. An unusually frequent face or a short repeated pattern
-means you must start over with fresh throws. Passing these checks gives no assurance that the die is fair.
-
-For a disposable comparison, enter the same throwaway numbers in the signer and on an offline
-computer. Pass the ASCII digits to `sha256sum` with no spaces or newline in the message. Use the
-first 32 hex digits for 12 words or all 64 for 24 in an offline BIP-39 entropy-to-words calculation.
-Compare every word. The tests use `sha2` and `bip39` and check the published dice-only example.
-The CLI takes one line on standard input with `oxivault-signer dice 12` or `oxivault-signer dice 24`.
-**Never enter the throws of a wallet in use into a computer.** Keep the paper copy private.
+For disposable tests, `oxivault-signer dice 12` or `oxivault-signer dice 24` reads one
+line of digits. **Never type the throws of a wallet in use into a computer.** See
 [Calculation, checks and limits](docs/core-report.md#dice)
+
+## Seed words as a code on paper
+
+*Scan the words* stands beside *Type the words* and takes 12 or 24 words from a
+[SeedQR](https://github.com/SeedSigner/seedsigner/blob/dev/docs/seed_qr/README.md). The signer shows them once with
+their numbers, asks for the passphrase and names the wallet, as after typing.
+
+| | Standard SeedQR | CompactSeedQR |
+|---|---|---|
+| Coldcard Q, Specter board | Yes | No: what their scanners send does not keep every byte as it is in the code |
+| Maix Cube | Yes | Yes |
+| Coldcard Mk4 | It has no scanner | It has no scanner |
+
+After *New words from dice* you can choose *Draw it on paper*. Draw 25 by 25 empty squares for 12 words, or 29 by 29 for
+24. The display shows five by five of them at a time, with their place: *B3* is the second row of parts and the third
+part in it. Fill the squares that are black. A dot is a square that stays white. Then *Scan the drawing* tells whether it
+gives the same words. The Mk4 cannot tell: check its drawing with a signer that has a scanner. It is always a Standard
+SeedQR, because all three scanners read it. An open wallet has no words any more, so the code can only be drawn while
+they are new.
+
+- **Whoever finds or photographs the paper has the words.** The code is no protection. Keep it like the written words, and
+  let no phone look at it.
+- The passphrase is not in the code. Without it the same words open another wallet.
+- Keep the written words too. A drawn code can become unreadable as a whole.
+
+*Check a backup*, with a wallet open, takes words and a passphrase once more, typed or scanned. It says whether they make
+the same wallet, and shows both fingerprints. It compares the keys, so an equal fingerprint alone is not enough. The open
+wallet stays as it is.
 
 ## Firmware for the Coldcard Q
 
@@ -120,7 +144,8 @@ follow [docs/first-specter.md](docs/first-specter.md).
 
 ## Firmware for the Sipeed Maix Cube
 
-`sh signer/scripts/cube-image.sh FOLDER` builds `trial.bin` and `signer.bin`. Payments come and go on the card.
+`sh signer/scripts/cube-image.sh FOLDER` builds `trial.bin` and `signer.bin`. Payments come and go on the card,
+or as QR codes that the camera [reads](sight/).
 Try the [three buttons](buttons/) on a desktop with `--cube CARD` in the simulator. The Cube has no PIN and no secure
 element. The [notes](docs/maix-cube.md) have the evidence. **Before you try it**, follow
 [docs/first-maix-cube.md](docs/first-maix-cube.md).
@@ -135,18 +160,22 @@ It also explains when a payment needs every previous transaction and when the fe
 - **Never type real words on the Specter board or the Maix Cube.** No procedure for real words exists yet.
   A computer on the programming cable can replace the program and may read memory. That removes the separation between signer and computer. The published test
   words put no real money at risk.
-- **A second file is a second payment** even if the computer says the first failed and asks you
+- **A second payment file is a second payment** even if the computer says the first failed and asks you
   to sign again, because both can go through and the signer keeps no record of what it signed.
-- PSBT version 0, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 needs `psbt_version=0`.
-  Sparrow writes version 0. The global part, each input and each output has at most 40 fields, and an
+- Payments use PSBT versions 0 and 2, with 1 to 64 inputs and 1 to 64 outputs. Bitcoin Core 32 writes version 2
+  by default. Sparrow 2.5.7 saves version 0. The signer keeps the version and shows the same pages
+  for the same payment. If a file still allows inputs or outputs to change, finish choosing them
+  in the wallet and export a fixed payment.
+- The global part, each input and each output has at most 40 fields, and an
   input at most 39 before this signer adds its signature. A file has at most 160 KB, and has to be on the
   card itself, not in a folder.
 - The signer writes to FAT32 volumes of at most 8,447,998 data clusters. That is about 258 GiB at
   32 KiB per cluster. Use a FAT32 card of at most 256 GB or show the signed file as QR codes on a
   device that supports them.
-- Every input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
+- Every payment input belongs to the wallet. Paths are `m/84'/1'/account'/change/index` (P2WPKH, ALL)
   or `m/86'/1'/account'/change/index` (Taproot, DEFAULT). In a shared wallet they are
   `m/48'/1'/account'/2'/change/index` (P2WSH, ALL). An explicit signature type must match.
+  A coin worth nothing is refused, because its signature could be a BIP-322 proof.
   Taproot claims need an internal key and an origin with zero leaf hashes. No script trees or annex.
   All-Taproot payments can supply the spent outputs alone. Otherwise include every previous
   transaction. Any transaction supplied must agree with the spent output.

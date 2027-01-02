@@ -343,7 +343,8 @@ def Matches (wallet : Wallet) (own account : Nat) (signer : Signer) (m : Map) (k
       (accountPath account ++ [if witness.path.change then 1 else 0, witness.path.index]).flatMap
         (littleEndian 4)⟩]
 
-/-- Every input requires its full previous transaction and the witness script. The other
+/-- Every input requires its full previous transaction and the witness script, and by `Funding` a coin
+that is worth something. The other
 partial signatures in the map have no bearing on the review. -/
 def SpendsShared (wallet : Wallet) (own account : Nat) (signer : Signer)
     (m : Map) (input : Input) (spent : Output) (witness : Witness) : Prop :=

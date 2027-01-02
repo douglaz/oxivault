@@ -1,7 +1,7 @@
 import OxivaultSigner.Spec.Transaction
 
 /-!
-# Partially signed transactions, version 0 (BIP-174)
+# Partially signed transactions, versions 0 and 2 (BIP-174 and BIP-370)
 
 The file format, and which files this signer can work with. The names in angle brackets are the
 ones BIP-174 uses.
@@ -81,21 +81,9 @@ def Transaction.Unsigned (t : Transaction) : Prop :=
   (∀ i ∈ t.inputs, i.script = []) ∧
   t.inputs.length ≤ maxInputs ∧ t.outputs.length ≤ maxOutputs
 
-/-- `p` is a PSBT of version 0 for the unsigned transaction `t`. Fields that this specification does
-not name may be there, with any content. -/
-structure Psbt.For (p : Psbt) (t : Transaction) : Prop where
-  global : p.global.Fits
-  inputs : ∀ m ∈ p.inputs, m.Fits
-  outputs : ∀ m ∈ p.outputs, m.Fits
-  /-- "If omitted, the version number is 0." -/
-  version : p.global.Has globalVersion none ∨ p.global.Has globalVersion (some (littleEndian 4 0))
-  /-- The transaction to sign, without scripts and without witness data. -/
-  transaction : p.global.Has globalUnsignedTx (some t.bytes)
-  fits : t.Fits
-  unsigned : t.Unsigned
-  /-- One map for each input and one for each output, in the same order. -/
-  inputMaps : p.inputs.length = t.inputs.length
-  outputMaps : p.outputs.length = t.outputs.length
+/-- BIP-370 excludes the new transaction fields from version 0, regardless of key data. -/
+def Map.Excludes (m : Map) (first last : Nat) : Prop :=
+  ∀ field ∈ m, ¬ (first ≤ field.type ∧ field.type ≤ last)
 
 def maxFields : Nat := 40
 
@@ -105,9 +93,5 @@ structure Psbt.Small (p : Psbt) : Prop where
   global : p.global.length ≤ maxFields
   inputs : ∀ m ∈ p.inputs, m.length ≤ maxFields
   outputs : ∀ m ∈ p.outputs, m.length ≤ maxFields
-
-/-- `bytes` are exactly the file `p`, for the transaction `t`. -/
-def EncodesPsbt (bytes : List UInt8) (p : Psbt) (t : Transaction) : Prop :=
-  p.For t ∧ p.bytes = bytes
 
 end Spec

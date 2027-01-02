@@ -4,27 +4,47 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Video
 {
+    // The digital video port of the K210 (Canaan, kendryte-standalone-sdk, dvp.h) and the sensor behind it
+    // (OmniVision, OV7740 data sheet 1.21). Of the sensor's registers, those with a meaning here are the output
+    // format, its size, mirror and flip, the two ways to stop the pictures, and the reset.
     public sealed class CubeCamera : IDoubleWordPeripheral, IKnownSize
     {
-        public CubeCamera(IMachine machine, CubePins pins)
+        public CubeCamera(IMachine machine, CubePins pins, CubeSysctl sysctl)
         {
+            this.sysctl = sysctl;
             bus = machine.GetSystemBus(this);
             this.pins = pins;
             IRQ = new GPIO();
             frames = new LimitTimer(machine.ClockSource, 1000, this, "camera frames", 33,
                 Direction.Descending, workMode: WorkMode.Periodic, eventEnabled: true);
             frames.LimitReached += Frame;
+            ResetSensor();
         }
 
         public long Size => 0x2c;
         public GPIO IRQ { get; }
         public int Captured { get; private set; }
-        public bool Powered => (regs[4] & 0x01010100) == 0x00010100;
+        // PWDN is low, RESETB is high, and the sensor has a clock.
+        public bool Powered => sysctl.CameraInput && (regs[4] & 0x01010100) == 0x00010100;
+        public bool Answers => Powered && !absent;
+
+        public string Status() =>
+            $"Camera {(Powered ? "on" : "off")}, {Captured} pictures, {crossed} words for the panel during one";
+
+        // The panel and the camera's input have one enable bit. Who wants them to take turns can count here.
+        public void PanelMoves()
+        {
+            if((regs[8] & CaptureEnable) != 0)
+            {
+                crossed++;
+            }
+        }
 
         public void LoadRgb(string path, int width, int height)
         {
@@ -43,11 +63,45 @@ namespace Antmicro.Renode.Peripherals.Video
             silence = value;
         }
 
+        public void SetAbsent(bool value)
+        {
+            absent = value;
+        }
+
+        public byte ReadSensor(byte register) => sensor[register];
+
+        public void WriteSensor(byte register, byte value)
+        {
+            if(register == 0x12 && (value & 0x80) != 0)
+            {
+                ResetSensor();
+            }
+            else if(register != 0x0a && register != 0x0b && register != 0x1c && register != 0x1d)
+            {
+                sensor[register] = value;
+            }
+        }
+
+        private void ResetSensor()
+        {
+            Array.Clear(sensor, 0, sensor.Length);
+            sensor[0x0a] = 0x77;
+            sensor[0x0b] = 0x42; // The sheet says 0x40. Revisions in the field answer 0x42.
+            sensor[0x0c] = 0x02;
+            sensor[0x12] = 0x11; // Raw pixels.
+            sensor[0x1c] = 0x7f;
+            sensor[0x1d] = 0xa2;
+            sensor[0x31] = 0xa0;
+            sensor[0x32] = 0xf0;
+        }
+
         public void Reset()
         {
             Array.Clear(regs, 0, regs.Length);
             frames.Reset();
+            ResetSensor();
             Captured = 0;
+            crossed = 0;
             RequestInterrupt();
         }
 
@@ -86,14 +140,30 @@ namespace Antmicro.Renode.Peripherals.Video
             {
                 this.Log(LogLevel.Error, "DVP write 0x{0:x} at unsupported offset 0x{1:x}", value, offset);
             }
+            if(!sysctl.CameraInput)
+            {
+                this.Log(LogLevel.Error, "DVP write without its clock");
+            }
+            if(offset == 0x10 && (value & 0x10000) == 0)
+            {
+                ResetSensor();
+            }
             frames.Enabled = Powered;
             RequestInterrupt();
         }
 
         private void Frame()
         {
-            if(silence || !HasCameraPins())
+            // Registers 0x83 and 0x0e can end the output. Without the enable bit the data pins lead nowhere.
+            if(silence || absent || !Powered || !HasCameraPins() || !sysctl.DisplayBus
+                || (sensor[0x83] & 0x20) != 0 || (sensor[0x0e] & 8) != 0)
             {
+                return;
+            }
+            ulong clock = sysctl.CameraRate / (2 * (1 + (ulong)(regs[4] & 255)));
+            if(clock < 6_000_000 || clock > 27_000_000)
+            {
+                this.Log(LogLevel.Error, "The sensor's clock of {0} Hz is not one of 6 to 27 MHz", clock);
                 return;
             }
             if((regs[8] & CaptureEnable) != 0 || (regs[0] & 0x10) != 0)
@@ -130,6 +200,11 @@ namespace Antmicro.Renode.Peripherals.Video
                 this.Log(LogLevel.Error, "Unsupported DVP capture {0}x{1} at 0x{2:x}", width, height, address);
                 return false;
             }
+            if(width != sensor[0x31] * 4 || height != sensor[0x32] * 2 || (sensor[0x12] & 1) != 0 || format != 0x200)
+            {
+                this.Log(LogLevel.Error, "The sensor does not send YUV of {0}x{1}", width, height);
+                return false;
+            }
             for(int y = 0; y < height; y++)
             {
                 for(int x = 0; x < width; x += 2)
@@ -147,6 +222,8 @@ namespace Antmicro.Renode.Peripherals.Video
             {
                 return 0xffff; // A white scene when no picture was supplied.
             }
+            x = (sensor[0x0c] & 0x40) == 0 ? x : width - 1 - x;
+            y = (sensor[0x0c] & 0x80) == 0 ? y : height - 1 - y;
             int at = (y * sourceHeight / height * sourceWidth + x * sourceWidth / width) * 3;
             return ((uint)(picture[at] & 0xf8) << 8) | ((uint)(picture[at + 1] & 0xfc) << 3)
                 | ((uint)picture[at + 2] >> 3);
@@ -163,7 +240,10 @@ namespace Antmicro.Renode.Peripherals.Video
         private readonly CubePins pins;
         private readonly LimitTimer frames;
         private readonly uint[] regs = new uint[11];
-        private bool silence;
+        private readonly CubeSysctl sysctl;
+        private readonly byte[] sensor = new byte[256];
+        private bool silence, absent;
+        private int crossed;
         private byte[] picture;
         private int sourceWidth, sourceHeight;
     }

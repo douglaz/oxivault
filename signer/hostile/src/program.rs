@@ -14,7 +14,7 @@ use crate::look::{on_cube, on_mk4, on_q, Look};
 use crate::payment::{build_long, check_signed, join, judge, pages, split, Map, Page};
 use crate::reader::QR_CODE;
 use crate::shared::{a_list, List, MAGIC};
-use crate::wallet::{PASSPHRASE, WALLET, WORDS};
+use crate::wallet::{PASSPHRASE, WALLET, WORDS, WORDS_CODE};
 use bitcoin::hashes::{sha256, Hash};
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
@@ -24,10 +24,10 @@ use oxivault_signer_core as core;
 use oxivault_signer_core::{Curve, Joiner, Key, Refusal, Signature, Splitter, WalletKey};
 use oxivault_signer_files::{Blocks, CardError::*, Volume};
 use oxivault_signer_screen::{
-    matches, oled, run as program, run_mk4, run_with_keys, AddressKey, AddressPage, Choice, Color,
-    Device, Event, Face, File, FileError, Files, Frame, Heard, Memory, Name, NumberFor, Off,
-    Painter, Panel, Passphrase, Press, Progress, ReviewAction, Screen, Secret, Size, Throws,
-    Unpacker, Words, LARGEST, LONGEST, WALLET_FILE,
+    matches, oled, run as program, run_mk4, run_with_keys, AddressKey, AddressPage, Choice,
+    CodePart, Color, Device, Event, Face, File, FileError, Files, Frame, Heard, Memory, Name,
+    NumberFor, Off, Painter, Panel, Passphrase, Press, Progress, ReviewAction, Screen, Secret,
+    Size, Then, Throws, Unpacker, Words, LARGEST, LONGEST, WALLET_FILE,
 };
 use oxivault_signer_touch::{self as touch, Area, Fingers, Glass, Touch, HEIGHT, WIDTH};
 use std::cell::{Cell, RefCell};
@@ -220,16 +220,24 @@ impl Script<'_> {
         keys
     }
 
-    /// A row of a menu that has one for the scanner and maybe one for the update. Not every board has these.
-    fn entry(&self, i: usize, scanner: usize, update: usize) -> Vec<Step> {
-        let no_scanner = matches!(self.board, Board::Mk4 | Board::Cube) && i > scanner;
+    /// A row of a menu with more than six rows, which stand closer together on the glass.
+    fn close_row(&self, i: usize) -> Vec<Step> {
+        if self.touch {
+            return vec![beside(0, 1, 72 + GAP + i * (HIGH + GAP / 2), HIGH)];
+        }
+        self.row(i)
+    }
+
+    /// Where a row of a menu is that has one for the scanner and maybe one for the update. Not every board has these.
+    fn entry(&self, i: usize, scanner: usize, update: usize) -> usize {
+        let no_scanner = self.board == Board::Mk4 && i > scanner;
         let no_update = matches!(self.board, Board::Specter | Board::Cube) && i > update;
-        self.row(i - usize::from(no_scanner) - usize::from(no_update))
+        i - usize::from(no_scanner) - usize::from(no_update)
     }
 
     /// A row of the menu of an open wallet.
     fn home(&self, i: usize) -> Vec<Step> {
-        self.entry(i, 1, 5)
+        self.close_row(self.entry(i, 1, 5))
     }
 
     /// Opens a list or a saved approval from the menu of the shared wallets. What the signer has saved comes behind
@@ -245,7 +253,7 @@ impl Script<'_> {
             _ if saved && self.board == Board::Cube => vec![Step::Key(Press::Enter)],
             _ => vec![],
         };
-        let by_code = !matches!(self.board, Board::Mk4 | Board::Cube) && self.input.below(4) == 1;
+        let by_code = self.board != Board::Mk4 && self.input.below(4) == 1;
         let from = match file {
             Some(file) if by_code => [self.row(1), vec![Step::Scan(file.clone())]],
             _ => [self.row(0), self.file(i)],
@@ -253,16 +261,42 @@ impl Script<'_> {
         [from.concat(), before, self.sign()].concat()
     }
 
+    /// The Cube asks before it forgets the words.
+    fn sure(&self) -> Vec<Step> {
+        match self.board {
+            Board::Cube => vec![Step::Key(Press::Down), Step::Key(Press::Enter)],
+            _ => vec![],
+        }
+    }
+
+    /// The button that leads on from a page with words or with a part of their code.
+    fn turn(&self, press: Press) -> Step {
+        match self.touch {
+            true => beside(2, 3, LAST, HIGH),
+            false => Step::Key(press),
+        }
+    }
+
+    /// The words of the wallet as a code, or as the other kind of code, which only the Cube takes.
+    fn words_code(&mut self) -> Step {
+        let small = self.input.below(4) == 1;
+        Step::Scan(if small {
+            bip39::Mnemonic::parse(WORDS).unwrap().to_entropy()
+        } else {
+            WORDS_CODE.to_vec()
+        })
+    }
+
     /// What there is to do with an open shared wallet, or nothing if this choice is for something else.
     fn choose_shared(&mut self, choice: usize) -> Option<Vec<Step>> {
         if self.wallets.is_empty() {
             return None;
         }
-        let row = |script: &Self, i| script.entry(i, 3, 6);
+        let row = |script: &Self, i| script.close_row(script.entry(i, 3, 6));
         Some(match choice {
             // Sign, save, and back to the wallet.
             9..=11 => {
-                let by_code = choice == 11 && matches!(self.board, Board::Q | Board::Specter);
+                let by_code = choice == 11 && self.board != Board::Mk4;
                 let from = if by_code {
                     let series = self.series[self.input.below(self.series.len())].clone();
                     [row(self, 3), series.into_iter().map(Step::Scan).collect()]
@@ -270,7 +304,12 @@ impl Script<'_> {
                     let file = self.input.below(3);
                     [row(self, 2), self.file(file)]
                 };
-                let save = [self.sign(), self.row(0), self.go_on(), self.entry(2, 1, 9)];
+                let save = [
+                    self.sign(),
+                    self.row(0),
+                    self.go_on(),
+                    self.row(self.entry(2, 1, 9)),
+                ];
                 [from.concat(), save.concat()].concat()
             }
             12 => {
@@ -294,11 +333,7 @@ impl Script<'_> {
             22 => [row(self, 4), self.open()].concat(),
             // The words again, and then the list or its saved approval.
             0 => {
-                let sure = match self.board {
-                    Board::Cube => vec![Step::Key(Press::Down), Step::Key(Press::Enter)],
-                    _ => vec![],
-                };
-                let forget = [row(self, 5), sure, self.unlock(), self.home(7)].concat();
+                let forget = [row(self, 5), self.sure(), self.unlock(), self.home(7)].concat();
                 [forget, self.open()].concat()
             }
             _ => return None,
@@ -530,7 +565,7 @@ impl Script<'_> {
             }],
             7 => self.sign(),
             8 => self.cancel(),
-            11 | 12 if matches!(self.board, Board::Q | Board::Specter) => {
+            11 | 12 if self.board != Board::Mk4 => {
                 let series = self.series[self.input.below(self.series.len())].clone();
                 let output = small(&mut self.input) / 2;
                 let codes = series.into_iter().map(Step::Scan).collect();
@@ -619,6 +654,42 @@ impl Script<'_> {
             }
             19 => vec![Step::Unreadable],
             20 => return None,
+            // The words as a code, where they belong and where a payment does, and the check of a backup.
+            23 if self.board != Board::Mk4 && self.input.below(4) == 1 => {
+                let code = vec![self.words_code()];
+                match self.input.below(3) {
+                    0 => [self.row(1), code, self.go_on()].concat(),
+                    1 => [
+                        self.home(8),
+                        self.row(1),
+                        code,
+                        self.enter_passphrase(PASSPHRASE),
+                        self.go_on(),
+                    ]
+                    .concat(),
+                    _ => [
+                        self.home(4),
+                        self.sure(),
+                        self.go_on(),
+                        self.row(1),
+                        code,
+                        vec![self.turn(Press::Enter); 3],
+                        self.enter_passphrase(PASSPHRASE),
+                    ]
+                    .concat(),
+                }
+            }
+            23 if self.input.below(8) == 1 => {
+                let other = self.input.below(2);
+                [
+                    self.home(8),
+                    self.row(0),
+                    self.enter_sentence(WORDS.split(' ')),
+                    self.enter_passphrase(&PASSPHRASE[other..]),
+                    self.go_on(),
+                ]
+                .concat()
+            }
             21 => {
                 // One or two fingers that go from one place to another, or anything.
                 let read = self.input.flag();
@@ -780,6 +851,18 @@ impl Log {
         assert_eq!(threshold, format!("{required} of {count}"));
     }
 
+    /// What a page without a choice says.
+    fn told(&self, title: &str, text: &str) {
+        assert!(!text.contains("1019"), "the content of a code: {text}");
+        let right = title == "The backup is right";
+        if right || title == "Not the same wallet" {
+            let words: Vec<_> = text.split_whitespace().collect();
+            let (open, backup) = (words[2].trim_matches(','), words[4].trim_matches('.'));
+            assert_eq!(open, self.wallet, "the open wallet has another fingerprint");
+            assert_eq!(right, open == backup, "{title}: {text}");
+        }
+    }
+
     /// The word on the button for what the user has read.
     fn question(&self) -> &'static str {
         let saved = |(_, (title, _)): &(usize, Page)| title == "Saved approval";
@@ -820,7 +903,10 @@ impl Log {
             None if look.title.starts_with("Words ") => {
                 self.dice_page(&look.title, rows.iter().map(String::as_str));
             }
-            None => self.page(&look.title),
+            None => {
+                self.told(&look.title, &rows.join(" "));
+                self.page(&look.title);
+            }
         }
         let squeeze = |rows: &[String]| rows.concat().replace(' ', "");
         if let Some(Ok(index)) = look.title.strip_prefix("Address ").map(str::parse) {
@@ -837,7 +923,8 @@ impl Log {
 
     /// What signs, forgets or throws away must not be marked when its page comes.
     fn first_mark(&self, title: &str) {
-        const ACTS: [&str; 9] = [
+        const ACTS: [&str; 10] = [
+            "Sign the message",
             "Sign the payment",
             "Sign now",
             "Approve the list",
@@ -910,6 +997,24 @@ impl Log {
     }
 
     fn review_page(&mut self, title: String, mut rows: Vec<String>, at: (usize, usize)) {
+        if self.wallet_file.is_none() {
+            let marked = self
+                .source
+                .as_ref()
+                .and_then(|s| s.first())
+                .is_some_and(|global| global.iter().any(|(key, _)| key.first() == Some(&9)));
+            let message = matches!(
+                title.as_str(),
+                "Sign a message" | "Message address" | "Message text" | "Sign this message?"
+            );
+            assert_eq!(message, marked, "payment and message reviews crossed");
+            if message {
+                assert!(self.open.is_none());
+                for row in &mut rows {
+                    *row = row.replace('\x7f', "␣");
+                }
+            }
+        }
         for row in &mut rows {
             row.truncate(row.trim_end().len());
         }
@@ -973,6 +1078,47 @@ impl Log {
             "signed for keys that the wallet does not have"
         );
         let source = self.source.as_ref().expect("signed without a file");
+        if source[0].iter().any(|(k, _)| k == &[9]) {
+            use crate::payment::words;
+            let tap = join(source) == message_vector(2);
+            assert_eq!(join(source), message_vector(2 * usize::from(tap)));
+            assert_eq!(file, message_vector(2 * usize::from(tap) + 1));
+            assert!(self.approved && self.open.is_none());
+            let address = if tap {
+                words(&[
+                    "tb1p ypyj 2hhz 2v8j",
+                    "0vf0 cxvm xeaw h6sa",
+                    "yrjf 28zp a9ya z4yq",
+                    "c7ny 245q ymm5 gq",
+                    "m/86h/1h/0h/1/4",
+                ])
+            } else {
+                words(&[
+                    "tb1q gasx frw8 u5cj",
+                    "3gk7 dm4s fk06 c25x",
+                    "c2k9 plgv jy",
+                    "m/84h/1h/0h/1/4",
+                ])
+            };
+            let review = [
+                (
+                    "Sign a message".into(),
+                    words(&[
+                        "No payment.",
+                        "This proves control",
+                        "of one address.",
+                        "Box = space",
+                        r"\n = line end",
+                        r"\\ = one backslash",
+                    ]),
+                ),
+                ("Message address".into(), address),
+                ("Message text".into(), words(&["Hello␣Worl", "d"])),
+                ("Sign this message?".into(), words(&["No payment."])),
+            ];
+            assert_eq!(self.seen, (1..).zip(review).collect());
+            return;
+        }
         let expected = judge(&join(source), self.open.as_deref());
         let expected = expected.expect("signed what must be refused");
         check_signed(file, &expected);
@@ -1033,6 +1179,8 @@ struct World<'a> {
     scanning: bool,
     /// What is scanned is the list of a shared wallet.
     for_wallet: bool,
+    /// What is scanned is a code of seed words.
+    for_words: bool,
     parts: Parts,
     text: Vec<u8>,
     /// What the Q shows, and whether that was read.
@@ -1058,6 +1206,11 @@ impl World<'_> {
     fn step(&mut self) -> Result<Step, Off> {
         self.food.0.set(PORTIONS);
         self.log.time();
+        // It may be a code of seed words.
+        assert!(
+            self.scanning || self.text.iter().all(|byte| *byte == 0),
+            "the scanned text stays"
+        );
         loop {
             let Some(step) = self.script.next.pop_front() else {
                 let steps = self.script.choose().ok_or(Off)?;
@@ -1141,7 +1294,7 @@ impl World<'_> {
     fn scan_one(&mut self, code: Vec<u8>) {
         if self.for_wallet {
             self.log.new_source(&code, true);
-        } else {
+        } else if !self.for_words {
             let _ = self.parts.add(&code);
         }
         self.text = code;
@@ -1175,11 +1328,13 @@ impl oxivault_signer_files::Store for Fed<'_> {
 
 impl Device for World<'_> {
     fn scan(&mut self) -> bool {
-        if matches!(self.script.board, Board::Mk4 | Board::Cube) {
+        if self.script.board == Board::Mk4 {
             return false;
         }
         self.scanning = self.script.input.below(16) != 1;
         self.for_wallet = self.log.title == "Shared wallets";
+        let menus = ["Oxivault signer", "Check a backup", "Is the drawing right?"];
+        self.for_words = menus.contains(&&self.log.title[..]);
         self.parts = Parts::default();
         self.scanning
     }
@@ -1386,6 +1541,7 @@ impl<'b> Face for Spy<'_, 'b> {
     }
     fn tell(&mut self, title: &[u8], warns: bool, text: &str) -> Result<(), Off> {
         self.title(title);
+        self.log().told(std::str::from_utf8(title).unwrap(), text);
         self.0.tell(title, warns, text)
     }
     fn wait_for(&mut self, text: &str) {
@@ -1415,18 +1571,21 @@ impl<'b> Face for Spy<'_, 'b> {
         self.title(b"Throw the dice");
         self.0.enter_throws(throws, minimum)
     }
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; core::ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off> {
         let text = |bytes| std::str::from_utf8(bytes).unwrap();
         self.log()
             .dice_page(text(title), rows.iter().map(|row| text(row)));
-        self.0.dice_page(title, rows, back, last, warns)
+        self.0.words_page(title, rows, back, then)
+    }
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off> {
+        self.title(part.title().as_bytes());
+        self.0.code_part(part)
     }
     fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
         self.title(field.title());
@@ -1547,7 +1706,8 @@ pub fn run(bytes: &[u8]) {
         if let Some(dice) = bytes.strip_prefix(b"dice") {
             dice_setup(Input::new(dice), room);
         } else {
-            live(Input::new(bytes), room);
+            let rest = bytes.strip_prefix(b"MSG");
+            live(Input::new(rest.unwrap_or(bytes)), room, rest.is_some());
         }
     });
 }
@@ -1615,7 +1775,18 @@ fn wallet_files(input: &mut Input) -> (Rc<List>, Vec<Vec<u8>>) {
     (list, vec![first, saved, other])
 }
 
-fn live(mut input: Input, room: &mut Room) {
+fn message_vector(line: usize) -> Vec<u8> {
+    let hex = include_str!("../../compare/data/message.txt")
+        .lines()
+        .nth(line)
+        .unwrap();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn live(mut input: Input, room: &mut Room, messages: bool) {
     let first = input.byte();
     let board = Board::of(first);
     let mut disk = Disk::new(&FORMATTED[input.below(FORMATTED.len())]);
@@ -1631,6 +1802,31 @@ fn live(mut input: Input, room: &mut Room) {
         ("a payment.psbt", 0),
         ("Second.PSBT", Board::data_pages(first)),
     ] {
+        if messages {
+            let mut file = message_vector(2 * usize::from(input.flag()));
+            match input.below(4) {
+                1 => {
+                    let i = input.below(file.len());
+                    file[i] ^= input.byte();
+                }
+                2 => file.truncate(input.below(file.len())),
+                3 => {
+                    // A payment with a message field is neither request.
+                    if let Some(mut maps) = split(&build_long(&mut input, 0, list.as_deref()).0)
+                        .filter(|v| !v.is_empty())
+                    {
+                        maps[0].push((vec![9], b"Proof".to_vec()));
+                        file = join(&maps);
+                    }
+                }
+                _ => {}
+            }
+            if !file.is_empty() {
+                all.push(series(&file, input.flag()));
+                files.push((name, file));
+            }
+            continue;
+        }
         let (file, _) = match &list {
             // A payment of its own piece, so that the script stays where it is. The less there is, the simpler it gets.
             Some(_) => {
@@ -1716,6 +1912,7 @@ fn live(mut input: Input, room: &mut Room) {
         log: Log::default(),
         scanning: false,
         for_wallet: false,
+        for_words: false,
         parts: Parts::default(),
         text: vec![],
         frame: vec![],
@@ -1808,7 +2005,8 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
         }
     };
     let expect = |title: &str| Step::Expect(title.into(), vec![]);
-    let mut steps = [script.go_on(), script.row(1), script.row(long as usize)].concat();
+    let dice = script.row(script.entry(2, 1, 9));
+    let mut steps = [script.go_on(), dice, script.row(long as usize)].concat();
     steps.push(expect("Throw the dice"));
     for digit in rolls {
         if board == Board::Cube {
@@ -1859,6 +2057,35 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
         assert!(wrong_number > 1);
         steps.push(expect(&format!("Word {wrong_number} is wrong")));
     } else {
+        // The code of the words, all parts of it, and the drawing before the scanner.
+        steps.push(expect("Draw them as a code?"));
+        steps.extend(script.row(0));
+        steps.push(expect("Keep this private"));
+        steps.extend(script.go_on());
+        let across: usize = if long { 6 } else { 5 };
+        for i in 0..across * across {
+            let (row, column) = (char::from(b'A' + (i / across) as u8), i % across + 1);
+            let (number, all) = (i + 1, across * across);
+            steps.push(expect(&format!(
+                "Hide this: {row}{column}, {number} of {all}"
+            )));
+            let last = number == all;
+            steps.push(script.turn(if last { Press::Enter } else { Press::Down }));
+        }
+        if board == Board::Mk4 {
+            steps.push(expect("Not checked yet"));
+            steps.extend(script.go_on());
+            steps.push(expect("Is the drawing right?"));
+            steps.extend(script.row(1));
+        } else {
+            let number = |word| bip39::Language::English.find_word(word).unwrap();
+            let digits = typed.words().map(|word| format!("{:04}", number(word)));
+            steps.push(expect("Is the drawing right?"));
+            steps.extend(script.row(0));
+            steps.push(Step::Scan(digits.collect::<String>().into_bytes()));
+            steps.push(expect("The drawing is right"));
+            steps.extend(script.go_on());
+        }
         steps.push(expect(match board {
             Board::Cube => "Passphrase: 0",
             _ => "Passphrase",
@@ -1882,6 +2109,7 @@ fn dice_setup(mut input: Input<'_>, room: &mut Room) {
         log: Log::default(),
         scanning: false,
         for_wallet: false,
+        for_words: false,
         parts: Parts::default(),
         text: vec![],
         frame: vec![],

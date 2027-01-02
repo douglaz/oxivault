@@ -36,6 +36,8 @@ pub enum Refusal {
     AmountTooLarge,
     /// The outputs are worth more than the inputs.
     OutputsExceedInputs,
+    /// An input spends a coin of zero. No wallet pays with one, but a BIP-322 proof does.
+    WorthlessCoin,
     /// The output that the file gives for an input is not the one in the previous transaction.
     WitnessUtxoMismatch,
     /// The file asks for a signature that does not commit to the whole transaction.
@@ -60,8 +62,16 @@ pub enum Refusal {
     UnexpectedKeyData,
     /// The file has no unsigned transaction.
     NoUnsignedTransaction,
-    /// The file is a PSBT of version 2 (BIP-370).
-    PsbtVersion2,
+    /// The file mixes fields of PSBT versions 0 and 2.
+    MixedVersions,
+    /// A required transaction field is absent.
+    MissingField,
+    /// A one-byte field has the wrong length.
+    FieldLength,
+    /// The inputs require conflicting or invalid lock times.
+    InvalidLock,
+    /// The file still allows inputs or outputs to change.
+    Modifiable,
     /// The file is a PSBT of a version that is neither 0 nor 2.
     UnknownPsbtVersion,
     /// The script of an output has no address.
@@ -88,6 +98,8 @@ pub enum Refusal {
     WordCount,
     /// The words are in the list, but their checksum is wrong.
     WordChecksum,
+    /// A QR code is none of the two kinds with 12 or 24 seed words.
+    NoWordCode,
     /// The passphrase has a character that is not printable ASCII.
     PassphraseCharacter,
     /// The seed or a path leads to a number that BIP-32 calls an invalid key. Nobody has seen this.

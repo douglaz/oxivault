@@ -4,8 +4,8 @@ use super::{App, Next, Output, WALLET_FILE};
 use crate::account::shared_key;
 use crate::line::hex;
 use crate::{
-    decimal, wipe_stack, Choice, Device, Face, FileError, Heard, Line, NumberFor, Off, Passphrase,
-    Progress, ReviewAction, Secret,
+    decimal, wipe_stack, Choice, Device, Face, FileError, Line, NumberFor, Off, Passphrase,
+    ReviewAction, Secret,
 };
 use oxivault_signer_core::{
     save_approval, Curve, Key, KeyPath, Master, OpenApproval, Psbt, Refusal, RegisteredAnswer,
@@ -105,42 +105,11 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     // Keep the scanner's copy of the list below the frame that wipes it.
     #[inline(never)]
     fn wallet_code(&mut self, storage: &mut [u8]) -> Result<Option<usize>, Off> {
-        self.face.wait_for("Waking the scanner.");
-        if !self.face.device().scan() {
-            return self.scanner_missing().map(|()| None);
-        }
-        let mut progress = Progress {
-            here: 0,
-            total: 0,
-            unreadable: false,
-        };
-        let scanned = loop {
-            match self.face.listen(&progress) {
-                Ok(Heard::Unreadable) => progress.unreadable = true,
-                Ok(Heard::Missing) => {
-                    self.face.device().stop_scanning();
-                    return self.scanner_missing().map(|()| None);
-                }
-                Ok(Heard::Code) => {
-                    let text = self.face.device().scanned();
-                    let length = storage.get_mut(..text.len()).map(|out| {
-                        out.copy_from_slice(text);
-                        out.len()
-                    });
-                    break Ok(length.ok_or(Refusal::CodesTooLarge).map(Some));
-                }
-                Ok(Heard::Stop) => break Ok(Ok(None)),
-                Err(off) => break Err(off),
-            }
-        };
-        self.face.device().stop_scanning();
-        match scanned? {
-            Ok(length) => Ok(length),
-            Err(refusal) => {
-                self.refuse(refusal)?;
-                Ok(None)
-            }
-        }
+        self.one_code(false, |text| {
+            let place = storage.get_mut(..text.len());
+            place.ok_or(Refusal::CodesTooLarge)?.copy_from_slice(text);
+            Ok(text.len())
+        })
     }
 
     // The descriptor and the open wallet leave the stack before the caller wipes it.
@@ -290,7 +259,12 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         length: usize,
     ) -> Result<Result<usize, Refusal>, Off> {
         let session = Psbt::parse(&self.file[..length])
-            .and_then(|psbt| SharedReview::new(self.curve, wallet, psbt, self.keys))
+            .and_then(|psbt| {
+                if psbt.generic_message()?.is_some() {
+                    return Err(Refusal::UnexpectedPath);
+                }
+                SharedReview::new(self.curve, wallet, psbt, self.keys)
+            })
             .and_then(SharedPaymentSession::new);
         wipe_stack(self.stack);
         let approved = match session {

@@ -204,13 +204,13 @@ def reasons : refusal.Refusal → Unit
   | .TooManyInputs | .TooManyOutputs | .InputScriptNotEmpty | .NoOutputs | .DuplicateInput
   | .RelativeLock | .TimeLock
   | .NoPreviousTransaction | .PreviousTransactionMismatch | .PreviousOutputMissing
-  | .AmountTooLarge | .OutputsExceedInputs | .WitnessUtxoMismatch | .UnexpectedSighashType
+  | .AmountTooLarge | .OutputsExceedInputs | .WorthlessCoin | .WitnessUtxoMismatch | .UnexpectedSighashType
   | .InputNotOurs | .TwoClaims | .UnexpectedPath | .KeyMismatch | .ScriptMismatch | .NotAPsbt
-  | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .PsbtVersion2
+  | .TooManyFields | .DuplicateKey | .UnexpectedKeyData | .NoUnsignedTransaction | .MixedVersions | .MissingField | .FieldLength | .InvalidLock | .Modifiable
   | .UnknownPsbtVersion | .NoAddress | .OutOfRange | .Rejected
   | .SignatureCount | .SignatureLength | .AlreadySigned | .OutputTooSmall | .KeySpaceTooSmall
   | .SignatureSpaceTooSmall | .BadSignature
-  | .UnknownWord | .WordCount | .WordChecksum | .PassphraseCharacter
+  | .UnknownWord | .WordCount | .WordChecksum | .PassphraseCharacter | .NoWordCode
   | .NotBbqr | .CodeNotPsbt | .CodeDamaged | .CodesTooLarge
   -- Nobody knows a seed or a path that leads to this one. A library that does not sign does.
   | .InvalidKey

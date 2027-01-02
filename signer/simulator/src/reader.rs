@@ -21,6 +21,26 @@ pub struct Seen {
 /// code itself is not read.
 pub const QR_CODE: &str = "(QR code)";
 
+/// What the title of a part of a code begins with. Its rows are the rows of squares, `#` for a black one.
+pub const CODE_PART: &str = "Hide this: ";
+
+/// The squares of a part, as large as its upper left corner says. `black` tells what is at a place.
+pub(crate) fn squares(
+    pixels: usize,
+    (left, top): (usize, usize),
+    black: impl Fn(usize, usize) -> bool,
+) -> [String; 6] {
+    let corner = |x: usize, y: usize| (left + x * pixels, top + y * pixels);
+    let black = |(x, y): (usize, usize), further: usize| black(x + further, y + further);
+    core::array::from_fn(|y| {
+        // Behind each square there is a white corner, and nothing white beyond the edge of the code.
+        let inside = (0..5).take_while(|x| y < 5 && !black(corner(x + 1, y + 1), 0));
+        inside
+            .map(|x| [".", "#"][usize::from(black(corner(x, y), 2))])
+            .collect()
+    })
+}
+
 /// Nothing, if something on the frame is no text in its place.
 pub fn read(frame: &[u8]) -> Option<Seen> {
     let pixels = pixels(frame);
@@ -54,12 +74,19 @@ pub fn read(frame: &[u8]) -> Option<Seen> {
             keys: beside.next()??,
         });
     }
-    for (i, row) in rows.iter_mut().enumerate() {
-        let (x, y) = BODY_AT;
-        *row = line((x, y + i * BODY.height), &BODY, 21)?;
+    let title = line(TITLE_AT, &TITLE, 26)?;
+    if title.starts_with(CODE_PART) {
+        rows = squares(38, (64, BODY_AT.1), |x, y| {
+            pixels[y * WIDTH + x] == Color::Black as u8
+        });
+    } else {
+        for (i, row) in rows.iter_mut().enumerate() {
+            let (x, y) = BODY_AT;
+            *row = line((x, y + i * BODY.height), &BODY, 21)?;
+        }
     }
     Some(Seen {
-        title: line(TITLE_AT, &TITLE, 26)?,
+        title,
         warns: pixels[0] == Color::Amber as u8,
         rows,
         keys: line(KEYS_AT, &TITLE, 26)?,
@@ -85,7 +112,7 @@ fn find(cell: &[u8], font: &Font) -> Option<char> {
     let paper = at(0, 0);
     let places =
         || (0..font.height).flat_map(|down| (0..font.step).map(move |right| (right, down)));
-    let mut fits = (b' '..=b'~').filter(|&letter| {
+    let mut fits = (b' '..=0x7f).filter(|&letter| {
         // The first pixel may be ink.
         let paper = if font.ink(letter, 0, 0) {
             places().map(|(r, d)| at(r, d)).find(|c| *c != paper)
@@ -104,5 +131,9 @@ fn find(cell: &[u8], font: &Font) -> Option<char> {
     });
     let letter = fits.next()?;
     assert!(fits.next().is_none(), "two characters look the same");
-    Some(letter as char)
+    Some(if letter == 0x7f {
+        '␣'
+    } else {
+        letter as char
+    })
 }

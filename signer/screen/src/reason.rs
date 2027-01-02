@@ -22,6 +22,9 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::PreviousOutputMissing => "An input spends an output that does not exist.",
         Refusal::AmountTooLarge => "An amount is larger than all bitcoins together.",
         Refusal::OutputsExceedInputs => "The transaction pays more than it spends.",
+        Refusal::WorthlessCoin => {
+            "A coin in this payment is worth nothing. To sign a message, export a BIP-322 request."
+        }
         Refusal::WitnessUtxoMismatch => {
             "The file is not honest: an amount or a script is not the one in the previous transaction."
         }
@@ -40,8 +43,12 @@ pub fn reason(refusal: Refusal) -> &'static str {
         Refusal::DuplicateKey => "A field of the file is there twice.",
         Refusal::UnexpectedKeyData => "A field of the file has a name that is too long.",
         Refusal::NoUnsignedTransaction => "The file has no transaction.",
-        Refusal::PsbtVersion2 => "This is a PSBT file of version 2. Only version 0 is supported.",
-        Refusal::UnknownPsbtVersion => "The PSBT file has an unknown version.",
+        Refusal::MixedVersions => "Mixed PSBT versions. Export a new file of version 0 or 2.",
+        Refusal::MissingField => "Missing transaction field. Export the complete payment again.",
+        Refusal::FieldLength => "Wrong PSBT field size. Export the payment again.",
+        Refusal::InvalidLock => "Invalid or conflicting locks. Check the inputs and their lock times.",
+        Refusal::Modifiable => "Finish choosing inputs and outputs before signing. Export a fixed payment.",
+        Refusal::UnknownPsbtVersion => "Unknown PSBT version. Export version 0 or 2.",
         Refusal::NoAddress => "An output goes to a script that has no address.",
         Refusal::OutOfRange => "There is no such input or output.",
         Refusal::BadSignature => "A signature was wrong. Nothing is signed.",
@@ -56,6 +63,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
         }
         Refusal::WordCount => "There must be 12, 15, 18, 21 or 24 words.",
         Refusal::WordChecksum => "The words are wrong: their checksum does not fit.",
+        Refusal::NoWordCode => "This is no code of 12 or 24 seed words. Show a Standard SeedQR.",
         Refusal::PassphraseCharacter => "Only printable ASCII is supported in the passphrase.",
         Refusal::InvalidKey => "The words or a path lead to an invalid key.",
         Refusal::NotBbqr => "This QR code is not a part of a file. The signer reads BBQr.",

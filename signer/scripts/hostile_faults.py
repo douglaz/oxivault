@@ -16,6 +16,14 @@ from pathlib import Path
 
 # target, name, file, old text (which must occur exactly once), new text, and more such pairs
 FAULTS = [
+    ("program", "message-space-hidden", "screen/src/message.rs",
+     "row.push(crate::oled::VISIBLE_SPACE)", "row.push(b' ')"),
+    ("program", "message-outpoint-ignored", "screen/src/message.rs",
+     "|| tx[5..37] != id", "|| (false && tx[5..37] != id)"),
+    ("program", "message-payment-title", "screen/src/message.rs",
+     'b"Message text"', 'b"Output 1: payment"'),
+    ("program", "message-default-schnorr", "screen/src/message.rs",
+     "put(&[1, 0, 0])?", "put(&[0, 0, 0])?"),
     ("card", "writes-over-used-clusters", "files/src/write.rs",
      "Some(last) => from = last + 1,", "Some(_) => return Ok(first),"),
     ("card", "table-in-the-boot-block", "files/src/read.rs", "|| half(block, 14) == 0", ""),
@@ -40,6 +48,7 @@ FAULTS = [
     ("payment", "change-at-100000", "core/src/change.rs", "path.index < 100_000", "path.index <= 100_000"),
     ("payment", "amount-of-other-coin", "core/src/review.rs",
      "output.amount != spent.amount || output.script", "output.script"),
+    ("payment", "takes-a-coin-of-zero", "core/src/review.rs", "if output.amount == 0 {", "if false {"),
     ("payment", "fee-not-warned", "core/src/pages.rs", "facts.fee * 20 > payments", "facts.fee * 19 > payments"),
     ("payment", "fee-beside-our-own-payment", "core/src/pages.rs",
      "                facts.payments\n", "                facts.payments + facts.to_ourselves\n"),
@@ -52,6 +61,14 @@ FAULTS = [
      "        refuse_duplicates(file.transaction())?;\n", ""),
     ("payment", "digest-without-lock-time", "core/src/digest.rs",
      "hasher.update(&transaction.lock_time().to_le_bytes());", "hasher.update(&[0; 4]);"),
+    ("picture", "takes-a-spoiled-code", "sight/src/code.rs", "    sums(bytes) == [0; MOST]\n", "    true\n",
+     "    if 2 * wrong + spare > correcting {\n        return false;\n    }\n", ""),
+    ("picture", "dots-beside-the-picture", "sight/src/lib.rs",
+     "inside.contains(&x) && inside.contains(&y) && ", "x >= 0 && "),
+    ("picture", "every-group-of-finders", "sight/src/lib.rs", "const TRIES: usize = 8;", "const TRIES: usize = 2000;"),
+    ("picture", "text-without-an-end", "sight/src/code.rs", "*text.get_mut(length)? = byte;", "text[length] = byte;"),
+    ("picture", "goes-on-after-the-end", "sight/src/lib.rs", "over.set(over.get() || !go_on());",
+     "over.set(!go_on());"),
     ("program", "dice-no-word-comparison", "screen/src/dice.rs",
      "wrong_word(written.0.as_bytes(), typed.0.as_bytes())", "wrong_word(&[], &[])"),
     ("program", "dice-compares-first-word", "screen/src/dice.rs",
@@ -78,7 +95,9 @@ FAULTS = [
     ("program", "public-keys-stay", "screen/src/app.rs", "        self.keys.fill(WalletKey::EMPTY);\n", ""),
     ("program", "signatures-stay", "screen/src/app.rs", "        self.signatures.fill(Signature::EMPTY);\n", ""),
     ("program", "last-code-stays", "screen/src/app.rs", "        self.painter.wipe();\n", ""),
-    ("program", "scanned-text-stays", "screen/src/app.rs", "        self.face.device().forget_scan();\n", ""),
+    ("program", "scanned-text-stays", "screen/src/app.rs",
+     "        // Somebody may have shown a code of seed words.\n        self.face.device().forget_scan();\n", ""),
+    ("program", "words-code-stays", "screen/src/backup.rs", "        self.face.device().forget_scan();\n", ""),
     # The Mk4 and the Maix Cube.
     ("program", "mk4-long-page-number", "screen/src/mk4/mod.rs",
      "if number > 1 && line.as_bytes().len() + 3 + right.len() <= oled::LEGEND_COLUMNS {",
@@ -138,9 +157,10 @@ def replay(target):
     if build.returncode:
         sys.exit(f"does not compile\n{build.stderr}")
     program = Path(os.environ["CARGO_TARGET_DIR"]) / "release" / "examples" / "replay"
-    # A run that takes this long says nothing about the rules, and ends the whole script.
+    # A run that takes this long hangs: it says nothing about the rules, and ends the whole script. The full gate
+    # runs much beside it, and all inputs of `program` have then needed more than 10 minutes.
     run = subprocess.run([program, target, SIGNER / "hostile" / "corpus" / target],
-                         text=True, capture_output=True, errors="replace", timeout=600)
+                         text=True, capture_output=True, errors="replace", timeout=2400)
     if run.returncode == 0:
         return None
     where = re.search(r"panicked at (\S+?):\d+:\n(.*)", run.stderr)

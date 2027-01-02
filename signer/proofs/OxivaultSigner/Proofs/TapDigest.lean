@@ -72,8 +72,7 @@ theorem tap_digest_spec (tx : unsigned.UnsignedTransaction) (index : U32)
       ∃ d, r = .Ok d ∧ Meaning.bytes d.val = t.tapDigest coins index.val ⦄ := by
   unfold core_rs.digest.tap_digest
   simp only [lift, Std.bind_ok, core_rs.unsigned.UnsignedTransaction.impl.version,
-    core_rs.unsigned.UnsignedTransaction.impl.lock_time,
-    core_rs.unsigned.UnsignedTransaction.output_bytes]
+    core_rs.unsigned.UnsignedTransaction.impl.lock_time]
   step as ⟨ tag, htag ⟩
   step as ⟨ c, hc ⟩
   step as ⟨ h, hh ⟩
@@ -92,7 +91,9 @@ theorem tap_digest_spec (tx : unsigned.UnsignedTransaction) (index : U32)
   subst hr
   question_mark
   step with update_hashing h8 _ _ a8 as ⟨ h9, a9 ⟩
-  step as ⟨ outputs, ho ⟩
+  step with hash_outputs_spec tx t st as ⟨r, outputs, hr, ho⟩
+  subst hr
+  question_mark
   step with update_hashing h9 _ _ a9 as ⟨ h10, a10 ⟩
   step with update_hashing h10 _ _ a10 as ⟨ h11, a11 ⟩
   step with update_hashing h11 _ _ a11 as ⟨ h12, a12 ⟩
@@ -106,7 +107,7 @@ theorem tap_digest_spec (tx : unsigned.UnsignedTransaction) (index : U32)
       103#u8, 104#u8, 97#u8, 115#u8, 104#u8]).val =
       "TapSighash".toList.map (fun c => UInt8.ofNat c.toNat) := rfl
   simp only [Transaction.sigMsg, Array.val_to_slice, htag, tagBytes, epoch, spend, u32_bytes,
-    hp, hq, committed.1, committed.2, ho, st.outputs, st.version, st.lock_time,
+    hp, hq, committed.1, committed.2, ho, st.version, st.lock_time,
     Transaction.shaOutputs, List.nil_append, List.append_assoc]
   rfl
 

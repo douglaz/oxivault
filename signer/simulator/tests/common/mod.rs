@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// From the test vectors of BIP-39. Everybody knows these words.
 pub const WORDS: &str =
     "legal winner thank year wave sausage worth useful legal winner thank yellow";
+/// The same words as a Standard SeedQR: four digits for each, which count from 0.
+pub const WORDS_CODE: &[u8] = b"101920151790203919831533203119191019201517902040";
 /// The keys for these words, with the passphrase of the test vectors. Four letters are enough for every
 /// word.
 pub const UNLOCK: &str = "enter
@@ -109,20 +111,29 @@ pub fn psbt(coins: &[(KeyPath, u64)], outputs: &[(u64, To)]) -> Vec<u8> {
 
 /// The same, where each of those transactions paid so many others too, as those of an exchange do.
 pub fn psbt_among(others: usize, coins: &[(KeyPath, u64)], outputs: &[(u64, To)]) -> Vec<u8> {
-    psbt_filled(others, 0, coins, outputs)
+    psbt_filled(others, 0, false, coins, outputs)
 }
 
 /// The file that keeps the signer busy for the longest time without an operation on the curve: as many
 /// inputs, outputs and fields as it takes, with keys that differ only at their end.
 pub fn full_of_fields() -> Vec<u8> {
+    field_limit(false)
+}
+
+pub fn full_of_fields_v2() -> Vec<u8> {
+    field_limit(true)
+}
+
+fn field_limit(v2: bool) -> Vec<u8> {
     let coins: Vec<_> = (0..64).map(|i| (at(false, i), 10_000_000)).collect();
     let outputs: Vec<_> = (0..64).map(|_| (9_900_000, shop())).collect();
-    psbt_filled(0, 38, &coins, &outputs)
+    psbt_filled(0, if v2 { 35 } else { 38 }, v2, &coins, &outputs)
 }
 
 fn psbt_filled(
     others: usize,
     more: u8,
+    v2: bool,
     coins: &[(KeyPath, u64)],
     outputs: &[(u64, To)],
 ) -> Vec<u8> {
@@ -176,7 +187,13 @@ fn psbt_filled(
         paid.resize(others + 1, (1000, [&[0, 20][..], &[7; 20]].concat()));
         let previous = transaction(&[([i as u8 + 1; 32], 0)], &paid);
         inputs.push((hash256(&previous), 0));
-        maps.extend([&field(&[0], &previous)[..], &claim(6, *path), &more, &[0]].concat());
+        maps.extend([&field(&[0], &previous)[..], &claim(6, *path), &more].concat());
+        if v2 {
+            maps.extend(field(&[14], &hash256(&previous)));
+            maps.extend(field(&[15], &[0; 4]));
+            maps.extend(field(&[16], &0xffff_fffdu32.to_le_bytes()));
+        }
+        maps.push(0);
     }
     let mut paid = vec![];
     for (amount, to) in outputs {
@@ -188,9 +205,26 @@ fn psbt_filled(
             }
         }
         maps.extend_from_slice(&more);
+        if v2 {
+            for i in 0..3 {
+                maps.extend(field(&[0x41, i], &[]));
+            }
+            maps.extend(field(&[3], &amount.to_le_bytes()));
+            maps.extend(field(&[4], &paid.last().unwrap().1));
+        }
         maps.push(0);
     }
-    let tx = field(&[0], &transaction(&inputs, &paid));
+    let tx = if v2 {
+        [
+            field(&[0xfb], &2u32.to_le_bytes()),
+            field(&[2], &2u32.to_le_bytes()),
+            field(&[4], &[inputs.len() as u8]),
+            field(&[5], &[paid.len() as u8]),
+        ]
+        .concat()
+    } else {
+        field(&[0], &transaction(&inputs, &paid))
+    };
     [b"psbt\xff", &tx[..], &[0], &maps].concat()
 }
 

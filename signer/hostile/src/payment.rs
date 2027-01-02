@@ -5,6 +5,8 @@
 //!
 //! All of this is for a payment from a shared wallet as well, if there is a [`List`].
 
+#[path = "../../compare/tests/common/v2.rs"]
+mod v2;
 use crate::input::Input;
 use crate::shared::List;
 use crate::wallet::{path, Key, Wallet, PASSPHRASE, WALLET, WORDS};
@@ -194,7 +196,9 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
     let outs = if shape == 0xf0 { 0 } else { outs };
     let mut good = ins <= 64 && (1..=64).contains(&outs);
     let (mut coins, mut ins_maps, mut total) = (vec![], Vec::<Map>::new(), 0u64);
-    let same = input.flag();
+    // Two choices in one byte, so that the inputs from before version 2 keep their meaning.
+    let choice = input.byte();
+    let (same, v2) = (choice & 1 != 0, choice & 2 != 0);
     let mut last = a_path(input);
     let (mut all_whole, mut all_taproot) = (true, true);
     for i in 0..ins {
@@ -226,7 +230,17 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
             None => key_at(path),
         };
         good &= foreign.is_none();
-        let amount = if i < 8 { an_amount(input) } else { 1000 };
+        // The simplest choice is a coin that may be spent, or no short input would get past the review. A coin of
+        // zero, which the signer must refuse, takes the place of a coin of one.
+        let amount = match i {
+            0..8 => match an_amount(input) {
+                0 => 1,
+                1 => 0,
+                amount => amount,
+            },
+            _ => 1000,
+        };
+        good &= amount > 0;
         let coin = an_output(amount, key.script.clone());
         let vout = how as usize & 3;
         let mut paid: Vec<TxOut> = (0..vout + (how as usize >> 2 & 1))
@@ -328,7 +342,11 @@ fn honest(input: &mut Input, data_pages: usize, list: Option<&List>) -> (Vec<Map
     good &= locks(&unsigned).is_some();
     // Not how the crate writes a file, but how it writes this transaction: without a mark for witness data.
     let global = vec![(vec![0], serialize(&unsigned))];
-    ([vec![global], ins_maps, out_maps].concat(), good)
+    let mut maps = [vec![global], ins_maps, out_maps].concat();
+    if v2 {
+        v2::encode(&unsigned, &mut maps);
+    }
+    (maps, good)
 }
 
 /// Changes to the maps, and then to the bytes.
@@ -546,6 +564,72 @@ fn locks(tx: &Transaction) -> Option<(u32, u16)> {
     }
 }
 
+/// The bitcoin crate reads v0. Reconstruct a v2 transaction independently
+/// with the crate's consensus decoders, including the two lock-time choices.
+fn transaction_v2(maps: &[Map]) -> Option<Transaction> {
+    fn word(m: &Map, k: u8, default: u32) -> Option<u32> {
+        match plain(m, k)? {
+            Some(v) => deserialize(v).ok(),
+            None => Some(default),
+        }
+    }
+    let g = maps.first()?;
+    if plain(g, 0)?.is_some() || plain(g, 6)?.is_some_and(|v| v.len() != 1 || v[0] & 3 != 0) {
+        return None;
+    }
+    let count = |k| match plain(g, k)??.as_slice() {
+        [n @ 1..=64] => Some(usize::from(*n)),
+        _ => None,
+    };
+    let n = count(4)?;
+    if maps.len() != 1 + n + count(5)? {
+        return None;
+    }
+    let mut tx = Transaction {
+        version: deserialize(plain(g, 2)??).ok()?,
+        lock_time: absolute::LockTime::from_consensus(word(g, 3, 0)?),
+        input: vec![],
+        output: vec![],
+    };
+    let mut heights = vec![];
+    let mut times = vec![];
+    let mut required = 0;
+    for m in &maps[1..=n] {
+        let (height, time) = (plain(m, 18)?, plain(m, 17)?);
+        required += usize::from(height.is_some() || time.is_some());
+        if let Some(v) = height {
+            let h = deserialize::<u32>(v).ok()?;
+            heights.push(absolute::Height::from_consensus(h).ok()?.to_consensus_u32());
+            if h == 0 {
+                return None;
+            }
+        }
+        if let Some(v) = time {
+            let t = deserialize::<u32>(v).ok()?;
+            times.push(absolute::Time::from_consensus(t).ok()?.to_consensus_u32());
+        }
+        tx.input.push(TxIn {
+            previous_output: OutPoint {
+                txid: deserialize(plain(m, 14)??).ok()?,
+                vout: deserialize(plain(m, 15)??).ok()?,
+            },
+            sequence: Sequence(word(m, 16, u32::MAX)?),
+            ..TxIn::default()
+        });
+    }
+    if required > 0 {
+        let locks = [heights, times].into_iter().find(|v| v.len() == required)?;
+        tx.lock_time = absolute::LockTime::from_consensus(locks.into_iter().max()?);
+    }
+    for m in &maps[1 + n..] {
+        tx.output.push(an_output(
+            deserialize(plain(m, 3)??).ok()?,
+            ScriptBuf::from_bytes(plain(m, 4)??.clone()),
+        ));
+    }
+    Some(tx)
+}
+
 /// Nothing if the signer must refuse the file.
 pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
     let owner = |map: &Map, input, script: &ScriptBuf| match list {
@@ -561,15 +645,20 @@ pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
             return None;
         }
     }
-    // The crate gives the transaction, from a file with nothing else in it.
-    let mut bare = vec![vec![]; maps.len()];
-    bare[0] = maps
-        .first()?
-        .iter()
-        .filter(|(key, _)| matches!(key[0], 0 | 0xfb))
-        .cloned()
-        .collect();
-    let tx = Psbt::deserialize(&join(&bare)).ok()?.unsigned_tx;
+    let v2 = plain(maps.first()?, 0xfb)?.is_some_and(|v| v == &2u32.to_le_bytes());
+    let tx = if v2 {
+        transaction_v2(&maps)?
+    } else {
+        // The crate gives the transaction, from a file with nothing else in it.
+        let mut bare = vec![vec![]; maps.len()];
+        bare[0] = maps
+            .first()?
+            .iter()
+            .filter(|(key, _)| matches!(key[0], 0 | 0xfb))
+            .cloned()
+            .collect();
+        Psbt::deserialize(&join(&bare)).ok()?.unsigned_tx
+    };
     let within = maps.len() == 1 + tx.input.len() + tx.output.len()
         && (1..=64).contains(&tx.input.len())
         && (1..=64).contains(&tx.output.len());
@@ -579,6 +668,17 @@ pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
     }
     let (height, delay) = locks(&tx)?;
     let (inputs, outputs) = maps[1..].split_at(tx.input.len());
+    // bitcoin 0.32 treats BIP-370 transaction fields as unknown in version 0.
+    let has = |map: &Map, kinds: std::ops::RangeInclusive<u8>| {
+        map.iter().any(|(key, _)| kinds.contains(&key[0]))
+    };
+    if !v2
+        && (has(&maps[0], 2..=6)
+            || inputs.iter().any(|m| has(m, 14..=18))
+            || outputs.iter().any(|m| has(m, 3..=4)))
+    {
+        return None;
+    }
     // The amount of one input is no secret between Taproot inputs, but it is between others.
     let all = |kind| {
         inputs
@@ -595,6 +695,10 @@ pub fn judge(file: &[u8], list: Option<&List>) -> Option<Expected> {
     let mut spent = vec![];
     for (input, map) in tx.input.iter().zip(inputs) {
         let coin = coin(map, input.previous_output)?;
+        // The signature could be a proof of BIP-322.
+        if coin.value == Amount::ZERO {
+            return None;
+        }
         let key = owner(map, true, &coin.script_pubkey)??;
         let all = [!key.path.taproot as u8, 0, 0, 0];
         if plain(map, 3)?.is_some_and(|kind| kind[..] != all) {

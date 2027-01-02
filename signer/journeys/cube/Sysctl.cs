@@ -20,6 +20,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public bool DisplayBus => (registers[0x54 / 4] & (1u << 10)) != 0;
 
+        // The clocks of the camera's input and of the I2C that leads to the sensor.
+        public bool CameraInput => (registers[0x2c / 4] & (1u << 3)) != 0;
+        public bool CameraWires => (registers[0x2c / 4] & (1u << 15)) != 0;
+
+        // The input of the camera runs at APB1.
+        public ulong CameraRate => Aclk / (1 + ((registers[0x20 / 4] >> 6) & 7));
+
         public uint DmaRequest(int channel) =>
             (registers[(channel < 5 ? 0x64 : 0x68) / 4] >> ((channel % 5) * 6)) & 0x3f;
 
@@ -172,13 +179,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void UpdateTimer()
         {
-            uint select = registers[0x20 / 4];
-            ulong aclk = (select & 1) == 0 ? Crystal : PllRate(0) / (2u << (int)((select >> 1) & 3));
-            if(aclk != 0)
+            if(Aclk != 0)
             {
-                clint.Frequency = aclk / 50;
+                clint.Frequency = Aclk / 50;
             }
         }
+
+        private ulong Aclk => (registers[0x20 / 4] & 1) == 0
+            ? Crystal : PllRate(0) / (2u << (int)((registers[0x20 / 4] >> 1) & 3));
 
         private ulong PllRate(int pll)
         {

@@ -9,7 +9,8 @@ use oxivault_signer_core::{
 };
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::{
-    copy_packed, descriptor_for, dice_refusal, reason, wallet_text, wipe_stack, Secret, Words,
+    copy_packed, descriptor_for, dice_refusal, message::sign_message, reason, wallet_text,
+    wipe_stack, Secret, Words,
 };
 use rustix::process::{setrlimit, Resource, Rlimit};
 use rustix::termios::{
@@ -26,6 +27,7 @@ const HELP: &str = "\
 For test coins only. Never give it the words of a wallet with real money.
 
   oxivault-signer sign IN.psbt OUT.psbt   review a file, and sign it after a yes
+  oxivault-signer sign-message IN.psbt OUT.psbt   prove control of one address
   oxivault-signer sign --shared WALLET IN.psbt OUT.psbt  approve the wallet and the payment
   oxivault-signer shared-address WALLET INDEX  approve the wallet and print a receiving address
   oxivault-signer descriptor [--taproot] [ACCOUNT]   print a watch-only descriptor
@@ -50,7 +52,8 @@ fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let arguments: Option<Vec<_>> = arguments.iter().map(|a| a.to_str()).collect();
     let done = match arguments.as_deref() {
-        Some(["sign", from, to]) => sign(from, to),
+        Some(["sign", from, to]) => sign(from, to, false),
+        Some(["sign-message", from, to]) => sign(from, to, true),
         Some(["sign", "--shared", descriptor, from, to]) => {
             shared_command(descriptor, SharedCommand::Sign { from, to })
         }
@@ -142,16 +145,51 @@ fn receive(taproot: bool, account: &str, index: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn sign(from: &str, to: &str) -> Result<(), String> {
+fn payment(file: &[u8]) -> Result<Psbt<'_>, String> {
+    let psbt = Psbt::parse(file).map_err(why)?;
+    if psbt.generic_message().map_err(why)?.is_some() {
+        return Err("Use sign-message with a single key for a message.".into());
+    }
+    Ok(psbt)
+}
+
+fn sign(from: &str, to: &str, message: bool) -> Result<(), String> {
     let file = std::fs::read(from).map_err(|e| format!("The file cannot be read: {e}"))?;
     let mut input = Input::open()?;
     let master = wallet(&mut input);
     wipe_stack(STACK);
     let master = master?;
 
+    if message {
+        let text = Psbt::parse(&file)
+            .and_then(|p| p.generic_message())
+            .map_err(why)?
+            .ok_or("Export a BIP-322 simple message from Sparrow.")?;
+        let mut out = vec![0; file.len() + SIGNATURE_FIELD];
+        let length = sign_message(
+            &Secp256k1,
+            &master.0,
+            &file,
+            text,
+            &mut out,
+            STACK,
+            |page, number, count| {
+                let mut stdout = io::stdout().lock();
+                writeln!(stdout, "\nPage {number} of {count}: {}", string(page.title))
+                    .map_err(|e| e.to_string())?;
+                for row in page.rows.iter().filter(|r| !r.as_bytes().is_empty()) {
+                    writeln!(stdout, "  {}", string(row.as_bytes()).replace('\x7f', "␣"))
+                        .map_err(|e| e.to_string())?;
+                }
+                stdout.flush().map_err(|e| e.to_string())?;
+                read_key(&mut input, number == count, false)
+            },
+        )??;
+        return write_new(to, &out[..length])
+            .map_err(|e| format!("The signed file cannot be written: {e}"));
+    }
     let mut keys = [WalletKey::EMPTY; MAX_INPUTS + MAX_OUTPUTS];
-    let review =
-        Psbt::parse(&file).and_then(|psbt| Review::new(&Secp256k1, &master.0, psbt, &mut keys));
+    let review = Review::new(&Secp256k1, &master.0, payment(&file)?, &mut keys);
     wipe_stack(STACK);
     let review = review.map_err(why)?;
     let request = read_through(&mut input, Session::new(review).map_err(why)?)?;
@@ -231,13 +269,8 @@ fn run_shared(name: &str, command: SharedCommand<'_>) -> Result<(), String> {
         SharedCommand::Sign { from, to } => {
             let file = std::fs::read(from).map_err(|e| format!("The file cannot be read: {e}"))?;
             let mut keys = Secret([WalletKey::EMPTY; MAX_INPUTS + MAX_OUTPUTS]);
-            let review = SharedReview::new(
-                &Secp256k1,
-                &wallet,
-                Psbt::parse(&file).map_err(why)?,
-                &mut keys.0,
-            )
-            .map_err(why)?;
+            let review = SharedReview::new(&Secp256k1, &wallet, payment(&file)?, &mut keys.0)
+                .map_err(why)?;
             let mut session = SharedPaymentSession::new(review).map_err(why)?;
             let request = loop {
                 let number = session.position() + 1;

@@ -9,6 +9,8 @@ pub const SIDE: usize = 240;
 pub(super) const TOP: usize = 26;
 pub(super) const BOTTOM: usize = 212;
 const ROW: usize = 26;
+/// Where the picture of a camera goes: its left and upper edge, and its side.
+pub const VIEW: [usize; 3] = [40, TOP, 160];
 const LEFT: usize = 4;
 const NOTE: usize = 188;
 
@@ -38,12 +40,13 @@ const SMALL: Letters = Letters {
 const _: () = assert!(LEFT + (COLUMNS - 1) * LARGE.step + LARGE.width <= SIDE);
 const _: () = assert!(LEFT + TITLE_COLUMNS * SMALL.step <= SIDE);
 const _: () = assert!(TOP + 2 + ROWS * ROW <= NOTE && NOTE + 16 <= BOTTOM);
+const _: () = assert!(VIEW[1] + VIEW[2] <= NOTE);
 
 impl Letters {
     fn write(&self, frame: &mut Frame, x: usize, y: usize, text: &[u8], color: Color) {
         assert!(LEFT + text.len() * self.step <= SIDE, "a line is too long");
         for (i, &letter) in text.iter().enumerate() {
-            let letter = if matches!(letter, b' '..=b'~') {
+            let letter = if matches!(letter, b' '..=0x7f) {
                 letter
             } else {
                 b'?'
@@ -161,6 +164,11 @@ pub(super) struct Page<'a> {
     note: &'a [u8],
     enter: &'a [u8],
     pub cells: Cells<'a>,
+}
+
+/// On white, where only data of a code is above it.
+pub(super) fn below_code(frame: &mut Frame, text: &[u8]) {
+    SMALL.write(frame, 68, SIDE - 18, text, Color::Black);
 }
 
 impl<'a> Page<'a> {

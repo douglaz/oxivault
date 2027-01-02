@@ -65,10 +65,15 @@ wipe_and_go_on:
     li t6, 0
     jr a0
 
-// For a trap: the same, and then the soft reset.
+// For a trap: the same, and then the soft reset. First the camera's input loses its clock, and with it the camera,
+// so that no picture comes behind the zeros.
 .balign 4
 .global wipe_and_restart
 wipe_and_restart:
+    li t0, 0x5044002c
+    lw t1, 0(t0)
+    andi t1, t1, -9
+    sw t1, 0(t0)
     la a0, .Lrestart
     j wipe_and_go_on
 .Lrestart:

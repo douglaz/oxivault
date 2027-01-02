@@ -50,17 +50,24 @@ Previous, Enter and Next, and the separate power button.
    question](first-maix-cube/sign-now.png) has its mark on *Not yet*: go down to *Sign now*. Whoever only repeats one or
    two of the buttons does not sign. *Save to the card*. On the computer, `cmp` must find `payment-signed.psbt` equal to
    [this one](first-device/payment-signed.psbt).
-9. **Switch off** from the menu. Everything is forgotten, and the Cube turns its power off. If [this
-   page](first-maix-cube/off.png) stays, the words are overwritten but the power is on: hold the power button for [8
-   seconds](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html).
-10. **Go back again.** Write your copy of the whole flash as in the first half of step 4, read it back and compare. Leave
+9. **The same with QR codes**, without the card. In Sparrow, open `payment.psbt` and choose *Show PSBT as QR...* and
+   BBQr, or show the file with another program that knows BBQr. On the Cube choose *Sign from QR codes* and hold the
+   camera before the code, about as far away that the whole code fits into [the small picture](first-maix-cube/scan.png).
+   **That picture must be upright and not mirrored**, which only a real Cube can show. The last line counts the parts
+   that were read. The review is the one of step 8. After *Sign now* choose *Show as QR codes* and let Sparrow's camera
+   look at the [two codes](first-maix-cube/codes.png) that take turns. If *The camera does not answer*, write that down
+   and go on with the card.
+10. **Switch off** from the menu. Everything is forgotten, and the Cube turns its power off. If [this
+    page](first-maix-cube/off.png) stays, the words are overwritten but the power is on: hold the power button for [8
+    seconds](https://wiki.sipeed.com/soft/maixpy/en/develop_kit_board/maix_cube.html).
+11. **Go back again.** Write your copy of the whole flash as in the first half of step 4, read it back and compare. Leave
     `signer.bin` out this time.
 
 *Forget the words* and five minutes without a press overwrite the words too.
 
 **Stop and write down what you see** if a page differs from its picture, if the display stays dark, if *Started again*
-comes without a reason, or if you wait more than 10 seconds for a page. Going back as in step 4 should then still work, because our
-images cannot write to the flash. It needs a cable, the chip's loader, and the copy from step 1. If the USB chip or the
+comes without a reason, or if you wait more than 10 seconds for a page or a whole minute for a code. Going back as in
+step 4 should then still work, because our images cannot write to the flash. It needs a cable, the chip's loader, and the copy from step 1. If the USB chip or the
 reset line fails, nothing here helps.
 
 ## New words from dice
@@ -68,3 +75,7 @@ reset line fails, nothing here helps.
 *New words from dice* asks for at least 50 throws of a fair die for 12 words, or 99 for 24. Mark the number you have
 thrown and press Enter. Next goes from 6 around to *Delete* and *Make*, and then back to 1. Keep other people away from
 the display, write the numbered words on paper, and type them back in order. Use these words for a test only.
+
+After you have typed them back, *Draw it on paper* shows the same words as a QR code, five by five squares at a time.
+*Scan the drawing* then tells whether you drew it right. **Whoever finds or photographs this drawing has the words**, and the passphrase is not in
+it. [What the code is](../README.md#seed-words-as-a-code-on-paper)

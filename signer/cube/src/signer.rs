@@ -4,8 +4,8 @@
 use core::arch::{asm, global_asm};
 
 use crate::{
-    Buttons, GPIOHS, I2C, SYSCTL, change, power_register, power_status, read, ticks, timer_hz,
-    write,
+    Buttons, GPIOHS, I2C, SYSCTL, camera_off, change, power_register, power_status, read, ticks,
+    timer_hz, write,
 };
 
 /// Milliseconds since the chip has power. The number begins again after seven weeks.
@@ -13,13 +13,14 @@ pub fn millis() -> u32 {
     (ticks() * 1_000 / u64::from(timer_hz())) as u32
 }
 
-/// Stops the clocks of everything that the signer does not use: the DMA, the camera's input, the neural
-/// network's processor with its memory, SPI2, I2S, the other I2C, the serial ports, the timers and the OTP.
-/// (Canaan, kendryte-standalone-sdk, sysctl.h: `sysctl_clk_en_peri_t`.) Without a clock none of them can move
-/// bytes.
+/// Switches the camera off, and stops the clocks of everything that the signer does not use: the DMA, the neural
+/// network's processor with its memory, SPI2, I2S, an I2C, the serial ports, the timers and the OTP. (Canaan,
+/// kendryte-standalone-sdk, sysctl.h: `sysctl_clk_en_peri_t`.) Without a clock none of them can move bytes. The
+/// camera's input and its I2C have one while the camera is open.
 pub fn stop_the_rest() {
     /// GPIO, SPI0, SPI1, I2C0, the pins and the watchdog.
     const USED: u32 = 1 << 5 | 1 << 6 | 1 << 7 | 1 << 13 | 1 << 20 | 1 << 24;
+    camera_off();
     change(SYSCTL, 0x2c, 0x2fff_ffff, USED);
 }
 

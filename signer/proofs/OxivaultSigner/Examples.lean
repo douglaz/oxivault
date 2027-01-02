@@ -98,8 +98,17 @@ macro "lengths" : tactic => `(tactic| simp [Spec.Transaction.Fits, Spec.Input.Fi
   previous, claim, fingerprint, Spec.inNonWitnessUtxo, Spec.inBip32Derivation,
   Spec.outBip32Derivation, Spec.globalUnsignedTx, Spec.globalVersion])
 
-theorem file_for_payment (back : Spec.Map) (fits : back.Fits) : (file back).For payment := by
-  refine ⟨ ⟨ ?_, ?_ ⟩, ?_, ?_, .inr rfl, rfl, by lengths, ?_, rfl, rfl ⟩
+theorem file_for_payment (back : Spec.Map) (fits : back.Fits) :
+    (file back).For payment ↔ back.Excludes 3 4 := by
+  constructor
+  · intro h
+    rcases h.format with zero | two
+    · exact zero.outputTypes back (by simp [file])
+    · have bad := Proofs.has_unique (show (file back).global.Has Spec.globalVersion
+          (some (Spec.littleEndian 4 0)) from rfl) two.1
+      exact False.elim ((by decide : some (Spec.littleEndian 4 0) ≠ some (Spec.littleEndian 4 2)) bad)
+  intro allowed
+  refine ⟨ ⟨ ?_, ?_ ⟩, ?_, ?_, by lengths, ?_, rfl, rfl, .inl ⟨.inr rfl, rfl, ?_, ?_, ?_⟩ ⟩
   · simp only [file, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     refine ⟨ ?_, ?_, ?_ ⟩ <;> lengths
   · simp only [file, List.map_cons, List.map_nil, Spec.Pair.key]; decide
@@ -109,6 +118,10 @@ theorem file_for_payment (back : Spec.Map) (fits : back.Fits) : (file back).For 
   · simp only [file, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     exact ⟨ by simp [Spec.Map.Fits], fits ⟩
   · simp [Spec.Transaction.Unsigned, payment, pays, coin, Spec.maxInputs, Spec.maxOutputs]
+
+  · simp [file, Spec.Map.Excludes, Spec.globalUnsignedTx, Spec.globalVersion]
+  · simp [file, Spec.Map.Excludes, previous, claim, Spec.inNonWitnessUtxo, Spec.inBip32Derivation]
+  · simpa [file, Spec.Map.Excludes] using allowed
 
 /-- Key `n` owns its script, if the map claims it. -/
 theorem owns (m : Spec.Map) (type n : Nat) (mem : key n ∈ [key 1, key 2, key 14]) (small : n < 100)
@@ -120,10 +133,10 @@ theorem owns (m : Spec.Map) (type n : Nat) (mem : key n ∈ [key 1, key 2, key 1
   exact ⟨ mem, by simp [Spec.KeyPath.Valid, key, path]; omega, one, rfl, fields, internal ⟩
 
 theorem spends (t : Spec.Transaction) (n vout amount : Nat) (fits : t.Fits)
-    (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (mem : key n ∈ [key 1, key 2, key 14])
+    (output : t.outputs[vout]? = some ⟨ amount, own n ⟩) (worth : 0 < amount) (mem : key n ∈ [key 1, key 2, key 14])
     (small : n < 100) : Spec.SpendsOwn (Meaning.wallet wallet)
       [previous t, claim Spec.inBip32Derivation n] (coin t.id vout) ⟨ amount, own n ⟩ (key n) where
-  funding := .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩
+  funding := ⟨ .inl ⟨ t.bytes, rfl, ⟨ t, .inl ⟨ fits, rfl ⟩, rfl, output ⟩, .inl rfl ⟩, worth ⟩
   sighashType := .inl rfl
   owner := owns _ _ n mem small rfl (by simp [Spec.Map.KeyOnly, Spec.Pair.KeyOnly,
     Spec.tapDerivation, previous, claim, Spec.inBip32Derivation, Spec.inNonWitnessUtxo]) rfl
@@ -133,26 +146,30 @@ theorem reviewable (bytes : List UInt8) (back : Spec.Map) (fits : back.Fits)
     (goes : Spec.GoesTo (Meaning.wallet wallet) [path 1, path 2] back ⟨ 39000, own 14 ⟩ d) :
     Spec.Reviewable bytes (Meaning.wallet wallet) (file back) payment
       [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
-      [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), d] where
-  encoded := ⟨ file_for_payment back fits, h.symm ⟩
-  small := ⟨ by simp [file, Spec.maxFields], by simp [file, Spec.maxFields], by simpa [file] using small ⟩
-  hasOutputs := by simp [payment, pays]
-  distinctInputs := by simp [payment, pays, coin]
-  noTimeDelay := by simp only [payment, pays, coin, Spec.Input.NoTimeDelay, List.forall_mem_cons]; decide
-  heightOnly := by decide
-  funded := by
-    left
-    intro m hm
-    simp only [file, List.mem_cons, List.not_mem_nil, or_false] at hm
-    rcases hm with rfl | rfl
-    · exact ⟨first.bytes, rfl⟩
-    · exact ⟨second.bytes, rfl⟩
-  spends := .cons (spends first 1 1 60000 (by lengths) rfl (by simp) (by decide))
-    (.cons (spends second 2 0 50000 (by lengths) rfl (by simp) (by decide)) .nil)
-  goesTo := .cons ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,
-    rfl ⟩) ⟩ (.cons goes .nil)
-  possible := by simp [Spec.total, Spec.maxMoney]
-  covered := by simp [Spec.total, payment, pays]
+      [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), d] ↔ back.Excludes 3 4 := by
+  constructor
+  · exact fun r => (file_for_payment back fits).mp r.encoded.1
+  intro allowed
+  exact {
+    encoded := ⟨ (file_for_payment back fits).mpr allowed, h.symm ⟩
+    small := ⟨ by simp [file, Spec.maxFields], by simp [file, Spec.maxFields], by simpa [file] using small ⟩
+    hasOutputs := by simp [payment, pays]
+    distinctInputs := by simp [payment, pays, coin]
+    noTimeDelay := by simp only [payment, pays, coin, Spec.Input.NoTimeDelay, List.forall_mem_cons]; decide
+    heightOnly := by decide
+    funded := by
+      left
+      intro m hm
+      simp only [file, List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl
+      · exact ⟨first.bytes, rfl⟩
+      · exact ⟨second.bytes, rfl⟩
+    spends := .cons (spends first 1 1 60000 (by lengths) rfl (by decide) (by simp) (by decide))
+      (.cons (spends second 2 0 50000 (by lengths) rfl (by decide) (by simp) (by decide)) .nil)
+    goesTo := .cons ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], rfl,
+      rfl ⟩) ⟩ (.cons goes .nil)
+    possible := by simp [Spec.total, Spec.maxMoney]
+    covered := by simp [Spec.total, payment, pays] }
 
 /-- Key 14 is near enough to the keys 1 and 2 of the inputs. -/
 theorem near : Spec.MayBeChange [path 1, path 2] (path 14) :=
@@ -163,18 +180,19 @@ theorem with_change : Spec.Reviewable (file [claim Spec.outBip32Derivation 14]).
     (Meaning.wallet wallet) (file [claim Spec.outBip32Derivation 14]) payment
     [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)), .change (path 14)] :=
-  reviewable _ _ ⟨ by simp only [List.mem_singleton, forall_eq]; lengths, by simp ⟩ (by simp [Spec.maxFields]) rfl _
+  (reviewable _ [claim Spec.outBip32Derivation 14] ⟨ by simp only [List.mem_singleton, forall_eq]; lengths, by simp ⟩ (by simp [Spec.maxFields]) rfl (.change (path 14))
     ⟨ key 14, owns _ _ 14 (by simp) (by decide) rfl (by simp [Spec.Map.KeyOnly,
-      Spec.Pair.KeyOnly, Spec.tapDerivation, claim, Spec.outBip32Derivation]) rfl, rfl, near ⟩
+      Spec.Pair.KeyOnly, Spec.tapDerivation, claim, Spec.outBip32Derivation]) rfl, rfl, near ⟩).mpr (by simp [Spec.Map.Excludes, claim, Spec.outBip32Derivation])
 
 /-- Without the claim too, and the output is an address like any other. -/
 theorem without_change : Spec.Reviewable (file []).bytes (Meaning.wallet wallet) (file []) payment
     [(⟨ 60000, own 1 ⟩, key 1), (⟨ 50000, own 2 ⟩, key 2)]
     [.address (Spec.segwitAddress 0 (List.replicate 20 0xbb)),
       .address (Spec.segwitAddress 0 (Spec.hash160 (publicKey 14)))] :=
-  reviewable _ [] (by simp [Spec.Map.Fits]) (by simp) rfl _
+  (reviewable _ [] (by simp [Spec.Map.Fits]) (by simp) rfl
+    (.address (Spec.segwitAddress 0 (Spec.hash160 (publicKey 14))))
     ⟨ ⟨rfl, by simp [Spec.Map.KeyOnly]⟩, .inr (.inr ⟨ 0, _, by simp [Spec.ValidProgram], by
-      simp [own, Spec.p2wpkh, Spec.witnessScript], rfl ⟩) ⟩
+      simp [own, Spec.p2wpkh, Spec.witnessScript], rfl ⟩) ⟩).mpr (by simp [Spec.Map.Excludes])
 
 /-! ## One refusal for each reason -/
 
@@ -238,7 +256,7 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
 #guard refuses (parse (withGlobal ⟨ 0x00, [1], [] ⟩).bytes) .UnexpectedKeyData
 #guard refuses (parse { usual with global := [] }.bytes) .NoUnsignedTransaction
 #guard refuses (parse { fileFor payment with
-  global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [2, 0, 0, 0] ⟩] }.bytes) .PsbtVersion2
+  global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [2, 0, 0, 0] ⟩] }.bytes) .MixedVersions
 #guard refuses (parse { fileFor payment with
   global := [⟨ 0x00, [], payment.bytes ⟩, ⟨ 0xfb, [], [1, 0, 0, 0] ⟩] }.bytes) .UnknownPsbtVersion
 #guard refuses (next (parse usual.bytes) fun file =>
@@ -255,6 +273,11 @@ def withClaims (m : Spec.Map) : Spec.Psbt := { usual with outputs := [[], m] }
   [[⟨ 0x00, [], first.bytesWithWitness [[]] ⟩], usual.inputs[1]!] }) .EmptyWitness
 #guard refuses (review (withInput ⟨ 0x01, [], (⟨ 59999, own 1 ⟩ : Spec.Output).bytes ⟩))
   .WitnessUtxoMismatch
+-- A proof of BIP-322 that asks to be signed as a payment.
+#guard
+  let virtual := Spec.Message.toSpend [0x68, 0x69] (own 1)
+  refuses (review (fileFor (Spec.Message.toSign virtual.id)
+    [[previous virtual, claim Spec.inBip32Derivation 1]])) .WorthlessCoin
 #guard refuses (review (withInput ⟨ 0x03, [], [0x81, 0, 0, 0] ⟩)) .UnexpectedSighashType
 #guard refuses (review { usual with inputs := [[previous first], usual.inputs[1]!] }) .InputNotOurs
 #guard refuses (review (withClaims [claim 2 14, claim 2 1])) .TwoClaims

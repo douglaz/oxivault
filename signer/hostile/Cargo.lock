@@ -524,8 +524,10 @@ dependencies = [
  "oxivault-signer-files",
  "oxivault-signer-image",
  "oxivault-signer-screen",
+ "oxivault-signer-sight",
  "oxivault-signer-touch",
  "oxivault-signer-updater",
+ "qrcodegen-no-heap",
 ]
 
 [[package]]
@@ -548,6 +550,10 @@ dependencies = [
  "qrcodegen-no-heap",
  "zeroize",
 ]
+
+[[package]]
+name = "oxivault-signer-sight"
+version = "0.0.0"
 
 [[package]]
 name = "oxivault-signer-touch"

@@ -1,9 +1,11 @@
 //! Collecting throws, displaying the new words, and checking that the user can read their copy.
 
-use crate::{decimal, Choice, Face, Line, Off, Secret, Words};
+use crate::{decimal, Choice, Face, Line, Off, Secret, Then, Words};
 use oxivault_signer_core::{words_from_dice, DiceLength, DiceRefusal, Key, MAX_THROWS, ROWS};
 
 pub type Throws = Line<MAX_THROWS>;
+
+const PRIVATE: &[u8] = b"Keep these private";
 
 pub fn dice_counts(count: usize, minimum: usize) -> [Line<21>; 2] {
     let count = decimal(count as u32);
@@ -37,6 +39,17 @@ pub fn copy_packed(packed: &[u64; 24], out: &mut Words) {
         }
         out.push(b' ');
     }
+}
+
+/// The other way round. Gives the number of words.
+pub(crate) fn pack(words: &Words, packed: &mut [u64; 24]) -> usize {
+    let mut count = 0;
+    let letters = words.as_bytes().trim_ascii_end();
+    for (place, word) in packed.iter_mut().zip(letters.split(|byte| *byte == b' ')) {
+        *place = word.iter().fold(0, |all, &byte| all << 8 | u64::from(byte));
+        count += 1;
+    }
+    count
 }
 
 #[inline(never)]
@@ -99,12 +112,13 @@ pub(crate) fn confirm<F: Face>(
         b"copy.",
     ];
     if !matches!(
-        face.dice_page(b"Keep these private", &advice, false, false, true)?,
+        face.words_page(PRIVATE, &advice, false, Then::Words)?,
         Key::Next
     ) {
         return Ok(false);
     }
-    if !show_words(face, &written.0, length.word_count())? {
+    let count = length.word_count();
+    if !show_words(face, &written.0, count, Then::Typing)? {
         return Ok(false);
     }
     loop {
@@ -123,7 +137,7 @@ pub(crate) fn confirm<F: Face>(
             &[b"See the words again", b"Type them again", b"Cancel"],
         )? {
             Choice::Row(0) => {
-                if !show_words(face, &written.0, length.word_count())? {
+                if !show_words(face, &written.0, count, Then::Typing)? {
                     return Ok(false);
                 }
             }
@@ -133,8 +147,27 @@ pub(crate) fn confirm<F: Face>(
     }
 }
 
+/// The words of a code. The user sees them once and compares them.
 #[inline(never)]
-fn show_words<F: Face>(face: &mut F, words: &Words, count: usize) -> Result<bool, Off> {
+pub(crate) fn show_scanned<F: Face>(face: &mut F, words: &Words) -> Result<bool, Off> {
+    let advice = [
+        &b"Hide the screen from"[..],
+        b"people and cameras.",
+        b"Then compare the",
+        b"words with yours.",
+        b"",
+        b"",
+    ];
+    let count = words.as_bytes().split(|byte| *byte == b' ').count() - 1;
+    Ok(matches!(
+        face.words_page(PRIVATE, &advice, false, Then::Words)?,
+        Key::Next
+    ) && show_words(face, words, count, Then::Wallet)?)
+}
+
+/// `then` is where the last page leads.
+#[inline(never)]
+fn show_words<F: Face>(face: &mut F, words: &Words, count: usize, then: Then) -> Result<bool, Off> {
     let mut first = 0;
     loop {
         let last = first + ROWS == count;
@@ -155,7 +188,8 @@ fn show_words<F: Face>(face: &mut F, words: &Words, count: usize) -> Result<bool
             *row = Line::of(&[number.as_bytes(), gap, word]).unwrap_or_default();
         }
         let text = rows.0.each_ref().map(Line::as_bytes);
-        match face.dice_page(title.as_bytes(), &text, first != 0, last, false)? {
+        let then = if last { then } else { Then::More };
+        match face.words_page(title.as_bytes(), &text, first != 0, then)? {
             Key::Cancel => return Ok(false),
             Key::Back => first = first.saturating_sub(ROWS),
             Key::Next if last => return Ok(true),

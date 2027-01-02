@@ -31,6 +31,20 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.g1_tagged_hash
 #print axioms Theorems.g1_tweak
 #print axioms Theorems.g1_script
+#print axioms Theorems.message_digest
+#print axioms Proofs.Message.generic_field
+#print axioms Proofs.Message.start
+#print axioms Proofs.Message.page
+#print axioms Proofs.Message.recover
+#print axioms Proofs.Message.different
+#print axioms Proofs.Message.history
+#print axioms Proofs.Message.sign
+#print axioms Proofs.Message.reviewed_signature
+#print axioms Theorems.z1_worth
+#print axioms Theorems.z1_no_proof
+#print axioms Theorems.z1_other_coin
+#print axioms Theorems.Shared.z1_worth
+#print axioms Theorems.Shared.z1_no_proof
 
 #print axioms Theorems.h1_sha256
 #print axioms Theorems.h1_ripemd160
@@ -43,7 +57,11 @@ def audit : CommandElabM Unit := do
 #print axioms Theorems.dice_d1_words
 #print axioms Theorems.dice_d2_seed
 #print axioms Theorems.dice_d3_quality
+#print axioms Theorems.q1_read
+#print axioms Theorems.q1_one_meaning
+#print axioms Theorems.q2_drawn
 #print axioms Theorems.k2_master
+#print axioms Theorems.k3_same
 #print axioms Theorems.k2_keys
 #print axioms Theorems.curve_laws_can_hold
 #print axioms Theorems.p1_returns

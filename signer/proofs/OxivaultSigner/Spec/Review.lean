@@ -1,3 +1,4 @@
+import OxivaultSigner.Spec.File
 import Mathlib.Data.List.Forall2
 import OxivaultSigner.Spec.Address
 import OxivaultSigner.Spec.Digest
@@ -41,10 +42,15 @@ def Spends (input : Input) (previous : List UInt8) (spent : Output) : Prop :=
 /-- BIP-174, PSBT_IN_NON_WITNESS_UTXO and PSBT_IN_WITNESS_UTXO.
 Use the transaction when present, checking any repeated output against it.
 A standalone output must itself be completely and canonically encoded. -/
-def Funding (m : Map) (input : Input) (spent : Output) : Prop :=
+def SpentOutput (m : Map) (input : Input) (spent : Output) : Prop :=
   (∃ previous, m.Has inNonWitnessUtxo (some previous) ∧ Spends input previous spent ∧
     (m.Has inWitnessUtxo none ∨ m.Has inWitnessUtxo (some spent.bytes))) ∨
   (m.Has inNonWitnessUtxo none ∧ m.Has inWitnessUtxo (some spent.bytes) ∧ spent.Fits)
+
+/-- What an input of a payment spends, for single-key and shared wallets: a coin that is worth something.
+A signature for a coin of zero could be a BIP-322 proof, and a payment does not show its message. -/
+def Funding (m : Map) (input : Input) (spent : Output) : Prop :=
+  SpentOutput m input spent ∧ 0 < spent.amount
 
 /-- The named field is present in every input map. -/
 def AllHave (maps : List Map) (kind : Nat) : Prop :=

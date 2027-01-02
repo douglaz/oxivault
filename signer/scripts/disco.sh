@@ -77,9 +77,12 @@ otm8009a signer scanner-stop
 otm8009a signer scanner-lock
 nt35510 signer quiet
 nt35510 signer quiet-words
+otm8009a signer words-codes
+nt35510 signer words-codes
 nt35510 signer typing
 otm8009a signer fingers
 nt35510 signer refusals
+otm8009a signer message
 otm8009a signer card
 nt35510 signer card
 otm8009a signer times-keys

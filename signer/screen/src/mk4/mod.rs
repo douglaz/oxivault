@@ -3,13 +3,13 @@
 mod typing;
 
 use crate::app::run;
-use crate::codes::{Painter, Size};
+use crate::codes::{CodePart, Painter, Size};
 use crate::oled::{self, direction};
 use crate::quiet::Quiet;
 use crate::{
     decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Color, Device, End, Face, File,
     Files, Frame, Heard, Line, Memory, Name, NumberFor, Off, Panel, Passphrase, Press, Progress,
-    ReviewAction, Screen, Secret, Throws, Ui, Words, LAST_INDEX,
+    ReviewAction, Screen, Secret, Then, Throws, Ui, Words, LAST_INDEX,
 };
 use oxivault_signer_core::{Curve, Key, Refusal, Splitter, ROWS};
 
@@ -213,21 +213,22 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
         }
     }
 
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off> {
-        let keys = match (back, last, warns) {
-            (_, _, true) => keys!(b"X exit", b"OK show"),
-            (true, true, _) => keys!(b"X exit 7 back", b"OK type"),
-            (true, false, _) => keys!(b"X exit 7 back", b"OK next"),
-            (false, _, _) => keys!(b"X exit", b"OK next"),
+        let keys = match (back, then) {
+            (_, Then::Words) => keys!(b"X exit", b"OK show"),
+            (_, Then::Typing) => keys!(b"X exit 7 back", b"OK type"),
+            (_, Then::Wallet) => keys!(b"X exit 7 back", b"OK go on"),
+            (true, Then::More) => keys!(b"X exit 7 back", b"OK next"),
+            (false, Then::More) => keys!(b"X exit", b"OK next"),
         };
-        self.page(title, *rows, None, warns, keys);
+        let last = matches!(then, Then::Typing | Then::Wallet);
+        self.page(title, *rows, None, then == Then::Words, keys);
         loop {
             match direction(self.key()?) {
                 Press::Cancel => {
@@ -242,6 +243,42 @@ impl<D: Panel + Device> Face for Mk4<'_, '_, D> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off> {
+        let frame = &mut *self.0.frame;
+        frame.fill(0, 0, oled::WIDTH, oled::HEIGHT, Color::Black);
+        part.paint(12, |x, y, width, height, dark| {
+            let color = if dark { Color::Black } else { Color::White };
+            frame.fill(1 + x, 1 + y, width, height, color);
+        });
+        let [place, number] = part.place();
+        let rows: [&[u8]; 7] = [
+            b"Hide this!",
+            place.as_bytes(),
+            number.as_bytes(),
+            b"",
+            if part.is_last() {
+                b"OK done"
+            } else {
+                b"OK next"
+            },
+            if part.is_first() { b"" } else { b"7 back" },
+            b"X leave",
+        ];
+        for (i, row) in rows.iter().enumerate() {
+            frame.write(68, 4 + i * 8, &crate::OLED_BODY, row, Color::White);
+        }
+        self.0.device.show(self.0.frame);
+        loop {
+            return Ok(match direction(self.key()?) {
+                Press::Cancel => Key::Cancel,
+                Press::Left | Press::Up if !part.is_first() => Key::Back,
+                Press::Right | Press::Down if !part.is_last() => Key::Next,
+                Press::Enter => Key::Next,
+                _ => continue,
+            });
         }
     }
 

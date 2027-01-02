@@ -61,6 +61,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Bitcoin's variable-length number. Only the shortest form is allowed.
+    // Map scans read three lengths per pair. Inline the common one-byte case.
+    #[inline(always)]
     pub(crate) fn compact_size(&mut self) -> Result<u64, Refusal> {
         let first = self.u8()?;
         let (value, smallest) = match first {
@@ -76,6 +78,7 @@ impl<'a> Reader<'a> {
     }
 
     /// A script: its length, then its bytes.
+    #[inline(always)]
     pub(crate) fn script(&mut self) -> Result<&'a [u8], Refusal> {
         let length = self.compact_size()?;
         self.take(length)

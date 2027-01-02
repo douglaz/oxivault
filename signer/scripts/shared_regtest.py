@@ -63,10 +63,11 @@ def run_shared(node, folder, signer, pages, executable, journey=None):
         to = node("getnewaddress", "", "bech32", wallet="miner")
         funded = node("walletcreatefundedpsbt", [{"txid": txid, "vout": coin["vout"]}],
                       [{to: 0.2}], 0, {"add_inputs": False, "changeAddress": change, "fee_rate": 5},
-                      True, 2, 0, wallet=watch)["psbt"]
+                      True, 2, wallet=watch)["psbt"]
         part = node("walletprocesspsbt", funded, True, "ALL", True, False, wallet=cosigner)["psbt"]
         original = base64.b64decode(funded if ours_first else part)
         rows = maps(original)
+        assert rows[0][b"\xfb"] == (2).to_bytes(4, "little")
         assert b"\0" in rows[1] and b"\x05" in rows[1]
         assert sum(key[0] == 2 for key in rows[1]) == (0 if ours_first else required - 1)
 

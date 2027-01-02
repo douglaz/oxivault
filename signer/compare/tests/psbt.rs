@@ -38,6 +38,7 @@ fn compare(file: &[u8], tally: &mut Tally) -> bool {
             && tx.output.len() <= 64
             && maps.len() == 1 + tx.input.len() + tx.output.len()
             && maps.iter().all(types_readable)
+            && v0_fields(&maps, tx.input.len())
         {
             assert!(theirs.is_some(), "{file:02x?}");
         }
@@ -74,8 +75,8 @@ const UNREAD: [&str; 11] = [
     "PSBT with invalid output witnessScript typed key",
 ];
 
-fn official_files() -> Vec<(String, Vec<u8>, String)> {
-    let text = std::fs::read_to_string("data/bip174.txt").unwrap();
+fn official_files(path: &str) -> Vec<(String, Vec<u8>, String)> {
+    let text = std::fs::read_to_string(path).unwrap();
     text.lines()
         .map(|line| {
             let mut parts = line.splitn(3, ' ');
@@ -89,7 +90,7 @@ fn official_files() -> Vec<(String, Vec<u8>, String)> {
 #[test]
 fn official_psbts() {
     let mut tally = Tally::new();
-    for (kind, file, case) in official_files() {
+    for (kind, file, case) in official_files("data/bip174.txt") {
         let accepted = compare(&file, &mut tally);
         // The core does not sign for a transaction without inputs.
         let expected = match kind.as_str() {
@@ -176,8 +177,8 @@ fn random_files(seed: u64) {
     }
     println!("random psbts, seed {seed}: {tally:?}");
     assert!(tally["accepted"] > FILES / 4, "{tally:?}");
-    // Every reason that this step can give.
-    assert_eq!(tally.len(), 15, "{tally:?}");
+    // These seeds also reach version 2 with missing fields.
+    assert_eq!(tally.len(), 16, "{tally:?}");
 }
 
 #[test]
@@ -206,4 +207,21 @@ fn official_transactions_in_files() {
     }
     println!("official transactions in files: {tally:?}");
     assert!(tally["accepted"] > 100, "{tally:?}");
+}
+
+#[test]
+fn bip370() {
+    for (kind, file, case) in official_files("data/bip370.txt") {
+        let result = core::Psbt::parse(&file);
+        match kind.as_str() {
+            "invalid" => assert!(result.is_err(), "{case}"),
+            "modifiable" => assert!(matches!(result, Err(core::Refusal::Modifiable)), "{case}"),
+            "valid" => assert!(result.is_ok(), "{case}"),
+            lock => assert_eq!(
+                accepted(result).transaction().lock_time(),
+                lock.parse::<u32>().unwrap(),
+                "{case}"
+            ),
+        }
+    }
 }
