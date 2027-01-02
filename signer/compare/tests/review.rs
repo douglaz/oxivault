@@ -57,8 +57,8 @@ fn own_script(public_key: &[u8]) -> ScriptBuf {
 }
 
 /// Each official transaction, with its witness data and without, as the previous transaction of one
-/// that spends its first output. Its scripts are not the wallet's, so the answer is `InputNotOurs`,
-/// which comes after the check of the ID.
+/// that spends its first output. Its scripts are not the wallet's, so the answer is `InputNotOurs`, or
+/// `WorthlessCoin` for an output of zero. Both come after the check of the ID.
 #[test]
 fn official_previous_transactions() {
     let mut tally = Tally::new();
@@ -91,11 +91,15 @@ fn official_previous_transactions() {
             let psbt = accepted(core::Psbt::parse(&file));
             let review = core::Review::new(&wallet.curve, &wallet.core, psbt, &mut []);
             let answer = review.err().map_or("accepted".into(), name);
+            let coin = previous.output.first();
+            let worthless = coin.is_some_and(|coin| coin.value == Amount::ZERO);
+            assert_eq!(answer == "WorthlessCoin", worthless, "{answer}");
             *tally.entry(answer).or_default() += 1;
         }
     }
     println!("official previous transactions: {tally:?}");
-    assert!(tally["InputNotOurs"] > 300, "{tally:?}");
+    let checked = tally["InputNotOurs"] + tally["WorthlessCoin"];
+    assert!(checked > 300, "{tally:?}");
 }
 
 impl Random {
