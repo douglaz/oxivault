@@ -573,7 +573,7 @@ impl<D: Panel + Device> Face for Cube<'_, D> {
             Progress {
                 unreadable: true, ..
             } => b"Unreadable. Hold it again.",
-            Progress { words: true, .. } => b"Let no other camera see it.",
+            Progress { words: true, .. } => b"Only this camera may see it.",
             Progress { total: 0, .. } => b"Show a code to the camera.",
             _ => parts.as_bytes(),
         };

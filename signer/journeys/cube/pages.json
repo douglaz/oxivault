@@ -551,8 +551,8 @@
    "3b48f95ec5cd8413e31191e42fe05a8355cc23cba4505c2a0afd305944ec9748"
   ],
   "scan": [
-   "Scan the words |  |  |  |  |  |  | Let no other camera see it. | Enter: stop",
-   "bd57e042124f71e715c7f3b5cf99d596b360bb116a40cb145612713a3cbf89b4"
+   "Scan the words |  |  |  |  |  |  | Only this camera may see it. | Enter: stop",
+   "aa69f635c518199ff5d13f360761bc7971884429af01f34ddf182cda3a3fed5c"
   ],
   "no-payment": [
    "Refused | This QR code is not a | part of a file. The | signer reads BBQr. |  |  |  |  | Enter: go on",
