@@ -1,11 +1,11 @@
 //! The program on a display of 320x240 with a keyboard.
 
 use crate::app::run;
-use crate::codes::{Code, Painter, Size, SIZES};
-use crate::face::{Choice, Face, Heard, Progress, ReviewAction};
+use crate::codes::{Code, CodePart, Painter, Size, SIZES};
+use crate::face::{Choice, Face, Heard, Progress, ReviewAction, Then};
 use crate::line::decimal;
 use crate::quiet::Quiet;
-use crate::ui::{Screen, Ui};
+use crate::ui::{wrap, Screen, Ui};
 use crate::words::{enter_passphrase, enter_words, Passphrase, Words};
 use crate::{
     dice_counts, AddressKey, AddressPage, Color, Device, End, Event, File, Files, Frame, Line,
@@ -141,28 +141,27 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
         }
     }
 
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off> {
         self.show(&Screen {
             title,
             rows: *rows,
-            warns,
+            warns: then == Then::Words,
             left: if back { b"Up: back" } else { b"" },
-            right: if warns {
-                b"Enter: show"
-            } else if last {
-                b"Enter: type"
-            } else {
-                b"Down: more"
+            right: match then {
+                Then::Words => b"Enter: show",
+                Then::More => b"Down: more",
+                Then::Typing => b"Enter: type",
+                Then::Wallet => b"Enter: go on",
             },
             ..Screen::default()
         });
+        let last = matches!(then, Then::Typing | Then::Wallet);
         loop {
             match self.key()? {
                 Press::Cancel => return Ok(Key::Cancel),
@@ -171,6 +170,36 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
                 Press::Enter => return Ok(Key::Next),
                 _ => {}
             }
+        }
+    }
+
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off> {
+        let title = part.title();
+        let screen = Screen {
+            title: title.as_bytes(),
+            warns: true,
+            left: b"Cancel: leave",
+            right: if part.is_last() {
+                b"Enter: done"
+            } else {
+                b"Enter: next"
+            },
+            ..Screen::default()
+        };
+        screen.draw(self.frame);
+        part.paint(38, |x, y, width, height, dark| {
+            let color = if dark { Color::Black } else { Color::White };
+            self.frame.fill(64 + x, 24 + y, width, height, color);
+        });
+        self.device.show(self.frame);
+        loop {
+            return Ok(match self.key()? {
+                Press::Cancel => Key::Cancel,
+                Press::Up | Press::Left if !part.is_first() => Key::Back,
+                Press::Down | Press::Right if !part.is_last() => Key::Next,
+                Press::Enter => Key::Next,
+                _ => continue,
+            });
         }
     }
 
@@ -291,10 +320,15 @@ impl<D: Panel + Device> Face for Ui<'_, Quiet<'_, D>> {
             0 => [b"", b""],
             _ => [b"Parts read:", count.as_bytes()],
         };
+        let (title, rows): (&[u8], _) = if progress.words {
+            (b"Scan the words", wrap(progress.words_advice()))
+        } else {
+            (b"Scan the QR codes", [a, b, c, b"", d, e])
+        };
         self.show(&Screen {
-            title: b"Scan the QR codes",
+            title,
             warns: progress.unreadable,
-            rows: [a, b, c, b"", d, e],
+            rows,
             left: b"Cancel: stop",
             ..Screen::default()
         });

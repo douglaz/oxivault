@@ -15,6 +15,7 @@ ROWS = 6
 # formatted values use Line or slices. Native key legend pairs use const keys!().
 sources = [
     "screen/src/app.rs",
+    "screen/src/backup.rs",
     "screen/src/shared.rs",
     "screen/src/dice.rs",
     "screen/src/keys.rs",
@@ -31,7 +32,7 @@ sources += [str(p.relative_to(SIGNER)) for p in sorted((SIGNER / "screen/src/mk4
 # constructors and labels written in Screen. Native legend pairs are also
 # checked together by the compiler via keys!().
 title = re.compile(
-    r"\b(?:title:\s*|(?:Page::new|page|tell|choose|choose_available|review_rows|dice_page)\(\s*)\Z"
+    r"\b(?:title:\s*|(?:Page::new|page|tell|choose|choose_available|review_rows|words_page)\(\s*)\Z"
 )
 legend = re.compile(r'\b(?:(?:left|right):\s*|keys!\(\s*(?:b"[^"]*",\s*)?)\Z')
 # The device uses these for its card test and phone key map, never as text.

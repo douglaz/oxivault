@@ -4,8 +4,8 @@ A Bitcoin signer for small devices, in Rust. Its core is safe Rust, with formal 
 
 It takes seed words and a payment file (PSBT), shows the outputs, totals, fee and any effective lock height,
 and signs only after the user approves the last page. Files come and go on a microSD card or as QR codes.
-The signer uses no USB and no radio, and never stores the words: they are typed in at each use. The unsafe code that drives the hardware is in crates of
-its own.
+The signer uses no USB and no radio, and never stores the words: they are typed in at each use, or scanned from a QR
+code on paper. The unsafe code that drives the hardware is in crates of its own.
 
 > ⚠️ **For test coins only.** It works on Bitcoin's test networks, has run in emulators but **on no real
 > device**, and nobody outside the project has reviewed it. Never type the words of a wallet with real money.
@@ -23,6 +23,7 @@ its own.
 | Address proofs | [Sign a message](signer/docs/messages.md) for a single-key SegWit or Taproot address with Sparrow |
 | Shared wallets | 2 to 5 signers, of which at least two must sign ([guide](signer/docs/shared-wallets.md)) |
 | New words | From throws of a die, on the device itself |
+| Words on paper | Written down, and as a QR code that you [draw by hand](signer/README.md#seed-words-as-a-code-on-paper) from the display. Every device checks a written backup against the open wallet. All but the Mk4 read the code. **Whoever finds or photographs that paper has the words** |
 | Not there yet | A try on a real device, an outside review, real money |
 
 **Trying it on a device can cost you the device and every key on it.** Use one that you can afford to lose and that holds

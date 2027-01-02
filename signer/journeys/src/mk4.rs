@@ -31,7 +31,7 @@ pub fn unlock_steps() -> String {
     steps + "type 0\n" + &character_steps("TREZOR")
 }
 
-fn word_steps<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+pub fn word_steps<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
     let mut steps = String::new();
     for word in words {
         let code = digits(word);
@@ -110,6 +110,18 @@ pub fn scene(name: &str) -> Scene {
         "files" => "enter\ndown 10\nup 20\nenter\nenter 3\ntype 3\nenter 4\ndown\nenter\n".into(),
         "account" => "down\nenter 2\ntype 21\ncancel 2\nenter 3\ndown\nenter\n".into(),
         "taproot-account" => "down\nenter\ndown\nenter 4\ndown\nenter\n".into(),
+        "words-code" => {
+            let backup = |words: &str, passphrase: &str| {
+                let steps =
+                    word_steps(words.split(' ')) + "type 0\n" + &character_steps(passphrase);
+                format!("down 7\nenter\nenter\n{steps}{unlocked}enter\n")
+            };
+            scene.locked = false;
+            scene.files.clear();
+            backup(WORDS, "TREZOR")
+                + &backup(WORDS, "TREZOR2")
+                + &backup(&WORDS.replace("year", "absent"), "TREZOR")
+        }
         "start" => {
             scene.locked = true;
             "enter\ndown 3\nenter\ncancel\n".into()
@@ -174,7 +186,7 @@ fn quiet_on_entry(b: &mut Bench) {
     signer::nothing_secret(b, "quiet while entering words and a passphrase");
 }
 
-fn wait_for_lock(b: &mut Bench) {
+pub fn wait_for_lock(b: &mut Bench) {
     let start = b.d.now_ns();
     b.run(299_000);
     assert!(!b.says("Locked"), "locked before five minutes");
@@ -368,6 +380,12 @@ pub fn dice_on(b: &mut Bench, length: &str) {
     b.wait("Word 1", 10);
     b.mk4_steps(&word_steps(words.words()));
     b.press("0");
+    crate::paper::draw(b, &words, |b, bits| {
+        crate::paper::ends(b, "the last part of the code", |b, when| {
+            signer::dice_secrets(b, rolls, &words, &before, false);
+            signer::no_code(b, bits, when);
+        });
+    });
     b.wait("Passphrase", 10);
     b.finish_characters();
     b.wait("Wallet ", 120);

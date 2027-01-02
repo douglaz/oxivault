@@ -104,6 +104,14 @@ callers overwrite the stack used for the calculation. The comparison CLI exposes
 standard output and is for throwaway rolls. Program and emulator journeys check confirmation,
 memory erasure and timing.
 
+## Seed words in a code
+
+The core turns the digits or bytes of a code into words, and words into digits. The theorems Q1 and Q2 compare both with a
+transcription of the SeedQR specification, and the words then go through the same function as typed ones, which checks their checksum.
+The nine examples of the specification are a separate test. K3 is about the check of a backup: it says *the same* exactly if
+both private keys and both chain codes are equal, whatever the fingerprints are. That the squares on the display are the
+code of these digits is not proven. The journeys read them from the pixels, and ZBar reads the drawing.
+
 ## Original evidence
 
 | | |

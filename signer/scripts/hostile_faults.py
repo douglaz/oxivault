@@ -95,7 +95,9 @@ FAULTS = [
     ("program", "public-keys-stay", "screen/src/app.rs", "        self.keys.fill(WalletKey::EMPTY);\n", ""),
     ("program", "signatures-stay", "screen/src/app.rs", "        self.signatures.fill(Signature::EMPTY);\n", ""),
     ("program", "last-code-stays", "screen/src/app.rs", "        self.painter.wipe();\n", ""),
-    ("program", "scanned-text-stays", "screen/src/app.rs", "        self.face.device().forget_scan();\n", ""),
+    ("program", "scanned-text-stays", "screen/src/app.rs",
+     "        // Somebody may have shown a code of seed words.\n        self.face.device().forget_scan();\n", ""),
+    ("program", "words-code-stays", "screen/src/backup.rs", "        self.face.device().forget_scan();\n", ""),
     # The Mk4 and the Maix Cube.
     ("program", "mk4-long-page-number", "screen/src/mk4/mod.rs",
      "if number > 1 && line.as_bytes().len() + 3 + right.len() <= oled::LEGEND_COLUMNS {",

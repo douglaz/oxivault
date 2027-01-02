@@ -3,7 +3,7 @@
 mod common;
 use common::scenes::{codes, long_passphrase, scene, three_coins, Scene};
 use common::*;
-use oxivault_signer_core::receiving_address;
+use oxivault_signer_core::{receiving_address, Master};
 use oxivault_signer_curve::Secp256k1;
 use oxivault_signer_screen::End;
 use oxivault_signer_simulator::{Seen, Simulator, QR_CODE};
@@ -446,6 +446,52 @@ fn a_scanner_that_does_not_work() {
 }
 
 #[test]
+fn words_from_a_code_and_the_check_of_a_backup() {
+    let (_, done, seen) = play(&scene("words-code"));
+    same_picture("words-code", &done.frames[2..]);
+    let said = |title: &str| -> Vec<String> {
+        let pages = seen.iter().filter(|s| s.title == title);
+        pages.map(|s| s.rows.join(" ").trim().into()).collect()
+    };
+    assert_eq!(
+        said("Refused"),
+        [
+            "This is no code of 12 or 24 seed words. Show a Standard SeedQR.",
+            "This QR code is not a part of a file. The signer reads BBQr.",
+        ]
+    );
+    assert!(said("Scan the words")[2].ends_with("Only a Standard SeedQR can be read here."));
+    // The words with their numbers, once.
+    let words: Vec<_> = WORDS.split(' ').collect();
+    for (title, from) in [("Words 1 to 6", 0), ("Words 7 to 12", 6)] {
+        let pages = said(title);
+        let shown = pages[0].split_ascii_whitespace();
+        let expected = (from..from + 6).flat_map(|i| [(i + 1).to_string(), words[i].into()]);
+        assert!(shown.eq(expected), "{pages:?}");
+        assert_eq!(pages.len(), 1);
+    }
+    assert_eq!(
+        said("The backup is right"),
+        ["Open wallet 1ddb040f, backup 1ddb040f. Both have the same keys."]
+    );
+    let other = Master::from_words(&Secp256k1, WORDS.as_bytes(), b"TREZOR2");
+    let other: String = other
+        .ok()
+        .unwrap()
+        .fingerprint()
+        .map(|b| format!("{b:02x}"))
+        .concat();
+    assert!(said("Not the same wallet")[0].starts_with(&format!(
+        "Open wallet 1ddb040f, backup {other}. They are not the same."
+    )));
+    assert_eq!(seen.last().unwrap().title, "Wallet 1ddb040f");
+    // A CompactSeedQR, though all its bytes are digits. The scanner of the Q does not give all bytes as they are.
+    let card = Card::new(&[("compact", b"1234567890123456")]);
+    let (_, seen) = card.run("enter\ndown\nenter\nscan compact\n");
+    assert!(seen.iter().any(|page| page.title == "Refused"));
+}
+
+#[test]
 fn five_minutes_without_a_key() {
     let (card, done, seen) = play(&scene("locked"));
     same_picture("locked", &done.frames[done.frames.len() - 3..]);
@@ -466,8 +512,8 @@ fn leaving() {
     let card = Card::new(&[]);
     // From the start, and with a wallet.
     let ends = [
-        ("enter\ndown 2\nenter\n".into(), End::Update),
-        ("enter\ndown 3\nenter\n".into(), End::Off),
+        ("enter\ndown 3\nenter\n".into(), End::Update),
+        ("enter\ndown 4\nenter\n".into(), End::Off),
         (format!("{UNLOCK}down 5\nenter\n"), End::Update),
         (format!("{UNLOCK}down 6\nenter\n"), End::Off),
     ];

@@ -13,7 +13,7 @@ pub struct Scene {
 }
 
 /// Those with a stored picture.
-pub const ALL: [&str; 20] = [
+pub const ALL: [&str; 21] = [
     "journey",
     "words",
     "wrong-words",
@@ -31,6 +31,7 @@ pub const ALL: [&str; 20] = [
     "codes",
     "wrong-codes",
     "bad-scanner",
+    "words-code",
     "start",
     "cancelled",
     "locked",
@@ -256,6 +257,24 @@ cancel",
                 "down\nenter\nscan 1\ngarbled\ngarbled\nscan 2\ncancel\nmute\ndown\nenter\nenter\n",
             )
         }
+        // Each kind of code where the other one belongs, the words, and the check of a backup with the right
+        // passphrase and with another one.
+        "words-code" => Scene {
+            files: vec![
+                ("payment".into(), codes(&payment()).remove(0)),
+                ("words".into(), WORDS_CODE.into()),
+            ],
+            script: "enter\ndown\nenter\nscan payment\nenter\ndown\nenter\ngarbled\nscan words\n\
+                     enter\ndown\nenter\ntype TREZOR\nenter\ndown\nenter\nscan words\nenter\n\
+                     down 8\nenter\ndown\nenter\nscan words\ntype TREZOR\nenter 2\n\
+                     down 8\nenter\ndown\nenter\nscan words\ntype TREZOR2\nenter 2\n\
+                     down 8\n"
+                .to_string()
+                // One word is another one, which does not spoil the checksum.
+                + &UNLOCK.replace("type year", "type abse")
+                + "enter\n",
+            locked: true,
+        },
         // What the scanner reads is no key.
         "locked" => unlocked(
             &[("1", &codes(&payment())[0])],

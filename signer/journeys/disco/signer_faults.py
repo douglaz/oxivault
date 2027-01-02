@@ -32,6 +32,8 @@ FAULTS = [
      "        match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n        }\n",
      "        let end = match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n"
      "        };\n        core::mem::forget(wallet);\n        end\n"),
+    ("scanned-text-stays", "secrets", "The scanned text stays after its page", "screen/src/app.rs",
+     "        // Somebody may have shown a code of seed words.\n        self.face.device().forget_scan();\n", ""),
     ("hang-is-fed", "mistakes", "'Started again' did not come", "disco/src/lib.rs",
      "    MILLIS.fetch_add(1, Ordering::Relaxed);", "    MILLIS.fetch_add(1, Ordering::Relaxed);\n    feed_watchdog();"),
     ("finger-goes-through-pages", "fingers", "A finger from the page before", "touch/src/face.rs",

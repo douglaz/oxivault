@@ -34,10 +34,18 @@ SIMULATOR = [
      "            if !unreadable {\n", "            if !unreadable {\n                codes += 1;\n"),
     ("series-stands-still", "codes", "do not change by themselves", "buttons/src/lib.rs",
      "Event::Tick if moves =>", "Event::Tick if !moves =>"),
+    ("drawing-always-right", "new-words", "There is no See the code again", "screen/src/backup.rs",
+     "Ok(gives::<F>(code, words))", "Ok(gives::<F>(code, words) || true)"),
+    ("part-upside-down", "new-words", "no code", "screen/src/codes.rs",
+     "self.code.dark(left + x, top + y)", "self.code.dark(left + x, top + height - 1 - y)"),
+    ("backup-always-right", "words-codes", "This is not 'Not the same wallet'", "screen/src/backup.rs",
+     "let same = master.same(&backup.0);", "let same = master.same(&backup.0) || true;"),
     ("half-hour", "accounts", "locked has changed", "buttons/src/lib.rs", "self.ticks >= LONGEST {",
      "self.ticks >= 6 * LONGEST {"),
 ]
 BOARD = [
+    ("code-stays-in-painter", "leave-part-quiet", "part, after quiet: {'the digits'", "screen/src/backup.rs",
+     "                    self.painter.wipe();\n", "", "screen/src/app.rs", "        self.painter.wipe();\n", ""),
     ("secret-left-behind", "leave-wallet-forget", "wallet, after forget: ", "screen/src/app.rs",
      "        app.wipe_wallet();\n        wipe_stack(stack);\n", "        app.wipe_wallet();\n", "screen/src/app.rs",
      "        match &wallet {\n            Some(master) => self.home(&master.0, wallet_file),\n            None => Ok(Next::Start),\n        }\n",

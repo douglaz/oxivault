@@ -210,7 +210,7 @@ def reasons : refusal.Refusal → Unit
   | .UnknownPsbtVersion | .NoAddress | .OutOfRange | .Rejected
   | .SignatureCount | .SignatureLength | .AlreadySigned | .OutputTooSmall | .KeySpaceTooSmall
   | .SignatureSpaceTooSmall | .BadSignature
-  | .UnknownWord | .WordCount | .WordChecksum | .PassphraseCharacter
+  | .UnknownWord | .WordCount | .WordChecksum | .PassphraseCharacter | .NoWordCode
   | .NotBbqr | .CodeNotPsbt | .CodeDamaged | .CodesTooLarge
   -- Nobody knows a seed or a path that leads to this one. A library that does not sign does.
   | .InvalidKey

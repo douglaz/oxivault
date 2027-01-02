@@ -43,6 +43,11 @@ The factory image completed its self-test and set a test PIN using the stock men
 has a 128 × 64 OLED layout with six 21-character rows between the title and key legend. The PIN
 entry masks both parts. Use 5 and 8 to move, OK to confirm and X to go back.
 
+The signer shows the code of new words in parts of five by five squares of 12 pixels. The journeys `dice-12` and
+`dice-24` read all parts from the display and put them together, and ZBar reads the digits of the same words. The
+Mk4 has no scanner, so it takes words by typing only, also for *Check a backup*. `words-code` searches the memories
+after a backup was typed and the signer was left alone, switched off or crashed.
+
 | Journey | Result with stock firmware 5.6.3 |
 |---|---|
 | J1, microSD | Stock installed all 262,144 bytes of the trial. The trial restored the published 1,110,016-byte stock payload byte for byte. The same PIN opened the stock menu. |

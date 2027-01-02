@@ -104,6 +104,11 @@ impl Master {
         self.fingerprint
     }
 
+    /// Whether both are the same wallet. It compares the keys, as two wallets can have one fingerprint.
+    pub fn same(&self, other: &Self) -> bool {
+        self.key.secret == other.key.secret && self.key.chain_code == other.key.chain_code
+    }
+
     /// The key `m/purpose'/1'`, for the chosen purpose.
     pub fn coin<C: Curve>(&self, curve: &C, taproot: bool) -> Result<PrivateKey, Refusal> {
         let purpose = if taproot { 86 } else { 84 };

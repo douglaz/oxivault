@@ -71,6 +71,10 @@ a fixed order. Use the keys 1 to 6 and press Delete to take back the last throw.
 Keep the screen away from other people and cameras. Write the numbered words on paper and type
 them back in order before entering a passphrase.
 
+After you have typed them back, *Draw it on paper* shows the same words as a QR code, five by five squares at a time.
+*Scan the drawing* then tells whether you drew it right. **Whoever finds or photographs this drawing has the words**, and the passphrase is not in
+it. [What the code is](../README.md#seed-words-as-a-code-on-paper)
+
 For a comparison, run an [independent calculation](../README.md#new-words-from-dice) offline with the
 same throwaway throws. Start over with fresh throws for any wallet you intend to use. Never enter
 its throws into a computer. The payment in this guide uses the published test words in the step

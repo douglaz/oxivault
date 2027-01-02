@@ -17,6 +17,7 @@ import OxivaultSigner.Generated.SharedWallet
 import OxivaultSigner.Generated.Taproot
 import OxivaultSigner.Generated.Texts
 import OxivaultSigner.Generated.Updater
+import OxivaultSigner.Generated.WordCode
 import OxivaultSigner.Generated.WordList
 import OxivaultSigner.Generated.Words
 import OxivaultSigner.Meaning.Bytes
@@ -110,6 +111,7 @@ import OxivaultSigner.Proofs.Updater
 import OxivaultSigner.Proofs.Version2
 import OxivaultSigner.Proofs.Width
 import OxivaultSigner.Proofs.Wire
+import OxivaultSigner.Proofs.WordCode
 import OxivaultSigner.Proofs.WordList
 import OxivaultSigner.Proofs.Words
 import OxivaultSigner.Run
@@ -130,6 +132,7 @@ import OxivaultSigner.Spec.Review
 import OxivaultSigner.Spec.Ripemd160
 import OxivaultSigner.Spec.Schnorr
 import OxivaultSigner.Spec.Secp256k1
+import OxivaultSigner.Spec.SeedQr
 import OxivaultSigner.Spec.Sha256
 import OxivaultSigner.Spec.Sha512
 import OxivaultSigner.Spec.Shared

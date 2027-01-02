@@ -5,9 +5,9 @@ use crate::paint::*;
 use crate::{Event, Glass};
 use oxivault_signer_core::{Key, Refusal, Splitter, ROWS};
 use oxivault_signer_screen::{
-    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, Device, Face, File, Files, Heard,
-    Line, Name, NumberFor, Off, Painter, Passphrase, Progress, ReviewAction, Secret, Size, Throws,
-    Words, LAST_INDEX, LONGEST,
+    decimal, dice_counts, wrap, AddressKey, AddressPage, Choice, CodePart, Device, Face, File,
+    Files, Heard, Line, Name, NumberFor, Off, Painter, Passphrase, Progress, ReviewAction, Secret,
+    Size, Then, Throws, Words, LAST_INDEX, LONGEST,
 };
 
 /// The display under the hands of the user.
@@ -126,6 +126,18 @@ impl<'a, G: Glass + Device> Touch<'a, G> {
         }
     }
 
+    /// The buttons below pages with secrets.
+    fn turn(&mut self, back: bool, next: &[u8]) -> Result<Key, Off> {
+        let mut buttons = Buttons::new();
+        let place = |i| Area::beside(i, 3, LAST, HIGH);
+        buttons.add(place(0), b"Cancel", Look::Plain);
+        let look = if back { Look::Plain } else { Look::Off };
+        buttons.add(place(1), b"Back", look);
+        buttons.add(place(2), next, Look::Main);
+        self.draw(&buttons);
+        Ok([Key::Cancel, Key::Back, Key::Next][self.pick(&buttons)?])
+    }
+
     /// Draws the only button of a page and waits for it.
     fn go_on(&mut self) -> Result<(), Off> {
         let mut buttons = Buttons::new();
@@ -166,10 +178,10 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
     fn choose(&mut self, title: &[u8], rows: &[&[u8]]) -> Result<Choice, Off> {
         self.page(title, false);
         let mut buttons = Buttons::new();
+        // Many rows stand closer together.
+        let gap = if rows.len() > 6 { GAP / 2 } else { 3 * GAP };
         for (i, row) in rows.iter().enumerate() {
-            let y = TOP + GAP + i * (HIGH + 3 * GAP);
-            let height = HIGH.min((LAST + HIGH).saturating_sub(y));
-            let area = Area::beside(0, 1, y, height);
+            let area = Area::beside(0, 1, TOP + GAP + i * (HIGH + gap), HIGH);
             buttons.add(area, row, Look::Plain);
         }
         buttons.draw(self.glass);
@@ -273,38 +285,35 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
         }
     }
 
-    fn dice_page(
+    fn words_page(
         &mut self,
         title: &[u8],
         rows: &[&[u8]; ROWS],
         back: bool,
-        last: bool,
-        warns: bool,
+        then: Then,
     ) -> Result<Key, Off> {
-        self.page(title, warns);
+        self.page(title, then == Then::Words);
         self.rows(rows);
-        let mut buttons = Buttons::new();
-        let place = |i| Area::beside(i, 3, LAST, HIGH);
-        let cancel = buttons.add(place(0), b"Cancel", Look::Plain);
-        let previous = buttons.add(
-            place(1),
-            b"Back",
-            if back { Look::Plain } else { Look::Off },
-        );
-        let next: &[u8] = if warns {
-            b"Show"
-        } else if last {
-            b"Type"
-        } else {
-            b"Next"
+        let next: &[u8] = match then {
+            Then::Words => b"Show",
+            Then::More => b"Next",
+            Then::Typing => b"Type",
+            Then::Wallet => b"Go on",
         };
-        buttons.add(place(2), next, Look::Main);
-        self.draw(&buttons);
-        Ok(match self.pick(&buttons)? {
-            i if i == cancel => Key::Cancel,
-            i if i == previous => Key::Back,
-            _ => Key::Next,
-        })
+        self.turn(back, next)
+    }
+
+    fn code_part(&mut self, part: &CodePart<'_>) -> Result<Key, Off> {
+        self.page(part.title().as_bytes(), true);
+        part.paint(92, |x, y, width, height, dark| {
+            let color = if dark { BLACK } else { WHITE };
+            self.glass
+                .fill(Area::new(EDGE + 1 + x, TOP + y, width, height), color);
+        });
+        self.turn(
+            !part.is_first(),
+            if part.is_last() { b"Done" } else { b"Next" },
+        )
     }
 
     fn enter_number(&mut self, field: NumberFor) -> Result<Option<u32>, Off> {
@@ -396,22 +405,28 @@ impl<G: Glass + Device> Face for Touch<'_, G> {
     }
 
     fn listen(&mut self, progress: &Progress) -> Result<Heard, Off> {
-        const TITLE: &[u8] = b"Scan the QR codes";
+        let title: &[u8] = if progress.words {
+            b"Scan the words"
+        } else {
+            b"Scan the QR codes"
+        };
         let mut buttons = Buttons::new();
         buttons.add(Area::beside(0, 1, LAST, HIGH), b"Stop", Look::Plain);
         // The codes come faster than a finger is lifted.
         if self.listening {
-            self.title(TITLE, progress.unreadable);
+            self.title(title, progress.unreadable);
             self.glass.fill(Area::new(0, TOP, WIDTH, LAST - TOP), BLACK);
         } else {
-            self.page(TITLE, progress.unreadable);
+            self.page(title, progress.unreadable);
             buttons.draw(self.glass);
             self.listening = true;
         }
         let [here, total] = [progress.here, progress.total].map(|n| decimal(n as u32));
         let parts = Line::<21>::of(&[here.as_bytes(), b" of ", total.as_bytes()]);
         let parts = parts.unwrap_or_default();
-        self.rows(&wrap(if progress.unreadable {
+        self.rows(&wrap(if progress.words {
+            progress.words_advice()
+        } else if progress.unreadable {
             "That was not readable as a whole. Hold the code there again."
         } else {
             "Hold the QR codes in front of the scanner, in any order."

@@ -5,6 +5,7 @@ mod factory;
 mod keys;
 mod mk4;
 mod oled;
+mod paper;
 mod reader;
 mod roads;
 mod signer;

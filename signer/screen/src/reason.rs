@@ -63,6 +63,7 @@ pub fn reason(refusal: Refusal) -> &'static str {
         }
         Refusal::WordCount => "There must be 12, 15, 18, 21 or 24 words.",
         Refusal::WordChecksum => "The words are wrong: their checksum does not fit.",
+        Refusal::NoWordCode => "This is no code of 12 or 24 seed words. Show a Standard SeedQR.",
         Refusal::PassphraseCharacter => "Only printable ASCII is supported in the passphrase.",
         Refusal::InvalidKey => "The words or a path lead to an invalid key.",
         Refusal::NotBbqr => "This QR code is not a part of a file. The signer reads BBQr.",

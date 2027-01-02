@@ -54,10 +54,10 @@ if [ $# = 0 ]; then
   set -- back usb again broken-panic broken-hang broken-stack broken-blank refused wrong-board trial
   for point in $(seq 0 $(($("$go" cuts) - 1))); do set -- "$@" "cut-$point"; done
   for part in $(seq 0 5); do set -- "$@" "wrong-$part"; done
-  set -- "$@" payments shared pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits
+  set -- "$@" payments shared pin-cancel pin-wrong pin-refused pin-usb secrets pulled dark receiving dice-12 dice-24 times words-exits words-code
   set -- "$@" quiet slow hands-on many-max times-64 many-60 way-reviewing-panic
   set -- "$@" fault-ok fault-words fault-oled fault-pin-digit
-  set -- "$@" scenes-words+wrong-words+passphrase+start scenes-account+taproot-account+files+no-file
+  set -- "$@" scenes-words+wrong-words+passphrase+start+words-code scenes-account+taproot-account+files+no-file
   set -- "$@" scenes-message+journey+outputs+no-payment+refusals+cancelled+no-previous+other-wallet+too-large
   for place in typing reviewing signing writing; do
     for stop in cancel crash hang; do set -- "$@" "way-$place-$stop"; done
@@ -70,7 +70,7 @@ if [ "$(cat "$STATES/signer-made-from" 2>/dev/null)" != "$made" ]; then
 fi
 for name; do
   case $name in
-    signer | payments | pin-* | secrets | quiet | slow | pulled | dark | shared | receiving | dice-* | times | times-* | words-exits | way-* | scenes-* | many-*)
+    signer | payments | pin-* | secrets | quiet | slow | pulled | dark | shared | receiving | dice-* | times | times-* | words-exits | words-code | way-* | scenes-* | many-*)
       if [ ! -f "$STATES/signer-made-from" ]; then
         one signer
         echo "$made" >"$STATES/signer-made-from"

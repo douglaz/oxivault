@@ -28,6 +28,8 @@ const _: () = assert!(LARGEST + 109 * MAX_INPUTS <= MAX_JOINED);
 /// If there would be more codes with large squares than this, the squares are smaller.
 const MANY: usize = 12;
 
+#[path = "backup.rs"]
+mod backup;
 #[path = "shared.rs"]
 mod shared;
 pub use shared::wallet_text;
@@ -183,33 +185,24 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         )?;
         let mut wallet: Wallet = None;
         while wallet.is_none() {
-            let rows: &[&[u8]] = if F::UPDATES {
-                &[
-                    b"Type the words",
-                    b"New words from dice",
-                    b"Update",
-                    b"Switch off",
-                ]
-            } else {
-                &[b"Type the words", b"New words from dice", b"Switch off"]
-            };
-            match self.face.choose(b"Oxivault signer", rows)? {
-                Choice::Row(0) => {
-                    let made = self.unlock(&mut wallet);
-                    wipe_stack(self.stack);
-                    self.face.blank();
-                    made?;
-                }
-                Choice::Row(1) => {
-                    let made = self.unlock_dice(&mut wallet);
-                    wipe_stack(self.stack);
-                    self.face.blank();
-                    made?;
-                }
-                Choice::Row(2) if F::UPDATES => return Ok(Next::Update),
+            let rows: [Option<&[u8]>; 5] = [
+                Some(b"Type the words"),
+                F::QR_FILES.then_some(b"Scan the words"),
+                Some(b"New words from dice"),
+                F::UPDATES.then_some(b"Update"),
+                Some(b"Switch off"),
+            ];
+            let made = match self.choose_available(b"Oxivault signer", rows)? {
+                Choice::Row(0) => self.unlock(&mut wallet),
+                Choice::Row(1) => self.unlock_code(true, &mut wallet),
+                Choice::Row(2) => self.unlock_dice(&mut wallet),
+                Choice::Row(3) => return Ok(Next::Update),
                 Choice::Row(_) if self.face.switch_off()? => return Err(Off),
-                Choice::Row(_) | Choice::Cancel => {}
-            }
+                Choice::Row(_) | Choice::Cancel => continue,
+            };
+            wipe_stack(self.stack);
+            self.face.blank();
+            made?;
         }
         match &wallet {
             Some(master) => self.home(&master.0, wallet_file),
@@ -239,6 +232,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         let confirmed = dice::confirm(self.face, &mut words, self.stack);
         wipe_stack(self.stack);
         if confirmed? {
+            self.offer_code(&words)?;
             self.open_wallet(&words, wallet)?;
         }
         Ok(())
@@ -265,7 +259,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
     fn home(&mut self, master: &Master, wallet_file: &mut [u8; WALLET_FILE]) -> Result<Next, Off> {
         let title = Line::<26>::of(&[b"Wallet ", &hex(&master.fingerprint())]).unwrap_or_default();
         loop {
-            let rows: [Option<&[u8]>; 8] = [
+            let rows: [Option<&[u8]>; 9] = [
                 Some(b"Sign a file"),
                 F::QR_FILES.then_some(b"Sign from QR codes"),
                 Some(b"Show the account"),
@@ -274,6 +268,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 F::UPDATES.then_some(b"Update"),
                 Some(b"Switch off"),
                 Some(b"Shared wallets"),
+                Some(b"Check a backup"),
             ];
             match self.choose_available(title.as_bytes(), rows)? {
                 Choice::Row(0) => self.sign_file(master, None)?,
@@ -291,10 +286,16 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                         return Err(Off);
                     }
                 }
-                Choice::Row(_) => {
+                Choice::Row(7) => {
                     if let Some(next) = self.shared_menu(master, wallet_file)? {
                         return Ok(next);
                     }
+                }
+                Choice::Row(_) => {
+                    let checked = self.check_backup(master);
+                    wipe_stack(self.stack);
+                    self.face.blank();
+                    checked?;
                 }
                 // Only the last rows leave the wallet. A key pressed once too often does not.
                 Choice::Cancel => {}
@@ -333,6 +334,8 @@ impl<C: Curve, F: Face> App<'_, C, F> {
         }
         let scanned = self.scan();
         self.face.device().stop_scanning();
+        // Somebody may have shown a code of seed words.
+        self.face.device().forget_scan();
         match scanned? {
             Ok(false) => Ok(()),
             Ok(true) => {
@@ -357,6 +360,7 @@ impl<C: Curve, F: Face> App<'_, C, F> {
                 here: total - self.joiner.missing(),
                 total,
                 unreadable,
+                words: false,
             };
             unreadable = match self.face.listen(&progress)? {
                 Heard::Code => false,

@@ -94,7 +94,8 @@ at a time goes to the memory:
   hold what was before the camera and nothing else, and both are zeros after every way out. None goes to the card or the
   serial line.
 - *What a code says comes from a stranger.* The reader stands outside the proofs, as the scanners of the other devices
-  do. It gives a text to the same checks in the core as they do, and can neither sign nor approve.
+  do. It gives a text to the same checks in the core as they do, and can neither sign nor approve. A code of seed words
+  is such a text too, and is wiped with the picture as soon as the words are taken.
 
 **The reader of QR codes.** No crate that we found fits: `rqrr`, `quircs` and `rxing` need a heap, and the one without
 uses floating point numbers and has little history. [`sight/`](../sight/) is our own, after the published steps of
@@ -153,13 +154,15 @@ the program wipes 64 KB. The data bus of the panel adds up to 0.06 s for a page,
 network's processor, the serial ports and the OTP are off. So is that of the camera when nobody scans. *Forget the
 words* and five quiet minutes wipe the variables and the stack. The switching off, a crash and every start, also after the watchdog, wipe all general memory
 behind the program. The journeys search both memories, through the cache and past it, the flash, the card and the serial
-line for the words, the passphrase, the seed and the keys after 19 of these ends:
+line for the words, the passphrase, the seed and the keys after 25 of these ends:
 
 | On the display | Left by |
 |---|---|
 | An open wallet | *Forget*, five quiet minutes, *Switch off* with and without a power chip that obeys, crash, watchdog |
 | Typed words | Five quiet minutes, crash, watchdog, reset |
 | New words from dice | Five quiet minutes, crash, reset |
+| Words from a code, and a part of the code of new words | Five quiet minutes, crash |
+| The answer about a backup | *Forget*, *Switch off* |
 | The page for scanning | Five quiet minutes, crash, reset. Nothing of the picture is left either |
 | An open shared wallet | *Forget*, five quiet minutes, *Switch off* without a power chip that obeys |
 

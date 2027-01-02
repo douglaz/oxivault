@@ -57,6 +57,7 @@ mod unsigned;
 mod unwrapping;
 mod updater;
 mod wire;
+mod word_code;
 mod word_list;
 mod words;
 
@@ -96,5 +97,6 @@ pub use texts::{amount_text, path_text};
 pub use transactions::{Input, Output, MAX_INPUTS, MAX_OUTPUTS};
 pub use unsigned::UnsignedTransaction;
 pub use updater::{Install, Login, Step, Stores, Updater, FEW, MEMORY, PIECE, PIECE_WORDS, START};
+pub use word_code::{code_from_words, words_from_code};
 pub use word_list::WORDS;
 pub use words::seed_from_words;

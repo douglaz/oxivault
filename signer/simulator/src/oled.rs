@@ -1,5 +1,6 @@
 //! Reads the signer's and updater's text from the Mk4's display pixels.
 
+use crate::reader::{squares, CODE_PART};
 use crate::Seen;
 use oxivault_signer_screen::{
     oled::{HEIGHT, SPACE_BOX, WIDTH},
@@ -88,7 +89,31 @@ fn legend(columns: &[u8; WIDTH]) -> Option<String> {
     None
 }
 
+/// A part of a code has squares at the left, and its texts beside them.
+fn part(pixel: &impl Fn(usize, usize) -> bool) -> Option<Seen> {
+    let text = |row: usize| {
+        let columns: [u8; 60] = core::array::from_fn(|x| {
+            (0..8).fold(0, |bits, y| {
+                bits | u8::from(pixel(68 + x, 4 + 8 * row + y)) << y
+            })
+        });
+        Some(decode(&columns, 6)?.trim_end().to_string())
+    };
+    if text(0)? != "Hide this!" {
+        return None;
+    }
+    Some(Seen {
+        title: format!("{CODE_PART}{}, {}", text(1)?, text(2)?),
+        warns: true,
+        rows: squares(12, (1, 1), |x, y| !pixel(x, y)),
+        keys: [text(4)?, text(5)?, text(6)?].join(" "),
+    })
+}
+
 pub fn read_oled(pixel: impl Fn(usize, usize) -> bool) -> Option<Seen> {
+    if let Some(part) = part(&pixel) {
+        return Some(part);
+    }
     let mut head = bank(&pixel, 0);
     let warns = head[0] == 255;
     if warns {

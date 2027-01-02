@@ -66,7 +66,7 @@ class Page:
         self.dots, self.mark, self.place = dots, None, None
         self.dark = not any(map(any, dots))
         self.code = not self.dark and set(dots[TOP]) == {WHITE} and set(dots[TOP + 1]) == {WHITE}
-        self.view = None
+        self.view, self.part = None, None
         self.title, self.rows, self.note, self.enter, self.warns = "", [""] * ROWS, "", "", False
         if self.dark:
             return
@@ -80,11 +80,28 @@ class Page:
         self.title = self._line(SMALL, 5, BLACK) if self.title is None else self.title
         assert self.title is not None, "No title"
         self.enter = self._line(LARGE, 214, AMBER)
-        if self.title == "Scan the QR codes":
+        if self.title in ("Scan the QR codes", "Scan the words"):
             x, y, side = VIEW
             self.view = [row[x:x + side] for row in dots[y:y + side]]
             dots = [row[:x] + bytes(side) + row[x + side:] if y <= i < y + side else row for i, row in enumerate(dots)]
             self.dots = dots
+        if self.title.startswith("Hide this: "):
+            # Squares of 32 dots: black ones, and a dot in the middle of the others. A white line is around each.
+            x, y, across, down = 39, TOP, *(next(n for n in (5, 4) if line[32 * n] == WHITE) for line in (
+                dots[TOP][39:], [row[39] for row in dots[TOP:]]))
+            self.part = ["".join("#" if dots[y + 32 * i + 2][x + 32 * j + 2] == BLACK else "." for j in range(across))
+                         for i in range(down)]
+            area = [[WHITE] * (32 * across + 1) for _ in range(32 * down + 1)]
+            for i, row in enumerate(self.part):
+                for j, square in enumerate(row):
+                    first, side = (1, 31) if square == "#" else (15, 3)
+                    for line in area[32 * i + first:][:side]:
+                        line[32 * j + first:32 * j + first + side] = [BLACK] * side
+            self.part_dots = dots[y + 2]
+            for line, squares in zip(dots[y:], area):
+                assert list(line[x:x + len(squares)]) == squares, f"Something else is on the part {self.title}"
+            self.dots = dots = [row[:x] + bytes(len(area[0])) + row[x + len(area[0]):] if y <= i < y + len(area) else row
+                                for i, row in enumerate(dots)]
         if not self.code:
             self.note = self._line(SMALL, 188, GRAY)
             for i in range(ROWS):

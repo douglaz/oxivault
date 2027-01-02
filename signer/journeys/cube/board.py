@@ -97,8 +97,8 @@ class Cube(Monitor, Hands):
     def show(self, text, turned=0, tilted=0, blur=0.6):
         """Holds a code before the camera."""
         picture = self.directory / "camera.rgb"
-        subprocess.run([self.pictures, "show", picture, *map(str, (turned, tilted, blur))], input=text.encode(),
-                       check=True)
+        text = text if isinstance(text, bytes) else text.encode()
+        subprocess.run([self.pictures, "show", picture, *map(str, (turned, tilted, blur))], input=text, check=True)
         self.command(f"sysbus.dvp LoadRgb @{picture} 640 480")
 
     def camera(self):
@@ -111,7 +111,8 @@ class Cube(Monitor, Hands):
         """Each stays for three pictures, and then there is only paper. The camera may be in the middle of the first
         one, and the reader has two ways to look at one."""
         for text in texts:
-            self.show(text, **look)
+            if text is not None:
+                self.show(text, **look)
             on, before, _ = self.camera()
             waited, pictures = 0, before
             while on and pictures < before + 3:
@@ -123,6 +124,19 @@ class Cube(Monitor, Hands):
         paper.write_bytes(bytes([220]) * (640 * 480 * 3))
         self.command(f"sysbus.dvp LoadRgb @{paper} 640 480")
         self.settle()
+
+    def see_paper(self, picture):
+        """The drawing itself, in the middle of the camera's picture."""
+        _, shape, _, dots = picture.read_bytes().split(b"\n", 3)
+        side = int(shape.split()[0])
+        beside, above = (640 - side) // 2, (480 - side) // 2
+        rows = [bytes([220]) * 640] * above
+        rows += [bytes([220]) * beside + dots[y * side:][:side] + bytes([220]) * (640 - side - beside) for y in range(side)]
+        rows += [bytes([220]) * 640] * (480 - side - above)
+        camera = self.directory / "camera.rgb"
+        camera.write_bytes(bytes(dot for row in rows for dot in row for _ in range(3)))
+        self.command(f"sysbus.dvp LoadRgb @{camera} 640 480")
+        self.see([None])
 
     def see_strange(self):
         self.see([""])

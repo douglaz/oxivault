@@ -98,6 +98,8 @@ pub enum Refusal {
     WordCount,
     /// The words are in the list, but their checksum is wrong.
     WordChecksum,
+    /// A QR code is none of the two kinds with 12 or 24 seed words.
+    NoWordCode,
     /// The passphrase has a character that is not printable ASCII.
     PassphraseCharacter,
     /// The seed or a path leads to a number that BIP-32 calls an invalid key. Nobody has seen this.
