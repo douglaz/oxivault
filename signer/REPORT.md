@@ -32,6 +32,7 @@ adds all-Taproot and mixed payments. The [core report](docs/core-report.md#lock-
 | S7 | The card pulled out, and the power cut, before the first block, in the middle of one, between any of the last eight, and after them: 15 points each. The other files stay, and the new one is there as a whole or not at all. A card that keeps one byte wrong never gives *Saved*. On the host, 13,640 torn writes, with and without old bytes behind the end of the folder, each once as the last one and once on a card that works on |
 | S8 | From typing the words, reviewing, scanning, signing and the middle of writing, by switching off and holding Cancel, by a crash in each, and by a hang: the updater comes, nothing secret is left, and it installs the official firmware. The updater itself, stopped by a fault with its stack used up, starts again |
 | S9 | 200 payments one after the other without a new start, with 1 to 4 inputs, some taken back or approved too early. Each page and each file is that of the simulator, and the stack that was used does not grow |
+| S10 | The digits of a SeedQR before the scanner lead to the wallet of its words, each page as in the simulator. All 25 or 36 parts of the code of new words are read from the display and put together. ZBar reads the digits of the same words there, and the Q takes them. The check of a backup with the same words, one other word, and another passphrase |
 | Faults | 196 of 196 caught by the proofs or the compiler, and all 19 in what no proof sees, 14 of them new: a lost page, a key that counts twice, a file written over, outer memory, no wiping, a watchdog fed by waiting, no reading back, the name before the content, torn codes, a missing speed, an endless wait, a failed generator, one that is left off, secrets left on the stack |
 
 **Secrets (S6).** Searched for eight bytes in a row of the words, the seed and each private key, in four orders, and for the
@@ -41,6 +42,7 @@ passphrase, in the inner memory, the outer one, the whole flash, the registers t
 |---|---|
 | A wallet is open, also after signing and saving | Private keys and chain codes in the inner memory, in the wallet and on the stack below it. No words, no passphrase, no seed |
 | After *Forget the words*, or five minutes without a new key press, including while the scanner sends unreadable codes | Nowhere |
+| While words from a code are shown, the last part of a code is drawn, or a backup is checked, then five quiet minutes, a power cut or a crash | Nowhere, also not the digits, the entropy or the squares |
 | The first page of the updater, asked for from the wallet or after a crash | Nowhere |
 | Switched off, on a cable or on batteries | Nowhere. On a cable all of the inner memory is zero |
 

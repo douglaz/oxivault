@@ -75,6 +75,34 @@ The CLI takes one line on standard input with `oxivault-signer dice 12` or `oxiv
 **Never enter the throws of a wallet in use into a computer.** Keep the paper copy private.
 [Calculation, checks and limits](docs/core-report.md#dice)
 
+## Seed words as a code on paper
+
+*Scan the words* stands beside *Type the words* and takes 12 or 24 words from a
+[SeedQR](https://github.com/SeedSigner/seedsigner/blob/dev/docs/seed_qr/README.md). The signer shows them once with
+their numbers, asks for the passphrase and names the wallet, as after typing.
+
+| | Standard SeedQR | CompactSeedQR |
+|---|---|---|
+| Coldcard Q, Specter board | Yes | No: what their scanners send does not keep every byte as it is in the code |
+| Maix Cube | Yes | Yes |
+| Coldcard Mk4 | It has no scanner | It has no scanner |
+
+After *New words from dice* you can choose *Draw it on paper*. Draw 25 by 25 empty squares for 12 words, or 29 by 29 for
+24. The display shows five by five of them at a time, with their place: *B3* is the second row of parts and the third
+part in it. Fill the squares that are black. A dot is a square that stays white. Then *Scan the drawing* tells whether it
+gives the same words. The Mk4 cannot tell: check its drawing with a signer that has a scanner. It is always a Standard
+SeedQR, because all three scanners read it. An open wallet has no words any more, so the code can only be drawn while
+they are new.
+
+- **Whoever finds or photographs the paper has the words.** The code is no protection. Keep it like the written words, and
+  let no phone look at it.
+- The passphrase is not in the code. Without it the same words open another wallet.
+- Keep the written words too. A drawn code can become unreadable as a whole.
+
+*Check a backup*, with a wallet open, takes words and a passphrase once more, typed or scanned. It says whether they make
+the same wallet, and shows both fingerprints. It compares the keys, so an equal fingerprint alone is not enough. The open
+wallet stays as it is.
+
 ## Firmware for the Coldcard Q
 
 ```sh

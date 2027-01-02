@@ -75,3 +75,7 @@ reset line fails, nothing here helps.
 *New words from dice* asks for at least 50 throws of a fair die for 12 words, or 99 for 24. Mark the number you have
 thrown and press Enter. Next goes from 6 around to *Delete* and *Make*, and then back to 1. Keep other people away from
 the display, write the numbered words on paper, and type them back in order. Use these words for a test only.
+
+After you have typed them back, *Draw it on paper* shows the same words as a QR code, five by five squares at a time.
+*Scan the drawing* then tells whether you drew it right. **Whoever finds or photographs this drawing has the words**, and the passphrase is not in
+it. [What the code is](../README.md#seed-words-as-a-code-on-paper)
